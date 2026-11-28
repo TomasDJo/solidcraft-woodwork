@@ -60,7 +60,7 @@ component can hold its cabinets.
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
 | **Back**, **Back thickness** (Woodwork settings) | In a groove, overlaid on the rear edges, or none. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
-| **Top** | A top board, or two rails for a worktop to go over: see [Top](#top). Auto (the default) gives a floor cabinet rails, one with a wall mount a top. |
+| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
@@ -329,16 +329,16 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
 ### Top
 
-![A drawer cabinet on rails: two rails instead of a top.](images/rails.png)
+![A drawer cabinet with top rails instead of a full top.](images/rails.png)
 
-*A drawer cabinet on rails: two rails instead of a top.*
+*A drawer cabinet with top rails instead of a full top.*
 
-**Top**: **Full** is a top board between the sides. **Rails** is two flat rails instead, each
+**Top**: **Full** is a top board between the sides. **Top rails** is two flat rails (stretchers) instead, each
 100 mm deep and a panel thick: `Name Rail front`, flush with the front, and `Name Rail back`,
 in front of the back panel, both with their top face at the cabinet's height. A worktop goes
-over them, and a sink or a hob drops in between. **Auto** (the default) is Rails on a floor
+over them, and a sink or a hob drops in between. **Auto** (the default) is top rails on a floor
 cabinet and Full on one with a wall mount; choose Full for a tall cabinet or one without a
-worktop. Otherwise a cabinet on rails is a standard cabinet: shelves, shelf pins, dividers,
+worktop. Otherwise a cabinet with top rails is a standard cabinet: shelves, shelf pins, dividers,
 doors, drawers and Drawer inside work as usual; a divider is fixed to each rail with one
 fastener, and an inset door stops under the front rail as under a top. The joinery fixes the
 sides to the bottom and to each rail, one fastener in the middle of a rail. Place works as on
@@ -355,7 +355,7 @@ There is no oven housing: size a tall cabinet for your oven yourself.
 
 **Joinery** (in [Woodwork settings](#woodwork-settings), for the whole design, with the sizes
 below; Apply settings takes it to the cabinets made) chooses how the sides are fixed to the
-bottom and the top (or its two rails), and the holes are drilled
+bottom and the top (or its two top rails), and the holes are drilled
 as the cabinet is made:
 
 - **Dowels** (the default): wooden pegs glued into both boards, hidden. Each hole is one
@@ -438,7 +438,7 @@ Along each joint the first and last are **Joint edge distance** (50 mm) from the
 back edges, and the rest are spread evenly, at most **Joint spacing** (250 mm, 10 in) apart: a
 560 mm deep cabinet gets 3 a joint, 230 mm apart. Each hole costs time when the cabinet is
 made (about a tenth of a second here, more in a big design), so a closer spacing makes slower
-runs. A top's rails ([Top](#top) Rails) get one each, in their
+runs. Top rails ([Top](#top)) get one each, in their
 middle. The sizes are the cabinet's design parameters (`Name_joint_spacing`,
 `Name_joint_edge`, `Name_dowel_d`, `Name_dowel_length`): change one in Parameters, or change
 the depth, and the holes follow, their number too. The cut list counts what to buy from the
@@ -460,7 +460,7 @@ that run the same way with the same count share one (`Name joint Side L Bottom d
 
 - **None**: as before, nothing to hang it by.
 - **French cleat**: `Name Cleat`, a board across the back between the sides, right under the
-  top (or the rails), its rear face flush with the sides' rear edges. Its
+  top (or the top rails), its rear face flush with the sides' rear edges. Its
   lower edge is bevelled at 45 degrees: the rear face reaches lowest, the front face stops a
   cleat thickness higher. `Name Wall cleat` is the cleat you screw to the wall: the same length
   and thickness, nested under the cabinet's, its top bevelled to match (low at the wall, high in
@@ -687,7 +687,7 @@ drawer of the cabinet picked. Select any part of the cabinet: the fields show th
 only the fields that apply show (no doors: no hinge side; no drawers: no drawer height or
 Drawers at; no plinth: no plinth type). Change what should change; with nothing changed the
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
-corner's return), the top (full or rails) or a corner's shape, doors and the side the
+corner's return), the top (full or top rails) or a corner's shape, doors and the side the
 first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
 shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
 back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
@@ -963,8 +963,8 @@ where it touches the other.
 
 | | |
 |---|---|
-| ![Worktop over a corner and two cabinets on rails, with a sink cut-out.](images/worktop.png) | ![A bench top with a zone of dog holes and a rebated cut-out.](images/bench.png) |
-| *Worktop over a corner and two cabinets on rails, with a sink cut-out.* | *A bench top with a zone of dog holes and a rebated cut-out.* |
+| ![Worktop over a corner and two cabinets with top rails, with a sink cut-out.](images/worktop.png) | ![A bench top with a zone of dog holes and a rebated cut-out.](images/bench.png) |
+| *Worktop over a corner and two cabinets with top rails, with a sink cut-out.* | *A bench top with a zone of dog holes and a rebated cut-out.* |
 
 Lays a worktop over the selected cabinets. Pick a board of each cabinet (the **Selected cabinets**
 field takes several): one straight run, or runs that meet in corners, such as an L or a U round
@@ -1021,7 +1021,7 @@ default) no holes. A hole off the shelf is refused.
 
 ![A tool station: the opening in the worktop and the tool's shelf on its battens in the cabinet below](tool-station.png)
 
-The cabinet's top, or its rails, gets the same opening, so the tool drops through.
+The cabinet's top, or its top rails, get the same opening, so the tool drops through.
 Anything else of the cabinet between the tool's shelf and the worktop, or where the shelf and
 its battens go, such as a shelf, a divider, a drawer or a door the opening reaches over, is
 refused by name: make the cabinet without it (with 20 mm doors and a 40 mm front overhang, keep
