@@ -696,6 +696,19 @@ fn too_many_commands_for_one_run_are_refused() {
 }
 
 #[test]
+fn a_biscuit_longer_than_a_top_rail_over_a_divider_is_refused() {
+    // inset 50 mm boards leave 50 mm of the front rail over a divider: a #20 biscuit is 62
+    let p = |t: f64, biscuit: &str| {
+        json!({"top": "rails", "dividers": 1, "fronts": "inset", "thickness": t,
+               "joints_inner": "biscuit", "biscuit": biscuit})
+    };
+    let e = build(&p(50.0, "20")).unwrap_err();
+    assert!(e.contains("longer than a top rail"), "{e}");
+    assert!(build(&p(50.0, "domino")).is_ok());
+    assert!(build(&p(18.0, "20")).is_ok());
+}
+
+#[test]
 fn rails_too_shallow_are_refused() {
     // a 6 mm back grooved 12 mm in: 230 - 18 = 212 for the rails, 199 - 18 = 181 is too little
     assert!(build(&json!({"top": "rails", "depth": 230})).is_ok());

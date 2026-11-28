@@ -156,6 +156,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     joinery.fits(CARCASS, side_mm, p, "the sides")?;
     joinery.fits(BOTTOM, side_mm, p, "the sides")?;
     joinery.fits(INNER, input.shelf_d, p, "the dividers and the rail")?;
+    // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
+    if input.rails {
+        joinery.slot_fits(CARCASS, RAIL_D, "a top rail")?;
+        let o = if input.inset { input.t } else { 0.0 };
+        if input.dividers > 0.0 {
+            joinery.slot_fits(INNER, RAIL_D - o, "a top rail over a divider")?;
+        }
+    }
     // a divider between fixed shelves in dados is grooved from both sides at the same height
     let both = input.fixed && input.shelves > 0.0 && input.dividers > 0.0 && !input.double;
     check(

@@ -311,6 +311,15 @@ impl<'a> Joinery<'a> {
         )
     }
 
+    /// Checks that a biscuit or domino slot of `scope` fits along a single joint `run_mm` long
+    /// (a top rail's): longer, it would open through the boards' edges. `what` names it.
+    pub fn slot_fits(&self, scope: usize, run_mm: f64, what: &str) -> Result<(), String> {
+        check(
+            self.method(scope) != "biscuit" || SLOTS[self.slot].1[0] <= run_mm,
+            &format!("that biscuit is longer than {what}: choose a smaller one or another joint"),
+        )
+    }
+
     /// The cuts of one joint, by the method of `scope`; run once the boards are there.
     pub fn joint(&self, scope: usize, j: &Joint) {
         self.joint_by(self.method(scope), j)
