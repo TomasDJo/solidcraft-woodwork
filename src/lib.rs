@@ -2517,11 +2517,23 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
             return Ok(json!({}));
         };
-        // only a worktop that is still in the design (a deleted or renamed one leaves its file)
-        let tree = run("component.list", json!({})).unwrap_or_default();
+        // only a worktop that is still in the design (a deleted or renamed one leaves its
+        // file): its body, or its first piece, is there
+        let design = run(
+            "document.inspect",
+            json!({"bodies": "names", "timeline": false}),
+        )
+        .unwrap_or_default();
         let live = |name: &str| {
+            let there = |body: String| {
+                design["bodies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|b| *b == body)
+            };
             (picked.iter()).any(|b| worktop::piece_of(b, name))
-                && (tree["components"].as_array().into_iter().flatten()).any(|c| c["name"] == name)
+                && (there(name.to_string()) || there(format!("{name} 1")))
         };
         let kept = run("_get_blob", json!({"name": file}));
         return Ok(match kept {

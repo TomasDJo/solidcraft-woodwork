@@ -1520,14 +1520,14 @@ fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
             .find(|(n, _)| args["name"] == *n)
             .map(|(_, d)| d.clone())
             .unwrap_or_default()),
-        // each file's worktop is in the design, but "Bench" (no pieces picked)
-        "component.list" => {
+        // every file's worktop has its first piece in the design, but "Gone"
+        "document.inspect" => {
             let live: Vec<Value> = (files.iter())
                 .filter_map(|(_, d)| d["name"].as_str())
                 .filter(|n| *n != "Gone")
-                .map(|n| json!({"name": n}))
+                .map(|n| json!(format!("{n} 1")))
                 .collect();
-            Ok(json!({"components": live}))
+            Ok(json!({"bodies": live, "selection": []}))
         }
         _ => Ok(json!({"bodies": [], "selection": []})),
     };
