@@ -1509,6 +1509,22 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     }
                 }
             }
+            // A size put on a line (or on another one) of the length it has now: its parameter
+            // would keep its old expression, as only a changed value is written; so it is told
+            // it differs (`_existing`), and gets the line's expression.
+            let line_of = |on: &Value, key: &str| match key {
+                "width" => on["line"].clone(),
+                _ => on[format!("{key}_line")].clone(),
+            };
+            for key in ["width", "height", "depth"] {
+                let moved = !following(&before, key)
+                    || !edit::same_pick(&line_of(&params, key), &line_of(&before, key));
+                if following(&params, key) && moved {
+                    if let Some(mm) = params["_existing"][key].as_f64() {
+                        params["_existing"][key] = json!(mm + 1.0);
+                    }
+                }
+            }
             // put on a line, it is no longer held beside another cabinet (a base still holds it)
             let mut about = about;
             let link = &mut about["metadata"][edit::KEY]["link"];

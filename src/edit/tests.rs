@@ -554,6 +554,12 @@ fn a_pick_sent_back_is_the_remembered_one_but_another_is_not() {
         &kept
     ));
     assert!(!same_pick(&json!([]), &kept));
+    // a fresh click on an edge with the remembered number, but another point (the body's edges
+    // were renumbered) is a new pick; one sent back with the same point is not
+    let fresh = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [9, 9, 9]}]);
+    assert!(!same_pick(&fresh, &kept));
+    let echo = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [1, 2, 3]}]);
+    assert!(same_pick(&echo, &kept));
 }
 
 #[test]

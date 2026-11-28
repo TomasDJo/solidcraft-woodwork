@@ -195,17 +195,21 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
 }
 
 /// Whether the dialog's line pick `a` is the remembered one `b` (a pick sent back as it was
-/// shown): the same but for the place it remembers on its body (`box`) and where it was clicked.
+/// shown): the same but for the place it remembers on its body (`box`), and where it was
+/// clicked when only one of them says (a fresh click on the same edge number, after the body
+/// renumbered its edges, has another point).
 pub fn same_pick(a: &Value, b: &Value) -> bool {
-    let bare = |v: &Value| {
-        let mut pick = v[0].clone();
+    let (mut a, mut b) = (a[0].clone(), b[0].clone());
+    let both = a.get("point").is_some() && b.get("point").is_some();
+    for pick in [&mut a, &mut b] {
         if let Some(all) = pick.as_object_mut() {
             all.remove("box");
-            all.remove("point");
+            if !both {
+                all.remove("point");
+            }
         }
-        pick
-    };
-    bare(a) == bare(b)
+    }
+    a == b
 }
 
 /// The name of the file in our data that keeps what Edit shows for the cabinet `name`.
