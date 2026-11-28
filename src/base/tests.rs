@@ -803,15 +803,16 @@ fn a_base_keeps_the_cabinets_overall_height() {
     assert_eq!(p["height"], 780.0);
     assert!(fitted(&mut p, 120.0, false));
     assert_eq!(p["height"], 900.0);
-    // in inches, and a height from a line is read again less the lift instead
+    // in inches, and a height from a line
     let mut p = json!({"height": 36.0, "units": "in"});
     fitted(&mut p, 101.6, true);
     assert_eq!(p["height"], 32.0);
     let mut p = json!({"height": 900.0, "height_line": [{"id": "l1"}]});
     fitted(&mut p, 100.0, true);
+    // a height from a line too, the fallback when the line cannot be read again
     assert_eq!(
         (p["height"].clone(), p["base_lift"].clone()),
-        (json!(900.0), json!(100.0))
+        (json!(800.0), json!(100.0))
     );
     // by default on feet or a riser, not on casters; the lift as `build` makes it
     assert!(keeps_height(&json!({"under": "feet"})) && !keeps_height(&json!({})));

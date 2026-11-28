@@ -235,13 +235,16 @@ fn apply(
             continue;
         };
         let entry = entry.to_string();
-        let (_, base) = edit::merge(ours, &json!({}), &design)?;
+        let (_, mut base) = edit::merge(ours, &json!({}), &design)?;
+        // off the base it was lowered for (#303): its own height back
+        let left = on_base.is_none() && base::fitted(&mut base, 0.0, false);
         match settings {
             false => todo.push((name, about, entry, base, vec![])),
             true => match settings::apply(&entry, &base, stored, on_base.is_some()) {
                 Some((params, changed)) => todo.push((name, about, entry, params, changed)),
                 // along a line: built again all the same, to read the line again
                 None if along(&base) => todo.push((name, about, entry, base, vec!["line".into()])),
+                None if left => todo.push((name, about, entry, base, vec!["height".into()])),
                 None => skipped.push(json!({"cabinet": name, "why": "already has these settings"})),
             },
         }
@@ -1420,6 +1423,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             depth_line_or_drawers(&params)?;
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
+            // off the base it was lowered for (#303): its own height back
+            if base.is_none() {
+                base::fitted(&mut params, 0.0, false);
+            }
             let mut summary = rebuild(
                 &name, &about, &entry, &params, &design, &measure, false, run,
             )?;
@@ -1609,8 +1616,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let (lift, keep) = (base::lift(&params)?, base::keeps_height(&params));
             // The worktops over these cabinets (#303): kept at their height, a cabinet under one
             // is lower by its thickness too, and the worktop is made again on the new tops.
+            // (made again also without keeping the height: the cabinets under them move)
             let mut worktops: Vec<(String, Value, Vec<String>)> = Vec::new();
-            if keep {
+            {
                 let tree = run("component.list", json!({}))?;
                 for c in tree["components"].as_array().into_iter().flatten() {
                     let Some(other) = c["name"]

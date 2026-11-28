@@ -138,23 +138,20 @@ pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f
 
 /// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
 /// `lift` mm (#303): with `keep` its overall height stays, so its height is lower by the lift;
-/// without, it gets its own height back. `base_lift` (mm) notes what was taken off, so a frame
-/// made again takes off the difference; a cabinet with Height from line reads the line less
-/// it (`lib.rs` `along_line`, #293). False when nothing changes.
+/// without (or off its base: `lift` 0), it gets its own height back. `base_lift` (mm) notes what
+/// was taken off, so a frame made again takes off the difference; a cabinet with Height from
+/// line reads the line less it (`lib.rs` `along_line`, #293). False when nothing changes.
 pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
     let was = params["base_lift"].as_f64().unwrap_or(0.0);
     let now = if keep { lift } else { 0.0 };
     if (was - now).abs() < 1e-6 {
         return false;
     }
-    if params["height_line"]
-        .as_array()
-        .is_none_or(|l| l.is_empty())
-    {
-        let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
-        let height = params["height"].as_f64().unwrap_or(0.0) + (was - now) / unit;
-        params["height"] = json!((height * 1e6).round() / 1e6);
-    }
+    // a height from a line too: the line read again overrides it, and one that cannot be read
+    // keeps this
+    let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
+    let height = params["height"].as_f64().unwrap_or(0.0) + (was - now) / unit;
+    params["height"] = json!((height * 1e6).round() / 1e6);
     params["base_lift"] = json!(now);
     true
 }

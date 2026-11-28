@@ -31,6 +31,9 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   (`base::lift`, the same as `build`'s summary) plus the thickness of a worktop that remembers it
   (`base::worktop_on`), and notes it as `base_lift` (mm) in its params, so a base made again
   takes off only the difference and one run with No gives it back; no rebuild when it is the
-  same. Height from line reads the line less `base_lift` (`along_line`, the expression
-  `<dim> - <lift> mm`), so Edit and Apply settings keep it. Those worktops are made again at the
-  end (`execute("worktop")` with their remembered values, nothing picked).
+  same; a line cabinet's numeric height too, the fallback when its line cannot be read. Height
+  from line reads the line less `base_lift` (`along_line`, the expression `<dim> - <lift> mm`),
+  so Edit and Apply settings keep it. A cabinet whose base is gone (`reached_base` none) gets its
+  height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the cabinets
+  are made again at the end, kept height or not (`execute("worktop")` with their remembered
+  values, nothing picked).

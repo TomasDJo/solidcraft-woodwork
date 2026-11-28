@@ -932,7 +932,8 @@ stands them on it:
   again lower by what the base lifts it, so its top stays where it was: a 900 mm cabinet on a
   100 mm riser becomes 800 mm with its top still at 900, ready for the worktop. Edit and Apply
   settings keep it so, a base made again with another height takes off the difference, and run
-  again with No the cabinets get their height back. A cabinet with **Height from line** reads the
+  again with No the cabinets get their height back, as does a cabinet whose base was deleted, at
+  its next Apply settings or Edit. A cabinet with **Height from line** reads the
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).

@@ -539,13 +539,19 @@ def test_height_from_a_line_on_a_base_is_floor_to_top(approval):
 def test_keeping_the_height_counts_the_worktop(approval):
     # #303: A, 900 tall, under a 38 mm worktop, then a 100 mm riser keeping the overall height:
     # the box is lower by the lift and the worktop's thickness (762), and the worktop is made
-    # again on it, its top at 900, as typed for the finished height.
+    # again on it, its top at 900, as typed for the finished height. Run again with No, both go
+    # back up.
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
         pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
         pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE,
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100, "keep_height": "no"}),
         MEASURE])
     box = boxes(results[5])
     top = box["Worktop"]
     assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
     assert top[2] == 862 and top[5] == 900, top
+    # run again with No: A gets its 900 back, its top at 1000, and the worktop goes up onto it
+    box = boxes(results[8])
+    assert box["A Side L"][5] == 1000 and box["Worktop"][2] == 1000, (box["A Side L"], box["Worktop"])
