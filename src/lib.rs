@@ -970,7 +970,8 @@ fn unit_mm(params: &Value) -> f64 {
 }
 
 /// Place: Along a line (#147). Reads the picked sketch line, edge or wall face (`line`), and
-/// with Width from line sets the width, with a Height from line pick (`height_line`) the height:
+/// with Width from line sets the width, with a Height from line pick (`height_line`) the height, with a Depth from line pick
+/// (`depth_line`) the depth:
 /// over a sketch line's driving length dimension when it has one (named first if the app named
 /// it `d<n>`), so the cabinet follows it with no rebuild; else read now, and again by Apply
 /// settings. Returns the line, the way the front faces, and what the summary says about it.
@@ -981,13 +982,17 @@ fn along_line(
 ) -> Result<(line::Line, [f64; 2], String), String> {
     let picked = params["line"][0].clone();
     let tall = params["height_line"][0].clone();
+    let deep = params["depth_line"][0].clone();
     // A command that fails ends the whole run, so a pick that is gone (Apply settings reads
     // a remembered one) is refused here, where the caller can leave the cabinet standing.
-    let bodies = match [&picked, &tall].iter().any(|p| p["body"].is_string()) {
+    let bodies = match [&picked, &tall, &deep]
+        .iter()
+        .any(|p| p["body"].is_string())
+    {
         true => body_names(run)?,
         false => Value::Null,
     };
-    for pick in [&picked, &tall].into_iter().filter(|p| !p.is_null()) {
+    for pick in [&picked, &tall, &deep].into_iter().filter(|p| !p.is_null()) {
         there(pick, design, &bodies)?;
     }
     let index = picked["index"].as_u64().unwrap_or(u64::MAX);
@@ -1050,28 +1055,41 @@ fn along_line(
             None => said.push("width read from the line".to_string()),
         }
     }
-    if !tall.is_null() {
-        let (length, dimension, sketch) = match tall["type"].as_str() {
+    // Height from line and Depth from line: a second and third pick, any direction, its length
+    // the size, over a sketch line's driving dimension.
+    for (key, what, pick) in [("height", "Height", &tall), ("depth", "Depth", &deep)] {
+        if pick.is_null() {
+            continue;
+        }
+        let (length, dimension, sketch) = match pick["type"].as_str() {
             Some("external_sketch_curve") => {
-                let sketch = run("sketch.inspect", json!({"sketch": tall["sketch"]}))?;
-                let curve = tall["id"].as_str().unwrap_or_default().to_string();
+                let sketch = run("sketch.inspect", json!({"sketch": pick["sketch"]}))?;
+                let curve = pick["id"].as_str().unwrap_or_default().to_string();
                 let (length, dimension) = line::sketch_length(&sketch, &curve)?;
                 (length, dimension, Some((sketch, curve)))
             }
             Some("edge") => {
-                let edges = run("model.edges", json!({"body": tall["body"]}))?;
-                let index = tall["index"].as_u64().unwrap_or(u64::MAX);
+                let edges = run("model.edges", json!({"body": pick["body"]}))?;
+                let index = pick["index"].as_u64().unwrap_or(u64::MAX);
                 (line::edge_length(&edges, index)?, None, None)
             }
-            _ => return Err("Height from line: pick a sketch line or an edge".into()),
+            _ => return Err(format!("{what} from line: pick a sketch line or an edge")),
         };
-        params["height"] = json!((length / scale * 1e6).round() / 1e6);
+        if key == "depth" {
+            // Drawer sizing works the depth out from the boxes' inside: one or the other.
+            check(
+                params["sizing"] != "drawer",
+                "Depth from line and Size by the drawers' inside don't go together: pick one",
+            )?;
+            params["sizing"] = json!("outside");
+        }
+        params[key] = json!((length / scale * 1e6).round() / 1e6);
         match follow(dimension, sketch, design, run)? {
             Some(name) => {
-                params["_line"]["height"] = json!(name);
-                said.push(format!("height follows {name}"));
+                params["_line"][key] = json!(name);
+                said.push(format!("{key} follows {name}"));
             }
-            None => said.push("height read from the line".to_string()),
+            None => said.push(format!("{key} read from the line")),
         }
     }
     let mut message = String::from("Placed along the line");
@@ -1118,9 +1136,10 @@ fn follow(
 }
 
 /// Place Along a line's fields, which only a cabinet placed so keeps.
-const LINE_FIELDS: [&str; 6] = [
+const LINE_FIELDS: [&str; 7] = [
     "line",
     "height_line",
+    "depth_line",
     "start_at",
     "offset",
     "faces",
@@ -1360,6 +1379,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             if changed.iter().any(|c| c == "height") {
                 params["height_line"] = json!([]);
+            }
+            if changed.iter().any(|c| c == "depth") {
+                params["depth_line"] = json!([]);
             }
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
@@ -2312,6 +2334,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 // the other field Along a line shows that has no default: none (a script that
                 // left Place out is checked with it)
                 reply["height_line"] = json!({ "default": [] });
+                reply["depth_line"] = json!({ "default": [] });
             }
             // Mode Auto, a new cabinet (`select::auto`): the Edit fields hidden, and the
             // hint says so. (The hook cannot set Mode: a reply that does is refused whole.)
