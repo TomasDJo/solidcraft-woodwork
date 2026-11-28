@@ -250,6 +250,7 @@ fn a_picked_board_names_its_base_and_fills_the_dialog() {
     assert_eq!(owner("Bench Frame front", &files), Some("Bench"));
     assert_eq!(owner("Bench 2 Block 3", &files), Some("Bench_2"));
     assert_eq!(owner("Bench 2 Caster 1", &files), Some("Bench_2"));
+    assert_eq!(owner("Bench 2 Leg 4", &files), Some("Bench_2"));
     assert_eq!(owner("Bench Side L", &files), None);
     assert_eq!(owner("Other Frame front", &files), None);
     // a cabinet called "Bench Frame" is no part of base Bench

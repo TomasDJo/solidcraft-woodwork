@@ -503,7 +503,7 @@ pub fn file(name: &str) -> String {
 }
 
 /// Which of the bases whose files are `files` (each `base/<prefix>.json`) the body `body` is a
-/// board, block or caster of: the base's prefix followed by exactly one of the names `build`
+/// board, block, caster or foot of: the base's prefix followed by exactly one of the names `build`
 /// gives (`Frame front`, `Frame cross 2`, `Block 3`, ...), so a cabinet called `Bench Frame` is
 /// not taken for base `Bench`. None for any other body.
 pub fn owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
@@ -514,9 +514,15 @@ pub fn owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         };
         ["_Frame_front", "_Frame_back", "_Frame_left", "_Frame_right"].contains(&rest)
-            || ["_Frame_cross_", "_Frame_stiffener_", "_Block_", "_Caster_"]
-                .iter()
-                .any(|head| numbered(head))
+            || [
+                "_Frame_cross_",
+                "_Frame_stiffener_",
+                "_Block_",
+                "_Caster_",
+                "_Leg_",
+            ]
+            .iter()
+            .any(|head| numbered(head))
     };
     (files.iter())
         .filter_map(|f| f.strip_prefix("base/")?.strip_suffix(".json"))
