@@ -1041,7 +1041,7 @@ fn along_line(
             let faces = run("model.faces", body)?;
             // a face: its bottom edge, found again as an edge once placed
             let index = match kind == "edge" || picked["box"].is_object() {
-                true => line::edge_index(&edges, &picked),
+                true => line::edge_index(&edges, &picked, true),
                 false => {
                     let face = picked["index"].as_u64().unwrap_or(u64::MAX);
                     line::face_bottom(&edges, &faces, face)?
@@ -1108,7 +1108,7 @@ fn along_line(
             }
             Some("edge") => {
                 let edges = run("model.edges", json!({"body": pick["body"]}))?;
-                let index = line::edge_index(&edges, pick);
+                let index = line::edge_index(&edges, pick, false);
                 let length = line::edge_length(&edges, index)?;
                 remember_place(params, &format!("{key}_line"), &edges, index);
                 (length, None, None)

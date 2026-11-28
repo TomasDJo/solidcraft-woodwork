@@ -113,11 +113,16 @@ fn a_picked_edge_is_found_again_by_its_point_not_its_index() {
         }
     }
     let pick = json!({"type": "edge", "body": "Wall", "index": 7, "point": [1000.0, 500.0, 0.0]});
-    assert_eq!(edge_index(&edges, &pick), 5);
+    assert_eq!(edge_index(&edges, &pick, true), 5);
     // no point remembered, or none through it: the index
-    assert_eq!(edge_index(&edges, &json!({"index": 7})), 7);
+    assert_eq!(edge_index(&edges, &json!({"index": 7}), true), 7);
     let away = json!({"index": 7, "point": [1000.0, 900.0, 0.0]});
-    assert_eq!(edge_index(&edges, &away), 7);
+    assert_eq!(edge_index(&edges, &away, true), 7);
+    // picked by its end, under the upright edge 9: a floor line takes the level edge, a height
+    // line the upright one
+    let corner = json!({"index": 7, "point": [0.3, 500.0, 200.0]});
+    assert_eq!(edge_index(&edges, &corner, true), 5);
+    assert_eq!(edge_index(&edges, &corner, false), 9);
 }
 
 #[test]
@@ -135,10 +140,10 @@ fn a_picked_edge_is_found_again_by_its_place_on_the_body() {
         {"index": 9, "start": [0.0, 800.0, 198.0], "end": [0.0, 800.0, 2598.0]},
     ]});
     let pick = json!({"type": "edge", "index": 5, "point": [1000.0, 500.0, 0.0], "box": place});
-    assert_eq!(edge_index(&moved, &pick), 2);
+    assert_eq!(edge_index(&moved, &pick, true), 2);
     // nothing there any more: none, so the cabinet stays where it stands
     let gone = json!({"edges": [moved["edges"][1].clone(), moved["edges"][3].clone()]});
-    assert_eq!(edge_index(&gone, &pick), u64::MAX);
+    assert_eq!(edge_index(&gone, &pick, true), u64::MAX);
 }
 
 #[test]

@@ -146,10 +146,10 @@ fn by_box(edges: &Value, place: &Value) -> Option<u64> {
 /// so the index alone finds another one. By its place on the body (`box`, from `relative`),
 /// else (picked before #325) by its picked `point`: the edge through it seen from above,
 /// nearest in height (the body may have gone up onto a base since), the one at its index on a
-/// tie, else the index. With a `box` and no edge there, none (`u64::MAX`): the caller leaves the
+/// tie (with `level`, a floor line's, level ones only), else the index. With a `box` and no edge there, none (`u64::MAX`): the caller leaves the
 /// cabinet where it stands.
 // ponytail: a pre-#325 pick on a body moved sideways falls back to the index.
-pub fn edge_index(edges: &Value, pick: &Value) -> u64 {
+pub fn edge_index(edges: &Value, pick: &Value, level: bool) -> u64 {
     if pick["box"].is_object() {
         return by_box(edges, &pick["box"]).unwrap_or(u64::MAX);
     }
@@ -165,6 +165,10 @@ pub fn edge_index(edges: &Value, pick: &Value) -> u64 {
             l if l < 1e-12 => 0.0,
             l => (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l).clamp(0.0, 1.0),
         };
+        // a floor line: level edges only, not the upright one at its end (the body went up)
+        if level && (b[2] - a[2]).abs() > 1e-6 {
+            return None;
+        }
         let flat = (a[0] + t * dx - p[0]).hypot(a[1] + t * dy - p[1]);
         let (lo, hi) = (a[2].min(b[2]), a[2].max(b[2]));
         let up = (lo - p[2]).max(p[2] - hi).max(0.0);
