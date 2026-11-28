@@ -103,6 +103,24 @@ fn an_edge_or_a_face_faces_away_from_the_wall() {
 }
 
 #[test]
+fn a_picked_edge_is_found_again_by_its_point_not_its_index() {
+    // picked as index 7 at (1000, 500, 0) before the wall was renumbered and lifted 198 mm:
+    // index 7 is now the back edge, the front bottom edge is 5 (the top one 1 is farther up)
+    let (mut edges, _) = wall();
+    for e in edges["edges"].as_array_mut().unwrap() {
+        for end in ["start", "end"] {
+            e[end][2] = json!(e[end][2].as_f64().unwrap() + 198.0);
+        }
+    }
+    let pick = json!({"type": "edge", "body": "Wall", "index": 7, "point": [1000.0, 500.0, 0.0]});
+    assert_eq!(edge_index(&edges, &pick), 5);
+    // no point remembered, or none through it: the index
+    assert_eq!(edge_index(&edges, &json!({"index": 7})), 7);
+    let away = json!({"index": 7, "point": [1000.0, 900.0, 0.0]});
+    assert_eq!(edge_index(&edges, &away), 7);
+}
+
+#[test]
 fn placed_with_its_back_on_the_line() {
     // along X, facing -Y: the back at y = 500, so the middle half the depth in front
     let line = from_sketch(&sketch([200.0, 500.0], [1400.0, 500.0], false, &[]), "l1").unwrap();

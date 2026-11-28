@@ -555,3 +555,34 @@ def test_keeping_the_height_counts_the_worktop(approval):
     # run again with No: A gets its 900 back, its top at 1000, and the worktop goes up onto it
     box = boxes(results[8])
     assert box["A Side L"][5] == 1000 and box["Worktop"][2] == 1000, (box["A Side L"], box["Worktop"])
+
+
+def test_a_turned_end_cabinet_along_a_side_stays_on_apply_settings(approval):
+    # A bench: A and B back to back along a line, C turned across their end along the bottom
+    # edge of A's Side L, a base under all three, then Apply settings. A cabinet built again
+    # renumbers its edges, so a remembered edge index can name another edge (the user's C read
+    # one inside A and B and seemed deleted): here the pick has the index of the side's front
+    # bottom edge, across it, with the point on its outer bottom one. The point finds the edge, also after the base
+    # lifted A: C stands at A's foot, across both, before and after.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    sketch = [{"command": "sketch.create", "params": {"plane": "XY", "name": "Line"}},
+              {"command": "sketch.line", "params": {"points": [[0, 0], [1400, 0]]}},
+              {"command": "sketch.finish", "params": {}}]
+    a = plugin(approval, "cabinet", {"name": "A", "width": 700, "place": "line", "line": line})
+    edges = designed(approval, NONE, [*sketch, a, {"command": "model.edges", "params": {"body": "A Side L"}}])[-1]
+    # A faces -Y, its Side L at x = 0: the outer face's bottom edge (along Y), and the front's
+    floor = [e for e in edges["edges"] if e["start"][2] == e["end"][2] == 0]
+    outer = next(e for e in floor if e["start"][0] == e["end"][0] == 0)
+    front = min((e for e in floor if e["start"][1] == e["end"][1]), key=lambda e: e["mid"][1])
+    side = [{"type": "edge", "body": "A Side L", "index": front["index"], "point": outer["mid"]}]
+    results = designed(approval, NONE, [
+        *sketch, a,
+        plugin(approval, "cabinet", {"name": "B", "width": 700, "place": "line", "line": line,
+                                     "faces": "flip", "start_at": "right"}),
+        plugin(approval, "cabinet", {"name": "C", "width": 1120, "place": "line", "line": side, "start_at": "right"}),
+        pick("A Side L", "B Side L", "C Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+        plugin(approval, "rebuild", {}), MEASURE])
+    before, after = boxes(results[8]), boxes(results[10])
+    # C faces -X, its back on x = 0, from y = -560 across both to 560, on the frame with A
+    assert before["C Side R"][:3] == [-560, -560, before["A Side L"][2]] and before["C Side L"][4] == 560, (before["C Side L"], before["C Side R"])
+    assert after["C Side L"] == before["C Side L"] and after["C Side R"] == before["C Side R"], (after["C Side L"], after["C Side R"])

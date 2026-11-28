@@ -81,6 +81,39 @@ pub fn sketch_length(sketch: &Value, curve: &str) -> Result<(f64, Option<String>
     Ok((span(a, b), dimension))
 }
 
+/// The index of a picked edge (`{index, point}`) in `model.edges` now: the edge that runs through
+/// the picked point seen from above, nearest it in height (the body may have gone up onto a base
+/// since), the one at its index on a tie. A cabinet built again renumbers its edges, so
+/// the index alone finds another one. Neither: the index.
+// ponytail: a body moved sideways since the pick falls back to the index.
+pub fn edge_index(edges: &Value, pick: &Value) -> u64 {
+    let index = pick["index"].as_u64().unwrap_or(u64::MAX);
+    let Some(p) = point(&pick["point"]) else {
+        return index;
+    };
+    // (how far from above, how far in height) from the point to an edge
+    let off = |e: &Value| {
+        let (a, b) = point(&e["start"]).zip(point(&e["end"]))?;
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let t = match dx * dx + dy * dy {
+            l if l < 1e-12 => 0.0,
+            l => (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l).clamp(0.0, 1.0),
+        };
+        let flat = (a[0] + t * dx - p[0]).hypot(a[1] + t * dy - p[1]);
+        let (lo, hi) = (a[2].min(b[2]), a[2].max(b[2]));
+        let up = (lo - p[2]).max(p[2] - hi).max(0.0);
+        (flat < 0.5).then_some(up)
+    };
+    let all = edges["edges"].as_array().into_iter().flatten();
+    let near = all
+        .filter_map(|e| Some((off(e)?, e["index"].as_u64()?)))
+        .min_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then((a.1 != index).cmp(&(b.1 != index)))
+        });
+    near.map_or(index, |(_, i)| i)
+}
+
 /// A model edge's length, by index (`model.edges` of its body).
 pub fn edge_length(edges: &Value, index: u64) -> Result<f64, String> {
     let all = edges["edges"].as_array().cloned().unwrap_or_default();

@@ -30,8 +30,10 @@ Place along a line (`src/line/`, `along_line`) and Place's Auto.
   sketch (`document.inspect`'s `sketches`) or body (`body_names`) is still in the design. A
   cabinet placed otherwise drops the line fields (`LINE_FIELDS`), so it never moves onto one. Apply settings builds every cabinet
   along a line again (`changed: ["line"]`), as only the build reads it. A width or height typed in
-  Edit turns that size's line off (`width_from_line: false`, `height_line: []`, `depth_line: []`). Edges and faces
-  are found again by index (ponytail: a cut into the wall can renumber them). Field order: Line
+  Edit turns that size's line off (`width_from_line: false`, `height_line: []`, `depth_line: []`). An edge is found again by its picked
+  `point` (`line::edge_index`: the edge through it seen from above, nearest in height, as a base lifts
+  the body; a cabinet built again renumbers its edges, and by index a turned end cabinet read an edge
+  inside the run), else by index; a face by index (ponytail: a cut into the wall can renumber it). Field order: Line
   right under Place, Height from line after Width from line, Depth from line after it. A selection sets it up (#212): the
   Cabinet hook's last block answers `place` and `line` defaults (and `height_line` and `depth_line` `[]`, the ones
   other field it shows without a default) when `line::from_selection` finds a sketch curve (from

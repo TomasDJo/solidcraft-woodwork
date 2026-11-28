@@ -250,7 +250,10 @@ fn apply(
         }
     }
     let (mut applied, mut changes, mut lines) = (Vec::new(), Map::new(), Map::new());
-    let count = todo.len();
+    // the bases made again at the end are steps too: a base (and the worktops on it) takes
+    // as long as several cabinets
+    let rebuilt = todo.len();
+    let count = rebuilt + rebased.len();
     for (i, (name, about, entry, params, changed)) in todo.into_iter().enumerate() {
         let message = format!("{name} ({} of {count})", i + 1);
         run(
@@ -277,7 +280,14 @@ fn apply(
     }
     // The bases, made again under their cabinets with what they remember (#215, #198): as Base
     // run again by its name, nothing picked, so a frame follows a resize and a line.
-    for base in &rebased {
+    let count = count.max(rebuilt + rebased.len());
+    for (i, base) in rebased.iter().enumerate() {
+        let message = format!("{base} ({} of {count})", rebuilt + i + 1);
+        let fraction = (rebuilt + i) as f64 / count as f64;
+        run(
+            "_progress",
+            json!({"fraction": fraction, "message": message}),
+        )?;
         let about = run("component.metadata", json!({"component": base}))?;
         let mut again = about["metadata"][edit::KEY]["params"].clone();
         again["name"] = json!(base);
@@ -998,7 +1008,6 @@ fn along_line(
     for pick in [&picked, &tall, &deep].into_iter().filter(|p| !p.is_null()) {
         there(pick, design, &bodies)?;
     }
-    let index = picked["index"].as_u64().unwrap_or(u64::MAX);
     let (line, sketch) = match picked["type"].as_str() {
         Some("external_sketch_curve") => {
             let sketch = run("sketch.inspect", json!({"sketch": picked["sketch"]}))?;
@@ -1011,8 +1020,8 @@ fn along_line(
             let edges = run("model.edges", body.clone())?;
             let faces = run("model.faces", body)?;
             let found = match kind {
-                "edge" => line::from_edge(&edges, &faces, index)?,
-                _ => line::from_face(&edges, &faces, index)?,
+                "edge" => line::from_edge(&edges, &faces, line::edge_index(&edges, &picked))?,
+                _ => line::from_face(&edges, &faces, picked["index"].as_u64().unwrap_or(u64::MAX))?,
             };
             (found, None)
         }
@@ -1073,7 +1082,7 @@ fn along_line(
             }
             Some("edge") => {
                 let edges = run("model.edges", json!({"body": pick["body"]}))?;
-                let index = pick["index"].as_u64().unwrap_or(u64::MAX);
+                let index = line::edge_index(&edges, pick);
                 (line::edge_length(&edges, index)?, None, None)
             }
             _ => return Err(format!("{what} from line: pick a sketch line or an edge")),
