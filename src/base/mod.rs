@@ -84,6 +84,23 @@ pub fn front(measure: &Value, name: &str) -> [f64; 2] {
     }
 }
 
+/// The kick boards' material (#302): that of the cabinet `first`'s doors, else its fronts, else
+/// its sides, from `inspect.measure`'s `measure`; only its own bodies (`select::owner`), so
+/// `Cabinet 2`'s doors are not `Cabinet`'s.
+pub fn kick_material<'a>(measure: &'a Value, first: &str) -> Option<&'a str> {
+    let own: Vec<&Value> = (measure["bodies"].as_array().into_iter().flatten())
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or_default();
+            crate::select::owner(measure, name) == Some(first)
+        })
+        .collect();
+    [" Door", " Front", " Side L"].into_iter().find_map(|part| {
+        (own.iter())
+            .filter(|b| b["name"].as_str().is_some_and(|n| n.contains(part)))
+            .find_map(|b| b["material"].as_str().filter(|m| *m != "Default"))
+    })
+}
+
 /// Whether a body is a base's caster block, `<Name> Block <n>`.
 pub fn is_block(name: &str) -> bool {
     name.rsplit_once(" Block ")

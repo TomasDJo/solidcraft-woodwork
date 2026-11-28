@@ -564,3 +564,16 @@ fn a_base_faces_away_from_its_cabinets_back() {
     );
     assert_eq!(front(&json!({"bodies": []}), "A"), [0.0, -1.0]);
 }
+
+#[test]
+fn kick_boards_take_the_first_cabinets_own_material() {
+    // `Cabinet 2`'s doors are not `Cabinet`'s: Cabinet has no doors, so its sides' Oak
+    let measure = json!({"bodies": [
+        {"name": "Cabinet Side L", "material": "Oak"},
+        {"name": "Cabinet 2 Side L", "material": "MDF"},
+        {"name": "Cabinet 2 Door 1", "material": "White melamine"},
+    ]});
+    assert_eq!(kick_material(&measure, "Cabinet"), Some("Oak"));
+    assert_eq!(kick_material(&measure, "Cabinet 2"), Some("White melamine"));
+    assert_eq!(kick_material(&measure, "Other"), None);
+}

@@ -1637,17 +1637,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let kicks: Vec<String> = (summary["kicks"].as_array().into_iter().flatten())
                 .filter_map(|k| Some(format!("{name} {}", k.as_str()?)))
                 .collect();
-            let first = &cabinets[0];
-            let of = |part: &str| {
-                (measure["bodies"].as_array().into_iter().flatten())
-                    .filter(|b| {
-                        b["name"].as_str().is_some_and(|n| {
-                            n.starts_with(&format!("{first} ")) && n.contains(part)
-                        })
-                    })
-                    .find_map(|b| b["material"].as_str().filter(|m| *m != "Default"))
-            };
-            if let Some(look) = of(" Door").or(of(" Front")).or(of(" Side L")) {
+            if let Some(look) = base::kick_material(&measure, &cabinets[0]) {
                 if !kicks.is_empty() {
                     run(
                         "material.assign",
