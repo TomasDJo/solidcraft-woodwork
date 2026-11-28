@@ -290,13 +290,32 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     }
     let mut across = [&joints[..], &extra[..]].concat();
     across.sort_by(f64::total_cmp);
-    for j in inside(1 - long, slo, shi) {
-        let edged = plans
-            .iter()
-            .filter(|p| (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0);
-        let stops: Vec<f64> = across.iter().map(|c| c - t / 2.0).collect();
+    // Boards along the frame: at each joint across it under the cabinets with that edge, and
+    // under a cabinet wider across than the spacing that straddles it (#296); and where the
+    // boards along are still more than the spacing apart, more by `stiffeners`, under such wide
+    // cabinets only. Each in pieces between the boards across, clear of the caster blocks.
+    let stops: Vec<f64> = across.iter().map(|c| c - t / 2.0).collect();
+    let lines = inside(1 - long, slo, shi);
+    let wide = |p: &&[f64; 4], j: f64| {
+        p[3 - long] - p[1 - long] > spacing && p[1 - long] < j - 1.0 && p[3 - long] > j + 1.0
+    };
+    let more = stiffeners(slo + t / 2.0, shi - t / 2.0, &lines, spacing);
+    let more = more
+        .into_iter()
+        .filter(|s| s - t / 2.0 >= slo + t + BLOCK && s + t / 2.0 <= shi - t - BLOCK);
+    let mut along: Vec<(f64, bool)> = lines
+        .iter()
+        .map(|&j| (j, true))
+        .chain(more.map(|s| (s, false)))
+        .collect();
+    along.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (j, joint) in along {
+        let under = plans.iter().filter(|p| {
+            let edged = (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0;
+            (joint && edged) || wide(p, j)
+        });
         for (a, b) in pieces(
-            edged.map(|p| (p[long], p[long + 2])),
+            under.map(|p| (p[long], p[long + 2])),
             lo + t,
             hi - t,
             &stops,
