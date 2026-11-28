@@ -1357,6 +1357,28 @@ fn strip_runners_sized_from_the_drawers_inside_leave_room_for_the_strips() {
 }
 
 #[test]
+fn a_false_back_taken_away_sets_its_parameter_to_0() {
+    // a cabinet built again with False back 0 keeps `false_back` and sets it to 0
+    let p = json!({"drawers": 2, "slide_type": "wood", "false_back": 0,
+                   "_existing": {"false_back": 120.0}});
+    let (commands, _) = build(&p).unwrap();
+    let change = commands
+        .iter()
+        .find(|c| c.0 == "parameters.change" && c.1["name"] == "Cabinet_false_back");
+    assert_eq!(change.unwrap().1["expression"], "0 mm");
+    assert!(!has(&commands, "Cabinet Drawer 1 False back"));
+}
+
+#[test]
+fn a_big_false_back_distance_still_sizes_from_the_inside() {
+    // the trial depth must not refuse it: 960 mm behind a 672 mm space
+    let mut p = json!({"drawers": 2, "slide_type": "wood", "sizing": "drawer",
+                       "drawer_width": 672, "drawer_depth": 672, "false_back": 960});
+    from_drawers(&mut p).unwrap();
+    assert!(build(&p).is_ok());
+}
+
+#[test]
 fn runner_drawers_sized_from_the_inside_in_front_of_the_false_back() {
     // #290: the asked inside depth ends at the false back's front face, so the box is deeper
     // by the false back's board and its distance from the box's back; none: as before

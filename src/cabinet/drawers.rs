@@ -102,7 +102,10 @@ pub fn build(cabinet: &Cabinet) {
         ]
     });
     // The false back's distance from the box's back (#290): a parameter while there is one.
-    let false_back = (wood.is_some() && cabinet.input.false_back > 0.0).then(|| {
+    // A cabinet that has it keeps it at 0 when the false back is taken away, so a later Edit
+    // reads 0 and not the old value.
+    let used = cabinet.input.false_back > 0.0;
+    let false_back = (wood.is_some() && (used || kit.has("false_back"))).then(|| {
         kit.parameter(
             "false_back",
             cabinet.input.false_back,
@@ -385,7 +388,7 @@ pub fn build(cabinet: &Cabinet) {
         // Runner and strip drawers (#258): a false back between the sides, as high as them, its
         // back face `false_back` (#290) in front of the box's back end: a stop line that keeps
         // the contents in the front part, as a runner drawer pulled too far tips out.
-        if let (Some(fb), true) = (&false_back, wood.is_some()) {
+        if let (Some(fb), true, true) = (&false_back, used, wood.is_some()) {
             panel(
                 &format!("{drawer} False back"),
                 [&inner_x, &format!("{y} + {box_d} - {fb} - {bt}"), &bz],

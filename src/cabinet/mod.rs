@@ -88,6 +88,8 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     let mut trial = p.clone();
     trial["depth"] = json!(1000.0 / scale);
     trial["width"] = json!(1000.0 / scale);
+    // the false back's distance is no limit on the trial: read from `p` below
+    trial["false_back"] = json!(0);
     let input = input::read(&kit, &trial)?;
     check(input.drawers > 0.0, "drawer inside size needs drawers")?;
     let [bt, _] = input.box_t;
@@ -104,8 +106,12 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     // The inside is the space before the false back (#290) when there is one, which stands its
     // thickness and `false_back` before the box's back end; else before the back board.
     let front = if input.integrated { 0.0 } else { bt };
-    let behind = if input.false_back > 0.0 {
-        bt + input.false_back
+    let false_back = match input.runner {
+        Some(_) => kit.size(p, "false_back", 120.0)?,
+        None => 0.0,
+    };
+    let behind = if false_back > 0.0 {
+        bt + false_back
     } else {
         bt
     };
