@@ -76,7 +76,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   is `Joinery::extension` (`<Prefix>_dado_depth`) longer at each end in the builder, and the
   joint is one box cut of its volume in the face board, through front to back; nothing counted;
   a corner cabinet refuses it, as its L-shaped boards, chamfer picked by point and backs would
-  all have to grow), or `finger` (#131: box cabinets, carcass only; `joints_inner` refuses it):
+  all have to grow), or `finger` (#131: box and corner cabinets, carcass only; `joints_inner` refuses it):
   `Joinery::extension` is the thickness, so the end board runs through the face board, and each
   joint is two box cuts in the overlap (`joint::finger`): `<face> finger <end>` from the second
   finger on, `<end> finger <face>` from the first, `w = run / (2*floor(run/(2*fw)) + 1)` with
