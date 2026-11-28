@@ -274,3 +274,29 @@ def test_a_selected_sketch_line_sets_place_along_it(approval):
     hand = cli([*sketch, plugin(approval, "cabinet", by_hand), MEASURE])
     assert auto[4]["result"].get("line"), auto[4]["result"]
     assert boxes(auto[-1])["A Side L"] == boxes(hand[-1])["A Side L"], (boxes(auto[-1])["A Side L"], boxes(hand[-1])["A Side L"])
+
+
+def test_a_line_is_attached_changed_and_taken_off_in_edit(approval):
+    # A is made at the origin, 600 wide. Edit: Place Along a line with Width from line puts it on
+    # the line (back on y = 500, left side at x = 200, 1200 wide); Edit with an Offset of 100
+    # (the hook starts the rest at the line it remembers) moves its side and shortens it;
+    # Place At the origin takes it off the line: it stays where it is and no longer follows it.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Wall line"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1200 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {"name": "A", "depth": 400}),
+        select("A Top"),
+        plugin(approval, "edit", {"place": "line", "line": line, "width_from_line": True, "height_line": [],
+                                  "depth_line": []}), MEASURE,
+        select("A Top"), plugin(approval, "edit", {"offset": 100, "place": "line"}), MEASURE,
+        select("A Top"), plugin(approval, "edit", {"place": "origin"}), MEASURE,
+        {"command": "parameters.change", "params": {"name": "Wall_line_l1", "expression": "1500 mm"}}, MEASURE])
+    attached, offset, off, followed = boxes(results[7]), boxes(results[10]), boxes(results[13]), boxes(results[15])
+    assert attached["A Side L"][0] == 200 and attached["A Side R"][3] == 1400, (attached["A Side L"], attached["A Side R"])
+    assert attached["A Side L"][4] == 500, attached["A Side L"]  # its back on the line
+    assert offset["A Side L"][0] == 300 and offset["A Side R"][3] == 1400, (offset["A Side L"], offset["A Side R"])
+    assert off["A Side L"][0] == 300 and off["A Side R"][3] == 1400, (off["A Side L"], off["A Side R"])
+    assert followed["A Side R"][3] == 1400, followed["A Side R"]  # no longer follows the line
