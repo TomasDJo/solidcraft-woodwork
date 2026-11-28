@@ -18,7 +18,10 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   none), every caster block into the board in front or behind it and the board across beside it.
   The row runs up the joint (`along` +Z, `run` the frame height), `joint_edge` `min(50, h/4)`,
   so two a joint. No field (the manifest budget): screws, pocket screws in timber or boards of
-  40 mm or more. The sizes and counts are the base's parameters (`<Prefix>_joint_edge`,
+  40 mm or more; the caster blocks by `INNER` (`joints_inner`): screws too, but dowels where the
+  boards take pockets, as a pocket's entry worked out from the frame's thickness would fall
+  inside a 90 mm block. A block is joined to the boards across on both its sides. A base whose
+  prefix is another component's is refused (its parameters would be that one's). The sizes and counts are the base's parameters (`<Prefix>_joint_edge`,
   `_screws`, `_pocket_screws`, ...); `lib.rs` passes the design's as `_existing`, so a base made
   again changes them instead of adding them, and leaves `_existing` out of the base's file. The
   cut list counts a base's fasteners from its `Frame front` as a cabinet's from its `Side L`.

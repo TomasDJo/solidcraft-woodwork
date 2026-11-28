@@ -736,3 +736,55 @@ fn which_boards_a_frame_joins() {
     assert_eq!(frame_method(false, 40.0), "pocket");
     assert_eq!(frame_method(true, 48.0), "pocket");
 }
+
+#[test]
+fn a_block_between_two_boards_across_is_joined_to_both() {
+    // a corner block from 201 to 291 between the left end (183..201) and a cross board at 300
+    let t = 18.0;
+    let b = |p: &str, s: [f64; 4]| (p.to_string(), s);
+    let boards = [
+        b("Frame front", [183.0, 0.0, 717.0, t]),
+        b("Frame back", [183.0, 542.0, 717.0, t]),
+        b("Frame left", [183.0, t, t, 524.0]),
+        b("Frame cross 1", [291.0, t, t, 524.0]),
+        b("Block 1", [201.0, t, 90.0, 90.0]),
+        b("Block 3", [500.0, t, 90.0, 90.0]),
+    ];
+    let joints = frame_joints(&boards, t, [183.0, 0.0, 900.0, 560.0]);
+    let of = |block: &str| {
+        let mut faces: Vec<String> = (joints.iter())
+            .filter(|j| j.1 == block)
+            .map(|j| j.0.clone())
+            .collect();
+        faces.sort();
+        faces
+    };
+    assert_eq!(
+        of("Block 1"),
+        ["Frame cross 1", "Frame front", "Frame left"]
+    );
+    // the ordinary one-sided case: beside nothing across, only the front
+    assert_eq!(of("Block 3"), ["Frame front"]);
+}
+
+#[test]
+fn a_timber_frames_blocks_are_doweled() {
+    // 38 x 89 timber: the boards by pocket screws, the 90 mm blocks by dowels (a pocket's entry
+    // from the frame's 38 mm would fall inside the block); a board frame screws both
+    let plans = [[0.0, 0.0, 600.0, 560.0]];
+    let p = json!({"name": "T", "frame_material": "timber", "timber_thickness": 38, "timber_width": 89});
+    let (commands, _) = build(&p, &plans).unwrap();
+    let names: Vec<&str> = (commands.iter())
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"T joint Frame front Frame left pocket"));
+    assert!(names.contains(&"T joint Frame front Block 1 dowels"));
+    assert!(!names
+        .iter()
+        .any(|n| n.contains("Block") && n.contains("pocket")));
+    let (commands, _) = build(&json!({"name": "B"}), &plans).unwrap();
+    let names: Vec<&str> = (commands.iter())
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"B joint Frame front Block 1 screws"));
+}

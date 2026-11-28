@@ -478,7 +478,7 @@ def test_a_wide_turned_cabinet_at_the_end_of_back_to_back_runs(approval):
 def test_the_frame_is_joined_and_counted(approval):
     # #292: under a 600 x 560 cabinet the frame's two ends go into the front and back and each
     # corner block into the boards beside it, two screws up each 70 mm joint: 12 joints, 24
-    # screws in the cut list. Timber: pocket screws instead.
+    # screws in the cut list. Timber: pocket screws at the ends, dowels into the blocks.
     bare = {"width": 600, "shelves": 0, "doors": 0}
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", **bare}),
@@ -490,4 +490,6 @@ def test_the_frame_is_joined_and_counted(approval):
     hardware = lambda i: {h["item"]: h["qty"] for h in results[i]["result"]["hardware"]}
     assert hardware(4).get("Screw, 4 x 50 mm") == 24, hardware(4)
     timber = hardware(7)
-    assert timber.get("Pocket screw, 32 mm") == 24 and "Screw, 4 x 50 mm" not in timber, timber
+    # the four end joints by pocket screws, the eight block joints by dowels
+    assert timber.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in timber, timber
+    assert sum(q for item, q in timber.items() if item.startswith("Dowel,")) == 16, timber

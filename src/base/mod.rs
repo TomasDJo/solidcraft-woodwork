@@ -5,7 +5,7 @@
 //! measures the cabinets, makes the frame, and stands the cabinets on it.
 
 use crate::fittings;
-use crate::joint::{Joinery, Joint, CARCASS};
+use crate::joint::{Joinery, Joint, CARCASS, INNER};
 use crate::kit::{check, mm, Kit};
 use crate::Commands;
 use serde_json::{json, Value};
@@ -358,12 +358,20 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     }
     // The frame's joints (#292): each board end butting into another board's face, and each
     // caster block to the boards beside it, by the cabinet joinery, numerically.
+    // A caster block (90 thick, not the frame's thickness) by `INNER`: screws through a board
+    // frame into it; dowels in timber, where a pocket's entry would fall inside the block.
     let method = frame_method(timber(&p)?.is_some(), t);
-    let mut jp = json!({"joints": method, "joint_edge": (h / 4.0).min(50.0)});
+    let blocks = if method == "screws" {
+        "screws"
+    } else {
+        "dowels"
+    };
+    let mut jp =
+        json!({"joints": method, "joints_inner": blocks, "joint_edge": (h / 4.0).min(50.0)});
     for key in ["_existing", "fastener_models"] {
         jp[key] = p[key].clone();
     }
-    let joinery = Joinery::new(&kit, &jp, (t, &mm(t)), false, false)?;
+    let joinery = Joinery::new(&kit, &jp, (t, &mm(t)), true, false)?;
     let to = |a: f64, b: f64| match long {
         0 => [mm(a), mm(b), mm(caster)],
         _ => [mm(b), mm(a), mm(caster)],
@@ -373,8 +381,13 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
         _ => [s, l, 0],
     };
     for (face, end, [a, b], [l, s]) in frame_joints(&made.borrow(), t, [lo, slo, hi, shi]) {
+        let scope = if end.contains("Block ") {
+            INNER
+        } else {
+            CARCASS
+        };
         joinery.joint(
-            CARCASS,
+            scope,
             &Joint {
                 face,
                 end,
@@ -485,9 +498,11 @@ pub fn frame_joints(
             } else if near(b + lb, shi - t) {
                 out.push(("Frame back".into(), part.clone(), [mid_a, b + lb], [0, -1]));
             }
+            // each side on its own: a block can stand between two boards across
             if let Some(face) = across_at(*a, mid_b) {
                 out.push((face, part.clone(), [*a, mid_b], [1, 0]));
-            } else if let Some(face) = across_at(a + la, mid_b) {
+            }
+            if let Some(face) = across_at(a + la, mid_b) {
                 out.push((face, part.clone(), [a + la, mid_b], [-1, 0]));
             }
         } else if near(*la, t) {

@@ -1566,6 +1566,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
             }
             let again = components.contains(&name.as_str());
+            // Its parameters (the frame joints', #292) are named after its prefix: one that is
+            // another component's (`Cart 1` and `Cart-1`) would take over that one's.
+            let prefix = kit::prefix(&name);
+            if let Some(other) =
+                (components.iter()).find(|c| **c != name && kit::prefix(c) == prefix)
+            {
+                return Err(format!(
+                    "name: `{name}` would share its parameters with `{other}`; choose another"
+                ));
+            }
             if again {
                 let about = run("component.metadata", json!({"component": name}))?;
                 let ours = &about["metadata"][edit::KEY];
@@ -1628,7 +1638,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "document.inspect",
                 json!({"bodies": false, "timeline": false}),
             )?;
-            let prefix = kit::prefix(&name);
             let keys = (joint::SIZES.iter().map(|s| s.0)).chain(joint::COUNTS);
             let existing: Map<String, Value> = keys
                 .filter_map(|key| {
