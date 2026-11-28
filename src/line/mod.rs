@@ -81,12 +81,78 @@ pub fn sketch_length(sketch: &Value, curve: &str) -> Result<(f64, Option<String>
     Ok((span(a, b), dimension))
 }
 
-/// The index of a picked edge (`{index, point}`) in `model.edges` now: the edge that runs through
-/// the picked point seen from above, nearest it in height (the body may have gone up onto a base
-/// since), the one at its index on a tie. A cabinet built again renumbers its edges, so
-/// the index alone finds another one. Neither: the index.
-// ponytail: a body moved sideways since the pick falls back to the index.
+/// The box of a body's edges (`model.edges`): its least and greatest corner.
+fn bounds(edges: &Value) -> Option<([f64; 3], [f64; 3])> {
+    let ends = (edges["edges"].as_array()?.iter())
+        .flat_map(|e| [point(&e["start"]), point(&e["end"])])
+        .flatten();
+    ends.fold(None, |b, p| {
+        let (lo, hi) = b.unwrap_or((p, p));
+        Some((
+            std::array::from_fn(|i| lo[i].min(p[i])),
+            std::array::from_fn(|i| hi[i].max(p[i])),
+        ))
+    })
+}
+
+/// A straight edge's ends and the axis it runs along, when it runs along one.
+fn axis_of(e: &Value) -> Option<([f64; 3], [f64; 3], usize)> {
+    let (a, b) = point(&e["start"]).zip(point(&e["end"]))?;
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let len = span(a, b);
+    let axis = (0..3).find(|&i| d[i].abs() > 0.999 * len && len > 1e-6)?;
+    Some((a, b, axis))
+}
+
+/// Where the edge `index` is on its body, kept with the pick so it is found again when the body
+/// is built again, made bigger or moved (#325): the axis it runs along and its middle as fractions
+/// of the body's box (a board is a box, so an edge is on two of its sides).
+pub fn relative(edges: &Value, index: u64) -> Option<Value> {
+    let all = edges["edges"].as_array()?;
+    let (a, b, axis) = axis_of(all.iter().find(|e| e["index"].as_u64() == Some(index))?)?;
+    let (lo, hi) = bounds(edges)?;
+    let at: Vec<f64> = (0..3)
+        .map(|i| match hi[i] - lo[i] {
+            s if s < 1e-9 => 0.5,
+            s => (((a[i] + b[i]) / 2.0 - lo[i]) / s * 1e6).round() / 1e6,
+        })
+        .collect();
+    Some(serde_json::json!({"axis": axis, "at": at}))
+}
+
+/// The edge a `relative` place names in the body's box now: along the same axis, on the same
+/// sides (within 1 mm), nearest the place along it. None when no edge is there.
+fn by_box(edges: &Value, place: &Value) -> Option<u64> {
+    let axis = place["axis"].as_u64()? as usize;
+    let at = point(&place["at"])?;
+    let (lo, hi) = bounds(edges)?;
+    let p: [f64; 3] = std::array::from_fn(|i| lo[i] + at[i] * (hi[i] - lo[i]));
+    let fit = |e: &Value| {
+        let (a, b, along) = axis_of(e).filter(|f| f.2 == axis)?;
+        let across = (0..3).filter(|&i| i != along).map(|i| (a[i] - p[i]).abs());
+        let across = across.fold(0.0, f64::max);
+        let (s, t) = (a[along].min(b[along]), a[along].max(b[along]));
+        let off = (s - p[along]).max(p[along] - t).max(0.0);
+        (across < 1.0).then_some((off, across, e["index"].as_u64()?))
+    };
+    let all = edges["edges"].as_array()?.iter();
+    let best = all
+        .filter_map(fit)
+        .min_by(|x, y| x.0.total_cmp(&y.0).then(x.1.total_cmp(&y.1)))?;
+    Some(best.2)
+}
+
+/// The index of a picked edge in `model.edges` now. A cabinet built again renumbers its edges,
+/// so the index alone finds another one. By its place on the body (`box`, from `relative`),
+/// else (picked before #325) by its picked `point`: the edge through it seen from above,
+/// nearest in height (the body may have gone up onto a base since), the one at its index on a
+/// tie, else the index. With a `box` and no edge there, none (`u64::MAX`): the caller leaves the
+/// cabinet where it stands.
+// ponytail: a pre-#325 pick on a body moved sideways falls back to the index.
 pub fn edge_index(edges: &Value, pick: &Value) -> u64 {
+    if pick["box"].is_object() {
+        return by_box(edges, &pick["box"]).unwrap_or(u64::MAX);
+    }
     let index = pick["index"].as_u64().unwrap_or(u64::MAX);
     let Some(p) = point(&pick["point"]) else {
         return index;
@@ -113,7 +179,6 @@ pub fn edge_index(edges: &Value, pick: &Value) -> u64 {
         });
     near.map_or(index, |(_, i)| i)
 }
-
 /// A model edge's length, by index (`model.edges` of its body).
 pub fn edge_length(edges: &Value, index: u64) -> Result<f64, String> {
     let all = edges["edges"].as_array().cloned().unwrap_or_default();
@@ -194,8 +259,9 @@ pub fn from_edge(edges: &Value, faces: &Value, index: u64) -> Result<Line, Strin
     level(a, b, toward)
 }
 
-/// A wall face by index: its bottom edge, the front away from the face.
-pub fn from_face(edges: &Value, faces: &Value, index: u64) -> Result<Line, String> {
+/// A wall face's bottom edge, by the face's index: the edge index (`from_edge` faces it away from
+/// the face).
+pub fn face_bottom(edges: &Value, faces: &Value, index: u64) -> Result<u64, String> {
     let all = faces["faces"].as_array().cloned().unwrap_or_default();
     let face = all.iter().find(|f| f["index"].as_u64() == Some(index));
     let name = face
@@ -225,7 +291,7 @@ pub fn from_face(edges: &Value, faces: &Value, index: u64) -> Result<Line, Strin
             .total_cmp(&z(q).unwrap_or(f64::MAX))
     });
     let bottom = bottom.ok_or("the face has no edges")?;
-    from_edge(edges, faces, bottom["index"].as_u64().unwrap_or(u64::MAX))
+    Ok(bottom["index"].as_u64().unwrap_or(u64::MAX))
 }
 
 /// The front, flipped if asked.

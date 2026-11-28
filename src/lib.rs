@@ -249,6 +249,15 @@ fn apply(
             },
         }
     }
+    // one along an edge or face of another body (another cabinet's) goes after the rest, so it
+    // reads that cabinet as built again
+    todo.sort_by_key(|(name, _, _, params, _)| {
+        let mine = format!("{name} ");
+        let body = |f: &str| params[f][0]["body"].as_str().map(|b| !b.starts_with(&mine));
+        ["line", "height_line", "depth_line"]
+            .iter()
+            .any(|f| body(f) == Some(true))
+    });
     let (mut applied, mut changes, mut lines) = (Vec::new(), Map::new(), Map::new());
     // the bases made again at the end are steps too: a base (and the worktops on it) takes
     // as long as several cabinets
@@ -982,6 +991,17 @@ fn unit_mm(params: &Value) -> f64 {
     }
 }
 
+/// Keeps where a picked edge (`field`'s first) is on its body (`line::relative`) and its index
+/// now, so the next read finds it also after its cabinet was built again, made bigger or moved.
+fn remember_place(params: &mut Value, field: &str, edges: &Value, index: u64) {
+    if let Some(place) = line::relative(edges, index) {
+        params[field][0]["box"] = place;
+        if params[field][0]["type"] == "edge" {
+            params[field][0]["index"] = json!(index);
+        }
+    }
+}
+
 /// Place: Along a line (#147). Reads the picked sketch line, edge or wall face (`line`), and
 /// with Width from line sets the width, with a Height from line pick (`height_line`) the height, with a Depth from line pick
 /// (`depth_line`) the depth:
@@ -1019,10 +1039,16 @@ fn along_line(
             let body = json!({"body": picked["body"]});
             let edges = run("model.edges", body.clone())?;
             let faces = run("model.faces", body)?;
-            let found = match kind {
-                "edge" => line::from_edge(&edges, &faces, line::edge_index(&edges, &picked))?,
-                _ => line::from_face(&edges, &faces, picked["index"].as_u64().unwrap_or(u64::MAX))?,
+            // a face: its bottom edge, found again as an edge once placed
+            let index = match kind == "edge" || picked["box"].is_object() {
+                true => line::edge_index(&edges, &picked),
+                false => {
+                    let face = picked["index"].as_u64().unwrap_or(u64::MAX);
+                    line::face_bottom(&edges, &faces, face)?
+                }
             };
+            let found = line::from_edge(&edges, &faces, index)?;
+            remember_place(params, "line", &edges, index);
             (found, None)
         }
         _ => {
@@ -1083,7 +1109,9 @@ fn along_line(
             Some("edge") => {
                 let edges = run("model.edges", json!({"body": pick["body"]}))?;
                 let index = line::edge_index(&edges, pick);
-                (line::edge_length(&edges, index)?, None, None)
+                let length = line::edge_length(&edges, index)?;
+                remember_place(params, &format!("{key}_line"), &edges, index);
+                (length, None, None)
             }
             _ => return Err(format!("{what} from line: pick a sketch line or an edge")),
         };
