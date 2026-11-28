@@ -894,6 +894,19 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
 }
 
 #[test]
+fn an_edit_detaches_a_size_from_its_line_only_when_it_gave_another_value() {
+    // the dialog shows 15.748 in for 15.748031: not an override; 16 in is
+    let base = json!({"depth": 15.748031});
+    assert!(!overridden(&json!({"depth": 15.748}), &base, "depth"));
+    assert!(overridden(&json!({"depth": 16.0}), &base, "depth"));
+    // a depth line with drawer sizing is refused, before the cabinet is deleted
+    let line = json!([{"type": "edge", "body": "Wall", "index": 1}]);
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "drawer"})).is_err());
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "outside"})).is_ok());
+    assert!(depth_line_or_drawers(&json!({"depth_line": [], "sizing": "drawer"})).is_ok());
+}
+
+#[test]
 fn apply_settings_says_why_a_cabinet_stayed_off_its_line() {
     // A cabinet along a line whose sketch is gone: built again where it stood, with the reason
     // in the reply's `lines` (end to end: tests/test_place.py, with the wall suppressed).

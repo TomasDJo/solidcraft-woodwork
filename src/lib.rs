@@ -1135,6 +1135,28 @@ fn follow(
     Ok(Some(name))
 }
 
+/// Whether an Edit gave a size another value, and not just the dialog's rounding of the one it
+/// showed (three decimals, so 15.748 for 15.748031 in): a size from a line is only detached by
+/// the first.
+fn overridden(params: &Value, base: &Value, key: &str) -> bool {
+    match (params[key].as_f64(), base[key].as_f64()) {
+        (Some(a), Some(b)) => (a - b).abs() > 0.0006,
+        _ => true,
+    }
+}
+
+/// Depth from line sizes the depth, Size by the drawers' inside works it out: one or the other
+/// (`along_line` says so for a new cabinet; Edit checks before it deletes the cabinet).
+fn depth_line_or_drawers(params: &Value) -> Result<(), String> {
+    let line = params["depth_line"]
+        .as_array()
+        .is_some_and(|l| !l.is_empty());
+    check(
+        !(line && params["sizing"] == "drawer"),
+        "Depth from line and Size by the drawers' inside don't go together: pick one",
+    )
+}
+
 /// Place Along a line's fields, which only a cabinet placed so keeps.
 const LINE_FIELDS: [&str; 7] = [
     "line",
@@ -1374,15 +1396,20 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // A width or height typed in Edit is the cabinet's own from now on, not the line's.
             let mut params = params;
-            if changed.iter().any(|c| c == "width") {
+            let typed =
+                |key: &str| changed.iter().any(|c| c == key) && overridden(&params, &base, key);
+            let [width, height, depth] = ["width", "height", "depth"].map(typed);
+            if width {
                 params["width_from_line"] = json!(false);
             }
-            if changed.iter().any(|c| c == "height") {
+            if height {
                 params["height_line"] = json!([]);
             }
-            if changed.iter().any(|c| c == "depth") {
+            if depth {
                 params["depth_line"] = json!([]);
             }
+            // before the component is deleted: a depth line and drawer sizing cannot go together
+            depth_line_or_drawers(&params)?;
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
             let mut summary = rebuild(
