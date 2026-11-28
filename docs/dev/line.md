@@ -10,7 +10,8 @@ Place along a line (`src/line/`, `along_line`) and Place's Auto.
   of the body (the edge's upright face by the edge's name `<face>|<face>`, its normal the front;
   a face's lowest edge). Level and along X or Y only (`line::level`). `line::place`: the origin
   half the box depth in front of the line, the left (`start_at`, seen from the front, along the
-  front turned a quarter) side at `offset`, turned by the front (0, 90, 180, -90). Width from line
+  front turned a quarter) side at `offset` from the left end (`start_at` right: its right side
+  from the right end), turned by the front (0, 90, 180, -90). Width from line
   sets `width` (and `sizing: outside`) and, over a driving dimension, `_line: {width: "<dim> -
   <offset>"}`, which `Kit::parameter_as` uses as the expression; an app-named `d<n>` is renamed
   `<Sketch>_<curve>` first (`parameters.rename`, `follow`). Step 2: `height_line` (a second pick,

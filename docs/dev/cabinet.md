@@ -236,7 +236,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   boxes, no shelves) was removed for it; a stored `kind` is ignored. No oven housing, by
   decision.
 - `cabinet::build` refuses a cabinet of more than 230 commands (the run itself takes the rest
-  of the app's 256), counting the shared hardware parameters it may have to make: a wide tall
+  of the app's 256; with hardware models on it first builds again with them off, and refuses only
+  if that also exceeds it), counting the shared hardware parameters it may have to make: a wide tall
   cabinet with many doors, shelves, pins and labels can reach it.
 - **Hinges and slides** (box cabinets, corner doors' hinges too; `src/hardware/`, holes in `cabinet::doors` and
   `cabinet::drawers`): every hole is a cylinder cut (`fittings::hole`) whose size and place
