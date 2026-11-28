@@ -1622,6 +1622,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // the toe recess and kick board go by the way the first cabinet faces (#302)
             params["_front"] = json!(base::front(&measure, &cabinets[0]));
+            // The frame's joinery sizes and counts (#292) are parameters of the base's: a base made
+            // again keeps them (`Kit`'s `_existing`, in mm).
+            let design = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": false}),
+            )?;
+            let prefix = kit::prefix(&name);
+            let keys = (joint::SIZES.iter().map(|s| s.0)).chain(joint::COUNTS);
+            let existing: Map<String, Value> = keys
+                .filter_map(|key| {
+                    let id = format!("{prefix}_{key}");
+                    let all = design["params"].as_array().into_iter().flatten();
+                    let found = all.into_iter().find(|p| p["name"] == id.as_str())?;
+                    Some((key.to_string(), found["value"].clone()))
+                })
+                .collect();
+            params["_existing"] = Value::Object(existing);
             let built = base::build(&params, &plans)?;
             let lift = built.1["lift"].as_f64().unwrap_or(0.0);
             if again {
@@ -1733,6 +1750,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let mut kept = params.clone();
             if let Some(all) = kept.as_object_mut() {
                 all.remove("selection");
+                all.remove("_existing");
                 // a timber frame's material is no choice of the field
                 if base::timber(&params)?.is_some() {
                     all.remove("material");
