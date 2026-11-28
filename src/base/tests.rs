@@ -639,3 +639,28 @@ fn a_wide_turned_cabinet_gets_a_board_along_under_its_middle() {
         "{all:?}"
     );
 }
+
+#[test]
+fn boards_along_keep_clear_of_the_blocks_and_a_riser_reserves_none() {
+    // a 100 mm timber frame: the joint line at y = 200 runs into the corner blocks; it is cut
+    // at them, so nothing overlaps
+    let p = json!({"name": "T", "frame_material": "timber", "timber_thickness": 100});
+    let plans = [
+        [0.0, 0.0, 400.0, 1000.0],
+        [400.0, 0.0, 800.0, 200.0],
+        [400.0, 200.0, 800.0, 1000.0],
+        [800.0, 0.0, 1600.0, 1000.0],
+    ];
+    let all = boxes(&build(&p, &plans).unwrap().0);
+    assert_eq!(overlapping(&all), vec![] as Vec<(String, String)>);
+    // a riser has no blocks: a 1300 x 620 cabinet on 150 mm timber, 300 spacing, gets its middle
+    // board along at y = 310
+    let p = json!({"name": "R", "under": "none", "frame_material": "timber",
+        "timber_thickness": 150, "stiffener_spacing": 300});
+    let all = boxes(&build(&p, &[[0.0, 0.0, 1300.0, 620.0]]).unwrap().0);
+    assert!(
+        all.iter()
+            .any(|b| b.0.contains(" Frame cross ") && b.1[1] == 235.0),
+        "{all:?}"
+    );
+}
