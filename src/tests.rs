@@ -1520,6 +1520,15 @@ fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
             .find(|(n, _)| args["name"] == *n)
             .map(|(_, d)| d.clone())
             .unwrap_or_default()),
+        // each file's worktop is in the design, but "Bench" (no pieces picked)
+        "component.list" => {
+            let live: Vec<Value> = (files.iter())
+                .filter_map(|(_, d)| d["name"].as_str())
+                .filter(|n| *n != "Gone")
+                .map(|n| json!({"name": n}))
+                .collect();
+            Ok(json!({"components": live}))
+        }
         _ => Ok(json!({"bodies": [], "selection": []})),
     };
     dialog("worktop", &json!({"selection": picks}), &mut run).unwrap()
@@ -1542,5 +1551,11 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
         "Bench top"
     );
     assert_eq!(worktop_hook(&files, &["A Side L"]), json!({}));
+    // a file whose worktop is gone supplies nothing
+    let gone = [(
+        "worktop/Gone.json",
+        json!({"name": "Gone", "left_overhang": 5}),
+    )];
+    assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
     assert_eq!(worktop_hook(&files, &[]), json!({}));
 }

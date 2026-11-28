@@ -1974,6 +1974,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     free
                 }
             };
+            // its saved dialog values are named after its prefix: another worktop's would be taken over
+            if let Some(other) = (components.iter()).find(|c| {
+                **c != name
+                    && worktop::file(c) == worktop::file(&name)
+                    && !old.contains(&c.to_string())
+            }) {
+                if remembered_as(other, "worktop")?.is_some() {
+                    return Err(format!(
+                        "name: `{name}` would share its saved values with `{other}`; choose another"
+                    ));
+                }
+            }
             params["name"] = json!(name);
             // A top in a sheet material is split to fit the sheet the cut list lays out (#295):
             // its size less the trim each side, in mm, as the settings are now, also
@@ -2505,8 +2517,17 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
             return Ok(json!({}));
         };
+        // only a worktop that is still in the design (a deleted or renamed one leaves its file)
+        let tree = run("component.list", json!({})).unwrap_or_default();
+        let live = |name: &str| {
+            (picked.iter()).any(|b| worktop::piece_of(b, name))
+                && (tree["components"].as_array().into_iter().flatten()).any(|c| c["name"] == name)
+        };
         let kept = run("_get_blob", json!({"name": file}));
-        return Ok(kept.map_or(json!({}), |k| worktop::fields(&k)));
+        return Ok(match kept {
+            Ok(k) if k["name"].as_str().is_some_and(live) => worktop::fields(&k),
+            _ => json!({}),
+        });
     }
     let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,

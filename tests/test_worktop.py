@@ -399,3 +399,14 @@ def test_a_picked_base_board_means_the_cabinets_on_that_base(approval):
                    plugin(approval, "worktop"), MEASURE])
     assert results[4]["result"]["cabinets"] == ["A"], results[4]
     assert "Worktop" in boxes(results[5])
+
+
+def test_two_worktops_may_not_share_their_saved_values(approval):
+    # `Bench top` and `Bench-top` have the same file name prefix: the second would take over the first's values
+    steps = [plugin(approval, "cabinet", {"name": "A"}), select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+             pick("A Top"), plugin(approval, "worktop", {"name": "Bench top"}),
+             pick("B Top"), plugin(approval, "worktop", {"name": "Bench-top"})]
+    script = ROOT / "dist" / "refused-shared-name.json"
+    script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+    done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+    assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
