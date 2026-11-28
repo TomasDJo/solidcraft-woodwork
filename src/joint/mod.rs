@@ -102,7 +102,7 @@ pub struct Joint {
     /// The way the row runs, and its length.
     pub along: [i32; 3],
     pub run: String,
-    /// One fastener in the middle, not a row: a sink base's rails, 100 mm deep.
+    /// One fastener in the middle, not a row: a top's rails (`top` rails), 100 mm deep.
     pub single: bool,
     /// The row half a pitch along, one fewer: a fixed shelf right of a divider, whose holes in
     /// the divider fall between those of the shelf on its left.

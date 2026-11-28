@@ -486,7 +486,6 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("door_hinge", "door_hinge"),
         ("door", doors),
         ("drawer", "drawers"),
-        ("sink base", "kind"),
         ("divider", "dividers"),
         ("shelf pin", "shelf_pins"),
         ("shel", "shelves"),
