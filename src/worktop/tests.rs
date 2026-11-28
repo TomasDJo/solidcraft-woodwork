@@ -1212,3 +1212,12 @@ fn dog_hole_places_carry_their_unit() {
         "{base}"
     );
 }
+
+#[test]
+fn a_piece_belongs_to_the_longest_worktop_file() {
+    let files = ["worktop/Worktop.json", "worktop/Worktop_2.json"];
+    assert_eq!(file_owner("Worktop 2", &files), Some(files[1]));
+    assert_eq!(file_owner("Worktop 1", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktop Wing Leg 2", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktops", &files), None);
+}
