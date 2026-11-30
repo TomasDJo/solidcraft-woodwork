@@ -17,7 +17,8 @@ All four must pass. CI runs them on the SolidCraft version named in `.github/wor
 Comment `/claim` on the issue before you start, and check that the bot assigned you. It refuses an
 issue someone else holds, so two people don't fix the same one. Open a draft PR with `Part of #N`
 or `Closes #N` within 72 h, or the claim lapses; once that PR is open the claim holds while it
-stays open. `/unclaim` releases an issue you no longer work on.
+gets pushes (it lapses after 14 days without one). A PR that references a free issue that way
+claims it by itself. `/unclaim` releases an issue you no longer work on.
 
 ## Pull requests
 

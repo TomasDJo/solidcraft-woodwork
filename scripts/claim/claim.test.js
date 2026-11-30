@@ -1,17 +1,18 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { decide, lapsed, run } = require('./claim.js');
+const { decide, referencedIssues, linkedPulls, recordedClaimant, lapsed, run } = require('./claim.js');
 
-const base = { body: '/claim', issueOpen: true, assignees: [], user: 'ann', canWrite: false, number: 7 };
+const base = { body: '/claim', issueOpen: true, holders: [], user: 'ann', canWrite: false, number: 7 };
 const NOW = Date.parse('2026-11-30T12:00:00Z');
-const ago = (h) => new Date(NOW - h * 3600 * 1000).toISOString();
+const H = 3600 * 1000;
+const ago = (h) => new Date(NOW - h * H).toISOString();
 const labeled = (h) => ({ event: 'labeled', label: { name: 'in progress' }, created_at: ago(h) });
-const xref = (state, full_name = 'o/r') => ({
+const said = (body, login = 'github-actions[bot]') => ({ event: 'commented', body, user: { login } });
+const xref = ({ number = 9, state = 'open', full_name = 'o/r', body = 'Closes #7', login = 'bob' } = {}) => ({
   event: 'cross-referenced',
-  source: { issue: { number: 9, state, pull_request: {}, repository: { full_name } } },
+  source: { issue: { number, state, title: 'Work', body, pull_request: {}, user: { login }, repository: { full_name } } },
 });
-const sweep = (o) => lapsed({ timeline: [], openPulls: [], repo: 'o/r', number: 7, updatedAt: ago(1), now: NOW, ...o });
 
 test('/claim on a free open issue claims it', () => {
   const d = decide(base);
@@ -24,42 +25,52 @@ test('only the exact commands count', () => {
   for (const body of ['/claim please', 'I will /claim', '/claimed', '', null]) assert.deepEqual(decide({ ...base, body }), { act: null });
 });
 
-test('/claim on a held or closed issue changes nothing', () => {
-  const held = decide({ ...base, assignees: ['bob'] });
+test('/claim on a held, covered or closed issue changes nothing', () => {
+  const held = decide({ ...base, holders: ['bob'] });
   assert.equal(held.act, null);
   assert.match(held.reply, /@bob has this one/);
-  assert.equal(decide({ ...base, assignees: ['ann'] }).act, null);
+  assert.equal(decide({ ...base, holders: ['ann'] }).act, null);
+  assert.deepEqual(decide({ ...base, coveredBy: 9 }), { act: null, reply: '#9 already covers this one.' });
   const closed = decide({ ...base, issueOpen: false });
   assert.equal(closed.act, null);
   assert.match(closed.reply, /closed/);
 });
 
-test('/unclaim by the assignee or a maintainer only', () => {
-  const un = { ...base, body: '/unclaim', assignees: ['ann'] };
+test('/unclaim by the holder or a maintainer only', () => {
+  const un = { ...base, body: '/unclaim', holders: ['ann'] };
   assert.deepEqual(decide(un), { act: 'unclaim', reply: 'Released.' });
   assert.equal(decide({ ...un, user: 'bob' }).act, null);
   assert.equal(decide({ ...un, user: 'bob', canWrite: true }).act, 'unclaim');
-  assert.equal(decide({ ...un, assignees: [] }).act, null);
+  assert.equal(decide({ ...un, holders: [] }).act, null);
 });
 
-test('the sweep releases a claim older than 72 h without an open PR', () => {
-  assert.equal(sweep({ timeline: [labeled(71)] }), false);
-  assert.equal(sweep({ timeline: [labeled(73)] }), true);
-  assert.equal(sweep({ timeline: [labeled(200), labeled(10)] }), false); // the last labelling counts
-  assert.equal(sweep({ updatedAt: ago(100) }), true); // no labelled event: the update time
+test('a pull request references issues by title or linking words, at most five', () => {
+  assert.deepEqual(referencedIssues('Worktop: units (#12)', 'Closes #7\nPart of #8\nfixes: #9\nsee #10'), [12, 7, 8, 9]);
+  assert.deepEqual(referencedIssues('', 'Not in this PR: #7'), []);
+  assert.deepEqual(referencedIssues('', 'Closes #1 #2, Fixes #3, Fixes #4, Fixes #5, Fixes #6, Fixes #7').length, 5);
 });
 
-test('an open PR holds the claim, a closed or foreign one does not', () => {
-  const old = [labeled(100)];
-  assert.equal(sweep({ timeline: [...old, xref('open')] }), false);
-  assert.equal(sweep({ timeline: [...old, xref('closed')] }), true);
-  assert.equal(sweep({ timeline: [...old, xref('open', 'x/fork')] }), true);
-  assert.equal(sweep({ timeline: old, openPulls: [{ body: 'Part of #7' }] }), false);
-  assert.equal(sweep({ timeline: old, openPulls: [{ body: 'Closes #70' }] }), true);
+test('linked pull requests are open, of this repo, and reference the issue', () => {
+  const tl = [xref({ number: 11 }), xref({ number: 9 }), xref({ number: 12, state: 'closed' }),
+    xref({ number: 13, full_name: 'x/fork' }), xref({ number: 14, body: 'see #7' }), xref({ number: 15, body: 'Closes #70' })];
+  assert.deepEqual(linkedPulls(tl, 'O/R', 7).map((p) => p.number), [9, 11]);
+});
+
+test('the recorded claimant is the bot\'s latest "Claimed by", until the label comes off', () => {
+  assert.equal(recordedClaimant([said('Claimed by @ann. Please'), said('Claimed by @eve', 'eve')]), 'ann');
+  assert.equal(recordedClaimant([said('Claimed by @ann.'), { event: 'unlabeled', label: { name: 'in progress' } }]), null);
+});
+
+test('a claim lapses 72 h after the label without a PR, 14 days after the last push with one', () => {
+  const since = NOW - 73 * H;
+  assert.equal(lapsed({ since, lastPush: null, now: NOW }), true);
+  assert.equal(lapsed({ since: NOW - 71 * H, lastPush: null, now: NOW }), false);
+  assert.equal(lapsed({ since, lastPush: NOW - 13 * 24 * H, now: NOW }), false);
+  assert.equal(lapsed({ since, lastPush: NOW - 15 * 24 * H, now: NOW }), true);
 });
 
 // A fake github-script client that records the writes.
-function fake({ issues = [], timeline = [], pulls = [], permission = 'read' } = {}) {
+function fake({ issues = [], byNumber = {}, timeline = [], permission = 'read', pushed = ago(1), refuseAssign = false } = {}) {
   const calls = [];
   const rec = (name) => async (a) => (calls.push([name, a]), { data: {} });
   const list = (data) => async () => ({ data });
@@ -68,50 +79,128 @@ function fake({ issues = [], timeline = [], pulls = [], permission = 'read' } = 
     github: {
       paginate: async (fn, a) => (await fn(a)).data,
       rest: {
-        repos: { getCollaboratorPermissionLevel: async () => ({ data: { permission } }) },
-        pulls: { list: list(pulls) },
+        repos: {
+          getCollaboratorPermissionLevel: async () => ({ data: { permission } }),
+          getCommit: async () => ({ data: { commit: { committer: { date: pushed } } } }),
+        },
+        pulls: { get: async () => ({ data: { head: { sha: 'abc' } } }) },
         issues: {
           createLabel: async () => { throw Object.assign(new Error('exists'), { status: 422 }); },
-          addAssignees: rec('assign'), addLabels: rec('label'), removeAssignees: rec('unassign'),
-          removeLabel: rec('unlabel'), createComment: rec('comment'),
+          addAssignees: refuseAssign ? async () => { throw Object.assign(new Error('no'), { status: 422 }); } : rec('assign'),
+          addLabels: rec('label'), removeAssignees: rec('unassign'), removeLabel: rec('unlabel'), createComment: rec('comment'),
           listForRepo: list(issues), listEventsForTimeline: list(timeline),
+          get: async ({ issue_number }) => {
+            if (!byNumber[issue_number]) throw Object.assign(new Error('nf'), { status: 404 });
+            return { data: byNumber[issue_number] };
+          },
         },
       },
     },
   };
 }
-const event = (body, issue = {}) => ({
-  eventName: 'issue_comment',
-  repo: { owner: 'o', repo: 'r' },
-  payload: { issue: { number: 7, state: 'open', assignees: [], ...issue }, comment: { body, user: { login: 'ann', type: 'User' } } },
+const repo = { owner: 'o', repo: 'r' };
+const names = (calls) => calls.map((c) => c[0]);
+const event = (body, issue = {}, login = 'ann') => ({
+  eventName: 'issue_comment', repo,
+  payload: { issue: { number: 7, state: 'open', assignees: [], labels: [], ...issue }, comment: { body, user: { login, type: 'User' } } },
+});
+const pullEvent = (body, { number = 20, login = 'ann', action = 'opened', changes } = {}) => ({
+  eventName: 'pull_request_target', repo,
+  payload: { action, changes, pull_request: { number, state: 'open', title: 'Work', body, user: { login, type: 'User' } } },
+});
+const sweepEvent = { eventName: 'schedule', repo };
+const issue7 = (extra = {}) => ({ number: 7, state: 'open', assignees: [], labels: [], updated_at: ago(100), ...extra });
+
+test('run: a claim labels, assigns and replies, also when assignment is refused', async () => {
+  let w = fake();
+  await run({ github: w.github, context: event('/claim') });
+  assert.deepEqual(names(w.calls), ['label', 'assign', 'comment']);
+  assert.deepEqual(w.calls[1][1].assignees, ['ann']);
+  w = fake({ refuseAssign: true });
+  await run({ github: w.github, context: event('/claim') });
+  assert.deepEqual(names(w.calls), ['label', 'comment']);
 });
 
-test('run: a claim assigns, labels (label already there) and replies', async () => {
-  const { github, calls } = fake();
-  await run({ github, context: event('/claim') });
-  assert.deepEqual(calls.map((c) => c[0]), ['assign', 'label', 'comment']);
-  assert.deepEqual(calls[0][1].assignees, ['ann']);
+test('run: a label without an assignee is held by the claimant the bot named', async () => {
+  const timeline = [labeled(5), said('Claimed by @bob. Please open a draft PR')];
+  const w = fake({ timeline });
+  const d = await run({ github: w.github, context: event('/claim', { labels: [{ name: 'in progress' }] }) });
+  assert.match(d.reply, /@bob has this one/);
+  assert.deepEqual(names(w.calls), ['comment']);
+});
+
+test('run: an open PR of someone else covers the issue', async () => {
+  const w = fake({ timeline: [xref()] });
+  const d = await run({ github: w.github, context: event('/claim') });
+  assert.equal(d.reply, '#9 already covers this one.');
 });
 
 test('run: comments on pull requests and other text are ignored', async () => {
-  const { github, calls } = fake();
-  await run({ github, context: event('/claim', { pull_request: {} }) });
-  await run({ github, context: event('thanks') });
-  assert.equal(calls.length, 0);
+  const w = fake();
+  await run({ github: w.github, context: event('/claim', { pull_request: {} }) });
+  await run({ github: w.github, context: event('thanks') });
+  assert.equal(w.calls.length, 0);
 });
 
 test('run: a maintainer releases someone else\'s claim', async () => {
-  const { github, calls } = fake({ permission: 'write' });
-  await run({ github, context: event('/unclaim', { assignees: [{ login: 'bob' }] }) });
-  assert.deepEqual(calls.map((c) => c[0]), ['unassign', 'unlabel', 'comment']);
+  const w = fake({ permission: 'write' });
+  await run({ github: w.github, context: event('/unclaim', { assignees: [{ login: 'bob' }] }) });
+  assert.deepEqual(names(w.calls), ['unassign', 'unlabel', 'comment']);
 });
 
-test('run: the sweep releases only the lapsed issue', async () => {
-  const issues = [{ number: 7, updated_at: ago(100), assignees: [{ login: 'bob' }] }];
-  const { github, calls } = fake({ issues, timeline: [labeled(100)] });
-  const released = await run({ github, context: { eventName: 'schedule', repo: { owner: 'o', repo: 'r' } }, now: NOW });
-  assert.deepEqual(released, [7]);
-  assert.match(calls.at(-1)[1].body, /lapsed/);
-  const held = fake({ issues, timeline: [labeled(100)], pulls: [{ body: 'Closes #7' }] });
-  assert.deepEqual(await run({ github: held.github, context: { eventName: 'schedule', repo: { owner: 'o', repo: 'r' } }, now: NOW }), []);
+test('run: a pull request claims the free issues it references', async () => {
+  const w = fake({ byNumber: { 7: issue7(), 8: issue7({ number: 8, state: 'closed' }) } });
+  const claimed = await run({ github: w.github, context: pullEvent('Closes #7\nPart of #8\nFixes #404') });
+  assert.deepEqual(claimed, [7]);
+  assert.deepEqual(names(w.calls), ['label', 'assign', 'comment']);
+  assert.match(w.calls[2][1].body, /^Claimed by @ann through #20\./);
+});
+
+test('run: a pull request on an issue someone else holds, or an older PR covers, is told so', async () => {
+  let w = fake({ byNumber: { 7: issue7({ assignees: [{ login: 'bob' }] }) } });
+  assert.deepEqual(await run({ github: w.github, context: pullEvent('Closes #7') }), []);
+  assert.equal(w.calls[0][1].issue_number, 20);
+  assert.match(w.calls[0][1].body, /^#7 is already claimed by @bob/);
+  w = fake({ byNumber: { 7: issue7() }, timeline: [xref({ number: 15 })] });
+  assert.deepEqual(await run({ github: w.github, context: pullEvent('Closes #7') }), []);
+  assert.match(w.calls[0][1].body, /^#15 claimed #7 first/);
+});
+
+test('run: the holder\'s own PR keeps the claim quietly; an edit counts only for issues it adds', async () => {
+  let w = fake({ byNumber: { 7: issue7({ assignees: [{ login: 'ann' }], labels: [{ name: 'in progress' }] }) } });
+  assert.deepEqual(await run({ github: w.github, context: pullEvent('Closes #7') }), []);
+  assert.equal(w.calls.length, 0);
+  w = fake({ byNumber: { 7: issue7({ assignees: [{ login: 'bob' }] }), 8: issue7({ number: 8 }) } });
+  const claimed = await run({ github: w.github, context: pullEvent('Closes #7\nCloses #8', { action: 'edited', changes: { body: { from: 'Closes #7' } } }) });
+  assert.deepEqual(claimed, [8]);
+  assert.ok(!w.calls.some((c) => /already claimed/.test(c[1].body || '')));
+});
+
+test('run: bots\' and closed pull requests claim nothing', async () => {
+  const w = fake({ byNumber: { 7: issue7() } });
+  const ev = pullEvent('Closes #7');
+  ev.payload.pull_request.user.type = 'Bot';
+  assert.deepEqual(await run({ github: w.github, context: ev }), []);
+  const closed = pullEvent('Closes #7');
+  closed.payload.pull_request.state = 'closed';
+  assert.deepEqual(await run({ github: w.github, context: closed }), []);
+  assert.equal(w.calls.length, 0);
+});
+
+test('run: the sweep releases a claim without a PR after 72 h', async () => {
+  const issues = [issue7({ assignees: [{ login: 'bob' }] })];
+  const w = fake({ issues, timeline: [labeled(100)] });
+  assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), [7]);
+  assert.deepEqual(names(w.calls), ['unassign', 'unlabel', 'comment']);
+  assert.match(w.calls[2][1].body, /no pull request referenced/);
+});
+
+test('run: the sweep keeps a claim with a recently pushed PR and releases an idle one', async () => {
+  const issues = [issue7({ assignees: [{ login: 'bob' }] })];
+  const timeline = [labeled(30 * 24), xref()];
+  let w = fake({ issues, timeline, pushed: ago(24) });
+  assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), []);
+  w = fake({ issues, timeline, pushed: ago(15 * 24) });
+  assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), [7]);
+  assert.match(w.calls.at(-1)[1].body, /nothing was pushed to its pull request for 14 days/);
 });

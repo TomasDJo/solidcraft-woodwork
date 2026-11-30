@@ -1,11 +1,17 @@
-# `/claim` and `/unclaim` on issues (CONTRIBUTING.md, "Claim an issue first"), and a daily sweep
-# that frees claims older than 72 h with no open pull request. The logic is in
-# scripts/claim/claim.js (tested in build.yml). The comment text is only compared, never run.
+# `/claim` and `/unclaim` on issues (CONTRIBUTING.md, "Claim an issue first"), after SolidCraft's
+# bot. A pull request that references an issue (`Closes #N`, `Part of #N`) claims it too. A daily
+# sweep frees claims with no open pull request after 72 h, and with one after 14 days without
+# pushes. The logic is in scripts/claim/claim.js (tested in build.yml). Comment and pull request
+# text is only matched, never run.
 name: Claim
 
 on:
   issue_comment:
     types: [created]
+  # pull_request_target so PRs from forks can label and assign. It runs the base branch's
+  # scripts/claim and only reads the PR's title, body and author; the PR's code is never checked out.
+  pull_request_target:
+    types: [opened, edited, reopened]
   schedule:
     - cron: '17 5 * * *'
   workflow_dispatch:
@@ -13,11 +19,11 @@ on:
 permissions:
   contents: read # to check out scripts/claim
   issues: write
-  pull-requests: read
+  pull-requests: write # to comment on a pull request whose issue is taken
 
 # One run at a time per issue, so two simultaneous /claim comments can't both win.
 concurrency:
-  group: claim-${{ github.event.issue.number || 'sweep' }}
+  group: claim-${{ github.event.issue.number || github.event.pull_request.number || 'sweep' }}
   cancel-in-progress: false
 
 jobs:

@@ -1,53 +1,103 @@
-// The /claim bot (.github/workflows/claim.yml, through actions/github-script). The decisions are
-// pure functions (tested in claim.test.js); run() does the GitHub calls. The comment text is only
-// compared with the two commands, never run.
+// The /claim bot (.github/workflows/claim.yml, through actions/github-script), after SolidCraft's.
+// The decisions are pure functions (tested in claim.test.js); run() does the GitHub calls.
+// Comment and pull request text is only matched against patterns, never run.
 'use strict';
 
 const LABEL = 'in progress';
-const HOURS = 72;
+const HOURS = 72; // a claim without a pull request
+const PR_IDLE_DAYS = 14; // a claim whose pull requests got no push
 const HOUR = 3600 * 1000;
+const BOT = 'github-actions[bot]';
 
 // What a comment asks for: { act, reply }. act is 'claim', 'unclaim' or null (reply only, or nothing).
-function decide({ body, issueOpen, assignees, user, canWrite, number }) {
+// holders: who has the issue (its assignees, or the recorded claimant); coveredBy: an open pull
+// request of someone else that references it.
+function decide({ body, issueOpen, holders, user, canWrite, number, coveredBy }) {
   const cmd = String(body || '').trim();
   if (cmd !== '/claim' && cmd !== '/unclaim') return { act: null };
   if (!issueOpen) return { act: null, reply: 'This issue is closed, so it cannot be claimed.' };
-  const others = assignees.filter((a) => a !== user);
+  const others = holders.filter((a) => a !== user);
   if (cmd === '/claim') {
     if (others.length) return { act: null, reply: `${others.map((a) => '@' + a).join(', ')} has this one already.` };
-    if (assignees.includes(user)) return { act: null, reply: `@${user}, you have this one already.` };
+    if (holders.includes(user)) return { act: null, reply: `@${user}, you have this one already.` };
+    if (coveredBy) return { act: null, reply: `#${coveredBy} already covers this one.` };
     return {
       act: 'claim',
       reply: `Claimed by @${user}. Please open a draft PR with \`Part of #${number}\` or \`Closes #${number}\` within ${HOURS} h; the claim lapses otherwise. \`/unclaim\` releases it.`,
     };
   }
-  if (!assignees.length) return { act: null, reply: 'Nobody has claimed this one.' };
-  if (!assignees.includes(user) && !canWrite) return { act: null, reply: `Only the assignee or a maintainer can release this, @${user}.` };
+  if (!holders.length) return { act: null, reply: 'Nobody has claimed this one.' };
+  if (!holders.includes(user) && !canWrite) return { act: null, reply: `Only the person who claimed this, or a maintainer, can release it, @${user}.` };
   return { act: 'unclaim', reply: 'Released.' };
 }
 
-// Whether a pull request's text points at issue n (`#n` not followed by a digit).
-const mentions = (text, n) => new RegExp(`#${n}(?![0-9])`).test(String(text || ''));
+// Issue numbers a pull request claims: `(#N)` in its title, and `Closes`, `Fixes`, `Resolves` or
+// `Part of` `#N` in its body. At most five, so one PR can't take the whole tracker.
+function referencedIssues(title, body) {
+  const found = new Set();
+  for (const m of String(title || '').matchAll(/(?:^|[\s(])#(\d{1,7})\b/g)) found.add(Number(m[1]));
+  const linking = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of)\s*:?\s+#(\d{1,7})\b/gi;
+  for (const m of String(body || '').matchAll(linking)) found.add(Number(m[1]));
+  return [...found].filter((n) => n > 0).slice(0, 5);
+}
 
-// The daily sweep's decision for one labelled issue: release it when the label is older than
-// 72 h and no open pull request of this repo references it (cross-reference or body link).
-function lapsed({ timeline, openPulls, repo, number, updatedAt, now }) {
-  let since = null;
-  for (const ev of timeline) if (ev.event === 'labeled' && ev.label?.name === LABEL) since = ev.created_at;
-  if (now - Date.parse(since || updatedAt) < HOURS * HOUR) return false;
-  const crossRef = timeline.some((ev) => {
+// Open pull requests of this repo that claim issue n, from its timeline's cross-references
+// (a mere mention makes one too, so the PR's text has to reference the issue).
+function linkedPulls(timeline, repo, n) {
+  const seen = new Map();
+  for (const ev of timeline) {
     const src = ev.event === 'cross-referenced' && ev.source?.issue;
-    return src && src.pull_request && src.state === 'open' && src.repository?.full_name?.toLowerCase() === repo.toLowerCase();
-  });
-  return !crossRef && !openPulls.some((p) => mentions(p.body, number));
+    if (src && src.pull_request && src.state === 'open' && src.repository?.full_name?.toLowerCase() === repo.toLowerCase() &&
+        referencedIssues(src.title, src.body).includes(n)) seen.set(src.number, src);
+  }
+  return [...seen.values()].sort((a, b) => a.number - b.number);
+}
+
+// Who the bot's latest "Claimed by @user" reply names, unless the label came off after it.
+// GitHub doesn't assign everyone, so for them this reply is the record of the claim.
+function recordedClaimant(timeline) {
+  let who = null;
+  for (const ev of timeline) {
+    if (ev.event === 'unlabeled' && ev.label?.name === LABEL) who = null;
+    const m = ev.event === 'commented' && ev.user?.login === BOT && /^Claimed by @([A-Za-z0-9-]+)/.exec(ev.body || '');
+    if (m) who = m[1];
+  }
+  return who;
+}
+
+// When the label was last added; the issue's update time if the timeline doesn't say.
+function labeledAt(timeline, updatedAt) {
+  let at = null;
+  for (const ev of timeline) if (ev.event === 'labeled' && ev.label?.name === LABEL) at = ev.created_at;
+  return Date.parse(at || updatedAt);
+}
+
+// The sweep's decision: without a pull request a claim lapses 72 h after the label; with open
+// pull requests, 14 days after the newest push to any of them (lastPush in ms, null without a PR).
+function lapsed({ since, lastPush, now }) {
+  return lastPush == null ? now - since >= HOURS * HOUR : now - lastPush >= PR_IDLE_DAYS * 24 * HOUR;
 }
 
 async function run({ github, context, now = Date.now() }) {
   const r = context.repo;
   const repo = `${r.owner}/${r.repo}`;
   const comment = (issue_number, body) => github.rest.issues.createComment({ ...r, issue_number, body });
+  const timelineOf = (issue_number) => github.paginate(github.rest.issues.listEventsForTimeline, { ...r, issue_number, per_page: 100 });
+  const logins = (issue) => (issue.assignees || []).map((a) => a.login);
+  const hasLabel = (issue) => (issue.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === LABEL);
+  // Assignees, or with nobody assigned but the label on, who the bot's reply names.
+  const holdersOf = (issue, timeline) =>
+    logins(issue).length || !hasLabel(issue) ? logins(issue) : [recordedClaimant(timeline) || 'someone'];
+  const take = async (n, user) => {
+    await github.rest.issues.createLabel({ ...r, name: LABEL, color: 'fbca04', description: 'Someone is working on this' }).catch((e) => {
+      if (e.status !== 422) throw e; // exists
+    });
+    await github.rest.issues.addLabels({ ...r, issue_number: n, labels: [LABEL] });
+    // Assignment can be refused; the label and the "Claimed by" reply still record the claim.
+    await github.rest.issues.addAssignees({ ...r, issue_number: n, assignees: [user] }).catch(() => {});
+  };
   const release = async (issue) => {
-    const assignees = (issue.assignees || []).map((a) => a.login);
+    const assignees = logins(issue);
     if (assignees.length) await github.rest.issues.removeAssignees({ ...r, issue_number: issue.number, assignees });
     await github.rest.issues.removeLabel({ ...r, issue_number: issue.number, name: LABEL }).catch((e) => {
       if (e.status !== 404) throw e;
@@ -57,46 +107,93 @@ async function run({ github, context, now = Date.now() }) {
   if (context.eventName === 'issue_comment') {
     const { issue, comment: c } = context.payload;
     if (issue.pull_request || c.user.type === 'Bot') return;
+    const cmd = String(c.body).trim();
+    if (cmd !== '/claim' && cmd !== '/unclaim') return;
     const user = c.user.login;
+    const timeline = issue.state === 'open' ? await timelineOf(issue.number) : [];
     let canWrite = false;
-    if (String(c.body).trim() === '/unclaim') {
+    if (cmd === '/unclaim') {
       const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...r, username: user });
       canWrite = ['admin', 'maintain', 'write'].includes(data.role_name || data.permission);
     }
+    const coveredBy = linkedPulls(timeline, repo, issue.number).find((p) => p.user?.login !== user)?.number;
     const d = decide({
       body: c.body,
       issueOpen: issue.state === 'open',
-      assignees: (issue.assignees || []).map((a) => a.login),
+      holders: holdersOf(issue, timeline),
       user,
       canWrite,
       number: issue.number,
+      coveredBy,
     });
-    if (d.act === 'claim') {
-      await github.rest.issues.createLabel({ ...r, name: LABEL, color: 'fbca04', description: 'Someone is working on this' }).catch((e) => {
-        if (e.status !== 422) throw e; // exists
-      });
-      await github.rest.issues.addAssignees({ ...r, issue_number: issue.number, assignees: [user] });
-      await github.rest.issues.addLabels({ ...r, issue_number: issue.number, labels: [LABEL] });
-    } else if (d.act === 'unclaim') {
-      await release(issue);
-    }
+    if (d.act === 'claim') await take(issue.number, user);
+    else if (d.act === 'unclaim') await release(issue);
     if (d.reply) await comment(issue.number, d.reply);
     return d;
   }
 
+  if (context.eventName === 'pull_request_target') {
+    // A pull request claims each open issue it references that nobody holds yet. Only its
+    // title, body and author are read; its code is never checked out.
+    const pull = context.payload.pull_request;
+    const author = pull.user?.login;
+    if (pull.state !== 'open' || !author || pull.user.type === 'Bot') return [];
+    // An edit only counts for the issues it adds, so editing the text doesn't repeat the replies.
+    const ch = context.payload.changes || {};
+    const before = context.payload.action === 'edited'
+      ? referencedIssues(ch.title ? ch.title.from : pull.title, ch.body ? ch.body.from : pull.body)
+      : [];
+    const claimed = [];
+    for (const n of referencedIssues(pull.title, pull.body)) {
+      if (n === pull.number || before.includes(n)) continue;
+      const issue = await github.rest.issues.get({ ...r, issue_number: n }).then((x) => x.data, (e) => {
+        if (e.status === 404 || e.status === 410) return null;
+        throw e;
+      });
+      if (!issue || issue.pull_request || issue.state !== 'open') continue;
+      const timeline = await timelineOf(n);
+      const holders = holdersOf(issue, timeline);
+      if (holders.includes(author)) {
+        if (!hasLabel(issue)) await take(n, author);
+        continue;
+      }
+      if (holders.length) {
+        const who = holders.map((h) => (h === 'someone' ? 'someone else' : '@' + h)).join(', ');
+        await comment(pull.number, `#${n} is already claimed by ${who}. If this PR duplicates their work, please close it or offer to help there.`);
+        continue;
+      }
+      const older = linkedPulls(timeline, repo, n).find((p) => p.number < pull.number && p.user?.login !== author);
+      if (older) {
+        await comment(pull.number, `#${older.number} claimed #${n} first (the lowest-numbered open PR wins). Please close this one or offer to help there.`);
+        continue;
+      }
+      await take(n, author);
+      await comment(n, `Claimed by @${author} through #${pull.number}. The claim lapses after ${PR_IDLE_DAYS} days without pushes.`);
+      claimed.push(n);
+    }
+    return claimed;
+  }
+
   // schedule or workflow_dispatch: the sweep.
   const issues = await github.paginate(github.rest.issues.listForRepo, { ...r, state: 'open', labels: LABEL, per_page: 100 });
-  const openPulls = await github.paginate(github.rest.pulls.list, { ...r, state: 'open', per_page: 100 });
   const released = [];
   for (const issue of issues) {
     if (issue.pull_request) continue;
-    const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, { ...r, issue_number: issue.number, per_page: 100 });
-    if (!lapsed({ timeline, openPulls, repo, number: issue.number, updatedAt: issue.updated_at, now })) continue;
+    const timeline = await timelineOf(issue.number);
+    let lastPush = null;
+    for (const pr of linkedPulls(timeline, repo, issue.number)) {
+      const { data } = await github.rest.pulls.get({ ...r, pull_number: pr.number });
+      const { data: commit } = await github.rest.repos.getCommit({ ...r, ref: data.head.sha });
+      lastPush = Math.max(lastPush ?? 0, Date.parse(commit.commit.committer.date));
+    }
+    if (!lapsed({ since: labeledAt(timeline, issue.updated_at), lastPush, now })) continue;
     await release(issue);
-    await comment(issue.number, `The claim lapsed: no pull request referenced this issue within ${HOURS} h. Anyone can \`/claim\` it now.`);
+    await comment(issue.number, lastPush == null
+      ? `The claim lapsed: no pull request referenced this issue within ${HOURS} h. Anyone can \`/claim\` it now.`
+      : `The claim lapsed: nothing was pushed to its pull request for ${PR_IDLE_DAYS} days. Anyone can \`/claim\` it now.`);
     released.push(issue.number);
   }
   return released;
 }
 
-module.exports = { LABEL, decide, lapsed, mentions, run };
+module.exports = { LABEL, decide, referencedIssues, linkedPulls, recordedClaimant, lapsed, run };
