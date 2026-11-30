@@ -72,7 +72,7 @@ test('a claim lapses 72 h after the label without a PR, 14 days after the last p
 const issue7 = (extra = {}) => ({ number: 7, state: 'open', assignees: [], labels: [], updated_at: ago(100), ...extra });
 
 // A fake github-script client that records the writes.
-function fake({ issues = [], byNumber = { 7: issue7() }, timeline = [], permission = 'read', pushed = ago(1), opened = ago(30 * 24), prComments = [], refuseAssign = false } = {}) {
+function fake({ issues = [], byNumber = { 7: issue7() }, timeline = [], permission = 'read', pushed = ago(1), opened = ago(30 * 24), suites = [], prComments = [], refuseAssign = false } = {}) {
   const calls = [];
   const rec = (name) => async (a) => (calls.push([name, a]), { data: {} });
   const list = (data) => async () => ({ data });
@@ -85,6 +85,7 @@ function fake({ issues = [], byNumber = { 7: issue7() }, timeline = [], permissi
           getCollaboratorPermissionLevel: async () => ({ data: { permission } }),
           getCommit: async () => ({ data: { commit: { committer: { date: pushed } } } }),
         },
+        checks: { listSuitesForRef: async () => ({ data: { check_suites: suites.map((h) => ({ created_at: ago(h) })) } }) },
         pulls: { get: async () => ({ data: { head: { sha: 'abc' }, created_at: opened } }) },
         issues: {
           createLabel: async () => { throw Object.assign(new Error('exists'), { status: 422 }); },
@@ -225,4 +226,15 @@ test('run: an old commit in a newly opened PR still holds the claim', async () =
   const issues = [issue7({ assignees: [{ login: 'bob' }] })];
   const w = fake({ issues, timeline: [labeled(30 * 24), xref()], pushed: ago(30 * 24), opened: ago(24) });
   assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), []);
+});
+
+test('run: the push time is the first check suite on the head, not the commit date', async () => {
+  const issues = [issue7({ assignees: [{ login: 'bob' }] })];
+  const timeline = [labeled(30 * 24), xref()];
+  // an old commit pushed yesterday to an old PR holds the claim
+  let w = fake({ issues, timeline, pushed: ago(30 * 24), suites: [24, 2] });
+  assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), []);
+  // a recent-looking commit whose first check ran 15 days ago does not
+  w = fake({ issues, timeline, pushed: ago(1), suites: [15 * 24, 1] });
+  assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), [7]);
 });

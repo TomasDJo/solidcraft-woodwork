@@ -188,10 +188,17 @@ async function run({ github, context, now = Date.now() }) {
     let lastPush = null;
     for (const pr of linkedPulls(timeline, repo, issue.number)) {
       const { data } = await github.rest.pulls.get({ ...r, pull_number: pr.number });
-      const { data: commit } = await github.rest.repos.getCommit({ ...r, ref: data.head.sha });
-      // ponytail: the head commit's date, or the PR's opening if later (an old commit in a new PR);
-      // pushing an old commit to an existing PR doesn't count. Push events would need storage.
-      lastPush = Math.max(lastPush ?? 0, Date.parse(commit.commit.committer.date), Date.parse(data.created_at));
+      // When the head was pushed: when the first check suite ran on it (a commit's own date can be
+      // older). Without one, the later of the commit's date and the PR's opening.
+      const { data: checks } = await github.rest.checks.listSuitesForRef({ ...r, ref: data.head.sha, per_page: 100 });
+      const suites = (checks.check_suites || []).map((s) => Date.parse(s.created_at)).filter((t) => t > 0);
+      let pushed;
+      if (suites.length) pushed = Math.min(...suites);
+      else {
+        const { data: commit } = await github.rest.repos.getCommit({ ...r, ref: data.head.sha });
+        pushed = Math.max(Date.parse(commit.commit.committer.date), Date.parse(data.created_at));
+      }
+      lastPush = Math.max(lastPush ?? 0, pushed);
     }
     if (!lapsed({ since: labeledAt(timeline, issue.updated_at), lastPush, now })) continue;
     await release(issue);

@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read # to check out scripts/claim
+  checks: read # when a pull request's head was pushed (its first check suite)
   issues: write
   pull-requests: write # to comment on a pull request whose issue is taken
 
