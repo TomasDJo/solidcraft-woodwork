@@ -1,5 +1,8 @@
 # Contributing
 
+Using an AI agent? Point it at `AGENTS.md`: the hard rules, and skills in `.agents/skills/` for
+claiming an issue, the PR, review and tests.
+
 ## Build and test
 
 You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python 3 and the SolidCraft CLI
