@@ -50,7 +50,7 @@ Cut list effect.
 - **One feature.** Two features in one text are two issues.
 - **Platform limits checked** (`docs/dev/plugin-platform.md`): no list fields, no stored values
   in dialogs, plugin storage holds only Woodwork settings (a cabinet remembers through component
-  metadata), 256 commands and 30 s per run, 64 KiB packed manifest. A spec that needs more says
+  metadata), 256 commands and 30 s per run (job entries excepted), 64 KiB packed manifest. A spec that needs more says
   how it gets around it, or links the upstream SolidCraft issue that asks for it.
 - **Words match the plugin**: the field titles and body names the dialog and cut list use.
 - **The title says the behaviour**, not the topic: "Back rails: two 100 mm rails instead of a

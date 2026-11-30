@@ -9,33 +9,45 @@ Woodwork targets the latest SolidCraft release (the minimum is in `README.md`'s 
 the roadmap.
 
 ## Start here
-Pick an open issue, check nobody holds it, and comment `/claim` on it before you start:
-`.agents/skills/woodwork-contributing/SKILL.md`. One issue, one branch, one PR into `develop`.
+Claim an issue before working on it: comment `/claim`, check that the bot assigned you, and
+don't work on an issue someone else holds (`.agents/skills/woodwork-contributing/SKILL.md`).
+One issue, one branch, one PR into `develop`. PRs are squash-merged into `develop`; `main` only
+takes `develop` at a release, and release tags are on `main`.
 
 ## Hard rules (what enforces each)
 - PRs go into `develop`, never `main`; one PR per issue, no stacked chains: PR checks
   (`.github/workflows/pr-checks.yml`).
 - The PR body has `Closes #N` (or `Fixes`, `Part of`, `Refs`) or `No issue: <reason>`, and a
   screenshot or `No picture: <reason>` when it touches `plugin.json` or `src/`: PR checks.
+- PR title: `Area: what the user now gets`, plain words, no issue number (the merge adds it),
+  no `feat:`/`fix:`: review, CodeRabbit's title check.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `python build.py` pass:
-  CI (`.github/workflows/build.yml`).
+  CI (`.github/workflows/build.yml`; a PR that changes only files the build doesn't read, listed
+  in its `changes` job, skips it).
 - Every fix and every function has a test that fails without it (unit test in the module's
-  `tests.rs`, a `tests/test_*.py` case when it shows in real geometry):
-  `.agents/skills/woodwork-tests/SKILL.md`, CodeRabbit's "Test for the change".
+  `tests.rs`, a case in the area's existing `tests/test_<function>.py` when it shows in real
+  geometry, never a file per bug): `.agents/skills/woodwork-tests/SKILL.md`, CodeRabbit's
+  "Test for the change".
 - A change a user sees updates `docs/usage.md` in the same PR (and `README.md`'s list for a new
   function); the area's `docs/dev/*.md` too: CodeRabbit's "Docs updated".
 - The manifest stays within what the app's dialog can draw, packed under 64 KiB, every help link
   to a real heading: `tests/test_manifest.py` (`docs/dev/plugin-platform.md`).
 - Every length sent to the app carries its unit (`"582 mm"`); a bare number is read in the
   design's unit. Only `occurrence.move`'s `translate` and a joint's `point` take plain mm: review.
-- No `unwrap`, `expect` or `panic` where user input or an app reply can reach; return an `Err`
-  the user can act on: review.
+- Never crash: no `unwrap`, `expect` or `panic` in `src/` outside tests; return an `Err` with a
+  message naming the fix: review, CodeRabbit.
 - No new dependencies (only `serde_json` and `wit-bindgen`); no abstractions for one use. A
   deliberate shortcut gets a `ponytail:` comment naming its limit: review.
 - No backwards compatibility yet: older designs may need rebuilding, no migration code unless
   the issue asks for it.
-- Versions: never bump them in a PR; the maintainer releases.
-- Don't merge your own PR, and don't push to `develop` or `main`.
+- Versions and releases are the maintainer's: never bump a version in a PR.
+- Don't merge or label your own PR, and don't push to `develop` or `main`.
+- Every skill folder has a `SKILL.md` with `name` and `description`, routed below: PR checks.
+
+## Done
+You own the PR until it is green, then stop. Done is: `python build.py`, fmt and clippy green;
+PR checks green; every CodeRabbit thread answered; the body has the issue line and the picture
+line; `docs/usage.md` updated for a visible change. Report it as "open, not merged".
 
 ## Design rules
 - **Cabinets are parametric.** Sizes are design parameters `<Prefix>_width` etc.
@@ -68,8 +80,8 @@ Needs Rust with `wasm32-unknown-unknown`, `wasm-tools`, Python 3 and `solidcraft
 
 ## Docs index
 Read only the `docs/dev` file for the area you change; update it in the same PR.
-- Plugin manifest, dialogs, conditions, hooks, preview, selection, run limits (256 commands,
-  30 s, 64 KiB manifest), storage: `docs/dev/plugin-platform.md`
+- Plugin manifest, dialogs, conditions, hooks, preview, selection, run limits (256 commands
+  and 30 s, job entries excepted; 64 KiB manifest), storage (Woodwork settings only): `docs/dev/plugin-platform.md`
 - Settings, Apply settings, Edit: `docs/dev/settings.md`
 - Box cabinet (fronts, drawers, hinges, joinery, plinth, wall mount; what a cabinet
   remembers): `docs/dev/cabinet.md`
@@ -91,3 +103,4 @@ Skills live in `.agents/skills/` (`.claude/skills` is a symlink to it; on Window
 | `.agents/skills/woodwork-issues/SKILL.md` | writing or rewriting an issue |
 | `.agents/skills/woodwork-review-loop/SKILL.md` | after a push: CI, CodeRabbit, review |
 | `.agents/skills/woodwork-tests/SKILL.md` | writing or running tests |
+| `.agents/skills/woodwork-takeover/SKILL.md` | finishing someone else's PR |

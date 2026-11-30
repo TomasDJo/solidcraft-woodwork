@@ -12,9 +12,10 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   `gh issue list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"` and
   `gh pr list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"`.
   If someone has it, comment on their issue or PR instead of starting a second one.
-- **Claim the issue:** comment exactly `/claim` on it. The bot assigns you and labels it
-  `in progress`, or says who holds it. A claim lapses after 72 h without a PR that references
-  the issue. `/unclaim` gives it back. Don't start on an issue someone else holds.
+- **Claim the issue:** comment exactly `/claim` on it and check that the bot assigned you (it
+  labels it `in progress`, or says who holds it). Open a PR with `Closes #N` or `Part of #N`
+  within 72 h or the claim lapses; with the PR open it lapses after 14 days without a push.
+  `/unclaim` gives it back. Don't start on an issue someone else holds.
 - An issue with open questions (label `question`) is not ready: ask on the issue, don't guess.
 - Read the issue's "Where" files and the area's `docs/dev/*.md` before writing code.
 
@@ -28,9 +29,10 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
 - Don't bump versions.
 
 ## The pull request
-- Base `develop`. Title: `Area: what the user now gets, in plain words`, present tense, the issue
-  number at the end, e.g. `Drawers: the slide sits at the bottom, the middle or the top of the box side (#279)`.
-  Area is what a user recognises (Cabinet, Drawers, Worktop, Cut list, Base, Edit, CI, Docs).
+- Base `develop`. Title: `Area: what the user now gets, in plain words`, present tense, e.g.
+  `Drawers: the slide sits at the bottom, the middle or the top of the box side`. Area is what a
+  user recognises (Cabinet, Drawers, Worktop, Cut list, Base, Edit, CI, Docs). No issue number
+  (the squash merge adds it), no `feat:`/`fix:`, no emoji.
 - Body: fill in `.github/pull_request_template.md`.
   - Change: the problem as a user meets it, then what they see now. Not a list of functions.
   - Validation: what you ran and what came out (measured sizes for geometry).
