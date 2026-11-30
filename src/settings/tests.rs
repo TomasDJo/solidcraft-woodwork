@@ -147,6 +147,31 @@ fn design_fills_new_cabinets_from_the_settings() {
 }
 
 #[test]
+fn the_slide_position_is_design_wide_and_applied_to_the_cabinets() {
+    // #279: where the slide sits on the drawer box's side (bottom, middle, top): a design-wide
+    // setting, so a new cabinet takes it and remembers it, and Apply settings gives it to the
+    // cabinets made before.
+    let stored = json!({"document": {"settings": {"slide_position": "bottom"}}});
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["slide_position"], "bottom");
+    // nothing stored: the middle of the side, as before
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &json!({}));
+    assert_eq!(p["slide_position"], "middle");
+    // a corner cabinet has no drawers
+    let mut p = json!({});
+    design("corner", &mut p, &stored);
+    assert!(p.get("slide_position").is_none(), "{p}");
+    // Apply settings gives a cabinet made with another one the setting
+    let mut built = json!({"units": "mm"});
+    design("cabinet", &mut built, &json!({}));
+    let (p, changed) = apply("cabinet", &built, &stored, false).unwrap();
+    assert_eq!(p["slide_position"], "bottom");
+    assert_eq!(changed, ["slide_position"]);
+}
+
+#[test]
 fn patch_leaves_out_numbers_as_stored_or_default() {
     let stored = json!({"document": {"settings": {"plinth": 100}}});
     let params = json!({"units": "in", "plinth": 3.937008, "reveal": 2, "thickness": 0.75});
@@ -340,6 +365,49 @@ fn apply_follows_changed_defaults_and_keeps_what_was_chosen() {
 }
 
 #[test]
+fn apply_reports_no_change_for_a_cabinet_with_finger_joints() {
+    // A cabinet with finger joints: the width is a mode, 0 as wide as the boards are thick
+    // (#333). Nothing changed: nothing is reported.
+    let stored = json!({"document": {"settings": {"joints": "finger"}}});
+    let mut built = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut built, &stored);
+    // what `edit::merge` reads from the design: the auto, so the mode is 0
+    assert_eq!(built["finger_width"], 0.0);
+    assert!(
+        apply("cabinet", &built, &stored, false).is_none(),
+        "nothing changed"
+    );
+    // a width that changed is applied and reported
+    let wider = json!({"document": {"settings": {"joints": "finger", "finger_width": 30}}});
+    let (p, changed) = apply("cabinet", &built, &wider, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 30.0);
+}
+
+#[test]
+fn apply_reports_a_finger_width_that_goes_to_auto_and_back() {
+    // The auto and a fixed width are different choices, though the same width today: a
+    // cabinet fixed at the boards' thickness goes back to the auto, and an auto one to a
+    // fixed width of the same 18 mm (#333). Both are reported and applied.
+    let stored = json!({"document": {"settings": {"joints": "finger"}}});
+    let mut built = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut built, &stored);
+    // the width fixed at the boards' thickness
+    built["finger_width"] = json!(18.0);
+    let auto = json!({"document": {"settings": {"joints": "finger", "finger_width": 0}}});
+    let (p, changed) = apply("cabinet", &built, &auto, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 0.0);
+    // and the other way round: the auto to a fixed width of the same 18 mm
+    let mut auto = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut auto, &stored);
+    let fixed = json!({"document": {"settings": {"joints": "finger", "finger_width": 18}}});
+    let (p, changed) = apply("cabinet", &auto, &fixed, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 18.0);
+}
+
+#[test]
 fn apply_takes_the_hardware_models_both_ways() {
     let mut built = json!({"units": "mm", "plinth": 0.0});
     design("cabinet", &mut built, &json!({}));
@@ -517,28 +585,70 @@ fn apply_gives_no_plinth_to_a_cabinet_on_a_base() {
 }
 
 #[test]
-fn the_worktop_stock_settings_inch_bounds_fit_their_dialog_fields() {
+fn the_value_the_hook_shows_can_be_saved_again() {
+    // The hook shows a length with six decimals in the design's unit, so the value that comes
+    // back is a hair under the bound it was shown at: it has to be taken as the bound (#323).
+    let stored = json!({"document": {"settings": {"units": "in", "strip_thickness": 6}}});
+    let shown = fields("settings-drawers", &json!({}), &stored);
+    let shown = shown["strip_thickness"]["default"].as_f64().expect("shown");
+    assert_eq!(shown, 0.23622);
+    // saving it again is not refused, and the setting keeps its 6 mm
+    let patched = patch(&json!({"strip_thickness": shown}), &stored).unwrap();
+    assert_eq!(patched, json!({"settings": {}}));
+    // and it is stored as the bound it is, not as the value off it
+    let nothing = json!({"document": {"settings": {"units": "in"}}});
+    let patched = patch(&json!({"strip_thickness": shown}), &nothing).unwrap();
+    assert_eq!(patched, json!({"settings": {"strip_thickness": 6.0}}));
+    // a value under the bound by more than the tolerance is still refused
+    let error = patch(&json!({"strip_thickness": 0.23}), &stored).unwrap_err();
+    assert!(error.contains("strip_thickness"), "{error}");
+    // a mm design keeps its bound
+    let error = patch(&json!({"units": "mm", "strip_thickness": 5.999}), &stored).unwrap_err();
+    assert!(error.contains("strip_thickness"), "{error}");
+    // the same at the top of a range
+    let stored = json!({"document": {"settings": {"units": "in", "thickness": 50}}});
+    let shown = fields("settings-general", &json!({"units": "in"}), &stored);
+    let shown = shown["thickness"]["default"].as_f64().expect("shown");
+    assert_eq!(shown, 1.968504);
+    let patched = patch(&json!({"units": "in", "thickness": shown}), &stored).unwrap();
+    assert_eq!(patched, json!({"settings": {}}));
+}
+
+#[test]
+fn the_settings_inch_bounds_fit_their_dialog_fields() {
     // The hook answers a stored length in the dialog's unit; in inches its least must still
     // pass the field's minimum, or a required field refuses its own default.
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     for (key, _, def, _) in table() {
-        // ponytail: the worktop's only; strip_thickness (6 mm, minimum 0.25 in) does not pass yet
         let Def::Length(_, min, max) = def else {
             continue;
         };
-        if !key.starts_with("worktop_") {
-            continue;
-        }
         let field = (entries.iter())
             .filter(|e| e["name"].as_str().unwrap_or("").starts_with("settings-"))
             .find_map(|e| e["input_schema"]["properties"].get(key));
         let Some(field) = field else { continue };
-        let lowest = field["minimum"].as_f64().unwrap_or(f64::NEG_INFINITY);
-        assert!(
-            lowest <= min / 25.4 + 1e-9,
-            "{key}: minimum {lowest} above {min} mm in inches"
-        );
+        // ponytail: these keep their minimum rounded up to the design's unit, a hair over their
+        // least in inches, so an inch design cannot set it exactly (`known-limits.md`); their
+        // maximum is checked as every other length's. Every other length's minimum is checked
+        // below, so a new one has to be classified here.
+        if !matches!(
+            key,
+            "grip_gap"
+                | "joint_spacing"
+                | "joint_edge"
+                | "dowel_d"
+                | "dowel_length"
+                | "dado_depth"
+                | "cam_d"
+                | "cam_bolt"
+        ) {
+            let lowest = field["minimum"].as_f64().unwrap_or(f64::NEG_INFINITY);
+            assert!(
+                lowest <= min / 25.4 + 1e-9,
+                "{key}: minimum {lowest} above {min} mm in inches"
+            );
+        }
         let highest = field["maximum"].as_f64().unwrap_or(f64::INFINITY);
         assert!(
             highest >= max - 1e-9,

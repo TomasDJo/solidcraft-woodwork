@@ -39,11 +39,13 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   draws them as drag fields kept within their bounds, and `settings::patch` leaves out a value
   equal to the stored one (or the default), as the hook fills omitted keys for scripts too.
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
-  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`
+  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
+  `slide_position` (#279: where the slide sits on the drawer box's side)
   are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default, lengths in its `units`; only keys absent, as
-  the unit tests give them; a corner skips `joints_inner` and `slide_type` and takes dowels for
-  a stored dado), so `make` remembers them and Edit rebuilds from those, not from the settings.
+  the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
+  and takes dowels for a stored dado), so `make` remembers them and Edit rebuilds from those,
+  not from the settings.
   Over `plugin.run` and the tools they cannot be passed (undeclared, refused on an entry with
   conditions): a script runs the settings' section entries first. The Settings dialog's choices keep `keep` (the
   test helper sends schema defaults) but the hook answers the stored value or the default, so
@@ -62,7 +64,18 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); a worktop's
   `worktop_material`, `worktop_thickness`, `worktop_stock_depth`, `worktop_stock_length` (its `material`, `thickness`, `stock_depth`, `stock_length`; a worktop made
   again keeps its remembered ones). `settings::table` is the one list: key, the entry's field,
-  `Def` (choice, length, mm number with bounds) and `To` (who takes it). Cabinet and Corner keep
+  `Def` (choice, length, mm number with bounds) and `To` (who takes it). A length's field in
+  the dialog shows its bounds in the design's unit: its maximum is the most the setting allows
+  in mm and its minimum should be the least it allows in inches, so an inch design can set both.
+  Most lengths have a minimum at or below their least in inches, so their least can be set: the
+  worktop's stock (#315) and the strip runners' thickness (#323) among them. The grip gap and
+  seven of the joinery sizes do not: their minimum is rounded up to the design's unit, a hair
+  over their least in inches, so an inch design cannot set it exactly (see `known-limits.md`).
+  A length's value comes back from the dialog as it was shown, with six decimals in the design's
+  unit, so it can be a hair under the bound it was shown at: `settings::patch` takes such a value
+  as the bound (`SHOWN_DECIMAL`, the last decimal of the design's unit), and a value further under
+  it is still refused, so the bound stays what the setting allows (#323).
+  Cabinet and Corner keep
   `plinth` as `yes`/`no` (`design` makes it the settings' height or 0; Match selected still
   takes the selected cabinet's in `Kit`); Edit's `plinth` is `keep`/`yes`/`no`
   (`settings::edit_plinth` before `merge`: Yes keeps a plinth the cabinet has, else the settings'
@@ -99,7 +112,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
   mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`). What is design-wide (joinery,
-  hardware, hinge opening, slide type, thickness, reveal, plinth height and set-back) is Woodwork
+  hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into
   Settings, Rebuild cabinets and the setting back). Every field is required with a default and
   the hook starts each at the cabinet's value, so a run left as shown builds nothing
@@ -141,10 +154,18 @@ long as several cabinets) that the guest's `run` turns into `control.progress`. 
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type
-and set-back too, so it is skipped when nothing else differs.
+and set-back too, so it is skipped when nothing else differs. The finger width is a mode, not a
+width: 0 is "as wide as the boards are thick", a number a width of its own, and the two are
+different choices though the same width today, so Apply settings tells them apart and a change
+between them is reported and applied (#333). The mode is read from the design parameter's
+expression (`<Prefix>_thickness` is the auto): a parameter written by hand that means the
+thickness in another way is classified as a fixed width, not as the auto. Apply settings
+treats it as one: a change to the auto is reported and applied, and the parameter is given
+the thickness's expression. Until then the parameter keeps its own expression, and it follows
+the thickness as that expression says.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):
 material, thickness, reveal, joinery and its sizes, hardware models, hinge angle, slide type,
-fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a
+slide position, fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a
 plinth). Per cabinet with a Settings default (`settings::PER_CABINET`): plinth Yes/No (by its
 height), plinth type, handles, handle position, fronts, back, labels: it follows the new setting
 only when the cabinet's value equals the default it was made with, which it remembers as
