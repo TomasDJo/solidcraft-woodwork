@@ -1,0 +1,39 @@
+# `/claim` and `/unclaim` on issues (CONTRIBUTING.md, "Claim an issue first"), and a daily sweep
+# that frees claims older than 72 h with no open pull request. The logic is in
+# scripts/claim/claim.js (tested in build.yml). The comment text is only compared, never run.
+name: Claim
+
+on:
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read # to check out scripts/claim
+  issues: write
+  pull-requests: read
+
+# One run at a time per issue, so two simultaneous /claim comments can't both win.
+concurrency:
+  group: claim-${{ github.event.issue.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (!github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
+      (contains(github.event.comment.body, '/claim') || contains(github.event.comment.body, '/unclaim')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/claim
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const result = await require('./scripts/claim/claim.js').run({ github, context });
+            core.info(JSON.stringify(result ?? null));
