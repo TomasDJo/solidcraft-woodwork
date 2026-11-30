@@ -11,6 +11,7 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// The sizes that are design parameters: on an edit they are read from the design, where the
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
+/// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
 const SIZES: [&str; 35] = [
     "width",
     "height",
@@ -390,6 +391,17 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Whether two sizes are the same to what the Edit dialog shows: it rounds them to 1e-4 of
+/// the cabinet's unit, so an inch design's height comes back a little different from the
+/// design's (#332). Its own tolerance, not `same`'s: that one is for values, and a size the
+/// user left as it is comes back rounded.
+fn same_size(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-4,
+        _ => same(a, b),
+    }
+}
+
 /// The values in which merged `params` differ from `base` (`merge` with no changes): an Edit
 /// that changes none is not built again.
 pub fn changed(params: &Value, base: &Value) -> Vec<String> {
@@ -399,7 +411,7 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| *k != "_existing")
+        .filter(|k| *k != "_existing" && *k != "_run")
         .collect();
     keys.sort();
     keys.dedup();
@@ -423,6 +435,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "selection",
         "_match",
         "_existing",
+        "_run",
         "mode",
         "_line",
     ] {
@@ -455,6 +468,10 @@ pub fn merge(
     };
     let prefix = kit::prefix(params["name"].as_str().unwrap_or_default());
     let mut existing = Map::new();
+    let mut run = Map::new();
+    // the height the design has, and the expression it has it by
+    let mut designed = Value::Null;
+    let mut expression = None;
     for key in SIZES {
         let id = format!("{prefix}_{key}");
         let all = design["params"].as_array().into_iter().flatten();
@@ -462,8 +479,26 @@ pub fn merge(
         if let Some(mm) = found.and_then(|p| p["value"].as_f64()) {
             // the reveal is a mm field whatever the cabinet's unit
             let scale = if key == "reveal" { 1.0 } else { scale };
+            // The finger width of 0 is "as wide as the boards are thick": the parameter is
+            // then the thickness, not a width of its own (#333). Its expression says which
+            // it is: the auto and a width of the same size are different choices.
+            // ponytail: the mode is read from the expression's text: a parameter written by
+            // hand that means the thickness in another way is classified as a fixed width,
+            // though it keeps its own expression and follows the thickness as that says
+            let mm = match key {
+                "finger_width"
+                    if found.is_some_and(|p| p["expression"] == format!("{prefix}_thickness")) =>
+                {
+                    0.0
+                }
+                _ => mm,
+            };
             params.insert(key.into(), json!((mm / scale * 1e6).round() / 1e6));
             existing.insert(key.into(), json!(mm));
+        }
+        if key == "height" {
+            designed = params.get("height").cloned().unwrap_or_default();
+            expression = found.and_then(|p| p["expression"].as_str());
         }
     }
     // The fastener counts only tell `Kit` that the cabinet has them (`joint::COUNTS`).
@@ -547,7 +582,27 @@ pub fn merge(
         };
         params.insert("joints".into(), json!(joints));
     }
+    // The run's shared parameter the height follows (#137, #332): the design's expression names
+    // it, so a cabinet of a run keeps following it when a base lowers the height. Not when the
+    // height was given another value (Edit): that cabinet leaves the run, as it does today.
+    // ponytail: the run's owner leaves the run when a base lowers its height: its parameter is
+    // the line's expression, so the group's parameter drives the matched members only.
+    if let Some(expression) = expression {
+        let lift = params
+            .get("base_lift")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let height = params.get("height").cloned().unwrap_or_default();
+        if same_size(&height, &designed) {
+            if let Some(group) = kit::group(expression, design, lift) {
+                run.insert("height".into(), json!(group));
+            }
+        }
+    }
     params.insert("_existing".into(), Value::Object(existing));
+    if !run.is_empty() {
+        params.insert("_run".into(), Value::Object(run));
+    }
     Ok((entry.into(), Value::Object(params)))
 }
 

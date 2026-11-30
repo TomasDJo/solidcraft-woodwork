@@ -255,7 +255,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   higher as the strip needs to clear what is below it (the box's top stays where it was), and the
   box stands the strip's thickness plus 1 mm of play clear of each side. **Strip thickness**
   (6 to 30 mm) and **Strip height** (10 to 60 mm) in Woodwork settings' Drawers set them for new
-  cabinets. After that they are the parameters `Name_strip_thickness` and `Name_strip_height`,
+  cabinets, in the design's unit (in inches the strip's thickness starts at 0.23 in, so 6 mm can
+  be set). After that they are the parameters `Name_strip_thickness` and `Name_strip_height`,
   next to `Name_runner_play` (less than the strip's thickness). The strips are boards in the cut list, and no slides are counted. Their
   screw holes are not drilled.
 
@@ -632,7 +633,16 @@ the group.
   run never hangs on A), and points both A's and the new cabinet's parameters at it (`A_height = Run_A_height`,
   `B_height = Run_A_height`). Matching a cabinet that is already in a run joins that run: C
   matched to B points at `Run_A_height` too, not at B.
-- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows.
+- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows —
+  except the run's owner when its height comes from a line: a base with **Keep overall height**
+  gives the owner the line's expression again, and it follows the line from then on (see below).
+- **A base under the run:** with **Keep overall height** the cabinets are built again lower by
+  what the base lifts them, and they keep following the run: the height is the group's parameter
+  less that lift (`B_height = Run_A_height - 208 mm`), so the run still grows together and the
+  matched cabinet still follows the one it matches. The lift is in each cabinet's expression, not
+  in the group's parameter: `Run_A_height` keeps the height from before the base took its part
+  off (it reads 910 while the cabinets are 702), and the run's owner, whose height the line
+  gives, follows the line and not the group.
 - **Take one cabinet out:** give its own parameter a value (`B_height = 700 mm` in Parameters,
   or a new height in Edit). Only that size leaves the run; the others stay in it.
 - **Delete a cabinet:** the group's parameters are not any cabinet's, so deleting a cabinet, A
@@ -769,7 +779,8 @@ see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
 is stored. Units is in General and is kept: the other dialogs give their sizes in it, and each
-size's hint says which. A script runs the same entries (`woodwork.settings-general`,
+size's hint says which. A size in inches is shown with six decimals (0.236220 in for 6 mm) and
+can be saved again as it is. A script runs the same entries (`woodwork.settings-general`,
 `woodwork.settings-joinery`, ...), each with its own settings, its sizes in the stored units
 (General sets them).
 
@@ -855,7 +866,12 @@ the design as it was. A job has no Preview.
   updating Woodwork.
 
 The reply names the cabinets `applied`, what `changed` in each, and those `skipped` and why
-(already has these settings, or not part of a cabinet).
+(already has these settings, or not part of a cabinet). A setting that did not change is not
+reported. **Finger width** 0 means "as wide as the boards are thick", and a width of its own is
+another choice, though the same width today: Apply settings tells them apart, so changing
+between the two is a change and is applied. It reads them from the cabinet's parameter
+(`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
+number, so one written by hand in another way is read as a fixed width.
 
 ## Panel
 
@@ -956,6 +972,8 @@ stands them on it:
   again with No the cabinets get their height back, as does a cabinet whose base was deleted, at
   its next Apply settings or Edit. A cabinet with **Height from line** reads the
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
+  A cabinet that was matched to another keeps following it: its height is the run's parameter
+  less the lift (`B_height = Run_A_height - 208 mm`), so the two grow together.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
