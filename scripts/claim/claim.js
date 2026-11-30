@@ -105,10 +105,12 @@ async function run({ github, context, now = Date.now() }) {
   };
 
   if (context.eventName === 'issue_comment') {
-    const { issue, comment: c } = context.payload;
-    if (issue.pull_request || c.user.type === 'Bot') return;
+    const { comment: c } = context.payload;
+    if (context.payload.issue.pull_request || c.user.type === 'Bot') return;
     const cmd = String(c.body).trim();
     if (cmd !== '/claim' && cmd !== '/unclaim') return;
+    // The issue as it is now: the payload's copy predates the runs queued before this one.
+    const { data: issue } = await github.rest.issues.get({ ...r, issue_number: context.payload.issue.number });
     const user = c.user.login;
     const timeline = issue.state === 'open' ? await timelineOf(issue.number) : [];
     let canWrite = false;
@@ -138,14 +140,17 @@ async function run({ github, context, now = Date.now() }) {
     const pull = context.payload.pull_request;
     const author = pull.user?.login;
     if (pull.state !== 'open' || !author || pull.user.type === 'Bot') return [];
-    // An edit only counts for the issues it adds, so editing the text doesn't repeat the replies.
-    const ch = context.payload.changes || {};
-    const before = context.payload.action === 'edited'
-      ? referencedIssues(ch.title ? ch.title.from : pull.title, ch.body ? ch.body.from : pull.body)
-      : [];
+    // Every run looks at all the references (a queued run can be replaced by a later edit's), and
+    // the bot's own comments on the PR say which conflicts it was already told about.
+    let told = null;
+    const tell = async (n, body) => {
+      told ??= (await github.paginate(github.rest.issues.listComments, { ...r, issue_number: pull.number, per_page: 100 }))
+        .filter((c) => c.user?.login === BOT).map((c) => c.body || '');
+      if (!told.some((b) => b.startsWith(`#${n} `) || b.includes(` #${n} first`))) await comment(pull.number, body);
+    };
     const claimed = [];
     for (const n of referencedIssues(pull.title, pull.body)) {
-      if (n === pull.number || before.includes(n)) continue;
+      if (n === pull.number) continue;
       const issue = await github.rest.issues.get({ ...r, issue_number: n }).then((x) => x.data, (e) => {
         if (e.status === 404 || e.status === 410) return null;
         throw e;
@@ -159,12 +164,12 @@ async function run({ github, context, now = Date.now() }) {
       }
       if (holders.length) {
         const who = holders.map((h) => (h === 'someone' ? 'someone else' : '@' + h)).join(', ');
-        await comment(pull.number, `#${n} is already claimed by ${who}. If this PR duplicates their work, please close it or offer to help there.`);
+        await tell(n, `#${n} is already claimed by ${who}. If this PR duplicates their work, please close it or offer to help there.`);
         continue;
       }
       const older = linkedPulls(timeline, repo, n).find((p) => p.number < pull.number && p.user?.login !== author);
       if (older) {
-        await comment(pull.number, `#${older.number} claimed #${n} first (the lowest-numbered open PR wins). Please close this one or offer to help there.`);
+        await tell(n, `#${older.number} claimed #${n} first (the lowest-numbered open PR wins). Please close this one or offer to help there.`);
         continue;
       }
       await take(n, author);
@@ -184,7 +189,9 @@ async function run({ github, context, now = Date.now() }) {
     for (const pr of linkedPulls(timeline, repo, issue.number)) {
       const { data } = await github.rest.pulls.get({ ...r, pull_number: pr.number });
       const { data: commit } = await github.rest.repos.getCommit({ ...r, ref: data.head.sha });
-      lastPush = Math.max(lastPush ?? 0, Date.parse(commit.commit.committer.date));
+      // ponytail: the head commit's date, or the PR's opening if later (an old commit in a new PR);
+      // pushing an old commit to an existing PR doesn't count. Push events would need storage.
+      lastPush = Math.max(lastPush ?? 0, Date.parse(commit.commit.committer.date), Date.parse(data.created_at));
     }
     if (!lapsed({ since: labeledAt(timeline, issue.updated_at), lastPush, now })) continue;
     await release(issue);
