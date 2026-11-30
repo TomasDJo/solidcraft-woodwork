@@ -265,6 +265,10 @@ def build():
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    # General settings shows the version (#336): its Units tooltip, filled here from "version"
+    # so nobody edits a second copy; the field's help link opens the repository.
+    general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
+    general["input_schema"]["properties"]["units"]["description"] += f" Woodwork {manifest['version']}."
     (PKG / "plugin.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)
