@@ -41,6 +41,7 @@ takes `develop` at a release, and release tags are on `main`.
 - No backwards compatibility yet: older designs may need rebuilding, no migration code unless
   the issue asks for it.
 - Versions and releases are the maintainer's: never bump a version in a PR.
+- No local paths, personal names or emails in code, docs, tests, commits or posts: review.
 - Don't merge or label your own PR, and don't push to `develop` or `main`.
 - Every skill folder has a `SKILL.md` with `name` and `description`, routed below: PR checks.
 
