@@ -13,9 +13,10 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   ignored whole; a refusal (`settings::trouble`) is hinted only when its field is in the entry.
   A schema condition cannot name another entry's field: Finger-joint the bottom too (Joinery) is
   hidden by the hook when the stored `plinth_type` is legs or casters.
-  **Version (#336):** General's Units tooltip ends "Woodwork <version>", which `build.py` appends
-  in the package from plugin.json's `version` (no copy in the source), and its `x-solidcraft-help`
-  opens the repository; `test_manifest` checks both.
+  **About (#336):** General's last field, `about`, under an `x-solidcraft-section` heading (0.52),
+  is a one-choice dropdown whose title `build.py` sets to "Woodwork <version>" in the package from
+  plugin.json's `version` (no copy in the source); its `x-solidcraft-help` opens the repository.
+  `patch` keeps only `kept()` keys, so it is never stored, applied or reported as changed.
   `units` is a setting, in General only: the other entries' sizes are in the stored unit (the
   hook scales by it and hints "In mm, as set in General"; `patch` takes it when the run gives no
   `units`). There is no bare `settings` entry (it showed as an empty button): scripts and agents

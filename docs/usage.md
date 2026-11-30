@@ -784,8 +784,8 @@ can be saved again as it is. A script runs the same entries (`woodwork.settings-
 `woodwork.settings-joinery`, ...), each with its own settings, its sizes in the stored units
 (General sets them).
 
-General settings also shows which Woodwork version is installed: hover over Units to see it
-(Woodwork 0.6.0, say), and its **More about this field** link opens the plugin's GitHub page.
+General settings ends with **About**, the installed Woodwork version (Woodwork 0.6.0, say);
+its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
 The defaults new cabinets start with in this design: material, panel thickness, reveal, handle
 holes, plinth height and plinth type. Set the ones you want and run it; Keep or an empty field
