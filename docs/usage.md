@@ -402,7 +402,9 @@ as the cabinet is made:
 - **Pocket screws**: a 9.5 mm pocket in the bottom's or top's face (**Pocket face**: Outside,
   under the bottom and over the top, hidden; or Inside), at 15 degrees to it, aimed at the middle
   of its end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
-  (less in a thin side). The angle is fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
+  (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
+  the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
+  fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
   Each pocket is a cylinder cut on a slanted axis.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
@@ -965,7 +967,7 @@ stands them on it:
   (`Name Frame stiffener 1` and on) go across the frame too, evenly spaced, so no two boards across
   (the ends, the cross boards and the stiffeners) are more than **Stiffener spacing** (600 mm,
   300 to 2000) apart. **Frame height** (70 mm)
-  is how tall they stand, **Board thickness** (18 mm, 12 to 50) their thickness, **Material** theirs.
+  is how tall they stand, **Board thickness** (18 mm, 15 to 50) their thickness, **Material** theirs.
 - **Frame joints:** each board end that meets another board's face (the ends, cross boards and
   stiffeners into the front and back, a board along into the boards across at its ends) is
   pocket-screwed, and each caster block doweled to the boards beside it, like a cabinet's joint,

@@ -21,8 +21,8 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   each joint's `out` (its pocket face) towards the frame's middle (`frame_joints`' last item:
   along the long way for a joint across it, a tie towards the low end; across it for one along),
   so no pocket or head shows outside; the caster blocks by `INNER` (`joints_inner`) with dowels,
-  as a pocket's entry worked out from the frame's thickness would fall inside a 90 mm block. The
-  8 mm dowels need boards of 12 mm or more, the frame's minimum. A block is joined to the boards across on both its sides. A base whose
+  as a pocket's entry worked out from the frame's thickness would fall inside a 90 mm block. Pocket
+  screws need boards of 15 mm or more (the 8 mm dowels 12), the frame's minimum. A block is joined to the boards across on both its sides. A base whose
   prefix is another component's is refused (its parameters would be that one's). The sizes and counts are the base's parameters (`<Prefix>_joint_edge`,
   `_screws`, `_pocket_screws`, ...); `lib.rs` passes the design's as `_existing`, so a base made
   again changes them instead of adding them, and leaves `_existing` out of the base's file. The

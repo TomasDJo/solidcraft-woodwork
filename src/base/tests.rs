@@ -347,7 +347,7 @@ fn the_dialogs_bounds_are_the_builders() {
     for (key, low, high) in [
         ("caster_height", 50.0, 300.0),
         ("frame_height", 30.0, 300.0),
-        ("thickness", 12.0, 50.0),
+        ("thickness", 15.0, 50.0),
         ("stiffener_spacing", 300.0, 2000.0),
     ] {
         let field = &schema["properties"][key];

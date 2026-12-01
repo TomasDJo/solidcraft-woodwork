@@ -215,7 +215,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 (30.0..=300.0).contains(&h),
                 "frame height must be 30 to 300 mm",
             )?;
-            check((12.0..=50.0).contains(&t), "thickness must be 12 to 50 mm")?;
+            check((15.0..=50.0).contains(&t), "thickness must be 15 to 50 mm")?;
             (t, h)
         }
     };
