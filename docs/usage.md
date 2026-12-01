@@ -24,6 +24,17 @@ guide (SolidCraft 0.50).
 - [Drawing](#drawing)
 - [Good to know](#good-to-know)
 
+## Português do Brasil
+
+The `woodwork-<version>-pt-BR.zip` release asset installs on the currently published SolidCraft.
+It translates the plugin description, menu and ribbon captions, field names, and choice labels in
+the dialogs. Field descriptions and hover help, runtime hints and messages, cut lists, CSV, PDFs,
+labels, drawings and DXF stay in English in this static package. Project data is unchanged: saved
+cabinet and part names, material values, option values, and generated model names keep their
+canonical values. The generated initial name `Cabinet` also stays in English because the current
+plugin contract cannot localize a displayed default independently from its saved value. Install
+the `-pt-BR.zip` asset from Preferences > Plugins.
+
 ## Cabinet
 
 | | |

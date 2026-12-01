@@ -149,6 +149,18 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
+
+## Stable-host Portuguese package
+
+`build.py` keeps `woodwork-<version>.zip` as the normal package and also writes
+`woodwork-<version>-pt-BR.zip`. The latter has the same component, icons and license, but a
+translated copy of `plugin.json`; it does not request a localization capability, add catalog files
+to the package, or require the newer host SDK. The build resolves contextual catalog keys for the
+plugin description, entry captions, section names, field titles and choice titles, so identical
+English labels can have separate translations by form. Descriptions and runtime/PDF/CSV/drawing text remain in
+English. `tests/test_static_translation.py` checks that the dialog data contract and canonical
+material values are unchanged.
+
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
   `tangency-labs/solidcraft`. A `ui` capability is planned there.
 The pattern: a module is plain Rust that turns input into `Vec<(command, json args)>`, so

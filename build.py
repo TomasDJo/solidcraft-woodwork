@@ -257,6 +257,36 @@ def workshop():
         print(f"solidcraft-workshop.json: version {version}, SolidCraft {app} or later")
 
 
+def build_static_ptbr():
+    """Write a translated manifest variant for stable hosts that do not load catalogs."""
+    from scripts.check_translations import preview, unique_object
+
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    catalog = json.loads((ROOT / "locales" / "pt-BR.json").read_text(encoding="utf-8"),
+                         object_pairs_hook=unique_object)
+    localized_source = json.loads(json.dumps(manifest))
+    pt_manifest = preview(localized_source, catalog)
+    general = next(e for e in pt_manifest["runtime"]["entries"] if e["name"] == "settings-general")
+    general["input_schema"]["properties"]["about"]["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
+    compact = json.dumps(pt_manifest, ensure_ascii=False, separators=(",", ":"))
+    encoded = compact.encode("utf-8")
+    if len(encoded) >= 64 * 1024:
+        raise ValueError(f"Portuguese manifest exceeds the host's 64 KiB limit: {len(encoded)} bytes")
+    pt_manifest_path = ROOT / "dist" / ".plugin.pt-BR.json"
+    pt_manifest_path.write_text(compact + "\n", encoding="utf-8")
+    pt_archive = ROOT / "dist" / f"woodwork-{manifest['version']}-pt-BR.zip"
+    try:
+        with zipfile.ZipFile(pt_archive, "w", zipfile.ZIP_DEFLATED) as z:
+            icons = sorted(f"icons/{icon.name}" for icon in (ROOT / "icons").glob("*.svg"))
+            for name in ("woodwork.wasm", "LICENSE", *icons):
+                z.write(PKG / name, f"woodwork/{name}")
+            z.write(pt_manifest_path, "woodwork/plugin.json")
+        sh(CLI, "plugin", "check", str(pt_archive))
+    finally:
+        pt_manifest_path.unlink(missing_ok=True)
+    return pt_archive
+
+
 def build():
     sh("cargo", "test", "--quiet")
     sh("cargo", "build", "--release", "--target", "wasm32-unknown-unknown")
@@ -324,6 +354,7 @@ def test(only=()):
 
 if __name__ == "__main__":
     archive = build()
+    build_static_ptbr()
     test([word for word in sys.argv[1:] if not word.startswith("-")])
     if "--install" in sys.argv:
         print(cli([{"command": "plugin.install", "params": {"path": str(archive), "replace": True}}]))
