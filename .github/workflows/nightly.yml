@@ -12,6 +12,9 @@ on:
 concurrency:
   group: nightly
 
+permissions:
+  contents: read
+
 jobs:
   check:
     if: github.ref == 'refs/heads/develop' && github.repository == 'TomasDJo/solidcraft-woodwork'
@@ -25,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" --jq .object.sha 2>/dev/null) || last= # no nightly yet
-          if [ "$last" = "$GITHUB_SHA" ]; then
+          if [ "$last" = "$GITHUB_SHA" ] && gh release view nightly > /dev/null 2>&1; then
             echo "develop is still $GITHUB_SHA, the current nightly: nothing to do."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -72,6 +75,7 @@ jobs:
           # The release and the tag each on its own, so a tag left by a failed run is removed too
           # (`--target` does not move an existing tag). A failed delete stops the step.
           if gh release view nightly > /dev/null 2>&1; then gh release delete nightly --yes; fi
-          if git ls-remote --exit-code --tags origin refs/tags/nightly > /dev/null; then git push --delete origin nightly; fi
+          git ls-remote --exit-code --tags origin refs/tags/nightly > /dev/null && tag=0 || tag=$? # 2: no tag
+          if [ $tag = 0 ]; then git push --delete origin nightly; elif [ $tag != 2 ]; then exit 1; fi
           gh release create nightly "$zip" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Nightly ${{ needs.check.outputs.suffix }}" --notes-file notes.md
