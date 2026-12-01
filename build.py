@@ -350,10 +350,11 @@ def test(only=(), spec=None, write=False):
                 print(f"ok   {took[label]:6.1f} s  {label}", flush=True)
     print(f"{len(tests)} tests, {sum(took.values()):.0f} s of test time in {time.monotonic() - start:.0f} s")
     if write:
-        # A full run starts afresh, so removed tests drop out; a partial run updates its tests.
         path = ROOT / "tests" / "timings.json"
-        known = json.loads(path.read_text(encoding="utf-8")) if (only or spec) and path.exists() else {}
+        known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         known.update({label: max(1, round(seconds)) for label, seconds in took.items() if label not in failed})
+        if not (only or spec):  # a full run drops the tests that are gone
+            known = {label: seconds for label, seconds in known.items() if label in tests}
         path.write_text(json.dumps(dict(sorted(known.items())), indent=0) + "\n", encoding="utf-8")
     if failed:
         sys.exit(f"FAIL: {len(failed)} of {len(tests)} tests: {', '.join(sorted(failed))}")
