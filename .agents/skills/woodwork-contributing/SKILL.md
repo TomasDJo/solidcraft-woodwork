@@ -13,7 +13,8 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   `gh pr list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"`.
   If someone has it, comment on their issue or PR instead of starting a second one.
 - **Claim the issue:** comment exactly `/claim` on it and check that the bot assigned you (it
-  labels it `in progress`, or says who holds it). Open a PR with `Closes #N` or `Part of #N`
+  labels it `in progress`, or says who holds it). If GitHub refused the assignment, the bot's
+  "Claimed by" reply with the `in progress` label is your claim. Open a PR with `Closes #N` or `Part of #N`
   within 72 h or the claim lapses; with the PR open it lapses after 14 days without a push.
   `/unclaim` gives it back. Don't start on an issue someone else holds.
 - An issue with open questions (label `question`) is not ready: ask on the issue, don't guess.

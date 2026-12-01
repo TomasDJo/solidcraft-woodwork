@@ -9,7 +9,8 @@ Woodwork targets the latest SolidCraft release (the minimum is in `README.md`'s 
 the roadmap.
 
 ## Start here
-Claim an issue before working on it: comment `/claim`, check that the bot assigned you, and
+Claim an issue before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
+assignment, replied "Claimed by" and labelled it `in progress`), and
 don't work on an issue someone else holds (`.agents/skills/woodwork-contributing/SKILL.md`).
 One issue, one branch, one PR into `develop`. PRs are squash-merged into `develop`; `main` only
 takes `develop` at a release, and release tags are on `main`.
@@ -41,7 +42,8 @@ takes `develop` at a release, and release tags are on `main`.
 - No backwards compatibility yet: older designs may need rebuilding, no migration code unless
   the issue asks for it.
 - Versions and releases are the maintainer's: never bump a version in a PR.
-- No local paths, personal names or emails in code, docs, tests, commits or posts: review.
+- No local paths, personal names or emails in code, docs, tests, commits or posts (the one exception: a
+  GitHub noreply address in a `Co-authored-by` trailer): review.
 - Don't merge or label your own PR, and don't push to `develop` or `main`.
 - Every skill folder has a `SKILL.md` with `name` and `description`, routed below: PR checks.
 
