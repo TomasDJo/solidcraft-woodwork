@@ -221,7 +221,7 @@ fn the_group_a_height_follows_is_recognised() {
 }
 
 #[test]
-fn a_match_after_a_base_joins_the_run_at_its_full_height() {
+fn a_match_after_a_base_joins_the_run_lowered_by_its_lift() {
     // #347: a base with Keep overall height took 170 mm off A and B (both `Run_A_height -
     // 170 mm`). C matched to either joins the run, lowered by the same lift (C stands beside
     // them at the base's level): no second group, nothing repointed.
