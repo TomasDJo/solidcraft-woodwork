@@ -2,12 +2,12 @@
 import copy
 import json
 
-from scripts.check_translations import ROOT, preview, unique_object, validate
+from scripts.check_static_translations import ROOT, preview, unique_object, validate
 
 
 def sources():
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
-    catalog = json.loads((ROOT / "locales/pt-BR.json").read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    catalog = json.loads((ROOT / "locales/release-pt-BR.json").read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     return manifest, catalog
 
 
@@ -59,7 +59,7 @@ def test_release_zips_share_the_component_and_static_package_has_no_catalogs(app
     localized = ROOT / "dist" / f"woodwork-{manifest['version']}-pt-BR.zip"
     with zipfile.ZipFile(normal) as regular, zipfile.ZipFile(localized) as pt_br:
         assert set(regular.namelist()) == set(pt_br.namelist())
-        assert "woodwork/locales/pt-BR.json" not in pt_br.namelist()
+        assert "woodwork/locales/release-pt-BR.json" not in pt_br.namelist()
         for name in regular.namelist():
             if name != "woodwork/plugin.json":
                 assert regular.read(name) == pt_br.read(name), name

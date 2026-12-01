@@ -259,10 +259,10 @@ def workshop():
 
 def build_static_ptbr():
     """Write a translated manifest variant for stable hosts that do not load catalogs."""
-    from scripts.check_translations import preview, unique_object
+    from scripts.check_static_translations import preview, unique_object
 
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
-    catalog = json.loads((ROOT / "locales" / "pt-BR.json").read_text(encoding="utf-8"),
+    catalog = json.loads((ROOT / "locales" / "release-pt-BR.json").read_text(encoding="utf-8"),
                          object_pairs_hook=unique_object)
     localized_source = json.loads(json.dumps(manifest))
     pt_manifest = preview(localized_source, catalog)

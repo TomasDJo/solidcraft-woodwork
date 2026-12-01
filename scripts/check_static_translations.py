@@ -84,7 +84,7 @@ def main():
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
-    catalog = json.loads((ROOT / "locales/pt-BR.json").read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    catalog = json.loads((ROOT / "locales/release-pt-BR.json").read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     translated = preview(manifest, catalog)
     packed = json.dumps(translated, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(packed) >= 64 * 1024:
