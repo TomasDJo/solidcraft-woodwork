@@ -965,14 +965,17 @@ stands them on it:
   (`Name Frame stiffener 1` and on) go across the frame too, evenly spaced, so no two boards across
   (the ends, the cross boards and the stiffeners) are more than **Stiffener spacing** (600 mm,
   300 to 2000) apart. **Frame height** (70 mm)
-  is how tall they stand, **Board thickness** (18 mm) their thickness, **Material** theirs.
+  is how tall they stand, **Board thickness** (18 mm, 12 to 50) their thickness, **Material** theirs.
 - **Frame joints:** each board end that meets another board's face (the ends, cross boards and
-  stiffeners into the front and back, a board along into the boards across at its ends) and each
-  caster block (into the boards beside it) is fastened like a cabinet's joint, two up each joint
-  near its top and bottom: screws in a frame of boards, pocket screws in timber (and in boards of
-  40 mm or more, too thick for 50 mm screws), where the caster blocks are doweled instead. There
-  is no choice of method. The cut list counts them with the cabinets' (`Screw, 4 x 50 mm`,
-  `Pocket screw, 32 mm`, `Dowel, 8 x 35 mm`). A base's name may not share its parameters'
+  stiffeners into the front and back, a board along into the boards across at its ends) is
+  pocket-screwed, and each caster block doweled to the boards beside it, like a cabinet's joint,
+  two up each joint near its top and bottom, in boards and timber alike. Every pocket is on the
+  frame's inside: a board across on its face towards the frame's middle (the left end on its
+  right face, the right end on its left; a cross board exactly in the middle towards the left
+  end), a board along on its face towards the middle of the frame's depth. So the front, the back
+  and both ends show no screw head or pocket. There is no choice of method. The cut list counts
+  them with the cabinets' (`Pocket screw, 32 mm`, `Dowel, 8 x 35 mm`). A base made before this
+  keeps its screws until it is built again (run again, Edit or Apply settings). A base's name may not share its parameters'
   prefix with another component (`Cart 1` beside a cabinet `Cart-1`).
 - **Timber:** **Frame of** Timber builds the same frame of solid softwood instead of boards, standing
   on edge: **Timber thickness** is the frame's thickness across, **Timber width** its height.
