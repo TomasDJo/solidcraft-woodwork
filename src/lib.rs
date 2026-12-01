@@ -556,13 +556,21 @@ fn link(
     noted(other, place, name, run)
 }
 
+/// Whether the component `name` is still in the design (`component.list`'s `tree`).
+fn in_tree(tree: &Value, name: &str) -> bool {
+    tree["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|c| c["name"] == name)
+}
+
 /// The base a cabinet's `component.metadata` (`about`) notes it is held to, when that
 /// base is still in the design (`component.list`'s `tree`): then the base places it (#215).
 fn live_base<'a>(about: &'a Value, tree: &Value) -> Option<&'a str> {
     let was = &about["metadata"][edit::KEY]["link"];
     let base = was["to"].as_str().filter(|_| was["place"] == "base")?;
-    let mut all = tree["components"].as_array().into_iter().flatten();
-    all.any(|c| c["name"] == base).then_some(base)
+    in_tree(tree, base).then_some(base)
 }
 
 /// The live base a cabinet stands on, held to it directly or through the cabinets it is
@@ -579,6 +587,12 @@ fn reached_base(about: &Value, tree: &Value, run: Run) -> Option<String> {
         let to = about["metadata"][edit::KEY]["link"]["to"]
             .as_str()?
             .to_string();
+        // A component that is gone (#359): the chain ends here, with no base. The app must
+        // not be asked for its metadata: it keeps the first failed command of a run and
+        // fails the whole run at the end.
+        if !in_tree(tree, &to) {
+            return None;
+        }
         if seen.contains(&to) {
             return None;
         }
@@ -1128,7 +1142,8 @@ fn along_line(
             "height" => params["base_lift"].as_f64().unwrap_or(0.0),
             _ => 0.0,
         };
-        params[key] = json!(((length - lift) / scale * 1e6).round() / 1e6);
+        let value = ((length - lift) / scale * 1e6).round() / 1e6;
+        params[key] = json!(value);
         match follow(dimension, sketch, design, run)? {
             Some(name) => {
                 params["_line"][key] = json!(match lift > 0.0 {
@@ -1137,7 +1152,14 @@ fn along_line(
                 });
                 said.push(format!("{key} follows {name}"));
             }
-            None => said.push(format!("{key} read from the line")),
+            None => {
+                // A line with no driving dimension (an edge, or a sketch line nobody
+                // dimensioned): the size follows no parameter, so it is the number the line
+                // is read at (#332). The run's expression must not take its place: the size
+                // would stop following the line.
+                params["_line"][key] = json!(format!("{value} {unit}"));
+                said.push(format!("{key} read from the line"));
+            }
         }
     }
     let mut message = String::from("Placed along the line");

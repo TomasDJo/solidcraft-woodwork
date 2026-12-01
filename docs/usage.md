@@ -643,12 +643,21 @@ the group.
 - The first Match selected against a cabinet `A` makes the group, `Run_A_height`, `Run_A_depth`,
   `Run_A_thickness`, `Run_A_plinth` (and `Run_A_plinth_setback` when it has one), with A's
   expressions (one over A's own parameters, such as `A_height - 300 mm`, as its value, so the
-  run never hangs on A), and points both A's and the new cabinet's parameters at it (`A_height = Run_A_height`,
+  run never hangs on A; a size that comes from a line keeps the line's expression — the run
+  follows the line, even when the sketch is named like the cabinet), and points both A's and
+  the new cabinet's parameters at it (`A_height = Run_A_height`,
   `B_height = Run_A_height`). Matching a cabinet that is already in a run joins that run: C
   matched to B points at `Run_A_height` too, not at B.
-- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows —
-  except the run's owner when its height comes from a line: a base with **Keep overall height**
-  gives the owner the line's expression again, and it follows the line from then on (see below).
+- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows,
+  the run's owner included, at once. The group's parameter holds your value then, not the line's
+  expression: the run follows your value, not the line.
+- **The run's owner** — the cabinet the run is named after — is the one exception, and only
+  **when its height comes from a line**: at the next build of it (Edit, Apply settings or
+  Rebuild) it takes the line's expression back and follows the line from then on. A base with
+  **Keep overall height** does that too (see below), and so does a change of the group's
+  parameter by hand — but at that next build only: until then the owner is as tall as the group
+  says, and the line's expression comes back when the owner's height no longer agrees with the
+  line's.
 - **A base under the run:** with **Keep overall height** the cabinets are built again lower by
   what the base lifts them, and they keep following the run: the height is the group's parameter
   less that lift (`B_height = Run_A_height - 208 mm`), so the run still grows together and the
@@ -656,6 +665,21 @@ the group.
   in the group's parameter: `Run_A_height` keeps the height from before the base took its part
   off (it reads 910 while the cabinets are 702), and the run's owner, whose height the line
   gives, follows the line and not the group.
+- **A line with no dimension:** a height read from a line that has no driving dimension (an edge,
+  or a sketch line nobody dimensioned) is a number, not an expression: Apply settings reads the
+  line again and writes the number, so the cabinet follows the line. The run's expression does
+  not take its place: the cabinet would stop following the line.
+- **A match after the base:** a match made after a base with **Keep overall height** starts a
+  second group (`Run_A_height_2`), whose parameter carries the lift. Both cabinets are in the
+  new group when it is made: the selected one (A, the run's owner) and the new one
+  (`A_height = Run_A_height_2`, `C_height = Run_A_height_2`); the run that was not split keeps
+  following the group as before (`B_height = Run_A_height - 170 mm`). `A_height` becomes a
+  plain number only later, when the base is built again and lifts the cabinets by another
+  amount (a taller caster, say): the cabinet is then in no group and its height is the number
+  the base asks for (720 mm). That number follows nothing: the cabinet's height is a plain
+  number of its own. A matched pair can end up with different heights, too: the run's owner
+  follows the line, the cabinet matched to it the group's frozen parameter. The split itself is
+  #347 and stays open.
 - **Take one cabinet out:** give its own parameter a value (`B_height = 700 mm` in Parameters,
   or a new height in Edit). Only that size leaves the run; the others stay in it.
 - **Delete a cabinet:** the group's parameters are not any cabinet's, so deleting a cabinet, A
