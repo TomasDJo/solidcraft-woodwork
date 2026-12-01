@@ -181,3 +181,32 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     assert results[4]["result"]["name"] == "B" and "right of A" in results[4]["result"].get("placed", ""), results[4]
     tops = [c["name"] for c in results[5]["components"] if c["name"] in ("A", "B", "Cabinet")]
     assert sorted(tops) == ["A", "B"], tops
+
+
+def test_cabinets_panel(approval):
+    # The Cabinets panel (0.53): Refresh fills the table (row ids "<revision> <cabinet>"), a click
+    # on a row picks that cabinet (kept per user, not in the design; a script names the cabinet),
+    # and a function with nothing selected works on the picked cabinets. The pick adds no undo
+    # step and leaves the revision as it is: Refresh after it gives the same ids. The listener's
+    # call (a read entry, reading the user storage) works, and a row of another revision is refused.
+    event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": entry,
+                                                            "value": None, **more})
+    cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A"}),
+                select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+                {"command": "select.clear", "params": {}}]
+    with tempfile.TemporaryDirectory(dir=ROOT / "dist") as settings:
+        LOCAL.env = os.environ | {"SOLIDCRAFT_SETTINGS_DIR": settings}
+        try:
+            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", cabinet="A"),
+                           event("cabinets-pick", cabinet="B"), event("cabinets"),
+                           plugin(approval, "bolts", {}), plugin(approval, "cabinets-changed", {"design": {"document_id": "x", "revision": "y"}})])
+            error = refused([*cabinets, event("cabinets-pick", row="0:0 A")])
+        finally:
+            del LOCAL.env
+    before, _, picked, after, bolts, emptied = (r["result"] for r in results[-6:])
+    assert before["cabinets"] == 2 and before["rows"][1].endswith(" B"), before
+    assert picked["picked"] == ["A", "B"], picked
+    assert after["rows"] == before["rows"], (before, after)
+    assert bolts["cabinets"] == ["A", "B"], bolts  # Connector bolts on the picked two
+    assert emptied["cabinets"] == 0, emptied
+    assert "the design changed: press Refresh in the Cabinets panel" in error, error

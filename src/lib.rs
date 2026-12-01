@@ -938,6 +938,14 @@ fn picked_measure(picked: &[String], run: Run) -> Result<Value, String> {
     measured(names, &owners, run)
 }
 
+/// A run the user or a script started: `execute` with the Cabinets panel's pick when nothing
+/// is picked in the dialog or the model. Not for the runs a function makes itself (Apply
+/// settings rebuilding a base keeps its cabinets from an empty selection).
+pub fn started(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
+    let params = with_pick(entry, params, run)?;
+    execute(entry, &params, run)
+}
+
 pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
     // The hardware models are not boards nor part of a footprint: no function sees them.
     let mut run = |command: &str, args: Value| {
@@ -2412,8 +2420,160 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
             apply(params, &stored, all, params["with"] != "made", run)
         }
+        // The Cabinets panel (0.53). The design-changed listener (while the panel is open): its
+        // budget, 1M fuel, is a seventh of what reading the sample kitchen takes, and it may only
+        // set cells (not clear the table), so it blanks the rows Refresh made in this design (their
+        // count kept per user, `rows`) and says to press Refresh in the first. ponytail: refresh
+        // in the listener once it may read more.
+        "cabinets-changed" => {
+            let made = run("_user_get", json!({"key": "rows"}))?;
+            let document = params["design"]["document_id"].as_str().unwrap_or_default();
+            let count = made[document].as_u64().unwrap_or(0);
+            let rows: Vec<Value> = (0..count)
+                .map(|i| {
+                    let name = if i == 0 {
+                        "The design changed: press Refresh"
+                    } else {
+                        ""
+                    };
+                    json!({"id": "", "name": name, "kind": "", "width": null, "height": null,
+                           "depth": null, "material": "", "fronts": ""})
+                })
+                .collect();
+            run(
+                "_panel",
+                json!({"panel": "cabinets", "rows": rows, "listener": true}),
+            )?;
+            Ok(json!({ "cabinets": 0 }))
+        }
+        // Its Refresh button, and Plugins > Woodwork > Cabinets panel, which also opens it again
+        // once closed: a row per cabinet. Their count is kept per design for the listener.
+        "cabinets" => {
+            let ids = cabinets_panel(run)?;
+            let token = run("_token", json!({}))?;
+            if let Some(document) = token["document_id"].as_str() {
+                let mut made = run("_user_get", json!({"key": "rows"}))?;
+                // ponytail: one count per design ever refreshed; prune them if it ever matters
+                made[document] = json!(ids.len());
+                run("_user_set", json!({"key": "rows", "value": made}))?;
+            }
+            let message = format!("{} cabinets in the panel", ids.len());
+            Ok(json!({"cabinets": ids.len(), "rows": ids, "message": message}))
+        }
+        // A click on a row (a multi-select table: a click adds the row or takes it out again, in
+        // the app as here). The pick is kept per user with the design's revision: any change to
+        // the design ends it, as the listener blanks the table (`panel_pick`).
+        "cabinets-pick" => {
+            let token = run("_token", json!({}))?;
+            let row = params["row"].as_str().unwrap_or_default();
+            // a row's id is "<revision> <cabinet>" (`cabinets_panel`); a script or an agent
+            // names the `cabinet`
+            let name = match (params["cabinet"].as_str(), row.split_once(' ')) {
+                (Some(cabinet), _) => cabinet.to_string(),
+                (_, Some((revision, name))) if token["revision"] == revision => name.to_string(),
+                _ => return Err("the design changed: press Refresh in the Cabinets panel".into()),
+            };
+            let mut cabinets = panel_pick(run)?;
+            match cabinets.iter().position(|c| *c == name) {
+                Some(at) => {
+                    cabinets.remove(at);
+                }
+                None => cabinets.push(name),
+            }
+            let pick = json!({"design": token, "cabinets": cabinets});
+            run("_user_set", json!({"key": "pick", "value": pick}))?;
+            Ok(json!({ "picked": cabinets }))
+        }
         _ => Err(format!("unknown entry `{entry}`")),
     }
+}
+
+/// Fills the Cabinets panel's table from the design's cabinets (`select::rows`) through the
+/// `_panel` pseudo-command (`ui.clear-data` and `ui.set-data` in the guest), and gives the
+/// rows' ids: "<revision> <cabinet>", so a table filled after a change starts with no row picked
+/// in the app (it keeps a pick by id), as the pick it keeps here ends with the change.
+fn cabinets_panel(run: Run) -> Result<Vec<String>, String> {
+    let token = run("_token", json!({}))?;
+    let revision = token["revision"].as_str().unwrap_or_default();
+    let names = body_names(run)?;
+    let sides: Vec<&str> = select::names(&names)
+        .filter(|name| name.ends_with(" Side L"))
+        .collect();
+    let sides = match sides.is_empty() {
+        true => json!({}),
+        false => run("inspect.measure", json!({"bodies": sides}))?,
+    };
+    let design = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": false}),
+    )?;
+    let mut rows = select::rows(&names, &sides, &design["params"]);
+    for row in &mut rows {
+        row["id"] = json!(format!(
+            "{revision} {}",
+            row["name"].as_str().unwrap_or_default()
+        ));
+    }
+    let ids = rows
+        .iter()
+        .map(|r| r["id"].as_str().unwrap_or_default().to_string());
+    let ids = ids.collect();
+    run("_panel", json!({"panel": "cabinets", "rows": rows}))?;
+    Ok(ids)
+}
+
+/// The cabinets picked in the Cabinets panel, if the pick was made on the design as it is now
+/// (same document and revision): else none.
+fn panel_pick(run: Run) -> Result<Vec<String>, String> {
+    let token = run("_token", json!({}))?;
+    let stored = run("_user_get", json!({"key": "pick"}))?;
+    if token.is_null() || stored["design"] != token {
+        return Ok(vec![]);
+    }
+    let names = stored["cabinets"].as_array().into_iter().flatten();
+    Ok(names.filter_map(|n| n.as_str().map(String::from)).collect())
+}
+
+/// The functions with a Selected field, and those that take one cabinet.
+const PICKS: [&str; 8] = [
+    "cabinet", "material", "panel", "base", "bolts", "worktop", "drawing", "rebuild",
+];
+const ONE: [&str; 2] = ["cabinet", "panel"];
+
+/// `params` with the panel's pick as the Selected field (each cabinet's Side L, as if it had
+/// been clicked in the model) when the field is empty and nothing is selected in the model:
+/// a selection in the model wins. Apply settings takes the pick over the model's selection, which
+/// it never reads. Material's Selected parts takes parts from the model only.
+fn with_pick(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
+    let empty = params["selection"].as_array().is_none_or(|s| s.is_empty());
+    if !PICKS.contains(&entry) || !empty || (entry == "material" && params["scope"] == "parts") {
+        return Ok(params.clone());
+    }
+    let picked = panel_pick(run)?;
+    if picked.is_empty() {
+        return Ok(params.clone());
+    }
+    if entry != "rebuild" {
+        let design = run("_selection", json!({}))?;
+        if design["selection"]
+            .as_array()
+            .is_some_and(|s| !s.is_empty())
+        {
+            return Ok(params.clone());
+        }
+    }
+    if ONE.contains(&entry) && picked.len() > 1 {
+        return Err(format!(
+            "{} cabinets are picked in the Cabinets panel: this takes one",
+            picked.len()
+        ));
+    }
+    let mut params = params.clone();
+    let sides = picked
+        .iter()
+        .map(|c| json!({"type": "body", "name": format!("{c} Side L")}));
+    params["selection"] = Value::Array(sides.collect());
+    Ok(params)
 }
 
 /// What the build would refuse in the Cabinet dialog's own fields (`values`), with the
@@ -2441,6 +2601,8 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
 pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
+    // the Cabinets panel's pick, as the run takes it (a refusal is the run's to say)
+    let values = &with_pick(entry, values, run).unwrap_or_else(|_| values.clone());
     // Mode Auto with a door, front, shelf... picked: Edit picked's fields, the new cabinet's
     // hidden (`select::auto`, as the run decides).
     let mut read = None;
@@ -2713,7 +2875,11 @@ mod tests;
 mod guest {
     wit_bindgen::generate!({ path: "wit", world: "woodwork" });
 
-    use craft::plugin::types::{FieldFailure, PluginError};
+    use craft::plugin::types::{Datum, FieldFailure, PluginError, Value};
+    use craft::plugin::ui::{
+        ButtonSpec, Column, Declarations, DockZone, Layout, Node, PanelSpec, SelectionMode,
+        TableSpec, UiEvent, Widget,
+    };
 
     struct Woodwork;
 
@@ -2770,6 +2936,55 @@ mod guest {
             }
             return Ok(serde_json::Value::Object(found));
         }
+        // The Cabinets panel's rows: each cell at `/rows/<i>/<key>`, sizes as numbers (mm).
+        if command == "_panel" {
+            let panel = args["panel"].as_str().unwrap_or_default();
+            let mut data = Vec::new();
+            for (i, row) in args["rows"].as_array().into_iter().flatten().enumerate() {
+                for (key, value) in row.as_object().into_iter().flatten() {
+                    let value = match value {
+                        serde_json::Value::Number(n) => Value::Number(n.as_f64().unwrap_or(0.0)),
+                        serde_json::Value::String(text) => Value::Text(text.clone()),
+                        _ => Value::None,
+                    };
+                    let path = format!("/rows/{i}/{key}");
+                    data.push(Datum { path, value });
+                }
+            }
+            let failed = |e: PluginError| format!("{command}: {e:?}");
+            // a listener may only set cells: no clear-data, no show-panel (0.53)
+            let listener = args["listener"] == true;
+            if !listener {
+                craft::plugin::ui::clear_data(panel).map_err(failed)?;
+            }
+            craft::plugin::ui::set_data(panel, &data).map_err(failed)?;
+            if !listener {
+                craft::plugin::ui::show_panel(panel, true).map_err(failed)?;
+            }
+            return Ok(serde_json::Value::Null);
+        }
+        // The design's identity and revision (`design@0.1`), null with none open.
+        if command == "_token" {
+            let token = craft::plugin::design_state::get_token()
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(serde_json::from_str(&token).unwrap_or_default());
+        }
+        // The Cabinets panel's pick, kept per user (`user-storage@0.1`, the key `pick`); a
+        // write adds no undo step and leaves the design as it is.
+        if command == "_user_get" {
+            let key = args["key"].as_str().unwrap_or_default();
+            let value =
+                craft::plugin::user_storage::get(key).map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(value
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default());
+        }
+        if command == "_user_set" {
+            let key = args["key"].as_str().unwrap_or_default();
+            craft::plugin::user_storage::set(key, &args["value"].to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(serde_json::Value::Null);
+        }
         // A job's step (`apply`): the operations panel's bar and name.
         if command == "_progress" {
             let fraction = args["fraction"].as_f64().unwrap_or(0.0) as f32;
@@ -2796,7 +3011,7 @@ mod guest {
     impl exports::craft::plugin::entry::Guest for Woodwork {
         fn execute(entry: String, params: String) -> Result<String, PluginError> {
             let params = serde_json::from_str(&params).map_err(|e| invalid(e.to_string()))?;
-            let mut result = crate::execute(&entry, &params, &mut run).map_err(invalid)?;
+            let mut result = crate::started(&entry, &params, &mut run).map_err(invalid)?;
             let mut write = |folder: &str, name: &str, data: &[u8]| {
                 craft::plugin::files::write_file(folder, name, data).map_err(|e| format!("{e:?}"))
             };
@@ -2806,6 +3021,77 @@ mod guest {
                 craft::plugin::log::log(craft::plugin::log::Level::Info, message);
             }
             Ok(result.to_string())
+        }
+    }
+
+    /// The Cabinets panel as plugin.json declares it, its layout read from the same file
+    /// (`layouts/cabinets.json`: a group of a toolbar, a line of text and a single-select table), which the app
+    /// checks against what this returns.
+    impl exports::craft::plugin::ui_provider::Guest for Woodwork {
+        fn describe() -> Declarations {
+            let layout: serde_json::Value =
+                serde_json::from_str(include_str!("../layouts/cabinets.json")).unwrap_or_default();
+            let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+            let maybe = |v: &serde_json::Value| v.as_str().map(String::from);
+            let all = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+            let widget = |w: &serde_json::Value| match (&w["group"], &w["toolbar"], &w["table"]) {
+                _ if w["text"].is_string() => Widget::Text(text(&w["text"])),
+                (serde_json::Value::Array(children), _, _) => Widget::Group(
+                    children
+                        .iter()
+                        .filter_map(|c| c.as_u64())
+                        .map(|c| c as u32)
+                        .collect(),
+                ),
+                (_, serde_json::Value::Array(buttons), _) => Widget::Toolbar(
+                    (buttons.iter())
+                        .map(|b| ButtonSpec {
+                            label: text(&b["label"]),
+                            icon: maybe(&b["icon"]),
+                            entry: text(&b["entry"]),
+                        })
+                        .collect(),
+                ),
+                (_, _, table) => Widget::Table(TableSpec {
+                    bind: text(&table["bind"]),
+                    row_id: text(&table["row_id"]),
+                    columns: (all(&table["columns"]).iter())
+                        .map(|c| Column {
+                            key: text(&c["key"]),
+                            label: text(&c["label"]),
+                            unit: maybe(&c["unit"]),
+                        })
+                        .collect(),
+                    select: SelectionMode::Multi,
+                    on_select: maybe(&table["on_select"]),
+                    on_edit: maybe(&table["on_edit"]),
+                }),
+            };
+            let nodes = (all(&layout["nodes"]).iter())
+                .map(|node| Node {
+                    widget: widget(&node["widget"]),
+                })
+                .collect();
+            Declarations {
+                ui_version: 1,
+                panels: vec![PanelSpec {
+                    id: "cabinets".into(),
+                    title: "Cabinets".into(),
+                    zones: vec![DockZone::Right],
+                    layout: Layout { root: 0, nodes },
+                }],
+                workspaces: vec![],
+            }
+        }
+        // A click runs its entry too, with the event as the params: nothing to do here.
+        fn on_event(_event: UiEvent) -> Result<(), PluginError> {
+            Ok(())
+        }
+        fn on_enter(_workspace: String) -> Result<(), PluginError> {
+            Ok(())
+        }
+        fn on_exit(_workspace: String) -> Result<(), PluginError> {
+            Ok(())
         }
     }
 
