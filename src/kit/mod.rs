@@ -108,7 +108,14 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
         let name = expression
             .split_once(" - ")
             .map_or(expression, |(n, _)| n.trim());
-        let run = [name, stem.as_str()]
+        // Only the height reaches its run less a lift, or by the owner's stem: another size
+        // shares a run only when its expression is just the run's name, so an offset of the
+        // user's (`Run_A_depth - 50 mm`) gets a run of its own.
+        let candidates = match key {
+            "height" => vec![name, stem.as_str()],
+            _ => vec![expression],
+        };
+        let run = candidates
             .into_iter()
             .find(|n| n.starts_with("Run_") && taken(n))
             .and_then(|n| all.iter().find(|p| p["name"] == n));
