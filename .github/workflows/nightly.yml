@@ -26,6 +26,7 @@ jobs:
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }} # no checkout here for gh to find it in
         run: |
           last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" --jq .object.sha 2>/dev/null) || last= # no nightly yet
           if [ "$last" = "$GITHUB_SHA" ] && gh release view nightly > /dev/null 2>&1; then
