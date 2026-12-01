@@ -5,10 +5,15 @@ on:
     branches: [main, develop]
     tags: ["v*"]
   pull_request:
+  workflow_call: # reused by other workflows, e.g. a nightly run
+    inputs:
+      version_suffix:
+        type: string
+        default: ""
 
 # A newer push to the same pull request or branch cancels the older run.
 concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -77,6 +82,7 @@ jobs:
         # runs sharing the runner's CPUs a cabinet's run passed the 30 s plugin limit.
         env:
           WOODWORK_TEST_JOBS: 2
+          WOODWORK_VERSION_SUFFIX: ${{ inputs.version_suffix }}
         run: python build.py
 
       - uses: actions/upload-artifact@v7

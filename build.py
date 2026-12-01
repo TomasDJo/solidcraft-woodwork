@@ -4,6 +4,8 @@
     python build.py --install  also install the zip into SolidCraft
     python build.py corner     only the end-to-end tests with "corner" in their file or name
 
+WOODWORK_VERSION_SUFFIX=-nightly.20261201 packages version <version>-nightly.20261201.
+
 The end-to-end tests run in parallel, min(4, CPUs) at a time; WOODWORK_TEST_JOBS=1 runs them one by one.
 
 The end-to-end tests are in tests/, one file per function of the plugin.
@@ -265,6 +267,9 @@ def build():
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    # A nightly build packages "0.7.0-nightly.20261201" (.github/workflows/nightly.yml); plugin.json
+    # and the Workshop listing keep the release's version.
+    manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     # General settings shows the version under About (#336), filled here from "version" so
     # nobody edits a second copy; the field's help link opens the repository.
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
