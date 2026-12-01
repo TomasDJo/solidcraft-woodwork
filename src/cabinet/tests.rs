@@ -467,6 +467,253 @@ fn named<'a>(commands: &'a [(&str, Value)], n: &str) -> &'a Value {
 }
 
 #[test]
+fn a_sled_drawer_is_a_bottom_and_a_front() {
+    // #262: a sled drawer has no sides and no back: only its bottom and its front, the same
+    // size and place as a box drawer's on the same runners.
+    let cabinet = json!({"width": 600, "height": 720, "depth": 560, "thickness": 18,
+                          "drawers": 2, "slide_type": "wood"});
+    let mut sled = cabinet.clone();
+    sled["drawer_kind"] = json!("sled");
+    let (commands, summary) = build(&sled).unwrap();
+    let mut drawers: Vec<String> = (summary["bodies"].as_array().unwrap())
+        .iter()
+        .map(|b| b.as_str().unwrap().to_string())
+        .filter(|b| b.contains(" Drawer "))
+        .collect();
+    drawers.sort();
+    assert_eq!(
+        drawers,
+        vec![
+            "Cabinet Drawer 1 Bottom",
+            "Cabinet Drawer 1 Front",
+            "Cabinet Drawer 2 Bottom",
+            "Cabinet Drawer 2 Front",
+        ],
+        "{drawers:?}"
+    );
+    // no box boards, no false back, no bottom groove and no finger cuts, for either drawer
+    for part in [
+        "Left",
+        "Right",
+        "Box front",
+        "Box back",
+        "False back",
+        "Bottom groove",
+    ] {
+        for n in [1, 2] {
+            let name = format!("Drawer {n} {part}");
+            assert!(
+                !commands
+                    .iter()
+                    .any(|c| c.1["name"].as_str().is_some_and(|s| s.contains(&name))),
+                "{name}"
+            );
+        }
+    }
+    // the same names on a box drawer's commands: the check above is not vacuous (the bottom's
+    // groove is only cut on some boxes, so it is not one of the names checked here)
+    let (boxed, _) = build(&cabinet).unwrap();
+    for part in ["Left", "Right", "Box front", "Box back", "False back"] {
+        let name = format!("Drawer 1 {part}");
+        assert!(
+            boxed
+                .iter()
+                .any(|c| c.1["name"].as_str().is_some_and(|s| s.contains(&name))),
+            "{name} is a box drawer's"
+        );
+    }
+    // the bottom and the front are the box drawer's own, in size and in place
+    let (boxed, _) = build(&cabinet).unwrap();
+    for part in ["Bottom", "Front"] {
+        let name = format!("Cabinet Drawer 1 {part}");
+        for key in ["corner", "length", "width", "height"] {
+            assert_eq!(
+                named(&commands, &name)[key],
+                named(&boxed, &name)[key],
+                "{name}: {key}"
+            );
+        }
+    }
+    // the bottom runs in the sides' grooves: 574 wide, 6 mm up, its box's depth
+    let bottom = named(&commands, "Cabinet Drawer 1 Bottom");
+    assert_eq!(
+        bottom["length"],
+        "Cabinet_width - 2*(Cabinet_thickness - Cabinet_runner_depth + Cabinet_runner_play)"
+    );
+    assert_eq!(bottom["height"], "Cabinet_drawer_bottom");
+    // an integrated front is ignored: a sled always has a front of its own
+    sled["drawer_front"] = json!("integrated");
+    let (commands, _) = build(&sled).unwrap();
+    assert!(named(&commands, "Cabinet Drawer 1 Front")["length"].is_string());
+    assert!(!named(&commands, "Cabinet Drawer 1 Front").is_null());
+    // slides are refused: a sled has no sides or back for them
+    let error = build(&json!({"drawers": 2, "drawer_kind": "sled"})).unwrap_err();
+    assert_eq!(
+        error,
+        "a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)"
+    );
+    // runners are what it runs on
+    for kind in ["wood", "strips"] {
+        assert!(
+            build(&json!({"drawers": 2, "drawer_kind": "sled", "slide_type": kind})).is_ok(),
+            "{kind}"
+        );
+    }
+    // the Edit hook's check of the cabinet as it is: with the slide type the cabinet remembers,
+    // a sled on dado runners is not refused for slides
+    assert!(checked(&json!({"drawers": 2, "drawer_kind": "sled", "slide_type": "wood"})).is_ok());
+    assert!(checked(&json!({"drawers": 2, "drawer_kind": "sled"})).is_err());
+}
+
+#[test]
+fn a_sled_is_not_refused_for_a_false_back_it_does_not_have() {
+    // #262: a sled makes no false back, so the false back's own rules are not its business: a
+    // box drawer's false back leaves the drawer 50 mm inside at least, and a cabinet of 168 to
+    // 209 mm deep is refused for it (168 mm is the least a cabinet can be). A sled of the same
+    // depth is not refused.
+    for depth in [168.0, 209.0] {
+        let sled =
+            json!({"depth": depth, "drawers": 2, "slide_type": "wood", "drawer_kind": "sled"});
+        assert!(build(&sled).is_ok(), "sled of depth {depth}");
+        let boxed = json!({"depth": depth, "drawers": 2, "slide_type": "wood"});
+        assert_eq!(
+            build(&boxed).unwrap_err(),
+            "too shallow for runner drawers: the false back leaves the drawer less than 50 mm inside",
+            "box of depth {depth}"
+        );
+    }
+    // 210 mm is deep enough for the false back
+    assert!(build(&json!({"depth": 210.0, "drawers": 2, "slide_type": "wood"})).is_ok());
+    // and the false back's own thickness rule is not a sled's either
+    let boxed = json!({"depth": 560, "drawers": 2, "slide_type": "wood", "false_back": 6});
+    assert_eq!(
+        build(&boxed).unwrap_err(),
+        "the false back must be 0 (none) or at least a drawer board's thickness from the box's back"
+    );
+    let sled = json!({"depth": 560, "drawers": 2, "slide_type": "wood", "false_back": 6, "drawer_kind": "sled"});
+    assert!(build(&sled).is_ok());
+}
+
+#[test]
+fn a_sled_makes_no_parameter_no_board_reads() {
+    // #262: a sled has no box, so the box's board thickness and its side and back heights are
+    // not its business: no parameter for them, or changing one in Parameters would do nothing
+    // and nothing would say so.
+    let drawer_params = |p: &Value| {
+        let (commands, _) = build(p).unwrap();
+        let mut names: Vec<String> = (commands.iter())
+            .filter(|c| c.0 == "parameters.add")
+            .map(|c| c.1["name"].as_str().unwrap().to_string())
+            .filter(|n| {
+                n.starts_with("Cabinet_drawer")
+                    || n.starts_with("Cabinet_runner")
+                    || n.starts_with("Cabinet_strip")
+                    || n.starts_with("Cabinet_tab")
+                    || n.starts_with("Cabinet_false_back")
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let cabinet = json!({"width": 600, "height": 720, "depth": 560, "thickness": 18,
+                          "drawers": 2, "slide_type": "wood"});
+    let mut sled = cabinet.clone();
+    sled["drawer_kind"] = json!("sled");
+    // the sled's own: the bottom's thickness and the runner's depth and play
+    assert_eq!(
+        drawer_params(&sled),
+        vec![
+            "Cabinet_drawer_bottom",
+            "Cabinet_runner_depth",
+            "Cabinet_runner_play"
+        ]
+    );
+    // a box drawer's: the same, with the box's boards and the false back
+    assert_eq!(
+        drawer_params(&cabinet),
+        vec![
+            "Cabinet_drawer_bottom",
+            "Cabinet_drawer_thickness",
+            "Cabinet_false_back",
+            "Cabinet_runner_depth",
+            "Cabinet_runner_play"
+        ]
+    );
+    // the side and back heights, when asked for: a box drawer's, a sled's not
+    let mut low = cabinet.clone();
+    low["drawer_side_height"] = json!(100.0);
+    low["drawer_back_height"] = json!(100.0);
+    assert_eq!(
+        drawer_params(&low),
+        vec![
+            "Cabinet_drawer_back_height",
+            "Cabinet_drawer_bottom",
+            "Cabinet_drawer_side_height",
+            "Cabinet_drawer_thickness",
+            "Cabinet_false_back",
+            "Cabinet_runner_depth",
+            "Cabinet_runner_play"
+        ]
+    );
+    let mut low = sled.clone();
+    low["drawer_side_height"] = json!(100.0);
+    low["drawer_back_height"] = json!(100.0);
+    assert_eq!(
+        drawer_params(&low),
+        vec![
+            "Cabinet_drawer_bottom",
+            "Cabinet_runner_depth",
+            "Cabinet_runner_play"
+        ]
+    );
+}
+
+#[test]
+fn a_sled_drawer_has_a_bottom_tab_on_dado_runners() {
+    // #262: the bottom tab works as on a box drawer on dado runners (#181, #247): the sled's
+    // bottom is a board, so the tab is let into its edge: it runs on past the front as the tab,
+    // `tab_width` wide, with rounded corners and a cove under the part past the front.
+    let p = json!({"width": 600, "height": 720, "depth": 560, "thickness": 18, "drawers": 2,
+                   "handles": "tab", "tab_width": 150, "slide_type": "wood", "drawer_kind": "sled"});
+    let (commands, _) = build(&p).unwrap();
+    let bottom = named(&commands, "Cabinet Drawer 1 Bottom");
+    // the tab's five pieces: the board, its two rounded corners and the cove under it
+    for part in ["1", "2", "corner 1", "corner 2"] {
+        let piece = named(&commands, &format!("Cabinet Drawer 1 Bottom tab {part}"));
+        assert_eq!(piece["operation"], "join");
+        assert_eq!(piece["targets"], json!(["Cabinet Drawer 1 Bottom"]));
+        assert_eq!(piece["height"], bottom["height"]);
+    }
+    // the tab is as wide as it is asked for, and as wide as the bottom at most: 150 mm here
+    let tab = named(&commands, "Cabinet Drawer 1 Bottom tab 1");
+    assert_eq!(
+        tab["length"],
+        "min(Cabinet_tab_width, ((Cabinet_width - 2*Cabinet_thickness) - 2*Cabinet_runner_play))"
+    );
+    assert_eq!(tab["height"], "Cabinet_drawer_bottom");
+    // it runs on past the front's face: 12 mm under it and 1 mm beyond it
+    let tip = named(&commands, "Cabinet Drawer 1 Bottom tab 2");
+    assert!(tip["corner"][1].as_str().unwrap().contains(" - 12 mm"));
+    assert_eq!(tip["width"], "2*10 mm");
+    // the cove under the part past the front, for a finger to hook from below (#256)
+    let cove = named(&commands, "Cabinet Drawer 1 Bottom tab cove");
+    assert_eq!(
+        (cove["operation"].clone(), cove["axis"].clone()),
+        (json!("cut"), json!([1, 0, 0]))
+    );
+    assert_eq!(cove["targets"], json!(["Cabinet Drawer 1 Bottom"]));
+    assert_eq!(cove["diameter"], "2*6 mm");
+    // the tab is the box drawer's own, piece for piece
+    let boxed = json!({"width": 600, "height": 720, "depth": 560, "thickness": 18, "drawers": 2,
+                       "handles": "tab", "tab_width": 150, "slide_type": "wood"});
+    let (boxed, _) = build(&boxed).unwrap();
+    for part in ["1", "2", "corner 1", "corner 2", "cove"] {
+        let name = format!("Cabinet Drawer 1 Bottom tab {part}");
+        assert_eq!(named(&commands, &name), named(&boxed, &name), "{name}");
+    }
+}
+
+#[test]
 fn inset_doors_fill_the_opening_less_the_reveal() {
     let p = json!({"fronts": "inset", "doors": 2, "reveal": 3, "handles": "knob", "door_handles": "knob"});
     let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();

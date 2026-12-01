@@ -97,6 +97,8 @@ pub struct Input<'a> {
     pub box_fingers: bool,
     /// The box's own front board is the drawer front (`drawer_front` integrated, #163).
     pub integrated: bool,
+    /// A sled drawer (`drawer_kind` sled, #262): a flat bottom and a front, no sides or back.
+    pub sled: bool,
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -177,6 +179,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         Some("integrated") => true,
         _ => return Err("drawer_front must be separate or integrated".into()),
     };
+    // The kind of drawer (#262): a box, or a sled (a flat bottom and a front, no sides or back).
+    let sled = match p.get("drawer_kind").and_then(Value::as_str) {
+        None | Some("box") => false,
+        Some("sled") => true,
+        _ => return Err("drawer_kind must be box or sled".into()),
+    };
+    // A sled has no box front to take the place of its own, so the setting is ignored (#262).
+    let integrated = integrated && !sled;
     // the slides' screws go 8 mm into the box's sides (`HW_box_screw_depth`)
     check(
         (10.0..=25.0).contains(&box_t[0]) && (3.0..=19.0).contains(&box_t[1]),
@@ -575,6 +585,15 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // no slides, no stop.
     let grooved = kind_of == "wood";
     let wood = grooved || strips;
+    // A sled drawer has no sides or back for slides to mount on (#262): it runs on runners.
+    // A cabinet whose slide type is not known is not refused for it: the hook cannot see
+    // which slides it has (`kit::SLIDES_UNKNOWN`), and the Edit refuses it, reading the
+    // cabinet's own slide type.
+    let slides_unknown = p.get(crate::kit::SLIDES_UNKNOWN).is_some_and(|v| v == true);
+    check(
+        slides_unknown || !(sled && drawers > 0.0 && !wood),
+        "a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)",
+    )?;
     let runner = [size("runner_depth", 6.0)?, size("runner_play", 1.0)?];
     check(
         !grooved || drawers == 0.0 || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
@@ -588,18 +607,19 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "undermount slides need drawer box sides of 16 mm or less",
     )?;
     // The false back (#258, #290): 0 for none, else clear of the box's back, and leaving the
-    // space before it 50 mm deep inside at least.
+    // space before it 50 mm deep inside at least. A sled has no box and no false back
+    // (#262), so the false back's own rules are not its business.
     let false_back = if wood {
         size("false_back", 120.0)?
     } else {
         0.0
     };
     check(
-        false_back == 0.0 || drawers == 0.0 || false_back >= box_t[0],
+        sled || false_back == 0.0 || drawers == 0.0 || false_back >= box_t[0],
         "the false back must be 0 (none) or at least a drawer board's thickness from the box's back",
     )?;
     check(
-        false_back == 0.0
+        sled || false_back == 0.0
             || drawers == 0.0
             || box_d - false_back - box_t[0] - if integrated { 0.0 } else { box_t[0] } >= 50.0,
         "too shallow for runner drawers: the false back leaves the drawer less than 50 mm inside",
@@ -714,6 +734,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         under,
         box_fingers,
         integrated,
+        sled,
         drawers_top,
         door_h,
         drawer_z,

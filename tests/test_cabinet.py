@@ -315,6 +315,39 @@ def test_fields_that_cannot_combine_are_hidden_and_not_used(approval):
     assert box["B Side L"][5] == 800 and round(box["B Side R"][3] - box["B Side L"][0]) == 600, box["B Side L"]
 
 
+def test_a_sled_drawer_is_a_bottom_and_a_front(approval):
+    # #262: Settings Dado runners, a 2-drawer Sled cabinet: 4 drawer bodies, the bottoms in the
+    # runner grooves; the cut list has the bottoms and the fronts and no slides; an Edit to Box
+    # brings the box drawers' boards back.
+    results = designed(approval, {"slide_type": "wood"}, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 720, "depth": 560,
+                                     "thickness": 18, "drawers": 2, "drawer_kind": "sled"}),
+        MEASURE,
+        plugin(approval, "cutlist"),
+        select("A Side L"), plugin(approval, "edit", {"drawers": 2, "drawer_kind": "box"}),
+        MEASURE])
+    box = boxes(results[1])
+    drawers = sorted(n for n in box if " Drawer " in n)
+    assert drawers == ["A Drawer 1 Bottom", "A Drawer 1 Front",
+                        "A Drawer 2 Bottom", "A Drawer 2 Front"], drawers
+    # the bottom runs in the sides' grooves: 574 wide, the box's depth, 6 mm up
+    bottom = box["A Drawer 1 Bottom"]
+    assert round(bottom[3] - bottom[0], 3) == 574, bottom
+    assert round(bottom[4] - bottom[1], 3) == 544, bottom
+    assert round(bottom[5] - bottom[2], 3) == 6, bottom
+    # the cut list: the bottoms and the fronts, no sides or box fronts, and no slides
+    cutlist = results[2]["result"]
+    parts = {name for row in cutlist["parts"] for name in row["parts"] if " Drawer " in name}
+    assert parts == {"A Drawer 1 Bottom", "A Drawer 2 Bottom",
+                     "A Drawer 1 Front", "A Drawer 2 Front"}, parts
+    assert not [h for h in cutlist["hardware"] if "slide" in h["item"]], cutlist["hardware"]
+    # Edit to Box: the box drawers' boards are back (7 a drawer, the false back among them)
+    box = boxes(results[5])
+    drawers = sorted(n for n in box if " Drawer " in n)
+    assert len(drawers) == 14, drawers
+    assert "A Drawer 1 Left" in drawers and "A Drawer 1 Box front" in drawers, drawers
+
+
 def test_shelves_on_pilaster_strips(approval):
     # #264: Shelf support Pilaster strips: no pin holes; a 16 x 5 mm dado at the front and back
     # of each side over the shelves' height, a strip in each flush with the side's inner face,

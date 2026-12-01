@@ -2542,10 +2542,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 // A change the build would refuse, said on its field (as for a new cabinet);
                 // only when the cabinet as it is passes, so a field the change does not touch is
                 // never blamed.
-                let mut now = shown.clone();
-                now.extend(sizes);
-                now.insert("name".into(), json!(f));
-                now.insert("units".into(), ours["units"].clone());
+                let now = edit::check_params(shown, &sizes, f, &ours["units"]);
                 let remembered = json!({"entry": entry, "params": now});
                 let checked = |changes: &Value| {
                     let (entry, p) = edit::merge(&remembered, changes, &json!({}))?;

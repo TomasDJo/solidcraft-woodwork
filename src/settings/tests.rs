@@ -556,6 +556,14 @@ fn a_refusal_names_the_field_it_is_about() {
         "width"
     );
     assert_eq!(field("something new", false), "shape");
+    // a sled drawer's refusal is about the drawer's kind, not the number of drawers (#262)
+    assert_eq!(
+        field(
+            "a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)",
+            false
+        ),
+        "drawer_kind"
+    );
     // a setting's field is said on the Cabinet field it belongs to
     assert_eq!(
         on_cabinet(field("cleat thickness must be 6 to 50 mm", false)),

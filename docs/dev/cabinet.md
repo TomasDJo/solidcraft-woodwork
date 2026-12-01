@@ -148,6 +148,20 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   list bands it as a front when its drawer has no `Front` (`cutlist` before `role`). The hardware
   list's plain `Drawer slide, pair` (from `Front` bodies) counts no integrated drawer, which
   always has named slides. Absent is `separate`.
+  **Sled drawers** (`drawer_kind` sled, #262; a Cabinet field and an Edit field, per cabinet, no
+  Settings default): a flat bottom and a front, no sides and no back. `input::read` reads it
+  into `Input::sled` and refuses a metal slide (`a sled drawer has no sides or back for slides:
+  use Dado runners or Strip runners (Woodwork settings, Drawers)`), as the slides mount on the
+  box's sides and back; `drawer_front: integrated` is ignored (`Input::integrated` is false for
+  a sled: it has no box front to take its place, so it always has a `Front` of its own).
+  `cabinet::drawers` skips the box's boards, the false back and the finger joints, and leaves
+  the bottom and the front the ones a box drawer would have on the same runners: the bottom in
+  the sides' grooves (dado runners) or on the strips (strip runners), the front with its handle
+  holes, its grooves, its grip edge and its frame. The bottom tab works as on a box drawer on
+  dado runners. `edit::BOX_ONLY` has the field, `edit::shown` shows the cabinet's own and
+  `edit::assumed` gives `box` (a cabinet made before keeps its box drawers). Apply settings
+  keeps it (it is no setting) and Match selected does not take it (`kit::MATCHED`). The
+  cabinet's outside is worked out as for a box drawer (`cabinet::from_drawers`).
   `joints_inner` (read only when the cabinet has dividers or the rail between drawers and
   doors, `INNER`) does the dividers' ends into the bottom and top (`Joint` along Z) and the
   rail into the sides, rows along the shelves' depth from `ein`; and without shelf pins (`input.fixed`)

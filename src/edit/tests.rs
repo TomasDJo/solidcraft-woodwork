@@ -83,6 +83,77 @@ fn the_drawer_front_height_and_side_are_kept_or_changed() {
 }
 
 #[test]
+fn the_slide_type_is_known_for_the_hook_that_checks_the_cabinet() {
+    // A sled drawer is refused for slides (#262), so the hook's check of the cabinet as it is
+    // needs the slide type the cabinet remembers: it is no field of the Edit dialog.
+    let shown = super::shown(
+        "cabinet",
+        &json!({"drawers": 2, "drawer_kind": "sled", "slide_type": "wood"}),
+    );
+    assert_eq!(shown["slide_type"], "wood");
+    assert_eq!(shown["drawer_kind"], "sled");
+    // a cabinet made before has none: the hook checks it as it was, on the default slides
+    let shown = super::shown("cabinet", &json!({"drawers": 2}));
+    assert!(shown.get("slide_type").is_none());
+}
+
+#[test]
+fn a_cabinet_that_does_not_say_which_slides_it_has_is_not_refused_for_them() {
+    // #262: the slide type is a design-wide setting, and a cabinet made before the plugin's
+    // file kept it does not say which it had: the hook cannot refuse a sled for slides it
+    // cannot see. The Edit refuses it instead, reading the cabinet's own slide type.
+    // The plinth is the dialog's word in the file ("yes" or "no") and the check reads a
+    // number, so it is given the height here.
+    let shown = super::shown(
+        "cabinet",
+        &json!({"drawers": 2, "drawer_kind": "sled", "slide_type": "full"}),
+    );
+    let mut now = super::check_params(&shown, &Map::new(), "A", &json!("mm"));
+    now["plinth"] = json!(0.0);
+    assert_eq!(now["slide_type"], "full");
+    assert_eq!(
+        crate::cabinet::checked(&now).unwrap_err(),
+        "a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)"
+    );
+    // the same cabinet made before: its file says nothing about the slides, so the hook does
+    // not refuse it for them
+    let shown = super::shown("cabinet", &json!({"drawers": 2, "drawer_kind": "sled"}));
+    let mut now = super::check_params(&shown, &Map::new(), "A", &json!("mm"));
+    now["plinth"] = json!(0.0);
+    assert!(now.get("slide_type").is_none());
+    assert!(crate::cabinet::checked(&now).is_ok());
+}
+
+#[test]
+fn the_hook_checks_a_cabinet_with_the_slide_type_its_file_says() {
+    // #262: the hook's check of the cabinet as it is uses the slide type the cabinet's file
+    // says, not the default: a shallow cabinet on slides is refused, the same one on dado
+    // runners is not, as a runner needs no slide.
+    let mut sizes = Map::new();
+    sizes.insert("depth".into(), json!(250.0));
+    let shown = super::shown("cabinet", &json!({"drawers": 2, "slide_type": "full"}));
+    let mut now = super::check_params(&shown, &sizes, "A", &json!("mm"));
+    now["plinth"] = json!(0.0);
+    assert_eq!(
+        crate::cabinet::checked(&now).unwrap_err(),
+        "too shallow for drawers: the boxes need 250 mm slides at least"
+    );
+    // the same cabinet on dado runners
+    let shown = super::shown("cabinet", &json!({"drawers": 2, "slide_type": "wood"}));
+    let mut now = super::check_params(&shown, &sizes, "A", &json!("mm"));
+    now["plinth"] = json!(0.0);
+    assert!(crate::cabinet::checked(&now).is_ok());
+    // and the same cabinet without the slide type in its file: the default slides
+    let shown = super::shown("cabinet", &json!({"drawers": 2}));
+    let mut now = super::check_params(&shown, &sizes, "A", &json!("mm"));
+    now["plinth"] = json!(0.0);
+    assert_eq!(
+        crate::cabinet::checked(&now).unwrap_err(),
+        "too shallow for drawers: the boxes need 250 mm slides at least"
+    );
+}
+
+#[test]
 fn sizes_come_back_in_the_unit_they_were_given_in() {
     let made = remember("cabinet", &json!({"units": "in", "width": 24}), "A");
     let design = json!({"params": [{"name": "A_width", "value": 609.6}]});

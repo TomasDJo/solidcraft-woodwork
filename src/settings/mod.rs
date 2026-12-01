@@ -537,6 +537,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("too narrow", "width"),
         ("door_hinge", "door_hinge"),
         ("door", doors),
+        // a sled drawer's own refusal (#262), before the generic "drawer"
+        ("sled drawer", "drawer_kind"),
         ("drawer", "drawers"),
         ("divider", "dividers"),
         ("shelf pin", "shelf_pins"),

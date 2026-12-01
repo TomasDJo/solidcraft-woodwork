@@ -127,7 +127,12 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   A read entry may not read `component.metadata` (an edit command), so `make` keeps each
   cabinet's `edit::copy` (`edit::shown`, `entry`, `units`, its boards' first words `parts`) in a
   file of ours, `edit/<Prefix>.json` (`edit::blob`, the `_put_blob` pseudo-command), not in our
-  main document, which every hook parses with 10M fuel. The hook stays light: the pick from the
+  main document, which every hook parses with 10M fuel. `edit::shown` also keeps the cabinet's
+  `slide_type`: it is no field of the dialog, but the hook's check of the cabinet as it is needs
+  it (a sled drawer is refused for slides, #262). A cabinet whose file predates it has none, so
+  `edit::check_params` marks the slides unknown (`kit::SLIDES_UNKNOWN`) and the hook does not
+  refuse a sled for slides it cannot see: the Edit refuses it, reading the cabinet's own slide
+  type. The hook stays light: the pick from the
   field (else the design's selection, `_selection`: only `document.inspect`'s `selection` is
   parsed, as the reply has every parameter; `selection.get` is an edit command to a read
   entry), the cabinet from our files' names (`storage.get`; a board is a cabinet's only if its

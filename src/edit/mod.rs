@@ -58,7 +58,7 @@ const SIZES: [&str; 35] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 11] = [
+const BOX_ONLY: [&str; 12] = [
     "top",
     "sizing",
     "drawer_width",
@@ -68,6 +68,7 @@ const BOX_ONLY: [&str; 11] = [
     "drawers",
     "drawer_height",
     "drawers_at",
+    "drawer_kind",
     "door_hinge",
     "back",
 ];
@@ -149,6 +150,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
     let choices = [
         "door_hinge",
         "drawers_at",
+        "drawer_kind",
         "fronts",
         "front_style",
         "handles",
@@ -179,6 +181,12 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         if let Some(v) = params.get(*key).filter(|v| v.is_string() || v.is_number()) {
             shown.insert(field.into(), v.clone());
         }
+    }
+    // The slide type is no field of the Edit dialog, but the hook's check of the cabinet as it
+    // is needs it: a sled drawer is refused for slides (#262), and the slides are the cabinet's
+    // own.
+    if let Some(v) = params.get("slide_type").filter(|v| v.is_string()) {
+        shown.insert("slide_type".into(), v.clone());
     }
     // Cabinet's Shelf pin holes is a tick box, Labels yes or no (as in Woodwork settings)
     shown.insert("shelf_pins".into(), json!(params["shelf_pins"] == true));
@@ -329,6 +337,8 @@ fn assumed(key: &str) -> Option<Value> {
         "top" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
+        // a cabinet made before the sled drawer keeps its box drawers
+        "drawer_kind" => json!("box"),
         "corner_doors" | "handles" | "wall_mount" => json!("none"),
         "door_handles" => json!("none"),
         "doors" | "drawers" | "dividers" | "drawer_height" => json!(0),
@@ -377,6 +387,28 @@ pub fn taken(entry: &str, changes: &Value) -> Value {
         all.retain(|k, _| k == "selection" || takes(entry, k));
     }
     changes
+}
+
+/// The parameters the hook checks a cabinet with: the file's shown values, the sizes from
+/// the design, and the cabinet's name and unit. A cabinet whose file does not say which
+/// slides it has is marked: the slide type is a design-wide setting, and a cabinet made
+/// before the plugin's file kept it does not say which it had (#262). The hook cannot
+/// refuse a sled for slides it cannot see; the Edit refuses it instead, reading the
+/// cabinet's own slide type.
+pub fn check_params(
+    shown: &Map<String, Value>,
+    sizes: &Map<String, Value>,
+    name: &str,
+    units: &Value,
+) -> Value {
+    let mut now = shown.clone();
+    now.extend(sizes.clone());
+    now.insert("name".into(), json!(name));
+    now.insert("units".into(), units.clone());
+    if !now.get("slide_type").is_some_and(|v| v.is_string()) {
+        now.insert(crate::kit::SLIDES_UNKNOWN.into(), json!(true));
+    }
+    Value::Object(now)
 }
 
 /// Whether two values are the same, a number however it is written (`2` and `2.0`), and a

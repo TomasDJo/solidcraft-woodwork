@@ -64,6 +64,7 @@ component can hold its cabinets.
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
+| **Drawer kind** | Box (the default) or Sled: a sled drawer is a flat bottom and a front, no sides and no back, for a tool that slides out and is used where it sits. See [Sled drawers](#sled-drawers). |
 | **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. In the dialog's units. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
 | **Drawers at** | With doors too: Top puts the drawers at the top and the doors below them, Bottom the drawers at the bottom on the plinth and the doors above. |
@@ -139,6 +140,30 @@ length is Auto (the longest that fits its depth).
 ### Size by drawer inside
 
 With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a runner's play, on dado or strip runners; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back, and the false back's board and distance from it behind the asked depth) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
+
+### Sled drawers
+
+A kind of drawer of its own: **Sled**. A sled drawer is a flat bottom and a front, no sides and
+no back, so a tool on it slides out of the cabinet and is used where it sits, with no box walls
+in the way. Every drawer of that cabinet is a sled.
+
+A sled runs on dado or strip runners only, as the bottom is what runs: metal slides are refused
+("a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork
+settings, Drawers)"), as they
+mount on the box's sides and back, which a sled has not. Its bottom and its front are the ones
+a box drawer would have in the same cabinet on the same runners: the bottom in the sides'
+grooves (dado runners) or on the strips (strip runners), the front with its handle holes, its
+grooves, its grip edge or its frame. There are no box sides, no box front, no box back and no
+false back, and no finger joints in the corners. The integrated drawer front (Woodwork
+settings) is ignored: a sled always has a front of its own, as it has no box front to take its
+place. The bottom tab works as on a box drawer on dado runners.
+
+The cabinet's outside is worked out as it is for a box drawer (see [Size by drawer
+inside](#size-by-drawer-inside)), so a sled's usable area is that of a box drawer or more: it
+has no walls.
+
+Edit switches a cabinet between Box and Sled. Apply settings keeps it (it belongs to one
+cabinet, not to the whole design), and Match selected does not take it.
 
 ### Plinth / toe kick
 
@@ -771,7 +796,8 @@ only the fields that apply show (no doors: no hinge side; no drawers: no drawer 
 Drawers at; no plinth: no plinth type). Change what should change; with nothing changed the
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
 corner's return), the top (full or top rails) or a corner's shape, doors and the side the
-first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
+first door is hinged on, drawers and their kind (Box or Sled, see [Sled
+drawers](#sled-drawers)), drawer front height and where the drawers go beside doors,
 shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
 back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
 settings; No takes it away), plinth type, wall mount and labels. What is the same for the

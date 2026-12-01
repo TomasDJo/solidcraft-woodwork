@@ -10,6 +10,12 @@ use std::cell::RefCell;
 
 const LABEL_HEIGHT: f64 = 20.0; // of a board label's capitals
 
+/// A private key in a cabinet's parameters: the slides it has are not known (#262). The
+/// slide type is a design-wide setting, and a cabinet made before the plugin's file kept
+/// it does not say which it had: the hook's check of it cannot refuse a sled for slides
+/// it cannot see, and the Edit refuses it instead, reading the cabinet's own slide type.
+pub const SLIDES_UNKNOWN: &str = "_slides_unknown";
+
 pub fn num(p: &Value, key: &str, default: f64) -> Result<f64, String> {
     match p.get(key) {
         None | Some(Value::Null) => Ok(default),
