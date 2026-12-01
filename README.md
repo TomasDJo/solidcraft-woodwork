@@ -1,7 +1,7 @@
 # solidcraft-woodwork
 
 A woodworking plugin for SolidCraft: parametric cabinets, joinery, materials, shop drawings
-and a cut list. Woodwork 0.7.0 needs SolidCraft 0.51.2 or later; for older SolidCraft, see
+and a cut list. Woodwork 0.7.0 needs SolidCraft 0.53 or later; for older SolidCraft, see
 [SolidCraft versions](#solidcraft-versions). The roadmap is in [PLAN.md](PLAN.md).
 
 ![Woodwork, a SolidCraft plugin: parametric cabinets, joinery and cut lists](docs/banner.png)
@@ -86,7 +86,7 @@ Every size is a design parameter: change one in Parameters and the cabinet follo
    the [releases page](../../releases) instead. It may still change before the full release.
 2. In SolidCraft open **Preferences > Plugins** and choose **Install plugin...**
 
-Or, from SolidCraft 0.52, choose **Install from URL...** under **Preferences > Plugins** and enter
+Or choose **Install from URL...** under **Preferences > Plugins** and enter
 `TomasDJo/solidcraft-woodwork`: it installs the latest release and finds its updates.
 
 Or find **Woodwork** in the SolidCraft Workshop and install it from there.
@@ -97,7 +97,7 @@ The functions then appear under **Plugins > Woodwork**.
 
 | SolidCraft | Plugin | Notes |
 |---|---|---|
-| 0.51.2+ | 0.7.0 | Tested on 0.51.2. One Base function on casters, feet or as a riser, with a toe recess and kick board, that keeps the cabinets' overall height, follows their line and holds matched cabinets; Top: full or top rails (the sink base is gone); a back in a rabbet; Depth from line, and Edit puts a cabinet on a line, changes it or takes it off; the worktop as one island or bench top split to stock or sheets, with a back overhang, edited by picking a piece, and in a sheet material laid out on the sheets; a benchtop tool in a lower or turned cabinet; runner drawers as wide as the opening and the false back as a setting; the slide at the bottom, middle or top of the box side; the Woodwork version under About; faster tall cabinets; and the mobile workbench example. |
+| 0.53+ | 0.7.0 | Tested on 0.53.0. One Base function on casters, feet or as a riser, with a toe recess and kick board, that keeps the cabinets' overall height, follows their line and holds matched cabinets; Top: full or top rails (the sink base is gone); a back in a rabbet; Depth from line, and Edit puts a cabinet on a line, changes it or takes it off; the worktop as one island or bench top split to stock or sheets, with a back overhang, edited by picking a piece, and in a sheet material laid out on the sheets; a benchtop tool in a lower or turned cabinet; runner drawers as wide as the opening and the false back as a setting; the slide at the bottom, middle or top of the box side; the Woodwork version under About; faster tall cabinets; and the mobile workbench example. |
 | 0.51.2+ | 0.6.0 | Tested on 0.51.2. Cabinets placed along a wall or sketch line; Mobile base of boards or timber, with stiffeners, connector bolts and frame screws, that you can edit and add cabinets to; handle-less fronts (grip edge, finger groove, bottom tab), Shaker, glass and grooved fronts, and integrated drawer fronts; drawers on wooden strip runners, and lower drawer sides and backs; half overlay hinges or double dividers where doors meet on a divider; a cost estimate in the cut list; Match selected as one shared group per run; the worktop's side wing on legs or folding down, and tool bolt holes; counterbored connector bolts without a base; V grooves and shelf pilaster strips; separate door and drawer handle settings; a false back in runner drawers; a warning for doors that clash; Woodwork settings as a dialog per group under one ribbon dropdown; links from the dialogs' fields to the usage guide; and the hardware models' definitions hidden. |
 | 0.49 | 0.5.0 | Tested on 0.49.0. One Cabinet dialog that makes or edits (Auto mode), Woodwork settings in sections, Apply settings as a long job, and finger joints. |
 | 0.47 | 0.4.0 | Tested on 0.47.0; works on 0.46 too. Joinery and hardware are design-wide Woodwork settings, one dialog for box and corner cabinets, and hinges, slides and fasteners as models. |
