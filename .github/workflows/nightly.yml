@@ -69,6 +69,6 @@ jobs:
             echo
             git log --no-merges --format='- %s' "$release..HEAD"
           } > notes.md
-          gh release delete nightly --cleanup-tag --yes || true
+          if gh release view nightly > /dev/null 2>&1; then gh release delete nightly --cleanup-tag --yes; fi
           gh release create nightly "$zip" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Nightly ${{ needs.check.outputs.suffix }}" --notes-file notes.md
