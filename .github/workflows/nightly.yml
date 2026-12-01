@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: write # what build.yml asks for; it attaches packages only to v-tags
       pull-requests: read
+      actions: read # #372's reuse job asks for it
     uses: ./.github/workflows/build.yml
     with:
       version_suffix: ${{ needs.check.outputs.suffix }}
