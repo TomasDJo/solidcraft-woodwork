@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_call: # reused by other workflows, e.g. a nightly run
+    inputs:
+      version_suffix:
+        type: string
+        default: ""
 
 # A newer push to the same pull request or branch cancels the older run.
 concurrency:
@@ -62,6 +66,8 @@ jobs:
         run: node --test scripts/claim/claim.test.js
       - uses: ./.github/actions/cli # build.py checks the package with it
       - name: Unit tests and package
+        env:
+          WOODWORK_VERSION_SUFFIX: ${{ inputs.version_suffix }}
         run: python build.py --no-test
       - uses: actions/upload-artifact@v7
         with:
