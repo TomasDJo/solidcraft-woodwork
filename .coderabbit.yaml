@@ -12,6 +12,7 @@ reviews:
     # Review when a PR is opened or marked ready, or on `@coderabbitai review`; not on every push.
     drafts: false
     auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
     # Dependabot bumps are checked by CI.
     ignore_usernames:
       - "dependabot[bot]"
