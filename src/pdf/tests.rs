@@ -66,6 +66,69 @@ fn a_cut_list_as_pdf() {
 }
 
 #[test]
+fn localized_pdf_keeps_source_data_and_renders_accented_text() {
+    let mut listed = list(2);
+    listed["layouts"] = json!([
+        {"material":"Birch plywood", "thickness":18, "size":[2440,1220], "yield_pct":41.5, "parts":[{"part":"Cabinet Side (0)","row":0,"x":10,"y":10,"w":720,"h":560,"rotated":false}]},
+        {"material":"Birch plywood", "thickness":18, "size":[2440,1220], "yield_pct":41.5, "parts":[{"part":"Cabinet Side (1)","row":1,"x":10,"y":10,"w":720,"h":559,"rotated":false}]}
+    ]);
+    listed["parts"][0]["grain"] = json!(true);
+    listed["cost"] = json!({"given":true, "total":84.0, "lines":[{"qty":2,"unit":"sheets","price":42.0,"total":84.0,"item":"Birch plywood 18"}]});
+    let before = listed.clone();
+    let catalog: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("../../locales/pt-BR.json")).unwrap();
+    let mut translate = move |key: &str, default: &str| {
+        catalog
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or(default)
+            .to_owned()
+    };
+    let pdf = render_with(&listed, "Cozinha", true, &mut translate);
+    well_formed(&pdf);
+    let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
+    assert!(has(b"Lista de corte"));
+    assert!(has(b"pe\xe7as para cortar"));
+    assert!(has(b"Planos de corte") && has(b"chapa 1 de 2") && has(b"aproveitamento"));
+    assert!(has(b"ESP."));
+    assert!(has(b"sim"));
+    assert!(has(b"Chapas a comprar"));
+    assert!(has(b"2 chapas") && has(b"Compensado de b\xe9tula 18"));
+    assert!(has(b"Bj\xf8rk") && has(b"Compensado de b\xe9tula"));
+    assert_eq!(
+        listed, before,
+        "rendering translated prose must not mutate project/cutlist data"
+    );
+    if let Ok(path) = std::env::var("WOODWORK_PDF_REVIEW_OUT") {
+        std::fs::write(path, &pdf).unwrap();
+    }
+}
+
+#[test]
+fn localized_label_pdf_translates_notes_and_keeps_part_names() {
+    let mut listed = list(1);
+    listed["parts"][0]["parts"] = json!(["Cabinet Side L"]);
+    listed["parts"][0]["note"] = json!("notched");
+    let before = listed.clone();
+    let mut translate = |key: &str, default: &str| match key {
+        "pdf.label.not_on_sheet" => "fora da chapa".into(),
+        "pdf.label.notched_note" => "{cut}, com recorte".into(),
+        "field.material.option.Birch plywood" => "Compensado de bétula".into(),
+        _ => default.to_owned(),
+    };
+    let pdf = labels::render_with(&listed, &mut translate);
+    well_formed(&pdf);
+    let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
+    assert!(has(b"Cabinet Side L"));
+    assert!(has(b"fora da chapa, com recorte"));
+    assert!(has(b"Compensado de b\xe9tula"));
+    assert_eq!(listed, before);
+    if let Ok(path) = std::env::var("WOODWORK_LABEL_PDF_REVIEW_OUT") {
+        std::fs::write(path, &pdf).unwrap();
+    }
+}
+
+#[test]
 fn a_long_list_runs_onto_more_pages() {
     let pdf = render(&list(60), "Kitchen", true);
     well_formed(&pdf);

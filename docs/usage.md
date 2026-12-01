@@ -1,5 +1,18 @@
 # Using Woodwork
 
+## Interface language
+
+Woodwork ships English and Brazilian Portuguese catalogs. It follows SolidCraft's selected
+interface language for plugin menus, ribbon entries, dialog fields, option labels, help text,
+runtime hints and status messages. The cut list, CSV headers, PDF reports and part labels use the
+same language. DXF layers, shop drawings and this guide remain in English. Built-in material names
+are translated in reports while project values, custom material names, cabinet and part names,
+option values, IDs and generated model data retain their canonical values. Changing the interface
+language refreshes an open dialog without clearing its entered values. This requires the
+localization API in [SolidCraft #23157](https://github.com/tangency-labs/solidcraft/pull/23157).
+The generated initial name `Cabinet` remains in English for now: the current host contract does
+not separate a translated display default from the canonical value submitted to the plugin.
+
 The functions are under **Plugins > Woodwork** and as buttons on the ribbon. Each opens a
 dialog; the cabinet you are about to make is previewed in the model before you press Run.
 A dialog shows only the fields that apply to your choices (SolidCraft 0.46): the door fields

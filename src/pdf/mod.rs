@@ -2,6 +2,7 @@
 //! dependency and no embedded font. A4, one table per material and thickness, tick boxes to
 //! mark what is cut and bought.
 
+use crate::translate::{format as trf, text as tr};
 use serde_json::Value;
 
 pub mod labels;
@@ -138,11 +139,17 @@ impl Doc {
     /// A table: columns of (title, x, right-aligned at x, bold). A left-aligned last column
     /// wraps; with
     /// `boxes` the first one is a tick box.
-    fn table(&mut self, cols: &[(&str, f64, bool, bool)], rows: &[Vec<String>], boxes: bool) {
+    fn table<S: AsRef<str>>(
+        &mut self,
+        cols: &[(S, f64, bool, bool)],
+        rows: &[Vec<String>],
+        boxes: bool,
+    ) {
         self.room(40.0);
         self.y -= 12.0;
-        for &(title, x, right, _) in cols {
-            let x = if right { x - width(title, 7.0) } else { x };
+        for (title, x, right, _) in cols {
+            let title = title.as_ref();
+            let x = if *right { *x - width(title, 7.0) } else { *x };
             self.text(x, self.y, 7.0, true, GREY, title);
         }
         self.y -= 5.0;
@@ -160,16 +167,16 @@ impl Doc {
                 self.rect(M, self.y - h, W - 2.0 * M, h, Some(SHADE));
             }
             let base = self.y - 12.5;
-            for (j, &(_, x, right, bold)) in cols.iter().enumerate() {
+            for (j, (_, x, right, bold)) in cols.iter().enumerate() {
                 if boxes && j == 0 {
-                    self.rect(x, base - 1.0, 8.0, 8.0, None);
+                    self.rect(*x, base - 1.0, 8.0, 8.0, None);
                 } else if j == last && !right {
                     for (k, line) in lines.iter().enumerate() {
-                        self.text(x, base - 11.0 * k as f64, 9.0, bold, INK, line);
+                        self.text(*x, base - 11.0 * k as f64, 9.0, *bold, INK, line);
                     }
                 } else {
-                    let x = if right { x - width(&row[j], 9.0) } else { x };
-                    self.text(x, base, 9.0, bold, INK, &row[j]);
+                    let x = if *right { *x - width(&row[j], 9.0) } else { *x };
+                    self.text(x, base, 9.0, *bold, INK, &row[j]);
                 }
             }
             self.y -= h;
@@ -186,7 +193,19 @@ pub(crate) fn shown(v: &Value) -> String {
 
 /// The PDF of a cut list, `cutlist::cutlist`'s reply with its `hardware`. `title` heads it;
 /// with `diagrams` a cutting diagram of each sheet follows the tables.
+#[cfg(test)]
 pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
+    let mut fallback = |_: &str, source: &str| source.to_owned();
+    render_with(list, title, diagrams, &mut fallback)
+}
+
+/// The translated PDF of a cut list, with the source wording used outside the plugin runtime.
+pub fn render_with(
+    list: &Value,
+    title: &str,
+    diagrams: bool,
+    translate: &mut crate::translate::Translate,
+) -> Vec<u8> {
     let units = list["units"].as_str().unwrap_or("mm");
     let imperial = units == "in";
     let none = vec![];
@@ -205,32 +224,43 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         H - M
     ));
     doc.y -= 34.0;
-    doc.text(M, doc.y, 22.0, true, INK, &format!("{title} — Cut list"));
+    let cut_list = tr(translate, "pdf.cutlist.title", "Cut list");
+    doc.text(M, doc.y, 22.0, true, INK, &format!("{title} — {cut_list}"));
     doc.y -= 16.0;
     let sized = match list["size"].as_str() {
-        Some("cut") => format!(
-            "cut sizes: finished less the {} mm banding on each banded edge",
-            shown(&list["banding_mm"])
+        Some("cut") => trf(
+            translate,
+            "pdf.cutlist.sizes.cut",
+            "cut sizes: finished less the {banding} mm banding on each banded edge",
+            &[("banding", shown(&list["banding_mm"]))],
         ),
-        _ => "finished sizes".into(),
+        _ => tr(translate, "pdf.cutlist.sizes.finished", "finished sizes"),
     };
-    let about = format!("All sizes in {units}, length × width × thickness, {sized}.");
+    let about = trf(
+        translate,
+        "pdf.cutlist.dimensions",
+        "All sizes in {units}, length × width × thickness, {sized}.",
+        &[("units", units.to_owned()), ("sized", sized)],
+    );
     doc.text(M, doc.y, 9.0, false, GREY, &about);
     doc.y -= 11.0;
-    let legend =
-        "Grain runs along the length. Banded edges: L along the length, W along the width.";
-    doc.text(M, doc.y, 9.0, false, GREY, legend);
+    let legend = tr(
+        translate,
+        "pdf.cutlist.legend.grain_banding",
+        "Grain runs along the length. Banded edges: L along the length, W along the width.",
+    );
+    doc.text(M, doc.y, 9.0, false, GREY, &legend);
 
     // Four tiles: pieces, part sizes, board area, sheets.
     let (area, unit) = if imperial {
         (
             format!("{:.2}", list["area_ft2"].as_f64().unwrap_or(0.0)),
-            "board area (ft²)",
+            tr(translate, "pdf.summary.board_area_ft2", "board area (ft²)"),
         )
     } else {
         (
             format!("{:.2}", list["area_m2"].as_f64().unwrap_or(0.0)),
-            "board area (m²)",
+            tr(translate, "pdf.summary.board_area_m2", "board area (m²)"),
         )
     };
     let count: u64 = sheets.iter().filter_map(|s| s["sheets"].as_u64()).sum();
@@ -239,12 +269,23 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["sheet_mm"][0]),
         shown(&list["sheet_mm"][1])
     );
-    let sheets_label = format!("sheets {size}");
+    let sheets_label = trf(
+        translate,
+        "pdf.summary.sheets",
+        "sheets {size}",
+        &[("size", size.clone())],
+    );
     let tiles = [
-        (shown(&list["boards"]), "pieces to cut"),
-        (parts.len().to_string(), "part sizes"),
+        (
+            shown(&list["boards"]),
+            tr(translate, "pdf.summary.pieces_to_cut", "pieces to cut"),
+        ),
+        (
+            parts.len().to_string(),
+            tr(translate, "pdf.summary.part_sizes", "part sizes"),
+        ),
         (area, unit),
-        (count.to_string(), sheets_label.as_str()),
+        (count.to_string(), sheets_label),
     ];
     let (gap, th) = (8.0, 44.0);
     let tw = (W - 2.0 * M - 3.0 * gap) / 4.0;
@@ -258,14 +299,54 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
 
     // One table per material and thickness, in the order of the sheets to buy.
     let cols = [
-        ("CUT", M + 4.0, false, false),
-        ("QTY", M + 52.0, true, false),
-        ("LENGTH", M + 110.0, true, true),
-        ("WIDTH", M + 160.0, true, true),
-        ("THICK", M + 200.0, true, false),
-        ("GRAIN", M + 212.0, false, false),
-        ("EDGES", M + 244.0, false, true),
-        ("PARTS", M + 284.0, false, false),
+        (
+            tr(translate, "pdf.column.cut", "CUT"),
+            M + 4.0,
+            false,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.qty", "QTY"),
+            M + 52.0,
+            true,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.length", "LENGTH"),
+            M + 110.0,
+            true,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.width", "WIDTH"),
+            M + 160.0,
+            true,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.thickness", "THICK"),
+            M + 200.0,
+            true,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.grain", "GRAIN"),
+            M + 212.0,
+            false,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.edges", "EDGES"),
+            M + 244.0,
+            false,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.parts", "PARTS"),
+            M + 284.0,
+            false,
+            false,
+        ),
     ];
     // Material, then thickness (the rows come thinnest first), as the sheets to buy.
     let mut groups: Vec<&Value> = Vec::new();
@@ -289,12 +370,25 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                     shown(&p["length"]),
                     shown(&p["width"]),
                     shown(&p["thickness"]),
-                    if p["grain"] == true { "yes" } else { "" }.into(),
+                    if p["grain"] == true {
+                        tr(translate, "pdf.value.yes", "yes")
+                    } else {
+                        String::new()
+                    },
                     crate::cutlist::mark(
                         p["banding"]["length"].as_u64().unwrap_or(0),
                         p["banding"]["width"].as_u64().unwrap_or(0),
                     ),
                     match p["note"].as_str() {
+                        Some(crate::cutlist::NOTCHED) => format!(
+                            "{} ({})",
+                            names.join(", "),
+                            tr(
+                                translate,
+                                "pdf.note.notched",
+                                "notched for the toe kick; size over the notch"
+                            )
+                        ),
                         Some(note) => format!("{} ({note})", names.join(", ")),
                         None => names.join(", "),
                     },
@@ -307,26 +401,40 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             .filter_map(|p| p["qty"].as_f64())
             .sum();
         let material = match sheet["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => tr(translate, "pdf.value.no_material", "No material"),
+            m => crate::translate::material(translate, m),
         };
         let heading = format!("{material} — {} {units}", shown(&sheet["thickness"]));
-        let s = if pieces == 1.0 { "" } else { "s" };
-        doc.heading(&heading, &format!("({pieces} piece{s})"));
+        let piece_count = trf(
+            translate,
+            if pieces == 1.0 {
+                "pdf.count.one"
+            } else {
+                "pdf.count.many"
+            },
+            if pieces == 1.0 {
+                "({count} piece)"
+            } else {
+                "({count} pieces)"
+            },
+            &[("count", pieces.to_string())],
+        );
+        doc.heading(&heading, &piece_count);
         doc.table(&cols, &rows, true);
     }
 
-    doc.heading("Sheet stock to buy", "");
+    let stock_heading = tr(translate, "pdf.heading.sheet_stock", "Sheet stock to buy");
+    doc.heading(&stock_heading, "");
     let (area_title, per_m2) = if imperial {
-        ("AREA (FT²)", 10.7639)
+        (tr(translate, "pdf.column.area_ft2", "AREA (FT²)"), 10.7639)
     } else {
-        ("AREA (M²)", 1.0)
+        (tr(translate, "pdf.column.area_m2", "AREA (M²)"), 1.0)
     };
     let stock: Vec<Vec<String>> = (sheets.iter())
         .map(|s| {
             let area = s["area_m2"].as_f64().unwrap_or(0.0) * per_m2;
             vec![
-                s["material"].as_str().unwrap_or("").into(),
+                crate::translate::material(translate, s["material"].as_str().unwrap_or("")),
                 format!("{} {units}", shown(&s["thickness"])),
                 format!("{area:.2}"),
                 format!("{} %", shown(&s["yield_pct"])),
@@ -334,34 +442,65 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             ]
         })
         .collect();
-    let sheets_title = format!("SHEETS {size}");
+    let sheets_title = trf(
+        translate,
+        "pdf.column.sheets",
+        "SHEETS {size}",
+        &[("size", size.clone())],
+    );
     let stock_cols = [
-        ("MATERIAL", M + 4.0, false, false),
-        ("THICK", M + 250.0, true, false),
+        (
+            tr(translate, "pdf.column.material", "MATERIAL"),
+            M + 4.0,
+            false,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.thickness", "THICK"),
+            M + 250.0,
+            true,
+            false,
+        ),
         (area_title, M + 330.0, true, false),
-        ("YIELD", M + 400.0, true, false),
-        (&sheets_title, W - M - 4.0, true, false),
+        (
+            tr(translate, "pdf.column.yield", "YIELD"),
+            M + 400.0,
+            true,
+            false,
+        ),
+        (sheets_title, W - M - 4.0, true, false),
     ];
     doc.table(&stock_cols, &stock, false);
-    let mut note = format!(
-        "Sheets are counted from the cutting layouts: {size} mm sheets, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
-        shown(&list["kerf_mm"]),
-        shown(&list["trim_mm"])
+    let mut note = trf(
+        translate,
+        "pdf.note.sheet_stock",
+        "Sheets are counted from the cutting layouts: {size} mm sheets, {kerf} mm saw kerf between parts, {trim} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
+        &[("size", size.clone()), ("kerf", shown(&list["kerf_mm"])), ("trim", shown(&list["trim_mm"]))],
     );
     let oversize = list["oversize"].as_array().unwrap_or(&none);
     if !oversize.is_empty() {
         let big: Vec<String> = (oversize.iter())
             .map(|p| {
                 let (l, w) = (shown(&p["length"]), shown(&p["width"]));
-                let (part, why) = (p["part"].as_str(), p["reason"].as_str());
-                format!(
-                    "{} ({l} × {w} mm): {}",
-                    part.unwrap_or(""),
-                    why.unwrap_or("")
-                )
+                let (part, why) = (p["part"].as_str(), p["reason"].as_str().unwrap_or(""));
+                let why = match why {
+                    "does not fit with its grain along the sheet" => {
+                        tr(translate, "pdf.reason.grain", why)
+                    }
+                    "bigger than the sheet less its trim" => {
+                        tr(translate, "pdf.reason.oversize", why)
+                    }
+                    _ => why.to_owned(),
+                };
+                format!("{} ({l} × {w} mm): {}", part.unwrap_or(""), why)
             })
             .collect();
-        note += &format!(" Not laid out and not counted: {}.", big.join("; "));
+        note += &trf(
+            translate,
+            "pdf.note.oversize",
+            " Not laid out and not counted: {parts}.",
+            &[("parts", big.join("; "))],
+        );
     }
     let lines = wrap(&note, 7.5, W - 2.0 * M);
     doc.room(6.0 + 10.0 * lines.len() as f64);
@@ -373,15 +512,20 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
 
     // Worktops and timber: bought to length, not on a sheet.
     let bought = [
-        ("worktops", "Worktops, bought to length"),
-        ("timber", "Timber, bought to length"),
+        (
+            "worktops",
+            "pdf.heading.worktops",
+            "Worktops, bought to length",
+        ),
+        ("timber", "pdf.heading.timber", "Timber, bought to length"),
     ];
-    for (key, heading) in bought {
+    for (key, heading_key, heading_source) in bought {
         let parts = list[key].as_array().unwrap_or(&none);
         if parts.is_empty() {
             continue;
         }
-        doc.heading(heading, "");
+        let heading = tr(translate, heading_key, heading_source);
+        doc.heading(&heading, "");
         let rows: Vec<Vec<String>> = (parts.iter())
             .map(|w| {
                 vec![
@@ -389,18 +533,48 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                     shown(&w["length"]),
                     shown(&w["width"]),
                     format!("{} {units}", shown(&w["thickness"])),
-                    w["material"].as_str().unwrap_or("").into(),
+                    crate::translate::material(translate, w["material"].as_str().unwrap_or("")),
                     shown(&w["part"]),
                 ]
             })
             .collect();
         let cols = [
-            ("GOT", M + 4.0, false, false),
-            ("LENGTH", M + 110.0, true, true),
-            ("WIDTH", M + 160.0, true, true),
-            ("THICK", M + 220.0, true, false),
-            ("MATERIAL", M + 240.0, false, false),
-            ("PART", M + 360.0, false, false),
+            (
+                tr(translate, "pdf.column.got", "GOT"),
+                M + 4.0,
+                false,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.length", "LENGTH"),
+                M + 110.0,
+                true,
+                true,
+            ),
+            (
+                tr(translate, "pdf.column.width", "WIDTH"),
+                M + 160.0,
+                true,
+                true,
+            ),
+            (
+                tr(translate, "pdf.column.thickness", "THICK"),
+                M + 220.0,
+                true,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.material", "MATERIAL"),
+                M + 240.0,
+                false,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.part", "PART"),
+                M + 360.0,
+                false,
+                false,
+            ),
         ];
         doc.table(&cols, &rows, true);
     }
@@ -408,16 +582,17 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let banding = list["banding"].as_array().unwrap_or(&none);
     if !banding.is_empty() {
         let note = format!("({} mm, plus 10 % waste)", shown(&list["banding_mm"]));
-        doc.heading("Edge banding to buy", &note);
+        let heading = tr(translate, "pdf.heading.edge_banding", "Edge banding to buy");
+        doc.heading(&heading, &note);
         let (key, title) = if imperial {
-            ("feet", "FEET")
+            ("feet", tr(translate, "pdf.column.feet", "FEET"))
         } else {
-            ("metres", "METRES")
+            ("metres", tr(translate, "pdf.column.metres", "METRES"))
         };
         let rows: Vec<Vec<String>> = (banding.iter())
             .map(|b| {
                 vec![
-                    b["material"].as_str().unwrap_or("").into(),
+                    crate::translate::material(translate, b["material"].as_str().unwrap_or("")),
                     format!("{} {units}", shown(&b["thickness"])),
                     format!(
                         "{:.1}",
@@ -427,22 +602,48 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             })
             .collect();
         let cols = [
-            ("MATERIAL", M + 4.0, false, false),
-            ("BOARD THICK", M + 300.0, true, false),
+            (
+                tr(translate, "pdf.column.material", "MATERIAL"),
+                M + 4.0,
+                false,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.board_thickness", "BOARD THICK"),
+                M + 300.0,
+                true,
+                false,
+            ),
             (title, W - M - 4.0, true, false),
         ];
         doc.table(&cols, &rows, false);
     }
 
     if !hardware.is_empty() {
-        doc.heading("Hardware", "");
+        let heading = tr(translate, "pdf.heading.hardware", "Hardware");
+        doc.heading(&heading, "");
         let rows: Vec<Vec<String>> = (hardware.iter())
             .map(|h| vec![String::new(), shown(&h["qty"]), shown(&h["item"])])
             .collect();
         let hw_cols = [
-            ("GOT", M + 4.0, false, false),
-            ("QTY", M + 52.0, true, false),
-            ("ITEM", M + 66.0, false, false),
+            (
+                tr(translate, "pdf.column.got", "GOT"),
+                M + 4.0,
+                false,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.qty", "QTY"),
+                M + 52.0,
+                true,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.item", "ITEM"),
+                M + 66.0,
+                false,
+                false,
+            ),
         ];
         doc.table(&hw_cols, &rows, true);
     }
@@ -452,28 +653,65 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if list["cost"]["given"] == true {
         let total = shown(&list["cost"]["total"]);
         doc.heading(
-            "Cost",
-            &format!("estimate {total}, from the prices in Woodwork settings"),
+            &tr(translate, "pdf.heading.cost", "Cost"),
+            &trf(
+                translate,
+                "pdf.note.cost_estimate",
+                "estimate {total}, from the prices in Woodwork settings",
+                &[("total", total)],
+            ),
         );
         let rows: Vec<Vec<String>> = (lines.iter())
             .map(|l| {
-                let price = |k: &str| l.get(k).map_or("no price".to_string(), shown);
-                let qty = format!("{} {}", shown(&l["qty"]), shown(&l["unit"]));
-                vec![qty, price("price"), price("total"), shown(&l["item"])]
+                let unit = match l["unit"].as_str().unwrap_or("") {
+                    "sheet" => tr(translate, "pdf.unit.sheet", "sheet"),
+                    "sheets" => tr(translate, "pdf.unit.sheets", "sheets"),
+                    other => other.to_owned(),
+                };
+                let mut price = |k: &str| {
+                    l.get(k)
+                        .map_or_else(|| tr(translate, "pdf.value.no_price", "no price"), shown)
+                };
+                let qty = format!("{} {unit}", shown(&l["qty"]));
+                let (unit_price, total) = (price("price"), price("total"));
+                drop(price);
+                let source_item = shown(&l["item"]);
+                let item = crate::translate::material_item(translate, &source_item);
+                vec![qty, unit_price, total, item]
             })
             .collect();
         // the item last: the one column that wraps
         let cost_cols = [
-            ("QTY", M + 4.0, false, false),
-            ("PRICE", M + 110.0, true, false),
-            ("TOTAL", M + 160.0, true, false),
-            ("ITEM", M + 175.0, false, false),
+            (
+                tr(translate, "pdf.column.qty", "QTY"),
+                M + 4.0,
+                false,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.price", "PRICE"),
+                M + 110.0,
+                true,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.total", "TOTAL"),
+                M + 160.0,
+                true,
+                false,
+            ),
+            (
+                tr(translate, "pdf.column.item", "ITEM"),
+                M + 175.0,
+                false,
+                false,
+            ),
         ];
         doc.table(&cost_cols, &rows, false);
     }
 
     if diagrams {
-        cutting_diagrams(&mut doc, list);
+        cutting_diagrams(&mut doc, list, translate);
     }
     assemble(&doc.pages)
 }
@@ -483,7 +721,7 @@ const OFFCUT: f64 = 0.78;
 /// From a new page: per material and thickness, a legend of its parts numbered as in the
 /// whole list, then each sheet drawn to the page's width, parts white with their number and
 /// size, offcuts grey, the trim dashed.
-fn cutting_diagrams(doc: &mut Doc, list: &Value) {
+fn cutting_diagrams(doc: &mut Doc, list: &Value, translate: &mut crate::translate::Translate) {
     let none = vec![];
     let units = list["units"].as_str().unwrap_or("mm");
     let parts = list["parts"].as_array().unwrap_or(&none);
@@ -501,14 +739,44 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
     let size = |row: &Value| format!("{} × {}", shown(&row["length"]), shown(&row["width"]));
     doc.pages.push(Vec::new());
     doc.y = H - M - 4.0;
-    doc.text(M, doc.y - 18.0, 18.0, true, INK, "Cutting diagrams");
+    let diagrams_title = tr(
+        translate,
+        "pdf.heading.cutting_diagrams",
+        "Cutting diagrams",
+    );
+    doc.text(M, doc.y - 18.0, 18.0, true, INK, &diagrams_title);
     doc.y -= 30.0;
     let legend = [
-        ("NO.", M + 22.0, true, true),
-        ("QTY", M + 52.0, true, false),
-        ("LENGTH", M + 110.0, true, true),
-        ("WIDTH", M + 160.0, true, true),
-        ("PARTS", M + 180.0, false, false),
+        (
+            tr(translate, "pdf.column.number", "NO."),
+            M + 22.0,
+            true,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.qty", "QTY"),
+            M + 52.0,
+            true,
+            false,
+        ),
+        (
+            tr(translate, "pdf.column.length", "LENGTH"),
+            M + 110.0,
+            true,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.width", "WIDTH"),
+            M + 160.0,
+            true,
+            true,
+        ),
+        (
+            tr(translate, "pdf.column.parts", "PARTS"),
+            M + 180.0,
+            false,
+            false,
+        ),
     ];
     let mut next = 0;
     for group in list["sheets"].as_array().unwrap_or(&none) {
@@ -519,12 +787,25 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             continue;
         }
         let material = match group["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => tr(translate, "pdf.value.no_material", "No material"),
+            m => crate::translate::material(translate, m),
         };
         let title = format!("{material} — {} {units}", shown(&group["thickness"]));
-        let s = if n == 1 { "" } else { "s" };
-        doc.heading(&title, &format!("({n} sheet{s}, sizes in {units})"));
+        let sheets_note = trf(
+            translate,
+            if n == 1 {
+                "pdf.count.sheet_one"
+            } else {
+                "pdf.count.sheet_many"
+            },
+            if n == 1 {
+                "({count} sheet, sizes in {units})"
+            } else {
+                "({count} sheets, sizes in {units})"
+            },
+            &[("count", n.to_string()), ("units", units.to_owned())],
+        );
+        doc.heading(&title, &sheets_note);
         let mut rows: Vec<usize> = (sheets.iter())
             .flat_map(|l| l["parts"].as_array().unwrap_or(&none))
             .filter_map(row)
@@ -556,13 +837,26 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             let dh = sw * scale;
             doc.room(dh + 34.0);
             doc.y -= 18.0;
-            let head = format!("{title}   ·   sheet {} of {n}", k + 1);
+            let head = trf(
+                translate,
+                "pdf.diagram.sheet_heading",
+                "{title}   ·   sheet {number} of {count}",
+                &[
+                    ("title", title.clone()),
+                    ("number", (k + 1).to_string()),
+                    ("count", n.to_string()),
+                ],
+            );
             doc.text(M, doc.y, 9.5, true, INK, &head);
-            let note = format!(
-                "{} × {} mm, yield {} %",
-                shown(&sheet["size"][0]),
-                shown(&sheet["size"][1]),
-                shown(&sheet["yield_pct"])
+            let note = trf(
+                translate,
+                "pdf.diagram.sheet_size_yield",
+                "{size_x} × {size_y} mm, yield {yield} %",
+                &[
+                    ("size_x", shown(&sheet["size"][0])),
+                    ("size_y", shown(&sheet["size"][1])),
+                    ("yield", shown(&sheet["yield_pct"])),
+                ],
             );
             doc.text(W - M - width(&note, 8.5), doc.y, 8.5, false, GREY, &note);
             doc.y -= 6.0 + dh;

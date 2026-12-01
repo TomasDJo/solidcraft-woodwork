@@ -15,6 +15,7 @@ package craft:plugin@0.2.0;
 // - `ui@0.1`: ui and ui-provider (world `panel-plugin`).
 // - `forms@0.1`: with `commands`, forms.open, to request a populated command form;
 //   programs receive an interactive-required refusal instead of a window.
+// - `localization@0.1`: localization.translate, for host-resolved interface text.
 // Later capabilities (viewport) arrive as their own interfaces. While the version is
 // 0.x, a minor version may break the one before it. 0.2 added `plugin-error.unsupported`. A host
 // still runs plugins built against 0.1 (`../wit-0.1/plugin.wit`): it reads the version from the
@@ -63,6 +64,12 @@ interface types {
 interface commands {
     use types.{json, plugin-error};
     run: func(command: string, args: json) -> result<json, plugin-error>;
+}
+// Optional localized text. Request localization@0.1 in plugin.json; resolution falls back through
+// the selected language, its base language, English, the optional source text, then the key.
+interface localization {
+    use types.{plugin-error};
+    translate: func(key: string, default: option<string>) -> result<string, plugin-error>;
 }
 // Additive forms@0.1 capability. Existing command components need not import this.
 interface forms {
@@ -167,6 +174,7 @@ interface formats-provider {
     export-file: func(slot: string, options: json) -> result<list<u8>, plugin-error>;
 }
 world command-plugin {
+    import localization;
     import forms;
     import commands;
     import design-state;
@@ -384,6 +392,7 @@ world command-dialog-plugin {
 // Woodwork's world: commands with the dialog hook, and the storage interface for our files in
 // the design (capability storage@0.1).
 world woodwork {
+    import localization;
     import commands;
     import log;
     import control;

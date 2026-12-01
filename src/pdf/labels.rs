@@ -2,6 +2,7 @@
 //! 70 x 37 mm without margins (Herma or Avery 3474), in the order of the cutting diagrams.
 
 use super::{assemble, shown, width, Doc, GREY, H, INK, RULE, W};
+use crate::translate::{format as trf, text as tr};
 use serde_json::Value;
 
 const COLS: usize = 3;
@@ -33,7 +34,14 @@ type Label<'a> = (&'a str, &'a Value, String);
 
 /// The labels PDF of a cut list, `cutlist::cutlist`'s reply: the boards on the cutting layouts
 /// sheet by sheet, then those on none (worktops, parts too big for a sheet).
+#[cfg(test)]
 pub fn render(list: &Value) -> Vec<u8> {
+    let mut fallback = |_: &str, source: &str| source.to_owned();
+    render_with(list, &mut fallback)
+}
+
+/// The translated labels PDF, with source wording used outside the plugin runtime.
+pub fn render_with(list: &Value, translate: &mut crate::translate::Translate) -> Vec<u8> {
     let none = vec![];
     let parts = list["parts"].as_array().unwrap_or(&none);
     let layouts = list["layouts"].as_array().unwrap_or(&none);
@@ -50,7 +58,20 @@ pub fn render(list: &Value) -> Vec<u8> {
                     continue;
                 };
                 if let (Some(row), Some(name)) = (parts.get(i), p["part"].as_str()) {
-                    labels.push((name, row, format!("#{}, sheet {} of {n}", i + 1, k + 1)));
+                    labels.push((
+                        name,
+                        row,
+                        trf(
+                            translate,
+                            "pdf.label.sheet_note",
+                            "#{index}, sheet {number} of {count}",
+                            &[
+                                ("index", (i + 1).to_string()),
+                                ("number", (k + 1).to_string()),
+                                ("count", n.to_string()),
+                            ],
+                        ),
+                    ));
                 }
             }
         }
@@ -66,11 +87,11 @@ pub fn render(list: &Value) -> Vec<u8> {
             let timber = list["timber"].as_array().unwrap_or(&none);
             let bought = worktops.iter().chain(timber).any(|w| w["part"] == name);
             let note = if bought {
-                "bought to length"
+                tr(translate, "pdf.label.bought_to_length", "bought to length")
             } else {
-                "not on a sheet"
+                tr(translate, "pdf.label.not_on_sheet", "not on a sheet")
             };
-            labels.push((name, row, note.into()));
+            labels.push((name, row, note));
         }
     }
 
@@ -99,18 +120,23 @@ pub fn render(list: &Value) -> Vec<u8> {
         let (size, dims) = fit(&dims, 10.0, room);
         doc.text(x, top - 24.0, size, true, INK, &dims);
         let material = match row["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => tr(translate, "pdf.value.no_material", "No material"),
+            m => crate::translate::material(translate, m),
         };
-        let (size, material) = fit(material, 8.5, room);
+        let (size, material) = fit(&material, 8.5, room);
         doc.text(x, top - 36.0, size, false, INK, &material);
         let bottom = top - LH + 2.0 * PAD;
         let cut = match row["note"].is_string() {
-            true => format!("{cut}, notched"),
+            true => trf(
+                translate,
+                "pdf.label.notched_note",
+                "{cut}, notched",
+                &[("cut", cut.clone())],
+            ),
             false => cut.clone(),
         };
         doc.text(x, bottom, 8.5, false, GREY, &cut);
-        part(&mut doc, x, bottom, room, row);
+        part(&mut doc, x, bottom, room, row, translate);
     }
     if doc.pages.is_empty() {
         doc.pages.push(Vec::new());
@@ -136,13 +162,26 @@ fn guides(doc: &mut Doc) {
 /// `y`), length across: its banded edges as thick lines (the first along the length at the
 /// bottom, the first along the width on the left) and named at the left (`edges L1`), and an
 /// arrow along the length when it has a grain.
-fn part(doc: &mut Doc, x: f64, y: f64, room: f64, row: &Value) {
+fn part(
+    doc: &mut Doc,
+    x: f64,
+    y: f64,
+    room: f64,
+    row: &Value,
+    translate: &mut crate::translate::Translate,
+) {
     let (bw, bh) = (62.0, 32.0);
     let edges = |key: &str| row["banding"][key].as_u64().unwrap_or(0);
     let (along, across) = (edges("length"), edges("width"));
     let banded = crate::cutlist::mark(along, across);
     if !banded.is_empty() {
-        doc.text(x, y + 11.0, 7.5, false, GREY, &format!("edges {banded}"));
+        let edges = trf(
+            translate,
+            "pdf.label.edges",
+            "edges {banded}",
+            &[("banded", banded)],
+        );
+        doc.text(x, y + 11.0, 7.5, false, GREY, &edges);
     }
     // ponytail: a size in inches is text ("23 1/4"): drawn half as wide as long
     let aspect = match (row["length"].as_f64(), row["width"].as_f64()) {

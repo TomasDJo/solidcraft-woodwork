@@ -1,5 +1,16 @@
 # Plugin platform
 
+## Plugin interface translations
+
+The manifest requests `localization@0.1` and maps `en` and `pt-BR` to package-local JSON
+catalogs. SolidCraft resolves static captions from keys `plugin.name`, `plugin.description`,
+`entry.<entry>.menu`, `entry.<entry>.ribbon`, `ribbon.<index>.label`, and
+`entry.<entry>.field.<field>.<part>` (`title`, `description`, `section`, or
+`option.<submitted-value>`). Entry-scoped keys keep repeated English labels distinct by context.
+The English catalog is the source of defaults; IDs, fields, option values and arguments never
+change. Runtime prose is translated through the WIT `localization.translate` import; PDFs and CSV
+translate presentation labels only. Body and material values from the design are kept intact.
+
 How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, preview, selection, run limits, tools for agents, and the entry pattern.
 
 ## How SolidCraft plugins work

@@ -6,6 +6,7 @@ Every source file and folder of the plugin, one table row each.
 |---|---|
 | `plugin.json` | Manifest: entries, dialog schemas, allowed commands, version |
 | `src/lib.rs` | Entry dispatch (`execute`) and the wasm guest. The only place that runs commands |
+| `src/translate.rs` | Catalog lookups, placeholder expansion, and translation of explicitly present report and dialog prose |
 | `src/<module>/mod.rs`, `tests.rs` | Each module below that has unit tests is a folder: the code in `mod.rs`, its tests in `tests.rs` beside it |
 | `src/kit/` | Shared by the cabinet builders: size fields, design parameters, panels, moving parts on joints, history folder, summary |
 | `src/fittings.rs` | Hardware both cabinet builders use: the constants, shelf pin rows, hinge cup heights, handle height and screw holes, legs and casters, and the wall mount (cleats, hanging rail, steel rail) |

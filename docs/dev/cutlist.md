@@ -2,6 +2,10 @@
 
 Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, DXF, PDF and cost.
 
+PDF reports and part labels translate headings, legends, material display names and captions via
+`translate`; CSV localization changes only its headers and section labels. Material/part strings
+from the design, custom material names, and dimensions remain data and are written unchanged.
+
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own

@@ -20,6 +20,7 @@ mod panel;
 mod pdf;
 mod select;
 mod settings;
+mod translate;
 mod worktop;
 
 use kit::{check, num};
@@ -848,7 +849,13 @@ pub type Write<'a> = &'a mut dyn FnMut(&str, &str, &[u8]) -> Result<(), String>;
 
 /// Saves the cut list in `result` as a CSV or PDF file, a PDF of part labels, or a DXF file per
 /// sheet, when its `file` field asks for one, and notes the name (the names for DXF) in the result.
-pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Result<(), String> {
+pub fn save(
+    entry: &str,
+    params: &Value,
+    result: &mut Value,
+    write: Write,
+    translate: &mut translate::Translate,
+) -> Result<(), String> {
     let refused = |name: &str, reason: String| {
         format!(
             "could not save {name}: {reason}. Saving needs a folder for cut lists, approved when the plugin is installed: install it again and enter a folder, or clear Save as"
@@ -867,8 +874,13 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
             return Ok(());
         }
         let data = match name.to_lowercase().strip_suffix(".pdf") {
-            _ if params["format"] == "labels" => pdf::labels::render(result),
-            Some(_) => pdf::render(result, &name[..name.len() - 4], params["diagrams"] != "no"),
+            _ if params["format"] == "labels" => pdf::labels::render_with(result, translate),
+            Some(_) => pdf::render_with(
+                result,
+                &name[..name.len() - 4],
+                params["diagrams"] != "no",
+                translate,
+            ),
             None => result["csv"]
                 .as_str()
                 .unwrap_or_default()
@@ -2718,6 +2730,7 @@ mod guest {
     wit_bindgen::generate!({ path: "wit", world: "woodwork" });
 
     use craft::plugin::types::{FieldFailure, PluginError};
+    use serde_json::{json, Value};
 
     struct Woodwork;
 
@@ -2792,7 +2805,12 @@ mod guest {
     impl exports::craft::plugin::dialog_provider::Guest for Woodwork {
         fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
             let values = serde_json::from_str(&values).map_err(|e| invalid(e.to_string()))?;
-            let reply = crate::dialog(&entry, &values, &mut run).map_err(invalid)?;
+            let mut reply = crate::dialog(&entry, &values, &mut run).map_err(invalid)?;
+            let mut translate = |key: &str, default: &str| {
+                craft::plugin::localization::translate(key.into(), Some(default.into()))
+                    .unwrap_or_else(|_| default.to_owned())
+            };
+            crate::translate::runtime_fields(&mut reply, &mut translate);
             Ok(reply.to_string())
         }
     }
@@ -2800,11 +2818,21 @@ mod guest {
     impl exports::craft::plugin::entry::Guest for Woodwork {
         fn execute(entry: String, params: String) -> Result<String, PluginError> {
             let params = serde_json::from_str(&params).map_err(|e| invalid(e.to_string()))?;
-            let mut result = crate::execute(&entry, &params, &mut run).map_err(invalid)?;
+            let mut translate = |key: &str, default: &str| {
+                craft::plugin::localization::translate(key.into(), Some(default.into()))
+                    .unwrap_or_else(|_| default.to_owned())
+            };
+            let mut result = crate::execute(&entry, &params, &mut run)
+                .map_err(|reason| invalid(crate::translate::runtime(&mut translate, &reason)))?;
+            crate::translate::runtime_fields(&mut result, &mut translate);
             let mut write = |folder: &str, name: &str, data: &[u8]| {
                 craft::plugin::files::write_file(folder, name, data).map_err(|e| format!("{e:?}"))
             };
-            crate::save(&entry, &params, &mut result, &mut write).map_err(invalid)?;
+            if let Some(csv) = result.get("csv").and_then(Value::as_str) {
+                result["csv"] = json!(crate::cutlist::localize_csv(csv, &mut translate));
+            }
+            crate::save(&entry, &params, &mut result, &mut write, &mut translate)
+                .map_err(invalid)?;
             // The app's status line only says Done: the message goes to its log too.
             if let Some(message) = result["message"].as_str() {
                 craft::plugin::log::log(craft::plugin::log::Level::Info, message);
