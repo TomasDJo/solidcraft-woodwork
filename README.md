@@ -89,6 +89,13 @@ Every size is a design parameter: change one in Parameters and the cabinet follo
    offered as an update, and a nightly gets no update offers: install the latest release to go back.
 2. In SolidCraft open **Preferences > Plugins** and choose **Install plugin...**
 
+The package includes English and Brazilian Portuguese catalogs. SolidCraft shows plugin menus,
+dialog fields, help and options in the selected interface language. Cut-list PDFs and CSV headers,
+report text and built-in material labels follow that language too. Material values, part names,
+command IDs and project data keep their canonical values; custom material names stay as entered.
+DXF files, shop drawings and this guide remain in English. This requires the localization API in
+[SolidCraft #23157](https://github.com/tangency-labs/solidcraft/pull/23157).
+
 Or choose **Install from URL...** under **Preferences > Plugins** and enter
 `TomasDJo/solidcraft-woodwork`: it installs the latest release and finds its updates.
 
@@ -155,6 +162,7 @@ The package lands in `dist/woodwork-<version>.zip`; it can also be installed fro
 ## Layout
 
 - `plugin.json`: the manifest: the functions, their dialogs and the app commands they use.
+- `locales/`: English and Brazilian Portuguese catalogs for the interface and reports.
 - `src/lib.rs`: runs each function and talks to the app.
 - `src/cabinet/`, `src/corner/`, `src/edit/` (Cabinet in Edit mode), `src/panel/`, `src/base/` (Base and
   Connector bolts), `src/worktop/`, `src/settings/`,

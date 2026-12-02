@@ -35,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 PKG = ROOT / "dist" / "woodwork"
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target")
 os.environ["PATH"] += os.pathsep + str(Path.home() / ".cargo" / "bin")
 CLI = os.environ.get("SOLIDCRAFT_CLI") or shutil.which("solidcraft-cli") or r"C:\Program Files\SolidCraft\solidcraft-cli.exe"
 # Per test thread: the environment its solidcraft-cli runs get (helpers.own_profile sets it).
@@ -268,11 +269,14 @@ def workshop():
 
 
 def build():
+    from scripts.check_translations import catalogs, validate
+    manifest, translations = catalogs()
+    validate(manifest, translations)
     sh("cargo", "test", "--quiet")
     sh("cargo", "build", "--release", "--target", "wasm32-unknown-unknown")
     PKG.mkdir(parents=True, exist_ok=True)
     sh("wasm-tools", "component", "new",
-       "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
+       str(TARGET / "wasm32-unknown-unknown" / "release" / "woodwork.wasm"), "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     # A nightly build packages "0.7.0-nightly.20261201" (.github/workflows/nightly.yml); plugin.json
@@ -286,6 +290,7 @@ def build():
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)
     shutil.copytree(ROOT / "icons", PKG / "icons", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "locales", PKG / "locales", dirs_exist_ok=True)
     # SolidCraft's own plugin test reads the cases, and the design they run on, from the
     # package's tests folder (tests/cases/*.json and tests/fixtures/*.sc). They stay out of the
     # zip: users get the plugin, not its tests. An old case must not linger in the folder.
@@ -300,7 +305,8 @@ def build():
     archive = ROOT / "dist" / f"woodwork-{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         icons = sorted(f"icons/{icon.name}" for icon in (ROOT / "icons").glob("*.svg"))
-        for name in ("plugin.json", "woodwork.wasm", "LICENSE", *icons):
+        catalogs = sorted(f"locales/{path.name}" for path in (ROOT / "locales").glob("*.json"))
+        for name in ("plugin.json", "woodwork.wasm", "LICENSE", *icons, *catalogs):
             z.write(PKG / name, f"woodwork/{name}")
     # What Install would refuse: an error stops the build, a warning is only printed.
     sh(CLI, "plugin", "check", str(archive))

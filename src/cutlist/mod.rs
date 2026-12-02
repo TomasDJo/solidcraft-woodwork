@@ -636,6 +636,136 @@ pub const GROOVED: &str = "grooved for the drawer runners";
 /// The folder grant in `plugin.json` that a cut list is saved into.
 pub const FOLDER: &str = "cutlists";
 
+/// Localize only the CSV's presentation rows, leaving part, material, hardware and size data as-is.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn localize_csv(csv: &str, translate: &mut crate::translate::Translate) -> String {
+    use crate::translate::{format as trf, text as tr};
+    let mut output = String::with_capacity(csv.len());
+    for line in csv.split_inclusive('\n') {
+        let ending = line.ends_with('\n');
+        let content = line.strip_suffix('\n').unwrap_or(line);
+        let localized = if content.starts_with("Qty,") {
+            let columns: Vec<&str> = content.split(',').collect();
+            let Some(length_column) = columns.get(1) else {
+                return csv.to_owned();
+            };
+            let Some((sized, units)) = length_column
+                .split_once(" length (")
+                .and_then(|(sized, units)| Some((sized, units.strip_suffix(')')?)))
+            else {
+                return csv.to_owned();
+            };
+            let (length_key, width_key, length_default, width_default) = if sized == "Cut" {
+                (
+                    "csv.column.cut_length",
+                    "csv.column.cut_width",
+                    "Cut length",
+                    "Cut width",
+                )
+            } else {
+                (
+                    "csv.column.finished_length",
+                    "csv.column.finished_width",
+                    "Finished length",
+                    "Finished width",
+                )
+            };
+            let values = [
+                ("length", tr(translate, length_key, length_default)),
+                ("width", tr(translate, width_key, width_default)),
+                ("units", units.to_string()),
+                (
+                    "thickness",
+                    tr(translate, "csv.column.thickness", "Thickness"),
+                ),
+                ("material", tr(translate, "csv.column.material", "Material")),
+                ("grain", tr(translate, "csv.column.grain", "Grain")),
+                ("banding", tr(translate, "csv.column.banding", "Banding")),
+                ("parts", tr(translate, "csv.column.parts", "Parts")),
+            ];
+            trf(
+                translate,
+                "csv.header.parts",
+                "Qty,{length} ({units}),{width} ({units}),{thickness} ({units}),{material},{grain},{banding},{parts}",
+                &values,
+            )
+        } else if content.starts_with("Edge banding ") {
+            let fields: Vec<&str> = content.split(',').collect();
+            let Some(banding) = fields
+                .first()
+                .and_then(|f| f.strip_prefix("Edge banding "))
+                .and_then(|f| f.strip_suffix(" mm"))
+            else {
+                output.push_str(line);
+                continue;
+            };
+            let units = fields
+                .get(1)
+                .and_then(|f| f.strip_prefix("Thickness ("))
+                .and_then(|f| f.strip_suffix(')'))
+                .unwrap_or("mm");
+            let length = fields
+                .get(2)
+                .and_then(|f| f.split_whitespace().next())
+                .unwrap_or("Metres");
+            let values = [
+                ("banding", banding.to_owned()),
+                ("units", units.to_owned()),
+                (
+                    "length",
+                    tr(
+                        translate,
+                        if length == "Feet" {
+                            "csv.length.feet"
+                        } else {
+                            "csv.length.metres"
+                        },
+                        length,
+                    ),
+                ),
+            ];
+            trf(
+                translate,
+                "csv.header.banding",
+                "Edge banding {banding} mm,Thickness ({units}),{length} with 10 % waste",
+                &values,
+            )
+        } else if content == "Timber,Section,Metres" {
+            tr(translate, "csv.header.timber", "Timber,Section,Metres")
+        } else {
+            output.push_str(content);
+            if ending {
+                output.push('\n');
+            }
+            continue;
+        };
+        output.push_str(&localized);
+        if ending {
+            output.push('\n');
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod localization_tests {
+    use super::localize_csv;
+
+    #[test]
+    fn csv_headers_are_localized_without_changing_project_rows() {
+        let csv = "Qty,Finished length (mm),Finished width (mm),Thickness (mm),Material,Grain,Banding,Parts\n2,720,560,18,Birch plywood,yes,L2 W1,Cabinet Side L\n";
+        let mut translate = |key: &str, default: &str| {
+            match key {
+            "csv.header.parts" => "Qtd.,{length} ({units}),{width} ({units}),{thickness} ({units}),{material},{grain},{banding},{parts}".replace("{length}", "Comprimento final").replace("{width}", "Largura final").replace("{thickness}", "Espessura").replace("{units}", "mm").replace("{material}", "Material").replace("{grain}", "Veio").replace("{banding}", "Fita de borda").replace("{parts}", "Peças"),
+            _ => default.to_owned(),
+        }
+        };
+        let localized = localize_csv(csv, &mut translate);
+        assert!(localized.starts_with("Qtd.,Comprimento final (mm),Largura final (mm),Espessura (mm),Material,Veio,Fita de borda,Peças\n"));
+        assert!(localized.ends_with("2,720,560,18,Birch plywood,yes,L2 W1,Cabinet Side L\n"));
+    }
+}
+
 /// The file the cut list is to be saved as, from its `file` field (none when that is empty)
 /// and its `format`, `pdf` (the default), `csv`, `labels` (a PDF too) or `dxf` (`save` writes one
 /// file per sheet from it), which gives the ending. A name only, since
