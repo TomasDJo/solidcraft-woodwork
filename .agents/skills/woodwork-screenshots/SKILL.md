@@ -14,16 +14,17 @@ A small JSON file outside the repo's tracked files (say `dist/shots.json`), one 
 
 ```json
 [{"name": "drawers",
-  "steps": [{"entry": "cabinet", "params": {"drawers": 3, "plinth": 100}}],
+  "steps": [{"entry": "cabinet", "params": {"drawers": 3, "plinth": "yes"}}],
   "snapshot": ["--view", "iso"]},
  {"name": "drawers-cut",
-  "steps": [{"entry": "cabinet", "params": {"drawers": 3, "plinth": 100}},
+  "steps": [{"entry": "cabinet", "params": {"drawers": 3, "plinth": "yes"}},
             {"command": "joint.drive", "params": {"joint": "Cabinet Drawer 1 slide", "value": 300}}],
   "snapshot": ["--view", "right", "--section", "YZ"]}]
 ```
 
-- `steps`: Woodwork entries (`entry`, `params`, as in the tests) and app commands (`command`,
-  `params`). Build only what shows the change: one cabinet, or two side by side.
+- `steps`: Woodwork entries (`entry`, and `params` named and valued as the fields in
+  `plugin.json`, not the tests' shorthand) and app commands (`command`, `params`). A field the
+  before package doesn't have is left out of its run. Build only what shows the change: one cabinet, or two side by side.
 - `snapshot` takes `solidcraft-cli snapshot`'s options (`solidcraft-cli snapshot --help`):
   - `--view iso|front|back|top|bottom|left|right`, or `--camera '{"target":[x,y,z],"yaw":-0.65,"pitch":0.22,"distance":1700}'`
     (mm and radians) to frame a detail. `scripts/usage_pictures.py` has cameras that work.
