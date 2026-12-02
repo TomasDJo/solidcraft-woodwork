@@ -1,6 +1,6 @@
 name: Bug
 description: Something Woodwork builds or does wrong.
-labels: [bug]
+labels: [bug, needs-triage]
 body:
   - type: input
     id: solidcraft
