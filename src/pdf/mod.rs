@@ -363,10 +363,17 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             .collect();
         note += &format!(" Not laid out and not counted: {}.", big.join("; "));
     }
+    // Boards too dense to measure exactly, listed at their box (#392).
+    let boxed = list["boxed"].as_array().unwrap_or(&none);
+    for line in boxed.iter().filter_map(Value::as_str) {
+        note += &format!(" {line}");
+    }
     let lines = wrap(&note, 7.5, W - 2.0 * M);
     doc.room(6.0 + 10.0 * lines.len() as f64);
     doc.y -= 6.0;
     for line in lines {
+        // A note longer than a page goes on onto the next a line at a time (#392).
+        doc.room(10.0);
         doc.y -= 10.0;
         doc.text(M, doc.y, 7.5, false, GREY, &line);
     }

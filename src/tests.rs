@@ -1629,3 +1629,117 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
     assert_eq!(worktop_hook(&files, &[]), json!({}));
 }
+
+#[test]
+fn a_mesh_over_the_budget_is_listed_at_its_box_and_said_so() {
+    // #392: SolidCraft refuses a mesh over its plugin transfer budget. That board is measured
+    // by its `inspect.measure` box, listed as a board standing square, and named in the reply,
+    // its CSV and the PDF's note. (The e2e list works because the coarser mesh fits; this
+    // checks the fallback for a mesh that still does not.)
+    let measured = json!({"bodies": [{
+        "name": "Desk Top", "material": "Default", "volume_mm3": 30_000_000.0,
+        "bbox": {"min": [2000.0, 0.0, 0.0], "max": [3000.0, 1000.0, 38.0]},
+        "face_types": {"cylinder": 850, "plane": 6},
+    }]});
+    let mut asked: Vec<(String, Value)> = Vec::new();
+    let mut run = |command: &str, args: Value| -> Result<Value, String> {
+        asked.push((command.to_string(), args));
+        Ok(match command {
+            "storage.get" => json!({"document": {"settings": {}}}),
+            "document.inspect" => json!({"units": "mm", "timeline": []}),
+            "inspect.measure" => measured.clone(),
+            "model.mesh" => {
+                return Err("model.mesh: invalid parameters for `model.mesh`: mesh exceeds the plugin transfer budget: 17168 triangles, at most 16384".into())
+            }
+            _ => json!({}),
+        })
+    };
+    let listed = execute("cutlist", &json!({}), &mut run).unwrap();
+    let note =
+        "Desk Top: too many holes to measure exactly; listed at its box (1000 x 1000 x 38 mm).";
+    assert_eq!(listed["message"], note);
+    assert_eq!(listed["boxed"], json!([note]));
+    assert!(listed["csv"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("Note,\"{note}\"")));
+    let desk = (listed["parts"].as_array().into_iter().flatten())
+        .find(|p| p["parts"][0] == "Desk Top")
+        .unwrap();
+    assert_eq!(
+        (
+            desk["length"].as_f64(),
+            desk["width"].as_f64(),
+            desk["thickness"].as_f64()
+        ),
+        (Some(1000.0), Some(1000.0), Some(38.0))
+    );
+    // asked as the cut list does, coarser than the old 1 mm
+    let mesh = asked.iter().find(|(c, _)| c == "model.mesh").unwrap();
+    assert_eq!(mesh.1["tolerance"], 5.0);
+}
+
+#[test]
+fn any_other_mesh_error_still_stops_the_cut_list() {
+    // #392: only a refusal for the plugin's transfer budget falls back to the box; any other
+    // model.mesh error stops the run as it did.
+    let measured = json!({"bodies": [{
+        "name": "Desk Top", "material": "Default", "volume_mm3": 30_000_000.0,
+        "bbox": {"min": [2000.0, 0.0, 0.0], "max": [3000.0, 1000.0, 38.0]},
+        "face_types": {"cylinder": 850, "plane": 6},
+    }]});
+    let mut run = |command: &str, _: Value| -> Result<Value, String> {
+        Ok(match command {
+            "storage.get" => json!({"document": {"settings": {}}}),
+            "document.inspect" => json!({"units": "mm", "timeline": []}),
+            "inspect.measure" => measured.clone(),
+            "model.mesh" => return Err("model.mesh: the body is not solid".into()),
+            _ => json!({}),
+        })
+    };
+    assert_eq!(
+        execute("cutlist", &json!({}), &mut run),
+        Err("model.mesh: the body is not solid".into())
+    );
+}
+
+#[test]
+fn a_drawing_says_which_board_was_measured_by_its_box() {
+    // #392: the drawing measures a turned board as the cut list does; one over the mesh
+    // budget is its box, and the reply says so after the sheets.
+    let side = |name: &str, x: f64| {
+        json!({"name": name, "volume_mm3": 18.0 * 560.0 * 720.0,
+               "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}})
+    };
+    let door = json!({"name": "Base Door", "volume_mm3": 3_240_000.0,
+                      "bbox": {"min": [-300.0, -300.0, 0.0], "max": [300.0, 300.0, 18.0]}});
+    let mut asked: Vec<(String, Value)> = Vec::new();
+    let mut run = |command: &str, args: Value| -> Result<Value, String> {
+        asked.push((command.to_string(), args));
+        Ok(match command {
+            "document.inspect" => json!({"bodies": false, "timeline": []}),
+            "inspect.measure" => json!({"bodies": [side("Base Side L", -300.0), side("Base Side R", 282.0), door]}),
+            "component.list" => json!({"components": [{"id": 0, "occurrences": []},
+                {"id": 3, "name": "Base", "occurrences": [{"id": 4, "parent": 0}]}]}),
+            "joint.list" => json!({"joints": []}),
+            "drawing.list" => json!({"drawings": [{"id": "d1", "name": "Woodwork"}]}),
+            "drawing.open" => json!({"sources": [{"id": "src"}],
+                "sheets": [{"id": "old", "name": "Base", "title_block": {}}],
+                "properties": {drawing::KEY: {}}}),
+            "drawing.sheet.add" => json!({"sheet": "new", "sheets": []}),
+            "drawing.view.base" | "drawing.view.projected" => json!({"view": "v", "sheet": "new"}),
+            "model.mesh" => {
+                return Err("model.mesh: invalid parameters for `model.mesh`: mesh exceeds the plugin transfer budget: 17168 triangles, at most 16384".into())
+            }
+            _ => json!({}),
+        })
+    };
+    let reply = execute("drawing", &json!({"scope": "all"}), &mut run).unwrap();
+    assert_eq!(
+        reply["message"],
+        "Drew 1 sheet. Base Door: too many holes to measure exactly; listed at its box (600 x 600 x 18 mm)."
+    );
+    // asked as the cut list does, coarser than the old 1 mm
+    let mesh = asked.iter().find(|(c, _)| c == "model.mesh").unwrap();
+    assert_eq!(mesh.1["tolerance"], 5.0);
+}

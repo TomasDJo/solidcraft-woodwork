@@ -6,7 +6,15 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own
   component (a sketch drawn at an angle) is measured by its smallest enclosing box, its
-  thickness across its largest flat faces (`cutlist::extents`).
+  thickness across its largest flat faces (`cutlist::extents`). The mesh is asked at a chord
+  tolerance of 5 mm: `extents` and `open_corner` read only the board's outer corners, exact at
+  any tolerance on flat faces, and a drilled board's holes then take few triangles. A mesh still
+  over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
+  the whole run (measured on 0.51.2 and 0.53.0), so the box fallback cannot rescue it: a board
+  denser than about 810 20 mm holes still stops the cut list. The code keeps that fallback for
+  a host that returns the refusal instead of failing the run: the board is measured by its
+  `inspect.measure` box (`cutlist::box_extents`), listed as a board standing square, and named
+  in the reply's `message`, a `Note` CSV line and the PDF's note (`cutlist::boxed_note`, #392).
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within

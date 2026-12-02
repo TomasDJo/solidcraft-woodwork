@@ -2184,8 +2184,26 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A corner cabinet's L boards fill no box, so they are among these: their open
             // corners from the same mesh (`_corners`, drawn in the layouts).
             let (l_boards, mut corners) = (cutlist::l_boards(&design), serde_json::Map::new());
+            // A board with so many holes that its coarser mesh is still over the plugin's
+            // budget is measured by its box instead, and named in the message (#392).
+            let mut boxed: Vec<(String, [f64; 3])> = Vec::new();
             for body in cutlist::turned(&measure) {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+                let mesh = match run("model.mesh", json!({"body": body, "tolerance": 5.0})) {
+                    Ok(mesh) => mesh,
+                    Err(e) if e.contains("transfer budget") => {
+                        let mut box_of = measure["bodies"].as_array().into_iter().flatten();
+                        let size = box_of
+                            .find(|b| b["name"] == body.as_str())
+                            .and_then(cutlist::box_extents)
+                            .ok_or_else(|| {
+                                format!("{body}: too many holes to measure exactly, and no box")
+                            })?;
+                        local.insert(body.clone(), size);
+                        boxed.push((body, size));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
                 if let Some(corner) =
                     cutlist::open_corner(&mesh).filter(|_| l_boards.contains(&body))
                 {
@@ -2193,6 +2211,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 local.insert(body, cutlist::extents(&mesh));
             }
+            let boxed: Vec<String> = (boxed.iter())
+                .map(|(name, size)| cutlist::boxed_note(name, *size))
+                .collect();
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
             // the worktop stock's size, which is a worktop's setting
@@ -2255,6 +2276,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     list["dxf_holes_skipped"] = json!(skipped);
                 }
             }
+            if !boxed.is_empty() {
+                list["boxed"] = json!(boxed);
+                list["message"] = json!(boxed.join(" "));
+                let text = list["csv"].as_str().unwrap_or_default().to_string();
+                list["csv"] = json!(format!("{text}{}", cutlist::boxed_csv(&boxed)));
+            }
             Ok(list)
         }
         "drawing" => {
@@ -2293,8 +2320,26 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let tree = run("component.list", json!({"compact": true}))?;
             let joints = run("joint.list", json!({}))?;
             let mut local = std::collections::BTreeMap::new();
+            // A board with so many holes that its coarser mesh is still over the plugin's
+            // budget is measured by its box instead, and named in the reply (#392).
+            let mut boxed: Vec<String> = Vec::new();
             for body in turned {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+                let mesh = match run("model.mesh", json!({"body": body, "tolerance": 5.0})) {
+                    Ok(mesh) => mesh,
+                    Err(e) if e.contains("transfer budget") => {
+                        let mut box_of = measure["bodies"].as_array().into_iter().flatten();
+                        let size = box_of
+                            .find(|b| b["name"] == body.as_str())
+                            .and_then(cutlist::box_extents)
+                            .ok_or_else(|| {
+                                format!("{body}: too many holes to measure exactly, and no box")
+                            })?;
+                        local.insert(body.clone(), size);
+                        boxed.push(cutlist::boxed_note(&body, size));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
                 local.insert(body, cutlist::extents(&mesh));
             }
             // Worked out before the drawing is opened, which holds the model's commands back.
@@ -2387,6 +2432,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     "Drew {d} of {} sheets; run Drawing again for the rest",
                     d + r
                 ),
+            };
+            let message = match boxed.is_empty() {
+                true => message,
+                false => format!("{message}. {}", boxed.join(" ")),
             };
             Ok(
                 json!({"drawing": drawing::DRAWING, "sheets": drawn, "remaining": remaining,

@@ -66,6 +66,52 @@ fn a_cut_list_as_pdf() {
 }
 
 #[test]
+fn a_board_measured_by_its_box_is_named_in_the_sheets_note() {
+    // #392: the PDF's note says which boards were too dense to measure exactly.
+    let mut boxed = list(1);
+    boxed["boxed"] = json!([
+        "Desk Top: too many holes to measure exactly; listed at its box (1000 x 1000 x 38 mm)."
+    ]);
+    let pdf = render(&boxed, "Kitchen", false);
+    well_formed(&pdf);
+    let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
+    assert!(has(b"too many holes to measure exactly"));
+    assert!(has(b"1000 x 1000 x 38 mm"));
+}
+
+#[test]
+fn boxed_notes_past_a_page_continue_on_the_next() {
+    // #392: the sheets note names every board measured by its box. Enough of them run past
+    // one page, so each line must go on onto the next page, not below the bottom margin.
+    let mut listed = list(1);
+    let note = |i: usize| {
+        format!("Board {i}: too many holes to measure exactly; listed at its box (1000 x 1000 x 38 mm).")
+    };
+    listed["boxed"] = json!((0..200).map(note).collect::<Vec<_>>());
+    let pdf = render(&listed, "Kitchen", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("Board 199:"), "the last note is there");
+    // Every text baseline of every page is above the bottom margin; before, the lines past the
+    // first page's room kept going below it.
+    let mut text_ops = 0;
+    for stream in text.split("stream\n").skip(1) {
+        let content = stream.split("\nendstream").next().unwrap_or("");
+        for op in content.split("BT ").skip(1) {
+            let tokens: Vec<&str> = op.split_whitespace().collect();
+            let at = tokens
+                .iter()
+                .position(|&t| t == "Td")
+                .expect("a text position");
+            let y: f64 = tokens[at - 1].parse().expect("a baseline");
+            assert!(y >= M, "text at y={y} is below the page");
+            text_ops += 1;
+        }
+    }
+    assert!(text_ops >= 150, "{text_ops} lines of text");
+}
+
+#[test]
 fn a_long_list_runs_onto_more_pages() {
     let pdf = render(&list(60), "Kitchen", true);
     well_formed(&pdf);

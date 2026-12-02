@@ -204,3 +204,36 @@ def test_a_door_beside_a_drawer_clashes(approval):
     # integrated drawer fronts: the box's own front is the front
     integrated = listed("right", {**NONE, "drawer_front": "integrated"})["clashes"]
     assert integrated == ["A Door (open) meets B Drawer 1 Box front (open)", "A Door (open) meets B Drawer 2 Box front (open)"], integrated
+
+
+def test_a_board_with_hundreds_of_holes_is_still_listed(approval):
+    # #392, behaviour 1: 500 holes of 20 mm in a 1000 x 1000 x 38 top make a mesh over
+    # SolidCraft's 16384-triangle budget for a plugin at the old tolerance of 1 mm (18242
+    # here). At the cut list's coarser 5 mm it fits (10090), so the board is listed at its
+    # size and the run goes on; a plain cabinet's own rows do not change. This is the only
+    # half that can run: SolidCraft 0.51 and 0.53 discard the whole run when a plugin's app
+    # command is refused, so the box fallback for a mesh still over budget cannot be exercised
+    # end-to-end (its branch is tested in src/tests.rs with a refused model.mesh).
+    holes = ["Hole 1"] + [f"Hole 1 ({n})" for n in range(2, 501)]
+    board = [
+        {"command": "solid.box", "params": {"length": "1000 mm", "width": "1000 mm", "height": "38 mm",
+                                            "corner": [2000, 0, 0], "name": "Desk Top", "body_name": "Desk Top"}},
+        {"command": "solid.cylinder", "params": {"diameter": "20 mm", "height": "38 mm", "base": [2080, 80, 0],
+                  "axis": "Z", "operation": "new", "name": "Hole 1", "body_name": "Hole 1"}},
+        {"command": "solid.pattern.rectangular", "params": {"bodies": ["Hole 1"], "dir1": [1, 0, 0],
+                  "count1": 20, "spacing1": "35 mm", "dir2": [0, 1, 0], "count2": 25, "spacing2": "35 mm"}},
+        {"command": "solid.combine", "params": {"target": "Desk Top", "tools": holes, "operation": "cut"}}]
+    results = cli([plugin(approval, "cabinet", {}), plugin(approval, "cutlist"),
+                   *board, plugin(approval, "cutlist")])
+    plain, listed = results[1]["result"], results[-1]["result"]
+    desk = next(p for p in listed["parts"] if "Desk Top" in p["parts"])
+    assert (desk["length"], desk["width"], desk["thickness"]) == (1000, 1000, 38), desk
+    # It measured exactly at 5 mm, so no box fallback and no note: asking at 1 mm would have
+    # stopped the run before this line.
+    assert "message" not in listed and "boxed" not in listed, listed.get("message")
+    assert "Note," not in listed["csv"], listed["csv"][-300:]
+    assert "Desk Top" not in str(plain["parts"]), plain.get("message")
+    for row in plain["parts"]:
+        again = next(p for p in listed["parts"] if row["parts"][0] in p["parts"])
+        assert (again["length"], again["width"], again["thickness"], again["qty"]) == \
+            (row["length"], row["width"], row["thickness"], row["qty"]), (row, again)
