@@ -20,7 +20,9 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "tests"))
+sys.path.insert(0, str(HERE.parent / "scripts"))
 from banner import backdrop, build, font, select, step
+import usage_pictures
 
 DIST = HERE.parent / "dist"
 SIZE = (1200, 900)
@@ -58,12 +60,21 @@ def corner(run):
             select("Corner Top", "Drawers Top"), run("worktop", {})]
 
 
-def mobile_base(run):
-    return [run("cabinet", {**PLY, "name": "Doors", "plinth": 0, "width": 600, "doors": 1}),
-            select("Doors Side R"),
-            run("cabinet", {**PLY, "name": "Drawers", "plinth": 0, "place": "right", "width": 500, "drawers": 3}),
-            select("Doors Side L", "Drawers Side L"), run("base", {"name": "Base"}),
-            select("Doors Top", "Drawers Top"), run("worktop", {"dog_holes": "zone", "zone_length": 900})]
+def usage(name):
+    """The steps of scripts/usage_pictures.py's picture `name`, as a design's steps."""
+    steps = next(steps for shot, _, steps, _ in usage_pictures.SHOTS if shot == name)
+    return lambda run: [s() if callable(s) else s for s in steps]
+
+
+def drawers(run):
+    return [run("settings", {"drawer_front": "integrated", "drawer_joints": "finger", "slide_type": "strips",
+                             "drawer_bottom": 9, "hardware_models": "off"}),
+            run("cabinet", {**PLY, "name": "Drawers", "width": 600, "drawers": 3})]
+
+
+def rails(run):
+    return [run("settings", {"back": "rabbet", "back_thickness": 9}),
+            run("cabinet", {**PLY, "name": "Unit", "width": 600, "top": "rails", "shelves": 1})]
 
 
 def fronts(run):
@@ -72,27 +83,6 @@ def fronts(run):
             select("Shaker Side R"),
             run("cabinet", {**PLY, "name": "Glass", "place": "right", "width": 500, "doors": 1,
                             "door_hinge": "right", "shelves": 2, "front_style": "glass"})]
-
-
-def runners(run):
-    return [run("settings", {"slide_type": "strips", "hardware_models": "off"}),
-            run("cabinet", {**PLY, "name": "Drawers", "width": 600, "drawers": 3})]
-
-
-def pilasters(run):
-    return [run("settings", {"hardware_models": "off"}),
-            run("cabinet", {**PLY, "name": "Unit", "width": 600, "doors": 1, "door_hinge": "right", "shelves": 2, "shelf_pins": True,
-                            "shelf_support": "strips"})]
-
-
-def handleless(run):
-    return [run("cabinet", {**PLY, "name": "Unit", "width": 600, "drawers": 1, "doors": 1, "drawers_at": "top",
-                            "handles": "groove", "door_handles": "groove"})]
-
-
-def integrated(run):
-    return [run("settings", {"drawer_front": "integrated", "drawer_joints": "finger", "hardware_models": "off"}),
-            run("cabinet", {**PLY, "name": "Drawers", "width": 600, "drawers": 3, "handles": "tab"})]
 
 
 def cut_list(run):
@@ -116,19 +106,17 @@ SHOTS = [
     (HERE / "workshop" / "corner.png", corner, True,
      {"Corner Door return hinge": 100, "Corner Door fold": 0, "Drawers Drawer 1 slide": 300},
      cam([300, -300, 450], 3900, -0.95, 0.55), [], None),
-    (HERE / "workshop" / "mobile-base.png", mobile_base, True, {"Drawers Drawer 1 slide": 300},
-     cam([0, -250, 450], 3600, -0.6, 0.3), [], "Mobile base on casters"),
+    (HERE / "workshop" / "base.png", usage("base-kick"), False, {}, cam([300, 0, 420], 3600, -0.5, 0.12), [],
+     "Base on feet: toe kick set-back, kick board"),
+    (HERE / "workshop" / "island.png", usage("island-bench"), False, {}, cam([580, 280, 400], 5200, -0.55, 0.6), [],
+     "Island worktop: split top, tool opening"),
+    (HERE / "workshop" / "drawers.png", drawers, False, {"Drawers Drawer 3 slide": 350},
+     cam([0, -300, 450], 2600, -0.9, 0.4), ["--body", "Drawers Side R:opacity=0.2"],
+     "Integrated drawers on strip runners"),
+    (HERE / "workshop" / "rails.png", rails, False, {}, cam([0, 0, 400], 2600, -1.2, 0.3), ["--section", "YZ"],
+     "Top rails, back in a rabbet"),
     (HERE / "workshop" / "fronts.png", fronts, True, {"Glass Door hinge": 60},
      cam([0, -250, 450], 3600, -0.5, 0.3), [], "Shaker and glass fronts"),
-    (HERE / "workshop" / "runners.png", runners, True, {"Drawers Drawer 3 slide": 350},
-     cam([0, -300, 450], 2600, -0.9, 0.4), ["--body", "Drawers Side R:opacity=0.2"],
-     "Drawers on wooden runners, false back"),
-    (HERE / "workshop" / "pilasters.png", pilasters, True, {"Unit Door hinge": 100},
-     cam([0, -250, 450], 3000, 0.45, 0.25), [], "Pilaster strips"),
-    (HERE / "workshop" / "handleless.png", handleless, True, {"Unit Drawer 1 slide": 200},
-     cam([0, -250, 450], 2600, -0.6, 0.35), [], "Handle-less: finger groove"),
-    (HERE / "workshop" / "integrated.png", integrated, False, {"Drawers Drawer 3 slide": 400},
-     cam([0, -300, 450], 2600, -0.9, 0.45), [], "Integrated, finger-jointed drawers"),
     # the cut list's PDF, its first page, not a render
     (HERE / "workshop" / "cut-list.png", cut_list, False, {}, None, [], "Cut list with cost estimate"),
 ]
@@ -193,7 +181,7 @@ def finish(model, out, caption):
         draw.text((60, 40), caption, font=font(46, bold=True), fill="#f6f1ea")
         draw.rectangle((62, 112, 122, 116), fill="#d99a4e")
     out.parent.mkdir(exist_ok=True)
-    image.convert("RGB").quantize(256).save(out, optimize=True)
+    image.convert("RGB").quantize(128).save(out, optimize=True)
     print(out, out.stat().st_size // 1024, "KB")
 
 

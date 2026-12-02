@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: read # the linked issues' labels
 
 jobs:
   pr-checks:
@@ -36,10 +37,50 @@ jobs:
             fail=1
           fi
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[].filename')
-          if grep -Eq '^(plugin\.json|src/)' <<<"$files"; then
-            if ! grep -Eiq '!\[|<img|^no picture: .+' <<<"$body"; then
-              echo "::error::This PR changes plugin.json or src/: add a screenshot to the description, or a line 'No picture: <reason>'."
+          # A change to plugin.json or src/ shows itself: a picture before and one after (two or
+          # more), one picture and a line 'No before: <reason>' (nothing to compare with, say a
+          # new function), or a line 'No picture: <reason>' (nothing visible).
+          if grep -Eq '^(plugin\.json|src/)' <<<"$files" && ! grep -Eiq '^no picture: .+' <<<"$body"; then
+            pics=$(grep -Eio '!\[|<img' <<<"$body" | wc -l)
+            if [ "$pics" -lt 2 ] && ! { [ "$pics" -ge 1 ] && grep -Eiq '^no before: .+' <<<"$body"; }; then
+              echo "::error::This PR changes plugin.json or src/: show the change with a picture before and one after. With nothing to compare (a new function), one picture and a line 'No before: <reason>'; with nothing visible, a line 'No picture: <reason>'."
               fail=1
             fi
           fi
+          # An outside contributor's PR builds only what the maintainer accepted (ROADMAP.md).
+          assoc=$(jq -r .pull_request.author_association "$GITHUB_EVENT_PATH")
+          case "$assoc" in OWNER | MEMBER | COLLABORATOR) ;; *)
+            for n in $(grep -Eio '(closes|fixes|part of|refs) #[0-9]+' <<<"$body" | grep -Eo '[0-9]+' | sort -u); do
+              labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n" --jq 'if .pull_request then "pr" else [.labels[].name] | join(",") end' 2>/dev/null) || continue
+              [ "$labels" = pr ] && continue
+              if ! grep -Eq '(^|,)accepted(,|$)' <<<"$labels"; then
+                echo "::error::#$n isn't accepted yet: the maintainer first decides whether Woodwork wants it. Once it has the 'accepted' label, push or edit this description to run the check again."
+                fail=1
+              fi
+            done ;;
+          esac
           exit $fail
+
+  agent-skills:
+    # Every skill in .agents/skills has a SKILL.md named after its folder with a description,
+    # and AGENTS.md routes it. Cheap, so agent-doc PRs can skip the build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Skills have a name, a description and a route in AGENTS.md
+        shell: python
+        run: |
+          import re
+          from pathlib import Path
+          router = Path("AGENTS.md").read_text(encoding="utf-8")
+          bad = []
+          for folder in sorted(p for p in Path(".agents/skills").iterdir() if p.is_dir()):
+              skill = folder / "SKILL.md"
+              head = skill.read_text(encoding="utf-8").split("---")[1] if skill.is_file() else ""
+              if f"name: {folder.name}\n" not in head or not re.search(r"\ndescription:[ \t]*\S", head):
+                  bad.append(f"{skill}: needs frontmatter with name: {folder.name} and a description")
+              if f"`.agents/skills/{folder.name}/SKILL.md`" not in router:
+                  bad.append(f"AGENTS.md does not route {folder.name}")
+          for line in bad:
+              print(f"::error::{line}")
+          raise SystemExit(1 if bad else 0)
