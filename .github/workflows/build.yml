@@ -140,7 +140,7 @@ jobs:
     steps:
       - run: |
           echo "package: ${{ needs.package.result }}, e2e: ${{ needs.e2e.result }}"
-          ! grep -Eq 'failure|cancelled' <<<"${{ needs.package.result }} ${{ needs.e2e.result }}"
+          if grep -Eq 'failure|cancelled' <<<"${{ needs.package.result }} ${{ needs.e2e.result }}"; then exit 1; fi
           # A package that was built must also have passed the end-to-end tests.
           [ "${{ needs.package.result }}" != success ] || [ "${{ needs.e2e.result }}" = success ]
 
