@@ -821,7 +821,8 @@ General settings ends with **About**, the installed Woodwork version (Woodwork 0
 its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
 When a newer stable release is out, SolidCraft offers it on Woodwork's card in **Preferences >
-Plugins** (**Update to X.Y.Z**), however Woodwork was installed. Pre-releases are not offered.
+Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.7.1. Pre-releases
+are not offered.
 
 The defaults new cabinets start with in this design: material, panel thickness, reveal, handle
 holes, plinth height and plinth type. Set the ones you want and run it; Keep or an empty field
