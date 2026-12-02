@@ -70,8 +70,10 @@ def step(pkg, approval, entry, params):
             values[key] = rule["value"]
     if entry == "cabinet":
         values["mode"] = "new"
-    # A field the package doesn't have (one the branch added) is left out of `before`.
-    params = {k: v for k, v in params.items() if k in props}
+    # A field or a choice the package doesn't have (one the branch added) is left out of `before`:
+    # that field keeps its default there.
+    params = {k: v for k, v in params.items()
+              if k in props and ("oneOf" not in props[k] or v in [o["const"] for o in props[k]["oneOf"]])}
     return {"command": "plugin.run", "params": {"path": str(pkg), "approval": approval, "entry": entry,
                                                  "params": values | params}}
 

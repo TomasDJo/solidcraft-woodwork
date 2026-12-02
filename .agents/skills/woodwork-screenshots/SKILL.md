@@ -24,7 +24,9 @@ A small JSON file outside the repo's tracked files (say `dist/shots.json`), one 
 
 - `steps`: Woodwork entries (`entry`, and `params` named and valued as the fields in
   `plugin.json`, not the tests' shorthand) and app commands (`command`, `params`). A field the
-  before package doesn't have is left out of its run. Build only what shows the change: one cabinet, or two side by side.
+  before package doesn't have, or a choice it doesn't have, is left out of its run (the field
+  keeps its default there). A design-wide field (Woodwork settings, such as `back`) goes in a
+  `settings` entry step before the cabinet, not in Cabinet's params. Build only what shows the change: one cabinet, or two side by side.
 - `snapshot` takes `solidcraft-cli snapshot`'s options (`solidcraft-cli snapshot --help`):
   - `--view iso|front|back|top|bottom|left|right`, or `--camera '{"target":[x,y,z],"yaw":-0.65,"pitch":0.22,"distance":1700}'`
     (mm and radians) to frame a detail. `scripts/usage_pictures.py` has cameras that work.
@@ -40,6 +42,7 @@ A small JSON file outside the repo's tracked files (say `dist/shots.json`), one 
 
 ```
 python build.py --no-test                     # your branch in dist/woodwork
+                                              # (older build.py: python -c "import build; build.build()")
 python scripts/pr_shots.py dist/shots.json    # dist/shots/<name>-before.png and -after.png
 ```
 
