@@ -113,6 +113,8 @@ def test_choices_have_titles(approval):
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
     about = general["input_schema"]["properties"]["about"]
     assert about["x-solidcraft-help"] == "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+    # A nightly build's version has a suffix (WOODWORK_VERSION_SUFFIX in build.py).
+    manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
     assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
@@ -189,6 +191,8 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
+    # SolidCraft offers the next release on the plugin's card, however it was installed
+    assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
 
 
 def test_fuel_covers_apply_settings_on_a_bench(approval):
