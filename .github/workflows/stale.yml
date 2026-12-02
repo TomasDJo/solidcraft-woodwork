@@ -11,6 +11,7 @@ on:
 permissions:
   pull-requests: write
   issues: write # labels on pull requests go through the issues API
+  actions: write # to save its progress when a run stops at its operations limit
 
 jobs:
   stale:
