@@ -10,7 +10,8 @@
 
 <!-- Show the change: a picture before and one after, from the same view (the dialog and/or the model).
      Nothing to compare with (a new function)? One picture and a line `No before: <reason>`.
-     Nothing visible? A line `No picture: <reason>`. -->
+     Nothing visible? A line `No picture: <reason>`.
+     `python scripts/pr_shots.py` renders and uploads them (.agents/skills/woodwork-screenshots). -->
 
 | Before | After |
 |---|---|

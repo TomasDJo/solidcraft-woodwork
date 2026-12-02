@@ -105,6 +105,7 @@ Skills live in `.agents/skills/` (`.claude/skills` is a symlink to it; on Window
 |---|---|
 | `.agents/skills/woodwork-contributing/SKILL.md` | claiming an issue, the branch, every PR's rules |
 | `.agents/skills/woodwork-issues/SKILL.md` | writing or rewriting an issue |
+| `.agents/skills/woodwork-screenshots/SKILL.md` | the PR's before and after pictures: render, upload, link |
 | `.agents/skills/woodwork-review-loop/SKILL.md` | after a push: CI, CodeRabbit, review |
 | `.agents/skills/woodwork-tests/SKILL.md` | writing or running tests |
 | `.agents/skills/woodwork-takeover/SKILL.md` | finishing someone else's PR |
