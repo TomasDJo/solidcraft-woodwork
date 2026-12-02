@@ -64,19 +64,19 @@ pushes it, and prints a Markdown table of raw links pinned to that commit. Paste
 
 ## Dialogs
 
-`solidcraft-cli` draws the model, not a dialog: a dialog needs the desktop app, driven through
-its MCP server bridged to the window (`solidcraft-live`, `solidcraft-cli mcp`; SolidCraft's
-docs/mcp.md). For each side, before and after:
+`solidcraft-cli` draws the model, not a dialog, and SolidCraft won't open a plugin's dialog for a
+script or an agent (`plugin.edit` answers `interactive_required`). So a person opens the dialog,
+and the agent takes the picture through the app's MCP server bridged to the window
+(`solidcraft-live`, or `solidcraft-cli mcp` while the app runs; SolidCraft's docs/mcp.md). For
+each side, before and after:
 
-1. **Install that side's package** in the app: `execute` `plugin.install` with the package's
-   folder or zip (develop's: the `nightly` zip; yours: `dist/woodwork-<version>.zip`), or
-   Preferences > Plugins > Install from file. Approve it in the app if it asks.
-2. **Open the dialog filled in:** `execute` `plugin.edit` with
-   `{"plugin": "woodwork", "entry": "<entry>", "params": {...}}` opens the entry's normal dialog
-   with those values, as the menu would. Set the fields so the changed part shows (a hidden
-   field shows only when its condition holds). Pick what the dialog needs first (`select.set`).
-3. **Take the picture:** `screenshot` with `source: "window"` and a `path`. Crop it to the dialog
-   (and the model beside it, if the change is there too) with PIL or by hand.
+1. **Install that side's package** in the app: Preferences > Plugins > Install from file, with
+   develop's (the `nightly` zip) or yours (`dist/woodwork-<version>.zip`).
+2. **Open the dialog** from Plugins > Woodwork (or ask the person to), and set the fields so the
+   changed part shows (a hidden field shows only when its condition holds).
+3. **Take the picture:** the `screenshot` tool with `source: "window"` and a `path`. Crop it to
+   the dialog (and the model beside it, if the change is there too) with PIL. The window shows
+   recent files, paths and other designs: crop all of that away.
 4. **Close the dialog** without running it: Cancel, or Escape.
 
 Save the crops as `dist/shots/<name>-before.png` and `<name>-after.png`. A run of `pr_shots.py`
