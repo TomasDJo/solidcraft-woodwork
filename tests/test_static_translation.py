@@ -51,6 +51,15 @@ def test_static_translation_preserves_ids_values_and_material_names(approval=Non
     assert "localization@0.1" not in translated["capabilities"]
 
 
+def test_pocket_face_labels_match_the_selected_face(approval=None):
+    manifest, catalog = sources()
+    translated = preview(manifest, catalog)
+    joinery = next(entry for entry in translated["runtime"]["entries"] if entry["name"] == "settings-joinery")
+    choices = joinery["input_schema"]["properties"]["pocket_face"]["oneOf"]
+    labels = {option["const"]: option["title"] for option in choices}
+    assert labels == {"keep": "Manter", "outside": "Externa", "inside": "Interna"}
+
+
 def test_release_zips_share_the_component_and_static_package_has_no_catalogs(approval=None):
     import zipfile
 
