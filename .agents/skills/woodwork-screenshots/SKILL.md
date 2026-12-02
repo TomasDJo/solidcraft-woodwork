@@ -62,30 +62,32 @@ fork** (a branch of its own, no history shared with the code; your working tree 
 pushes it, and prints a Markdown table of raw links pinned to that commit. Paste it under
 **Before and after** in the PR description. Never push pictures to the upstream repository.
 
-## Dialogs
+## Dialogs (preferred, not required)
 
-`solidcraft-cli` draws the model, not a dialog, and SolidCraft won't open a plugin's dialog for a
-script or an agent (`plugin.edit` answers `interactive_required`). So a person opens the dialog,
-and the agent takes the picture through the app's MCP server bridged to the window
-(`solidcraft-live`, or `solidcraft-cli mcp` while the app runs; SolidCraft's docs/mcp.md). For
-each side, before and after:
+A picture of a changed dialog helps the review, but needs the SolidCraft desktop app running on
+your computer with a design open; `solidcraft-cli` draws only the model. Without the app, say in
+the description what changed in the dialog; the maintainer checks it by hand (`needs-gui-check`).
 
-1. **Install that side's package** in the app: Preferences > Plugins > Install from file, with
-   develop's (the `nightly` zip) or yours (`dist/woodwork-<version>.zip`).
-2. **Open the dialog** from Plugins > Woodwork (or ask the person to), and set the fields so the
-   changed part shows (a hidden field shows only when its condition holds).
-3. **Take the picture:** the `screenshot` tool with `source: "window"` and a `path`. Crop it to
-   the dialog (and the model beside it, if the change is there too) with PIL. The window shows
-   recent files, paths and other designs: crop all of that away.
-4. **Close the dialog** without running it: Cancel, or Escape.
+With the app, `scripts/dialog_shot.py` takes it: it opens the dialog from the ribbon over the
+app's control channel, picks the drop-down options you give, saves the window's picture cropped
+to the dialog, and closes the dialog without running it.
 
-Save the crops as `dist/shots/<name>-before.png` and `<name>-after.png`. A run of `pr_shots.py`
-uploads every `*-before.png` / `*-after.png` there with the model pictures; with only dialogs, a
-shot file of `[]` uploads them without rendering anything. Afterwards, install the Woodwork you
-use again. No file paths, user names, other windows or other designs in a picture.
+```
+python scripts/dialog_shot.py kind-dialog after cabinet --choose kind=Drawers
+python scripts/dialog_shot.py slides before settings-drawers --menu "Drawer settings"
+```
 
-Without the desktop app (CI, a headless agent), describe the dialog change in words and add the
-model's pictures; the maintainer checks dialogs by hand (`needs-gui-check`).
+- `--choose field=Option title` (the field's name in plugin.json, the option as the dialog shows
+  it) sets a drop-down, so the rows that only show for it appear. Repeat it for several.
+- A settings section opens from the Woodwork settings menu: `--menu` with its title.
+- Each side needs its own Woodwork installed in the app (Preferences > Plugins > Install from
+  file): develop's (the `nightly` zip) for `before`, yours (`dist/woodwork-<version>.zip`) for
+  `after`. Install the one you use again afterwards.
+- Look at each picture. The crop keeps only the dialog; nothing else of the window (recent
+  files, paths, other designs) may be in it.
+
+The pictures land in `dist/shots/` and `pr_shots.py --upload` takes them with the model's (a shot
+file of `[]` uploads them alone).
 
 ## Not possible
 
