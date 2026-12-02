@@ -9,7 +9,7 @@ Woodwork targets the latest SolidCraft release (the minimum is in `README.md`'s 
 the roadmap.
 
 ## Start here
-Claim an issue before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
+Work only on an issue labelled `accepted` (the maintainer decides first). Claim it before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
 assignment, replied "Claimed by" and labelled it `in progress`), and
 don't work on an issue someone else holds (`.agents/skills/woodwork-contributing/SKILL.md`).
 One issue, one branch, one PR into `develop`. PRs are squash-merged into `develop`; `main` only
@@ -19,7 +19,8 @@ takes `develop` at a release, and release tags are on `main`.
 - PRs go into `develop`, never `main`; one PR per issue, no stacked chains: PR checks
   (`.github/workflows/pr-checks.yml`).
 - The PR body has `Closes #N` (or `Fixes`, `Part of`, `Refs`) or `No issue: <reason>`, and a
-  screenshot or `No picture: <reason>` when it touches `plugin.json` or `src/`: PR checks.
+  picture before and one after (or one and `No before: <reason>`, or `No picture: <reason>`)
+  when it touches `plugin.json` or `src/`: PR checks.
 - PR title: `Area: what the user now gets`, plain words, no issue number (the merge adds it),
   no `feat:`/`fix:`: review, CodeRabbit's title check.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `python build.py` pass:
@@ -104,6 +105,7 @@ Skills live in `.agents/skills/` (`.claude/skills` is a symlink to it; on Window
 |---|---|
 | `.agents/skills/woodwork-contributing/SKILL.md` | claiming an issue, the branch, every PR's rules |
 | `.agents/skills/woodwork-issues/SKILL.md` | writing or rewriting an issue |
+| `.agents/skills/woodwork-screenshots/SKILL.md` | the PR's before and after pictures: render, upload, link |
 | `.agents/skills/woodwork-review-loop/SKILL.md` | after a push: CI, CodeRabbit, review |
 | `.agents/skills/woodwork-tests/SKILL.md` | writing or running tests |
 | `.agents/skills/woodwork-takeover/SKILL.md` | finishing someone else's PR |

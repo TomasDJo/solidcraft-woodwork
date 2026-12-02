@@ -14,8 +14,21 @@ You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python 3 a
     cargo clippy --all-targets -- -D warnings
 
 All four must pass. CI runs them on the SolidCraft version named in `.github/workflows/build.yml`.
+Each night `.github/workflows/nightly.yml` runs the same build on `develop`, when it changed, and
+publishes the package as the pre-release `nightly` (version `<version>-nightly.<date>`, set by
+`WOODWORK_VERSION_SUFFIX`).
+
+Every entry in the manifest needs a case in `tests/cases/`: CI runs SolidCraft's own plugin test
+on the built package (`solidcraft-cli plugin test dist/woodwork --require-cases`), and an entry
+no case covers fails the build. An entry that works on an existing design needs one of the
+designs in `tests/fixtures/`.
 
 ## Claim an issue first
+
+Only an issue labelled `accepted` can be claimed. CodeRabbit accepts a clear bug in what Woodwork
+already does; every other new issue gets `needs-triage`, and the maintainer decides whether
+Woodwork wants it before anyone builds it (and may take `accepted` off again). Have an idea? Open an issue
+and wait for `accepted`; a PR for an issue that isn't accepted fails the PR checks.
 
 Comment `/claim` on the issue before you start, and check that the bot assigned you (if GitHub
 refuses the assignment, its "Claimed by" reply and the `in progress` label are the claim). It refuses an
@@ -32,7 +45,8 @@ claims it by itself. `/unclaim` releases an issue you no longer work on.
 - Title: `Area: what the user now gets`, in plain words, without the issue number or `feat:`/`fix:`.
 - Update `docs/usage.md` in the same PR (and `README.md` when a function is added).
 - The description says what changes in plain words, what you ran to check it, and has a
-  screenshot for anything visible in a dialog or the model (or a line `No picture: <reason>`).
+  picture before and one after for anything visible in a dialog or the model, from the same view
+  (one picture and `No before: <reason>` for something new; `No picture: <reason>` when nothing is visible).
 - Link the issue with `Closes #N` (`Part of #N` when the PR is one step and the issue stays open), or write a line `No issue: <reason>`.
 
 The PR checks enforce the last two and the base branch. `main` is what was last released: at a release the maintainer merges `develop` into `main` (a pull request) and tags it, so the help links and the Workshop show only released work.

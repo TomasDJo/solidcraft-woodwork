@@ -833,6 +833,10 @@ can be saved again as it is. A script runs the same entries (`woodwork.settings-
 General settings ends with **About**, the installed Woodwork version (Woodwork 0.7.0, say);
 its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
+When a newer stable release is out, SolidCraft offers it on Woodwork's card in **Preferences >
+Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.7.1. Pre-releases
+are not offered.
+
 The defaults new cabinets start with in this design: material, panel thickness, reveal, handle
 holes, plinth height and plinth type. Set the ones you want and run it; Keep or an empty field
 leaves what is stored, and the result shows everything stored now. The Cabinet
@@ -1026,6 +1030,9 @@ stands them on it:
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
   A cabinet that was matched to another keeps following it: its height is the run's parameter
   less the lift (`B_height = Run_A_height - 208 mm`), so the two grow together.
+  A height with an expression of your own keeps it too: the base takes the lift off the
+  expression (`A_height = Tall - 100 mm - 170 mm`), so the cabinet still follows what it
+  followed.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
