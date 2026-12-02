@@ -61,10 +61,28 @@ pushes it, and prints a Markdown table of raw links pinned to that commit. Paste
 
 ## Dialogs
 
-`solidcraft-cli` draws the model, not a dialog. For a dialog change, take a screenshot of the
-dialog in SolidCraft (the live app's `screenshot` tool if you have it), crop it to the dialog,
-and add the PNG to `dist/shots/` before `--upload` (any `*.png` named `<name>-before.png` /
-`<name>-after.png` is uploaded with the rest). No file paths, user names or other windows in it.
+`solidcraft-cli` draws the model, not a dialog: a dialog needs the desktop app, driven through
+its MCP server bridged to the window (`solidcraft-live`, `solidcraft-cli mcp`; SolidCraft's
+docs/mcp.md). For each side, before and after:
+
+1. **Install that side's package** in the app: `execute` `plugin.install` with the package's
+   folder or zip (develop's: the `nightly` zip; yours: `dist/woodwork-<version>.zip`), or
+   Preferences > Plugins > Install from file. Approve it in the app if it asks.
+2. **Open the dialog filled in:** `execute` `plugin.edit` with
+   `{"plugin": "woodwork", "entry": "<entry>", "params": {...}}` opens the entry's normal dialog
+   with those values, as the menu would. Set the fields so the changed part shows (a hidden
+   field shows only when its condition holds). Pick what the dialog needs first (`select.set`).
+3. **Take the picture:** `screenshot` with `source: "window"` and a `path`. Crop it to the dialog
+   (and the model beside it, if the change is there too) with PIL or by hand.
+4. **Close the dialog** without running it: Cancel, or Escape.
+
+Save the crops as `dist/shots/<name>-before.png` and `<name>-after.png`. A run of `pr_shots.py`
+uploads every `*-before.png` / `*-after.png` there with the model pictures; with only dialogs, a
+shot file of `[]` uploads them without rendering anything. Afterwards, install the Woodwork you
+use again. No file paths, user names, other windows or other designs in a picture.
+
+Without the desktop app (CI, a headless agent), describe the dialog change in words and add the
+model's pictures; the maintainer checks dialogs by hand (`needs-gui-check`).
 
 ## Not possible
 

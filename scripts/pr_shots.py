@@ -139,7 +139,7 @@ def main(argv):
     shots = json.loads(Path(args[0]).read_text(encoding="utf-8"))
     if not (PKG / "plugin.json").exists():
         raise SystemExit("No dist/woodwork: build your branch first (python build.py --no-test).")
-    before = package(spec)
+    before = package(spec) if shots else None  # [] only uploads what is in dist/shots
     OUT.mkdir(parents=True, exist_ok=True)
     # This run's pictures replace the last run's; a dialog screenshot added by hand stays.
     for shot in shots:
