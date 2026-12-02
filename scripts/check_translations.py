@@ -15,7 +15,8 @@ def unique_object(pairs):
     return result
 
 
-def expected_keys(manifest):
+def expected_keys(manifest, reference=()):
+    """Return stable keys, including implicit texts omitted from the source manifest."""
     keys = {"plugin.name", "plugin.description"}
     for material in ("Birch plywood", "MDF", "White melamine", "Oak"):
         keys.add(f"field.material.option.{material}")
@@ -29,7 +30,8 @@ def expected_keys(manifest):
             for part in ("title", "description"):
                 keys.add(f"entry.{entry['name']}.field.{field}.{part}")
                 keys.add(f"field.{field}.{part}")
-            if isinstance(schema.get("x-solidcraft-section"), str):
+            section_key = f"entry.{entry['name']}.field.{field}.section"
+            if isinstance(schema.get("x-solidcraft-section"), str) or section_key in reference:
                 keys.add(f"entry.{entry['name']}.field.{field}.section")
                 keys.add(f"field.{field}.section")
             for option in schema.get("oneOf", []):
@@ -56,7 +58,7 @@ def catalogs():
 
 
 def validate(manifest, catalogs):
-    expected = expected_keys(manifest)
+    expected = expected_keys(manifest, catalogs.get("en", {}))
     if len(catalogs) > 64:
         raise ValueError("At most 64 language catalogs are supported")
     for language, catalog in catalogs.items():
