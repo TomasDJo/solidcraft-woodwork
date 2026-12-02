@@ -26,7 +26,7 @@ description: Use after pushing a Woodwork pull request - waiting for CI and Code
 - Fix wrong results, crashes and missing tests. Decline extras the issue doesn't need and say
   they can be a follow-up.
 - One round of fixes, then one more review at most. A finding from a later round blocks the
-  merge only when it is Major and the maintainer agrees it is real; anything else can be
+  merge only when it is Major or Critical and the maintainer agrees it is real; anything else can be
   answered "noted, follow-up" and resolved. Don't chase a review loop.
 - Post replies from a file (`gh api ... --input reply.json`), then read the post back.
 
