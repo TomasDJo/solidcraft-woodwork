@@ -2810,6 +2810,7 @@ mod guest {
                 craft::plugin::localization::translate(key.into(), Some(default.into()))
                     .unwrap_or_else(|_| default.to_owned())
             };
+            crate::translate::cabinet_name_default(&entry, &values, &mut reply, &mut translate);
             crate::translate::runtime_fields(&mut reply, &mut translate);
             Ok(reply.to_string())
         }

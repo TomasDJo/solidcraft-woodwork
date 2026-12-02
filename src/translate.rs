@@ -69,10 +69,30 @@ pub fn runtime(translate: &mut Translate, source: &str) -> String {
         }
         "scope must be selected or all" => return text(translate, "error.drawing.scope", source),
         "the design has no cabinets" => return text(translate, "error.design.no_cabinets", source),
+        "select a part of a cabinet first" => {
+            return text(translate, "error.selection.part_required", source)
+        }
+        "select a cabinet or some of its parts first" => {
+            return text(translate, "error.selection.cabinet_or_parts", source)
+        }
+        "pick a board of each cabinet to bolt together: two or more, side by side" => {
+            return text(translate, "error.bolts.selection", source)
+        }
         "the design has no boards to list" => {
             return text(translate, "error.cutlist.no_boards", source)
         }
         _ => {}
+    }
+    if let Some(body) = source
+        .strip_prefix('`')
+        .and_then(|rest| rest.strip_suffix("` is not part of a cabinet"))
+    {
+        return format(
+            translate,
+            "error.selection.invalid_part",
+            "`{body}` is not part of a cabinet",
+            &[("body", body.into())],
+        );
     }
     if let Some(cabinet) = source.strip_prefix("Match selected takes it from ") {
         return format(
@@ -230,6 +250,26 @@ pub fn runtime_fields(value: &mut serde_json::Value, translate: &mut Translate) 
     }
 }
 
+/// Localize the generated name suggestion for a new cabinet. The host applies a hook's default
+/// only while the field is untouched, so explicit names remain the user's project data.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn cabinet_name_default(
+    entry: &str,
+    values: &serde_json::Value,
+    reply: &mut serde_json::Value,
+    translate: &mut Translate,
+) {
+    if entry != "cabinet"
+        || !matches!(values["mode"].as_str(), Some("new" | "auto"))
+        || reply["name"]["visible"] == false
+    {
+        return;
+    }
+    reply["name"] = serde_json::json!({
+        "default": text(translate, "runtime.name.new_cabinet", "Cabinet")
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +295,95 @@ mod tests {
             runtime(&mut english, "All sheets were up to date"),
             "All sheets were up to date"
         );
+    }
+
+    #[test]
+    fn preview_selection_errors_are_localized_and_keep_the_english_fallback() {
+        let catalog: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../locales/pt-BR.json")).unwrap();
+        let mut portuguese = move |key: &str, default: &str| {
+            catalog
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(default)
+                .to_owned()
+        };
+        assert_eq!(
+            runtime(&mut portuguese, "select a part of a cabinet first"),
+            "Selecione primeiro uma peça de um armário"
+        );
+        assert_eq!(
+            runtime(
+                &mut portuguese,
+                "select a cabinet or some of its parts first"
+            ),
+            "Selecione um armário ou algumas de suas peças"
+        );
+        assert_eq!(
+            runtime(&mut portuguese, "`Painel` is not part of a cabinet"),
+            "A peça `Painel` não faz parte de um armário"
+        );
+        assert_eq!(
+            runtime(
+                &mut portuguese,
+                "pick a board of each cabinet to bolt together: two or more, side by side"
+            ),
+            "Selecione uma peça de cada armário para uni-los com parafusos: dois ou mais, lado a lado"
+        );
+
+        let mut english = |_: &str, default: &str| default.to_owned();
+        assert_eq!(
+            runtime(&mut english, "select a part of a cabinet first"),
+            "select a part of a cabinet first"
+        );
+        assert_eq!(
+            runtime(&mut english, "`Panel` is not part of a cabinet"),
+            "`Panel` is not part of a cabinet"
+        );
+        assert_eq!(
+            runtime(
+                &mut english,
+                "pick a board of each cabinet to bolt together: two or more, side by side"
+            ),
+            "pick a board of each cabinet to bolt together: two or more, side by side"
+        );
+    }
+
+    #[test]
+    fn new_cabinet_name_default_is_localized_without_touching_explicit_or_existing_names() {
+        let catalog: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../locales/pt-BR.json")).unwrap();
+        let mut portuguese = move |key: &str, default: &str| {
+            catalog
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(default)
+                .to_owned()
+        };
+        let values = serde_json::json!({"mode":"new", "name":"Cabinet"});
+        let mut reply = serde_json::json!({});
+        cabinet_name_default("cabinet", &values, &mut reply, &mut portuguese);
+        assert_eq!(reply["name"]["default"], "Armário");
+        // The hook patches a default; it never rewrites the submitted field value. SolidCraft
+        // applies defaults only until the user edits the field.
+        assert_eq!(values["name"], "Cabinet");
+
+        let mut english = |_: &str, default: &str| default.to_owned();
+        reply = serde_json::json!({});
+        cabinet_name_default("cabinet", &values, &mut reply, &mut english);
+        assert_eq!(reply["name"]["default"], "Cabinet");
+
+        for values in [
+            serde_json::json!({"mode":"edit", "name":"Armário salvo"}),
+            serde_json::json!({"mode":"auto", "name":"Armário salvo"}),
+        ] {
+            let mut hidden = serde_json::json!({"name":{"visible":false}});
+            cabinet_name_default("cabinet", &values, &mut hidden, &mut english);
+            assert_eq!(hidden["name"]["visible"], false);
+        }
+        let mut unrelated = serde_json::json!({});
+        cabinet_name_default("base", &values, &mut unrelated, &mut english);
+        assert!(unrelated.get("name").is_none());
     }
 
     #[test]
