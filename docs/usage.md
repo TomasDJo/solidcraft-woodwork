@@ -813,7 +813,10 @@ refused (`Front height: 300 mm doesn't fit; 158 mm is left`), as are doors besid
 Every drawer cabinet is built from such a stack: one made with Drawers and Drawer front height
 gets it from those two fields (exactly the drawers they give, all boxes), and follows them until
 Drawers first changes it; from then on the cabinet remembers its stack, which replaces those two
-fields. Edit of other fields and Apply settings keep it; Match selected doesn't take it.
+fields. Cabinet's Drawers (Edit) then shows the stack's count and changes the stack: more add box
+drawers on top that share out the open space (`Drawers: no room for more; remove a drawer in
+Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
+settings keep it; Match selected doesn't take it.
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter

@@ -784,9 +784,19 @@ fn the_drawers_function_refuses_what_it_cannot_do() {
         crate::cabinet::checked(&p).unwrap_err(),
         "Front height: at least 102 mm"
     );
-    // Drawers beside a stack follows the stack
-    let (_, p) = merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap();
-    assert_eq!(p["drawers"], 3);
+    // Cabinet's Drawers beside a stack changes it: one more shares out the 192 mm open above
+    // (190 and its reveal), fewer drop the top ones, and no room is refused
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 4}), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"][3], json!({"front": 190.0, "kind": "box"}));
+    assert_eq!(p["drawers"], 4);
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 1}), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"], json!([{"front": 240, "kind": "box"}]));
+    assert_eq!(
+        merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap_err(),
+        "Drawers: no room for more; remove a drawer in Drawers first"
+    );
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 3}), &json!({})).unwrap();
+    assert!(p.get("_stacked").is_none());
     // a corner cabinet has no drawer stack
     let corner = remember("corner", &json!({}), "C");
     assert!(merge(&corner[KEY], &drawer("top", 0, 100.0, "box"), &json!({})).is_err());

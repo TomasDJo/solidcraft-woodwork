@@ -661,14 +661,36 @@ fn stack(
     scale: f64,
 ) -> Result<(), String> {
     let Some(op) = changes.get(DRAWER).filter(|v| v.is_object()) else {
-        // a Drawers changed beside a stack changes nothing: the stack's count stays
-        if let Some(n) = params
+        // Cabinet's Drawers beside a stack changes the stack: fewer drop the top ones, more add
+        // box drawers on top that share out the space open above.
+        let Some(mut stack) = params
             .get("drawer_stack")
             .and_then(Value::as_array)
-            .map(Vec::len)
-        {
-            params.insert("drawers".into(), json!(n));
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let n = stack.len();
+        let want = changes["drawers"]
+            .as_f64()
+            .map_or(n, |v| v.max(0.0) as usize);
+        if want < n {
+            stack.truncate(want);
+        } else if want > n {
+            let now = crate::cabinet::drawers_of(before)?;
+            let front = now.open / (want - n) as f64 - now.reveal;
+            kit::check(
+                front >= now.least - 1e-6,
+                "Drawers: no room for more; remove a drawer in Drawers first",
+            )?;
+            let front = (front * 1e6).round() / 1e6;
+            stack.resize(want, json!({"front": front, "kind": "box"}));
         }
+        if want != n {
+            params.insert("_stacked".into(), json!(true));
+        }
+        params.insert("drawers".into(), json!(stack.len()));
+        params.insert("drawer_stack".into(), Value::Array(stack));
         return Ok(());
     };
     let action = op["action"].as_str().unwrap_or("top");
@@ -678,7 +700,7 @@ fn stack(
         .and_then(|rest| rest.split(' ').next()?.parse().ok());
     let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
         Some(stack) => stack.clone(),
-        None => (crate::cabinet::fronts(before)?.into_iter())
+        None => (crate::cabinet::drawers_of(before)?.fronts.into_iter())
             .map(|(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
             .collect(),
     };
