@@ -104,7 +104,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   split, extras at the bottom; a Drawer front height the top one's, on the grid), `drawers::stack`
   making the fronts `(k*pitch - reveal)`; a remembered stack's fronts are snapped to it (up, at least
   `k_min`) and `input::fit` fits it in whole pitches (`step`), and `edit::stack` rounds a new or changed front up to
-  `ceil(front / pitch)` pitches, telling the run (`_stacked`'s text, after the stack). The
+  `ceil(front / pitch)` pitches (down to the most that fit in the open space and a changed drawer's own slot, when those do not and at least `k_min` do), telling the run (`_stacked`'s text, after the stack). The
   grooves are one `<Side> runner 1` and a `solid.pattern.rectangular` `<Side> runners` of
   `slots` copies a side, not a groove a drawer; a sled's bottom is `sled_bottom - drawer_bottom`
   lower so its tongue runs in them (`input` refuses that past the lift under it, as with inset

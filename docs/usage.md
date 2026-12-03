@@ -259,8 +259,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm minimum does not apply).
   Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts 254, 254 and 190 mm, the
   top one 204 with the 14 over); a Drawer front height is the top drawer's and must be on the grid
-  too. [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs)
-  and says so, and keeps every drawer on the grid when one is added, changed or removed, as
+  too. [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs),
+  or down to the most whole pitches left when that does not fit, and says so, and keeps every drawer on the grid when one is added, changed or removed, as
   Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
   grooves. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to
   it, and a stack too tall for its room is fitted in whole pitches. Only a drawer that does not

@@ -759,13 +759,33 @@ fn stack(
             // a box needs, and the run says so: the drawer snaps, it is not refused.
             if pitch > 0.0 {
                 let least = ((now.least + reveal) / pitch).round();
-                let k = (front / pitch - 1e-9).ceil().max(least).max(1.0);
+                let up = (front / pitch - 1e-9).ceil().max(least).max(1.0);
+                // Rounded up past the space left (the open space, and a changed drawer's own
+                // slot), it takes the most whole pitches that fit there instead, down to its
+                // least; below that the build refuses it.
+                let freed = match action {
+                    "change" => {
+                        stack
+                            .get(at)
+                            .and_then(|d| d["front"].as_f64())
+                            .unwrap_or(0.0)
+                            + reveal
+                    }
+                    _ => 0.0,
+                };
+                let most = ((now.open + freed) / pitch + 1e-9).floor();
+                let k = if up > most && most >= least { most } else { up };
                 let on = k * pitch - reveal;
                 if (on - front).abs() > 1e-6 {
                     let length = |mm: f64| format!("{}", (mm / scale * 1e4).round() / 1e4);
                     let unit = if scale == 1.0 { "mm" } else { "in" };
+                    let how = if k < up {
+                        "rounded down to fit to"
+                    } else {
+                        "rounded to"
+                    };
                     said = format!(
-                        " Front height: {} {unit} rounded to {k} pitches, {} + {} {unit} reveal.",
+                        " Front height: {} {unit} {how} {k} pitches, {} + {} {unit} reveal.",
                         length(front),
                         length(on),
                         length(reveal)

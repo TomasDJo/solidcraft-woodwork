@@ -499,10 +499,15 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let open = open_above(room, g, &fronts);
     if let (true, Some(i)) = (open < -1e-6, added) {
         let front = fronts.get(i).copied().unwrap_or(0.0);
+        // on the runners' grid (#259) what is left in whole pitches less the reveal
+        let left = match grid {
+            true => ((open + front + g) / runner_pitch + 1e-9).floor() * runner_pitch - g,
+            false => open + front,
+        };
         return Err(format!(
             "Front height: {} doesn't fit; {} is left",
             kit.length(front),
-            kit.length((open + front).max(0.0))
+            kit.length(left.max(0.0))
         ));
     }
     // A remembered stack that no longer fits, or that filled the room before it grew, is fitted

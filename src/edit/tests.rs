@@ -943,3 +943,42 @@ fn every_drawer_stays_in_a_groove_of_the_runner_pitch() {
     assert_eq!(fronts, [126.0, 190.0, 126.0, 254.0]);
     assert_eq!(ours["params"]["drawer_stack"][2]["kind"], "sled");
 }
+
+#[test]
+fn a_front_rounded_past_the_space_left_is_rounded_down_to_fit() {
+    // #259, the user's case: a 720 mm cabinet at a 40 mm pitch (17 pitches, 38 mm over), a
+    // stack using 13 of them; 165 rounds up to 5 pitches (198), more than the 168 left: it takes
+    // the 4 that fit (158) and, filling the stack, the remainder on top too
+    let made = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 40,
+        "height": 720, "plinth": 0, "shelves": 0, "drawer_stack": [
+        {"front": 158, "kind": "box"}, {"front": 198, "kind": "box"}, {"front": 158, "kind": "box"}]}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 40.0}]});
+    let (_, p) = merge(&made[KEY], &drawer("above", 3, 165.0, "box"), &grid).unwrap();
+    assert_eq!(p["drawer_stack"][3], json!({"front": 158.0, "kind": "box"}));
+    assert_eq!(
+        p["_stacked"],
+        " Front height: 165 mm rounded down to fit to 4 pitches, 158 + 2 mm reveal."
+    );
+    assert_eq!(
+        crate::cabinet::drawers_of(&p).unwrap().fronts[3].0,
+        158.0 + 38.0
+    );
+    // a box needs 3 pitches here (118): with 2 left (8 + 7 used) even its least does not fit,
+    // refused, the space left said in whole pitches
+    let full = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 40,
+        "height": 720, "plinth": 0, "shelves": 0, "drawer_stack": [
+        {"front": 318, "kind": "box"}, {"front": 278, "kind": "box"}]}),
+        "B",
+    );
+    let (_, p) = merge(&full[KEY], &drawer("top", 0, 100.0, "box"), &grid).unwrap();
+    assert_eq!(
+        crate::cabinet::checked(&p).unwrap_err(),
+        "Front height: 118 mm doesn't fit; 78 mm is left"
+    );
+}
