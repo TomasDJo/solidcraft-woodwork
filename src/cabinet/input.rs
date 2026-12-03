@@ -115,6 +115,10 @@ pub struct Input<'a> {
     pub least: f64,
     /// A stack's fronts fitted to the room (`fit`), in mm, bottom up, `drawers` of them.
     pub fitted: [f64; 8],
+    /// The drawers fill the room (less than a pitch left on the runners' grid), and what the
+    /// top drawer takes past its pitches then (#259, the room's remainder), in mm.
+    pub full: bool,
+    pub topup: f64,
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -351,32 +355,26 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => 0.0,
     };
     let grid = runner_pitch > 0.0 && drawers > 0.0;
+    // the grooves: with drawers, or in an empty carcass waiting for them (no shelves)
+    let grooved = runner_pitch > 0.0 && (drawers > 0.0 || shelves == 0.0);
     let k_min = ((box_front + g) / pitch.max(1.0) - 1e-9).ceil().max(1.0) as u32;
     let mut pitches = [0u32; 8];
     let mut slots = 0;
     // ponytail: the grid is a build-time check. A `Cabinet_height` or `<Prefix>_runner_pitch`
     // changed in Parameters afterwards leaves the fronts and the grooves where they were built,
     // off the grid, and nothing reports it (`docs/dev/known-limits.md`).
+    if grooved {
+        // Whole pitches from the bottom up the fronts' room, the rest open at the top (or the
+        // top drawer's, when the drawers fill the room): any height works with any pitch.
+        slots = ((room - g) / pitch + 1e-6).floor().max(0.0) as u32;
+    }
     if grid {
         let whole = |count: f64| (count - count.round()).abs() < 1e-4;
-        let height = |count: f64| count * pitch + g + plinth + 2.0 * o;
         // A number in the cabinet's unit, without the unit: the message names it once.
         let amount = |mm_value: f64| {
             let length = kit.length(mm_value);
             length.split(' ').next().unwrap_or_default().to_string()
         };
-        let exact = (room - g) / pitch;
-        if !whole(exact) || exact.round() < 1.0 {
-            let below = exact.floor().max(1.0);
-            let above = exact.ceil().max(below + 1.0);
-            return Err(format!(
-                "with a runner pitch of {} the height must fit whole pitches: make it {} or {}",
-                kit.length(pitch),
-                amount(height(below)),
-                kit.length(height(above))
-            ));
-        }
-        slots = exact.round() as u32;
         let many = drawers as u32;
         let too_low = format!(
             "too low for that many drawers: each needs {k_min} pitches of {} here",
@@ -524,6 +522,22 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let mut fitted = [0.0; 8];
     fitted[..fronts.len()].copy_from_slice(&fronts);
+    // On the runners' grid (#259) the room is whole pitches and a remainder at the top: the
+    // drawers fill it when less than a pitch is left, the top drawer then taking the rest.
+    let open = match (stack, grid) {
+        (Some(_), _) => open_above(room, g, &fronts),
+        (None, true) => room - g - slots as f64 * runner_pitch,
+        (None, false) => 0.0,
+    };
+    let full = drawers > 0.0
+        && match grid {
+            true => open < runner_pitch - 1e-6,
+            false => open < 1e-6,
+        };
+    let topup = match grid && full {
+        true => open.max(0.0),
+        false => 0.0,
+    };
     check(
         stack.is_none() || doors == 0.0,
         "a drawer stack takes no doors: set Doors to 0",
@@ -969,6 +983,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         sled_bottom,
         least: floor,
         fitted,
+        full,
+        topup,
         drawers_top,
         door_h,
         drawer_z,
@@ -992,6 +1008,11 @@ pub fn fit(
     full: bool,
     step: f64,
 ) -> Option<Vec<f64>> {
+    // a length in whole steps, down
+    let whole = |v: f64| match step > 0.0 {
+        true => (v / step + 1e-9).floor() * step,
+        false => v,
+    };
     // what a front can give, in whole steps
     let give = |front: f64| {
         let spare = (front - least).max(0.0);
@@ -1004,9 +1025,9 @@ pub fn fit(
     loop {
         let open = open_above(room, reveal, &fronts);
         if open >= -1e-6 {
-            // a full stack in more room: the top one fills it
+            // a full stack in more room: the top one fills it (by whole steps)
             if let (true, Some(top)) = (full && open > 1e-6, fronts.last_mut()) {
-                *top += open;
+                *top += whole(open);
             }
             return Some(fronts);
         }
@@ -1031,7 +1052,7 @@ pub fn fit(
         let open = open_above(room, reveal, &fronts);
         if open >= -1e-6 {
             if let Some(top) = fronts.last_mut() {
-                *top += open;
+                *top += whole(open);
             }
             return Some(fronts);
         }
@@ -1049,17 +1070,19 @@ impl Input<'_> {
     /// (#393), else on the runners' grid its pitches (#259), else the drawers alike, the top one
     /// `drawer_h` when that is set.
     pub fn fronts(&self) -> Vec<(f64, bool)> {
+        let n = self.drawers as usize;
+        // the top drawer of a full stack on the runners' grid takes the room's remainder (#259)
+        let top = |i: usize| if i + 1 == n { self.topup } else { 0.0 };
         if let Some(stack) = self.stack {
-            let n = self.drawers as usize;
             return (stack.iter().take(n).enumerate())
-                .map(|(i, d)| (self.fitted[i], d["kind"] == "sled"))
+                .map(|(i, d)| (self.fitted[i] + top(i), d["kind"] == "sled"))
                 .collect();
         }
-        let n = self.drawers as usize;
         // on the runners' grid (#259): each its pitches less the reveal
-        if self.slots > 0 {
-            let front = |k: u32| k as f64 * self.runner_pitch - self.reveal;
-            return (0..n).map(|i| (front(self.pitches[i]), false)).collect();
+        if self.slots > 0 && self.pitches[0] > 0 {
+            let front =
+                |i: usize| self.pitches[i] as f64 * self.runner_pitch - self.reveal + top(i);
+            return (0..n).map(|i| (front(i), false)).collect();
         }
         let top = |i: usize| i + 1 == n && self.drawer_h > 0.0;
         (0..n)

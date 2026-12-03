@@ -249,25 +249,27 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
 - **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off,
-  else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. The
-  fronts' room (the height above the plinth, less the panels round inset fronts) must be whole
-  pitches and the reveal: with a 64 mm pitch, a 2 mm reveal and no plinth, 706 mm is 11 pitches.
-  A groove runs at every pitch up each side, whether a drawer uses it or not (the first 27 mm
-  up, one cut and one pattern a side), and every drawer front is a whole number of pitches less
-  the reveal, at least the pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm
-  minimum does not apply). Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts
-  254, 254 and 190 mm); a Drawer front height is the top drawer's and must be on the grid too.
-  [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs)
+  else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. Whole
+  pitches run up the fronts' room (the height above the plinth, less the panels round inset
+  fronts) from the bottom, and what is left over stays open at the top, or goes to the top drawer
+  when the drawers fill the cabinet: any height works with any pitch. With a 64 mm pitch, a 2 mm
+  reveal and no plinth, 720 mm is 11 pitches and 14 mm over. A groove runs at every pitch up each
+  side, with drawers or before the first one (the first 27 mm up, one cut and one pattern a
+  side), and every drawer front is a whole number of pitches less the reveal, at least the
+  pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm minimum does not apply).
+  Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts 254, 254 and 190 mm, the
+  top one 204 with the 14 over); a Drawer front height is the top drawer's and must be on the grid
+  too. [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs)
   and says so, and keeps every drawer on the grid when one is added, changed or removed, as
   Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
-  grooves. Only a drawer that does not fit in the space left is refused. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to it, and
-  a stack too tall for its room is fitted in whole pitches (see [Drawers](#drawers)). A height off
-  the grid, or too many drawers for the pitches (Drawers and Drawer front height), are refused
-  naming the nearest that fit. Set it and **Apply settings** with the settings gives it to every
-  cabinet without doors the settings put on dado runners; one off the grid is refused by its
-  name. While used it is the parameter `Name_runner_pitch`; Edit cannot change it. Cabinets of
-  the same width, depth, pitch, plinth and boards have their grooves at the same heights, so a
-  drawer of k pitches fits any k free pitches of another.
+  grooves. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to
+  it, and a stack too tall for its room is fitted in whole pitches. Only a drawer that does not
+  fit in the space left, or too many drawers for the pitches (Drawers and Drawer front height),
+  is refused. Set it and **Apply settings** with the settings gives it to every cabinet without
+  doors the settings put on dado runners. Until then a cabinet keeps the pitch it was built with,
+  in Drawers and Edit too. While used it is the parameter `Name_runner_pitch`; Edit cannot change
+  it. Cabinets of the same width, depth, pitch, plinth and boards have their grooves at the same
+  heights, so a drawer of k pitches fits any k free pitches of another.
 - **Strip runners** (Slide type Strip runners, #146): the same, for a workshop without a router
   or dado blade. Instead of a groove, a wooden strip (`Name Side L strip 1` and on, 12 mm thick
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the

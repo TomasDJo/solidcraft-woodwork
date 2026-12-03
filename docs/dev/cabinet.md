@@ -95,8 +95,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `<Prefix>_runner_pitch`, `edit::SIZES`) is `Input::runner_pitch` on a cabinet without doors on
   dado runners, its drawers or none (the parameter then too, so a first drawer added lands on
   the grid; 0 once it is not, `drawers::build`). With drawers it is on the grid
-  (`Input::slots`, the pitches `P` of the fronts' room `h - plinth - 2o = P * pitch + reveal`,
-  refused otherwise naming the two nearest heights): every front `k * pitch - reveal`, `k` at
+  (`Input::slots`, the whole pitches `P` up the fronts' room from the bottom, `floor((h - plinth
+  - 2o - reveal) / pitch)`; the remainder stays open at the top, or is the top drawer's,
+  `Input::topup`, when the drawers fill the room, `Input::full`, less than a pitch left; with no
+  drawers and no shelves the grooves are cut too): every front `k * pitch - reveal`, `k` at
   least `k_min = ceil((box_front + reveal) / pitch)` (the floor then, not `MIN_DRAWER_FRONT`).
   The stack Drawers and Drawer front height give takes its pitches from `Input::pitches` (Auto
   split, extras at the bottom; a Drawer front height the top one's, on the grid), `drawers::stack`

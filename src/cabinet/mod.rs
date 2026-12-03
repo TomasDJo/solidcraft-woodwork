@@ -413,14 +413,17 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
     if let Some(stack) = input.stack {
-        let fronts = input.fronts();
+        // without the room's remainder a full stack's top drawer takes on the grid (#259)
+        let fronts: Vec<(f64, bool)> = (input.fronts().iter().enumerate())
+            .map(|(i, &(_, sled))| (input.fitted[i], sled))
+            .collect();
         let kept: Vec<Value> = (fronts.iter().zip(stack))
             .map(
                 |(&(front, _), d)| json!({"front": (front * 1e6).round() / 1e6, "kind": d["kind"]}),
             )
             .collect();
         summary["drawer_stack"] = json!(kept);
-        summary["drawer_full"] = json!(input.open() < 1e-6);
+        summary["drawer_full"] = json!(input.full);
         if let Some(said) = fitted(stack, &fronts) {
             summary["drawers"] = json!(said);
         }

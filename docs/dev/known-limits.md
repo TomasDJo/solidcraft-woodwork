@@ -59,7 +59,7 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   (`Run_A_height + 100 mm`) is the user's own and is kept.
 - A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
   `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they
-  were built (the stack's own fronts are mm constants, the pattern's count fixed), off the grid,
-  and nothing reports it until the next Edit or Apply settings refuses it. The grid starts at
+  were built (the stack's own fronts are mm constants, the pattern's count fixed) until the
+  next Edit or Apply settings builds it again. The grid starts at
   each cabinet's own `drawer_z`, so cabinets with different plinths or board thicknesses do not
   line up drawer for drawer.

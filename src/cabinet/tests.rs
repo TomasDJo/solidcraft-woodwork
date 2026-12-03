@@ -3537,23 +3537,52 @@ fn the_runner_pitch_grooves_stand_on_the_drawers_own_bottom() {
 }
 
 #[test]
-fn a_height_off_the_runner_pitch_grid_is_refused() {
-    // #259: the two nearest heights that fit, below and above: 720 is 11.2 pitches.
+fn a_height_off_the_runner_pitch_grid_keeps_its_remainder_at_the_top() {
+    // #259: whole pitches from the bottom up, the rest at the top. 720 mm is 11 pitches of 64
+    // and 14 mm over (720 - 2 - 704): the full drawers' top one takes it (190 + 14 = 204), and
+    // the grooves stay 11, one a pitch. Not refused, whatever the height.
     let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
                    "height": 720, "plinth": 0});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!((input.slots, input.topup), (11, 14.0));
+    assert_eq!(input.fronts()[2].0, 204.0);
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(named(&commands, "Cabinet Side L runners")["count1"], 11);
     assert_eq!(
-        build(&p).unwrap_err(),
-        "with a runner pitch of 64 mm the height must fit whole pitches: make it 706 or 770 mm"
+        named(&commands, "Cabinet Drawer 3 Front")["height"],
+        "(3*Cabinet_runner_pitch - Cabinet_reveal + (Cabinet_height - 0 mm - 2*0 mm - Cabinet_reveal - 11*Cabinet_runner_pitch))"
     );
-    // the height with a plinth counts from its top, and the grid is whole pitches there too
-    let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
-                   "height": 820, "plinth": 100});
-    assert!(build(&p).unwrap_err().contains("make it 806 or 870 mm"));
-    assert!(build(
-        &json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
-                          "height": 706, "plinth": 0})
-    )
-    .is_ok());
+    // a stack with room to spare keeps the remainder open; one less than a pitch from full
+    // takes it on its top drawer
+    let stack = |fronts: &[f64]| {
+        let all: Vec<Value> = fronts
+            .iter()
+            .map(|f| json!({"front": f, "kind": "box"}))
+            .collect();
+        json!({"slide_type": "wood", "runner_pitch": 64, "height": 720, "plinth": 0,
+               "shelves": 0, "drawer_stack": all})
+    };
+    let input_of = |p: &Value| {
+        let kit = Kit::new(p).unwrap();
+        let input = input::read(&kit, p).unwrap();
+        (
+            input.fronts().iter().map(|f| f.0).collect::<Vec<f64>>(),
+            input.full,
+        )
+    };
+    assert_eq!(
+        input_of(&stack(&[254.0, 254.0])),
+        (vec![254.0, 254.0], false)
+    );
+    assert_eq!(
+        input_of(&stack(&[254.0, 254.0, 190.0])),
+        (vec![254.0, 254.0, 204.0], true)
+    );
+    // an empty carcass with a pitch has its grooves too, waiting for drawers
+    let empty = json!({"slide_type": "wood", "runner_pitch": 60, "height": 720, "plinth": 0,
+                       "shelves": 0});
+    let (commands, _) = build(&empty).unwrap();
+    assert_eq!(named(&commands, "Cabinet Side L runners")["count1"], 11);
 }
 
 #[test]

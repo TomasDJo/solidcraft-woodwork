@@ -49,10 +49,17 @@ fn stack(cabinet: &Cabinet) -> Vec<(String, f64, bool)> {
     // On the runners' grid (#259): each front its pitches less the reveal.
     if cabinet.input.slots > 0 {
         let pitch = format!("{}_runner_pitch", cabinet.kit.prefix);
+        let slots = cabinet.input.slots;
+        // the top one also takes the room's remainder over the whole pitches
+        let rest = match cabinet.input.topup > 1e-6 {
+            true => format!(" + ({eh} - {epl} - 2*{ein} - {er} - {slots}*{pitch})"),
+            false => String::new(),
+        };
         return (fronts.into_iter().enumerate())
             .map(|(i, (front, sled))| {
                 let k = cabinet.input.pitches[i];
-                (format!("({k}*{pitch} - {er})"), front, sled)
+                let rest = if i + 1 == count { rest.as_str() } else { "" };
+                (format!("({k}*{pitch} - {er}{rest})"), front, sled)
             })
             .collect();
     }
@@ -210,7 +217,8 @@ pub fn build(cabinet: &Cabinet) {
         .filter(|_| pitch > 0.0);
     let grid = cabinet.input.slots > 0;
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
-    let [bt, bb] = match count > 0 {
+    // (the runners' grid's grooves need the bottom's, with no drawers yet too, #259)
+    let [bt, bb] = match count > 0 || grid {
         true => [
             kit.parameter("drawer_thickness", box_t[0], "drawer box board thickness"),
             kit.parameter("drawer_bottom", box_t[1], "drawer box bottom thickness"),
@@ -294,6 +302,9 @@ pub fn build(cabinet: &Cabinet) {
                 }),
             ));
         }
+    }
+    if count == 0 {
+        return;
     }
     let back_y = format!("{eback} + {box_d} - {bt}");
     // The top drawer's box reaches up to just under the top, or under the rail between the

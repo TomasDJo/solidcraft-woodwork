@@ -373,18 +373,15 @@ def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
     assert "Cabinet Side L runners" in after and "Cabinet Side R runners" in after, after
 
 
-def test_a_runner_pitch_cabinet_off_the_grid_is_refused(approval):
-    # #259: 720 mm is not a whole number of 64 mm pitches: a new cabinet is refused, naming the
-    # two heights that fit, and so is an Edit to one.
-    setting_wood = setting(approval, {"slide_type": "wood", "runner_pitch": 64})
-    error = refused([setting_wood,
-                     plugin(approval, "cabinet", {"drawers": 3, "height": 720, "plinth": "no"})])
-    assert "make it 706 or 770 mm" in error, error
-    error = refused([setting_wood,
-                     plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no"}),
-                     select("Cabinet Side L"), plugin(approval, "edit", {"height": 720})])
-    assert "make it 706 or 770 mm" in error, error
-
+def test_a_runner_pitch_cabinet_off_the_grid_keeps_the_remainder_at_the_top(approval):
+    # #259: 720 mm is 11 pitches of 64 and 14 mm over: built, not refused, the 11 grooves from
+    # the bottom and the top drawer taking the 14 (190 + 14); an Edit to 740 too (34 over).
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"drawers": 3, "height": 720, "plinth": "no"}), MEASURE,
+        select("Cabinet Side L"), plugin(approval, "edit", {"height": 740}), MEASURE])
+    tops = [boxes(results[i])["Cabinet Drawer 3 Front"] for i in (1, 4)]
+    assert [round(t[5] - t[2], 3) for t in tops] == [204, 224], tops
+    assert [round(t[5], 3) for t in tops] == [718, 738], tops
 
 def test_a_drawer_free_rebuild_turns_the_runner_pitch_off(approval):
     # #259: a grid cabinet rebuilt with doors only makes no drawer boxes, and its pitch
@@ -426,15 +423,3 @@ def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):
     # as the bounds' messages have it, so the dialog's hint lands on Runner pitch.
     error = refused([plugin(approval, "settings", {"slide_type": "wood", "runner_pitch": 20})])
     assert "`runner_pitch` must be 0 (off) or 32 mm or more" in error, error
-
-
-def test_apply_settings_refuses_an_off_grid_cabinet_by_its_name(approval):
-    # #259: a cabinet made before the pitch (720 mm, on the default slides) gets the setting,
-    # and Apply settings with the settings builds it again on the grid: refused, and the
-    # message names the cabinet first, so the user knows which one to fix.
-    error = refused([plugin(approval, "cabinet", {"drawers": 3, "height": 720, "plinth": "no"}),
-                     setting(approval, {"slide_type": "wood", "runner_pitch": 64}),
-                     plugin(approval, "rebuild", {"with": "settings"})])
-    # (the app prefixes the plugin's error with its name)
-    assert error.startswith("Woodwork: Cabinet: with a runner pitch of 64 mm"), error
-    assert "make it 706 or 770 mm" in error, error
