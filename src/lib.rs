@@ -2898,25 +2898,29 @@ fn delete_component(name: &str, tree: &Value, run: Run) -> Result<(), String> {
     Ok(())
 }
 
-/// Builds the worktop `top` again by its name over the cabinets it remembers (as Base does).
-fn remake_worktop(top: &str, without: &str, run: Run) -> Result<(), String> {
+/// Builds the worktop or base (`entry`) `name` again by its name over the cabinets it
+/// remembers, as Base and Apply settings do, in the component it is in (it is made in the
+/// active one), and back to where the user was.
+fn remake(entry: &str, name: &str, without: &str, run: Run) -> Result<(), String> {
+    let again = match entry {
+        "base" => {
+            let about = run("component.metadata", json!({"component": name}))?;
+            let mut again = about["metadata"][edit::KEY]["params"].clone();
+            again["name"] = json!(name);
+            again["selection"] = json!([]);
+            again
+        }
+        _ => json!({"name": name, "_remake": true, "selection": []}),
+    };
+    let tree = run("component.list", json!({}))?;
+    let (parent, _, _) = edit::placement(&tree, name)?;
+    run("component.activate", json!({"component": parent}))?;
     run("select.clear", json!({}))?;
-    let again = json!({"name": top, "_remake": true, "selection": []});
-    execute("worktop", &again, run).map(|_| ()).map_err(|e| {
-        format!("`{top}` cannot be built again without `{without}`: {e}; remove the worktop first")
-    })
-}
-
-/// Builds the base `base` again by its name over the cabinets it remembers.
-fn remake_base(base: &str, without: &str, run: Run) -> Result<(), String> {
-    let about = run("component.metadata", json!({"component": base}))?;
-    let mut again = about["metadata"][edit::KEY]["params"].clone();
-    again["name"] = json!(base);
-    again["selection"] = json!([]);
-    run("select.clear", json!({}))?;
-    execute("base", &again, run).map(|_| ()).map_err(|e| {
-        format!("`{base}` cannot be built again without `{without}`: {e}; remove the base first")
-    })
+    execute(entry, &again, run).map_err(|e| {
+        format!("`{name}` cannot be built again without `{without}`: {e}; remove the {entry} first")
+    })?;
+    run("component.activate", json!({"component": tree["active"]}))?;
+    Ok(())
 }
 
 /// A whole cabinet: refused when a worktop or base stands on it alone; else its connector bolts
@@ -2980,16 +2984,13 @@ fn remove_cabinet(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
         )?;
     }
     let mut rebuilt: Vec<String> = Vec::new();
-    let mut covered: Vec<String> = Vec::new();
-    for (base, theirs) in bases.iter().filter(|b| b.1.iter().any(|c| c == name)) {
-        remake_base(base, name, run)?;
+    for (base, _) in bases.iter().filter(|b| b.1.iter().any(|c| c == name)) {
+        remake("base", base, name, run)?;
         rebuilt.push(base.clone());
-        covered.extend(theirs.iter().cloned());
     }
-    // a worktop over a base built again was made again with it
     for (top, theirs) in tops.iter().filter(|t| t.1.iter().any(|c| c == name)) {
-        if !theirs.iter().any(|c| c != name && covered.contains(c)) {
-            remake_worktop(top, name, run)?;
+        if !remove::with_a_base(theirs, &bases, name, &live) {
+            remake("worktop", top, name, run)?;
         }
         rebuilt.push(top.clone());
     }
@@ -3064,7 +3065,7 @@ fn remove_base(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     }
     for (top, theirs) in &tops {
         if theirs.iter().any(|c| cabinets.contains(c)) {
-            remake_worktop(top, name, run)?;
+            remake("worktop", top, name, run)?;
             rebuilt.push(top.clone());
         }
     }
@@ -3096,7 +3097,7 @@ fn remove_worktop(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
         let about = run("component.metadata", json!({"component": base}))?;
         let keeps = base::keeps_height(&about["metadata"][edit::KEY]["params"]);
         if keeps && theirs.iter().any(|c| under.contains(c)) {
-            remake_base(&base, name, run)?;
+            remake("base", &base, name, run)?;
             rebuilt.push(base);
         }
     }

@@ -108,3 +108,15 @@ fn a_worktop_or_base_on_only_the_removed_cabinet_is_refused() {
     assert_eq!(left_empty(&holders, "B", &["A", "B"]), None);
     assert_eq!(left_empty(&holders, "C", &["A", "B", "C"]), None);
 }
+
+#[test]
+fn a_worktop_is_made_again_by_its_base_only_over_a_cabinet_still_there() {
+    let v = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let bases = vec![("Bench".to_string(), v(&["A", "B", "G"]))];
+    let live = ["A", "B", "C"];
+    // G was deleted before: the base built again over B does not make this worktop again
+    assert!(!with_a_base(&v(&["A", "C", "G"]), &bases, "A", &live));
+    assert!(with_a_base(&v(&["A", "B"]), &bases, "A", &live));
+    // a base that did not hold A was not built again
+    assert!(!with_a_base(&v(&["B"]), &bases, "C", &live));
+}

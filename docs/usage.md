@@ -993,7 +993,8 @@ so the rest of the design still builds. Pick one board:
 
 Refused, with nothing changed: a worktop or base that stands on that cabinet alone ("`Top` stands
 only on `A`: remove the worktop first"), and one that cannot be built again without it (the
-message says why). A drawing's sheet of a removed cabinet stays until Drawing runs again.
+message says why). A drawing's sheet of a removed cabinet stays, also when Drawing runs again:
+delete it by hand.
 
 ## Panel
 
