@@ -261,7 +261,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "the plinth set-back must be 0 up to the depth less a panel thickness",
     )?;
     check(
-        matches!(back, "none" | "overlay" | "groove" | "rabbet"),
+        // frame: a board of the carcass, a worktop's torsion box's (#380), not in the dialog
+        matches!(back, "none" | "overlay" | "groove" | "rabbet" | "frame"),
         "back must be none, overlay, groove or rabbet",
     )?;
     check(
@@ -316,7 +317,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let gap = (clear_h - shelves * t) / (shelves + 1.0);
     check(
-        (0.0..=10.0).contains(&dividers) && dividers.fract() == 0.0,
+        // a torsion box's ribs (#380, `_divider_at`) may be more
+        (0.0..=if p.get("_divider_at").is_some() {
+            40.0
+        } else {
+            10.0
+        })
+            .contains(&dividers)
+            && dividers.fract() == 0.0,
         "dividers must be 0 to 10",
     )?;
     // Overlay doors that meet on every divider (one door a compartment) can stand on double
@@ -536,6 +544,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     let shelf_d = match back {
         "overlay" | "rabbet" => d - bt,
+        // a frame back (#380) is a board of the carcass, a panel thick
+        "frame" => d - t,
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,
         "groove" => d - GROOVE_INSET - bt,

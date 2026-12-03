@@ -28,6 +28,105 @@ use serde_json::{json, Map, Value};
 /// App commands with their arguments, in the order they run.
 pub type Commands = Vec<(&'static str, Value)>;
 
+/// Material's All of it (#397) for the part `body` belongs to: a worktop's pieces (its torsion
+/// box's boards too, in a sheet material only; not its tool's shelf and battens or a wing's
+/// legs), a base's boards (not its feet; a timber frame refused), or a cabinet's parts. A worktop or base remembers
+/// `board` as its material (its metadata and saved dialog values), so Base, Apply settings and
+/// Worktop run again keep it. The bodies to give it.
+fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
+    let names = body_names(run)?;
+    let all: Vec<String> = (names["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str().map(String::from))
+        .collect();
+    let tree = run("component.list", json!({}))?;
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    let stored = run("storage.get", json!({}))?;
+    let bases: Vec<String> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .filter(|n| n.starts_with("base/"))
+        .map(String::from)
+        .collect();
+    // a cabinet of its own (`Bench box`, beside a worktop `Bench`) is no worktop's board
+    let tops = worktop::owners(body, &components);
+    let own = match (tops.is_empty(), select::owner(&names, body)) {
+        (false, Some(c)) => {
+            let about = run("component.metadata", json!({"component": c}))?;
+            matches!(
+                about["metadata"][edit::KEY]["entry"].as_str(),
+                Some("cabinet" | "corner")
+            )
+        }
+        _ => false,
+    };
+    let mut remembers = |component: &str, file: String, kind: &str| -> Result<bool, String> {
+        let about = run("component.metadata", json!({"component": component}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        if ours["entry"] != kind {
+            return Ok(false);
+        }
+        // refused before anything is written: what it remembers must build again
+        check(
+            ours["params"]["construction"] != "torsion" || material::SHEETS.contains(&board),
+            "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
+        )?;
+        // a timber frame stays timber, and its kick boards take the cabinets' look when it is
+        // made again
+        check(
+            !(kind == "base" && ours["params"]["frame_material"] == "timber"),
+            &format!("`{component}` has a timber frame, which stays timber: change single boards with Selected parts"),
+        )?;
+        {
+            ours["params"]["material"] = json!(board);
+            let values = json!({ edit::KEY: ours });
+            run(
+                "component.metadata.set",
+                json!({"component": component, "values": values}),
+            )?;
+            if let Ok(mut kept) = run("_get_blob", json!({"name": file})) {
+                if kept.is_object() {
+                    kept["material"] = json!(board);
+                    run("_put_blob", json!({"name": file, "data": kept}))?;
+                }
+            }
+        }
+        Ok(true)
+    };
+    for top in tops.into_iter().filter(|_| !own) {
+        if remembers(top, worktop::file(top), "worktop")? {
+            let tool = [" Tool shelf", " Tool batten L", " Tool batten R"];
+            return Ok((all.iter())
+                .filter(|b| worktop::piece_of(b, top) && !fittings::is_leg(b))
+                .filter(|b| !tool.iter().any(|t| b.ends_with(t)))
+                .cloned()
+                .collect());
+        }
+    }
+    let files: Vec<&str> = bases.iter().map(String::as_str).collect();
+    // `base::owner` gives the base's prefix, its file `base/<prefix>.json`
+    if let Some(prefix) = base::owner(body, &files) {
+        let file = format!("base/{prefix}.json");
+        let name = (components.iter())
+            .find(|c| base::file(c) == file)
+            .map(|c| c.to_string());
+        let is_base = match &name {
+            Some(n) => remembers(n, file.clone(), "base")?,
+            None => false,
+        };
+        if is_base {
+            return Ok((all.iter())
+                .filter(|b| base::owner(b, &[file.as_str()]).is_some() && !fittings::is_foot(b))
+                .cloned()
+                .collect());
+        }
+    }
+    Ok(select::parts(
+        &names,
+        &select::piece(&[body.to_string()], &names)?,
+    ))
+}
+
 /// Runs one app command and returns its result.
 pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 
@@ -123,7 +222,22 @@ fn component(
     summary["occurrence"] = made["occurrence"].clone();
     // A model's copy is moved into place (`hardware::copy`); one that cuts does so at the end.
     let mut cuts = Vec::new();
+    // the components made inside it, by name: a move names one by `_component` (a worktop's
+    // torsion box, #380), as its occurrence is known only once it is made
+    let mut inner = serde_json::Map::new();
     for (command, mut args) in commands {
+        if command == "component.create" {
+            let name = args["name"].clone();
+            let reply = run(command, args)?;
+            if let Some(name) = name.as_str() {
+                inner.insert(name.to_string(), reply["occurrence"].clone());
+            }
+            continue;
+        }
+        if let Some(name) = args.get("_component").and_then(Value::as_str) {
+            args["occurrence"] = inner.get(name).cloned().unwrap_or_default();
+            args.as_object_mut().map(|all| all.remove("_component"));
+        }
         if command != "occurrence.copy" {
             run(command, args)?;
             continue;
@@ -227,6 +341,11 @@ fn apply(
     // follows a cabinet that changed size, whether or not the settings change the cabinet.
     let tree = run("component.list", json!({}))?;
     let mut rebased: Vec<String> = Vec::new();
+    // the worktops whose torsion box (#380) is among them: each made again at the end
+    let mut retopped: Vec<String> = Vec::new();
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
     for name in names {
         let about = run("component.metadata", json!({"component": name}))?;
         // on a base (#281): Apply settings gives it no plinth
@@ -239,7 +358,29 @@ fn apply(
             .as_str()
             .filter(|e| matches!(*e, "cabinet" | "corner"))
         else {
-            skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"}));
+            // a worktop's torsion box (#380): its worktop made again with the settings, at
+            // the end; as made, it is left as it is
+            let side = format!("{name} Side L");
+            // its worktop: the first owner by name that remembers being a worktop
+            let mut top = None;
+            for owner in worktop::owners(&side, &components) {
+                let about = run("component.metadata", json!({"component": owner}))?;
+                if about["metadata"][edit::KEY]["entry"] == "worktop" {
+                    top = Some(owner);
+                    break;
+                }
+            }
+            match (top, settings) {
+                (Some(top), true) => {
+                    if !retopped.iter().any(|r| r == top) {
+                        retopped.push(top.to_string());
+                    }
+                }
+                (Some(_), false) => skipped.push(
+                    json!({"cabinet": name, "why": "a worktop's torsion box: it takes the settings, not as made"}),
+                ),
+                _ => skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"})),
+            }
             continue;
         };
         let entry = entry.to_string();
@@ -311,6 +452,16 @@ fn apply(
         again["selection"] = json!([]);
         run("select.clear", json!({}))?;
         execute("base", &again, run)?;
+    }
+    // A torsion box's worktop, as Worktop run again by its name: with the joinery and Panel
+    // thickness of the settings (#380).
+    for (i, top) in retopped.iter().enumerate() {
+        let fraction = (count + i) as f64 / (count + retopped.len()) as f64;
+        run("_progress", json!({"fraction": fraction, "message": top}))?;
+        run("select.clear", json!({}))?;
+        let again = json!({"name": top, "_remake": true, "selection": []});
+        execute("worktop", &again, run)?;
+        applied.push(top.clone());
     }
     let with = if settings {
         "with the settings"
@@ -1612,12 +1763,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 json!({"bodies": false, "timeline": false}),
             )?;
             let picked = select::picked(params, &design);
+            let board = params["material"].as_str().unwrap_or("Birch plywood");
             let bodies = match params["scope"].as_str().unwrap_or("cabinet") {
                 "parts" => picked,
-                "cabinet" => {
-                    let names = body_names(run)?;
-                    select::parts(&names, &select::piece(&picked, &names)?)
-                }
+                // All of it: a worktop (a torsion box's too) or a base, which also remember
+                // it for the next time they are made (#397), or a cabinet
+                "cabinet" => match picked.first() {
+                    Some(first) => whole(first, board, run)?,
+                    None => Vec::new(),
+                },
                 _ => return Err("scope must be cabinet or parts".into()),
             };
             // a glass door's pane stays glass
@@ -1626,9 +1780,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .filter(|b| !fittings::is_glass(b))
                 .collect();
             if bodies.is_empty() {
-                return Err("select a cabinet or some of its parts first".into());
+                return Err(
+                    "select a cabinet, worktop or base, or some of its parts, first".into(),
+                );
             }
-            let board = params["material"].as_str().unwrap_or("Birch plywood");
             material::assign(run, board, &bodies)?;
             Ok(json!({"material": board, "bodies": bodies}))
         }
@@ -2024,13 +2179,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 false => select::picked(params, &design),
             };
             for body in picks {
-                if let Some(cabinet) = select::owner(&names, &body) {
-                    cabinets.push(cabinet.to_string());
-                    (any_cabinet, usable) = (true, true);
-                    continue;
-                }
+                // a worktop's piece first: a torsion box's boards read as a cabinet's (#380); a
+                // cabinet of its own (`Bench box`, beside a worktop `Bench`) stays a cabinet
                 let mut found = false;
-                for c in worktop::owners(&body, &components) {
+                let tops = worktop::owners(&body, &components);
+                let own = match (tops.is_empty(), select::owner(&names, &body)) {
+                    (false, Some(c)) if components.contains(&c) => {
+                        remembered_as(c, "cabinet")?.is_some()
+                            || remembered_as(c, "corner")?.is_some()
+                    }
+                    _ => false,
+                };
+                for c in tops.into_iter().filter(|_| !own) {
                     if let Some((theirs, values)) = remembered_as(c, "worktop")? {
                         old.push(c.to_string());
                         cabinets.extend(theirs);
@@ -2038,6 +2198,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         found = true;
                         break;
                     }
+                }
+                if found {
+                    usable = true;
+                    continue;
+                }
+                if let Some(cabinet) = select::owner(&names, &body) {
+                    cabinets.push(cabinet.to_string());
+                    (any_cabinet, usable) = (true, true);
+                    continue;
                 }
                 // A board of a base (#239): the cabinets on that base.
                 for c in components.iter().filter(|_| !found) {
@@ -2075,7 +2244,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 _ => params.clone(),
             };
             params.as_object_mut().map(|all| all.remove("_remake"));
-            // its material and thickness from Woodwork settings, unless it remembers them
+            // its material and thickness from Woodwork settings, unless it remembers them; a
+            // torsion box given none is Birch plywood, as the dialog's default (#380)
+            if params["construction"] == "torsion" && params.get("material").is_none() {
+                let stored_one = stored["document"]["settings"]["worktop_material"].as_str();
+                let sheet = stored_one.filter(|m| material::SHEETS.contains(m));
+                params["material"] = json!(sheet.unwrap_or("Birch plywood"));
+            }
             settings::design(entry, &mut params, stored);
             let name = params["name"]
                 .as_str()
@@ -2124,6 +2299,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .map_or([2440.0, 1220.0], |(_, size)| *size);
             let trim = cut["trim"].as_f64().unwrap_or(10.0);
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
+            // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
+            // in mm, and the design's parameters, which a box made again keeps.
+            if params["construction"] == "torsion" {
+                let mut cabinet = json!({"units": "mm"});
+                settings::design("cabinet", &mut cabinet, stored);
+                // Panel thickness is the Cabinet dialog's (a hook setting): the stored one
+                cabinet["thickness"] = json!(settings::panel_thickness(stored));
+                params["_cabinet"] = cabinet;
+                params["_params"] = design["params"].clone();
+            }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
             let measure = measured(names, &cabinets, run)?;
@@ -2144,6 +2329,29 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             old.sort();
             old.dedup();
+            // A board given its own material (Material, Selected parts) keeps it (#397): the
+            // old worktop's boards with another than most of them have.
+            let theirs: Vec<String> = (measure["bodies"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .filter(|b| old.iter().any(|w| worktop::piece_of(b, w)))
+                .map(String::from)
+                .collect();
+            let looks = match theirs.is_empty() {
+                true => Value::Null,
+                false => run(
+                    "inspect.measure",
+                    json!({"bodies": theirs, "names_only": false}),
+                )?,
+            };
+            // what the worktop remembers being made of (the first one replaced)
+            let made_of = match old.first() {
+                Some(top) => {
+                    let about = run("component.metadata", json!({"component": top}))?;
+                    about["metadata"][edit::KEY]["params"]["material"].clone()
+                }
+                None => Value::Null,
+            };
+            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }
@@ -2161,6 +2369,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     .map(String::from)
                     .collect();
                 material::assign(run, "Birch plywood", &parts)?;
+            }
+            let new: Vec<&str> = (summary["bodies"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            for (look, bodies) in own {
+                let bodies: Vec<String> = (bodies.into_iter())
+                    .filter(|b| new.contains(&b.as_str()))
+                    .collect();
+                if !bodies.is_empty() {
+                    material::assign(run, &look, &bodies)?;
+                }
             }
             // The cabinet's top (or its rails) gets the opening too, in its own
             // component, so the tool drops through.
@@ -2187,6 +2406,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "occurrence.ground",
                 json!({"occurrence": made["occurrence"], "grounded": true}),
             )?;
+            // what the run adds for a torsion box is not remembered: the settings are read again
+            for key in ["_cabinet", "_params"] {
+                params.as_object_mut().map(|all| all.remove(key));
+            }
             let mut values = edit::remember("worktop", &params, &name);
             values[edit::KEY]["cabinets"] = json!(cabinets);
             run(
@@ -2228,11 +2451,29 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
-            // the worktop stock's size, which is a worktop's setting
-            let stock = &stored["document"]["settings"];
-            params["_stock_length"] =
-                json!(stock["worktop_stock_length"].as_f64().unwrap_or(3000.0));
-            params["_stock_depth"] = json!(stock["worktop_stock_depth"].as_f64().unwrap_or(610.0));
+            // The worktop stock's size: the first worktop's (by name) that keeps one (#397), else
+            // what Woodwork settings stored before, else 3000 x 610.
+            // ponytail: one stock size for the whole cut list, not one per worktop
+            let blobs: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let tree = run("component.list", json!({"compact": true}))?;
+            let mut tops: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+                .filter_map(|c| c["name"].as_str())
+                .filter(|c| blobs.contains(&worktop::file(c).as_str()))
+                .collect();
+            tops.sort();
+            let kept = match tops.first() {
+                Some(top) => run("_get_blob", json!({"name": worktop::file(top)}))?,
+                None => Value::Null,
+            };
+            let old = &stored["document"]["settings"];
+            let [length, depth] = worktop::stock(&kept).unwrap_or([
+                old["worktop_stock_length"].as_f64().unwrap_or(3000.0),
+                old["worktop_stock_depth"].as_f64().unwrap_or(610.0),
+            ]);
+            params["_stock_length"] = json!(length);
+            params["_stock_depth"] = json!(depth);
             params["_notched"] = json!(cutlist::notched(&design));
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));
@@ -2692,11 +2933,13 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             .filter_map(|b| b["name"].as_str())
             .filter(|n| n.starts_with("worktop/"))
             .collect();
+        // the material, thickness and stock as Woodwork settings stored them before #397
+        let mut reply = settings::worktop_fields(values, &stored);
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
-            return Ok(json!({}));
+            return Ok(reply);
         };
         // only a worktop that is still in the design (a deleted or renamed one leaves its
-        // file): its body, or its first piece, is there
+        // file): its body, or its first piece, is there, or their torsion box's top (#380)
         let design = run(
             "document.inspect",
             json!({"bodies": "names", "timeline": false}),
@@ -2711,13 +2954,18 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                     .any(|b| *b == body)
             };
             (picked.iter()).any(|b| worktop::piece_of(b, name))
-                && (there(name.to_string()) || there(format!("{name} 1")))
+                && [name.to_string(), format!("{name} 1")]
+                    .into_iter()
+                    .any(|piece| there(format!("{piece} box Top")) || there(piece))
         };
         let kept = run("_get_blob", json!({"name": file}));
-        return Ok(match kept {
-            Ok(k) if k["name"].as_str().is_some_and(live) => worktop::fields(&k),
-            _ => json!({}),
-        });
+        // a worktop saved before #397 has none of those: the stored ones stand for them
+        if let Some(k) = kept.ok().filter(|k| k["name"].as_str().is_some_and(live)) {
+            for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
+                reply[key] = field.clone();
+            }
+        }
+        return Ok(reply);
     }
     let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,
