@@ -817,3 +817,72 @@ fn a_stack_from_an_older_cabinet_keeps_its_low_fronts() {
     assert_eq!(p["drawer_stack"], json!([{"front": 79.0, "kind": "box"}]));
     crate::cabinet::checked(&p).unwrap();
 }
+
+#[test]
+fn the_runner_pitch_an_edit_reads_is_the_designs() {
+    // #259: the design's `<Prefix>_runner_pitch` is the pitch the cabinet was built with, and a
+    // cabinet without one was built off the grid: 0, not the pitch its params were made with. A
+    // grid cabinet rebuilt without drawers has the parameter at 0 (`drawers::build`), so the
+    // two read alike here — otherwise converting either to drawers puts one on the grid and
+    // leaves the other off it.
+    let made = remember("cabinet", &json!({"drawers": 3, "runner_pitch": 64}), "A");
+    let (_, params) = merge(&made[KEY], &json!({"doors": 1, "drawers": 0}), &design()).unwrap();
+    assert_eq!(params["runner_pitch"], 0);
+    assert_eq!(
+        params.get("_existing").and_then(|e| e.get("runner_pitch")),
+        None
+    );
+    // a grid cabinet keeps the pitch the design has
+    let grid = json!({"params": [{"name": "A_runner_pitch", "value": 64.0}]});
+    let (_, params) = merge(&made[KEY], &json!({}), &grid).unwrap();
+    assert_eq!(
+        (
+            &params["runner_pitch"],
+            &params["_existing"]["runner_pitch"]
+        ),
+        (&json!(64.0), &json!(64.0))
+    );
+}
+
+#[test]
+fn the_drawers_function_rounds_a_front_to_the_runner_pitch() {
+    // #259 with the stack (#393): a front that is not a whole number of pitches (the front and
+    // its reveal) is rounded up, and the run says so; Remove and insert keep the grid. The
+    // issue's worked example: 706 mm, pitch 64, fronts 254, 254, 190.
+    let made = remember(
+        "cabinet",
+        &json!({"drawers": 3, "slide_type": "wood",
+        "runner_pitch": 64, "height": 706, "plinth": 0, "shelves": 0}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 64.0}]});
+    let (_, p) = merge(&made[KEY], &drawer("remove", 2, 0.0, "box"), &grid).unwrap();
+    assert_eq!(
+        p["drawer_stack"],
+        json!([{"front": 254.0, "kind": "box"}, {"front": 190.0, "kind": "box"}])
+    );
+    assert_eq!(p["_stacked"], "");
+    let (_, p) = merge(&made[KEY], &drawer("change", 3, 130.0, "box"), &grid).unwrap();
+    assert_eq!(p["drawer_stack"][2], json!({"front": 190.0, "kind": "box"}));
+    assert_eq!(
+        p["_stacked"],
+        " Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal."
+    );
+    crate::cabinet::checked(&p).unwrap();
+    // the issue's own message: a 65 mm pitch, 130 is 2 of them
+    let made = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 65,
+        "height": 717, "plinth": 0, "shelves": 0}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 65.0}]});
+    let (_, p) = merge(&made[KEY], &drawer("top", 0, 130.0, "box"), &grid).unwrap();
+    assert_eq!(
+        p["_stacked"],
+        " Front height: 130 mm rounded to 2 pitches, 128 + 2 mm reveal."
+    );
+    // off the grid (no pitch parameter: built with doors, or slides) nothing is rounded
+    let (_, p) = merge(&made[KEY], &drawer("top", 0, 130.0, "box"), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"][0]["front"], 130.0);
+}

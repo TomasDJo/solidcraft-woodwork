@@ -273,7 +273,12 @@ fn apply(
             "document.inspect",
             json!({"bodies": false, "timeline": false}),
         )?;
-        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)?;
+        // A cabinet the new settings would make unbuildable (a height off the runners' grid,
+        // #259) refuses the run, and says which cabinet. Nothing is left half applied: one run
+        // is one undo step and the platform discards a failed one, the deletes in it too
+        // (`docs/dev/plugin-platform.md`).
+        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)
+            .map_err(|why| format!("{name}: {why}"))?;
         // along a line: what it read, or why it was left where it stood
         if let Some(said) = built["line"].as_str() {
             lines.insert(name.clone(), json!(said));
@@ -372,8 +377,9 @@ fn rebuild(
     let gone = run("component.delete", json!({"component": name}))?;
     let (mut summary, made) = make(entry, params, design, run)?;
     // The drawer builder (#393) says the stack it made, from the values built with.
-    if params.get("_stacked").is_some() {
-        summary["message"] = json!(cabinet::stack_message(params)?);
+    if let Some(said) = params.get("_stacked") {
+        let said = said.as_str().unwrap_or_default();
+        summary["message"] = json!(format!("{}{said}", cabinet::stack_message(params)?));
     }
     // Its panels, those whose boards were still there; they get their material back
     // with the rest below.

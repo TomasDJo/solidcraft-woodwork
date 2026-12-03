@@ -904,6 +904,18 @@ fn drawers_on_strips_or_runners_count_no_slides() {
         )),
         0
     );
+    // on the runners' grid (#259) one pattern up each side cuts every groove, and the drawer
+    // has none of its own: the pattern's name counts for all of them
+    let design = json!({"timeline": named(&["B Side L runner 1", "B Side L runners"])});
+    let bodies = named(&["B Drawer 1 Front", "B Drawer 2 Front"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &design
+        )),
+        0
+    );
 }
 
 #[test]

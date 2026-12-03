@@ -338,3 +338,103 @@ def test_shelves_on_pilaster_strips(approval):
     hardware = {h["item"]: h["qty"] for h in results[2]["result"]["hardware"]}
     assert hardware["Shelf clip"] == 8 and hardware[f"Shelf pilaster strip, {length} mm"] == 4, hardware
     assert "Shelf pin, 5 mm" not in hardware, hardware
+
+
+def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
+    # #259: Woodwork settings Runner pitch 64 with Dado runners. A 706 mm cabinet is 11 pitches
+    # of 64 and the reveal, so its fronts are 254, 254 and 190 mm high at z 2, 258 and 514, and
+    # 11 grooves run up each side, the first at 27, 8 mm high: one cut and one pattern a side.
+    # Edit to 2 drawers keeps the pitch and all 11 grooves, splitting them 6 and 5 (382 and 318
+    # mm, the bottom one larger). The cut list notes the grooved sides and counts no slides.
+    timeline = {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no"}),
+        MEASURE, timeline, faces("Cabinet Side L"), plugin(approval, "cutlist"),
+        select("Cabinet Side L"), plugin(approval, "edit", {"drawers": 2}), MEASURE, timeline])
+    fronts = [boxes(results[1])[f"Cabinet Drawer {i} Front"] for i in (1, 2, 3)]
+    assert [round(f[5] - f[2], 3) for f in fronts] == [254, 254, 190], fronts
+    assert [round(f[2], 3) for f in fronts] == [2, 258, 514], fronts
+    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, front to back
+    grooves = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    assert len(grooves) == 11, [f["centroid"] for f in grooves]
+    assert [round(f["centroid"][2] - 4, 3) for f in sorted(grooves, key=lambda f: f["centroid"][2])] == [27 + 64 * i for i in range(11)]
+    assert all(abs(f["area"] - 8 * 542) < 0.01 for f in grooves), [f["area"] for f in grooves]
+    names = [f["name"] for f in results[2]["timeline"]]
+    assert "Cabinet Side L runners" in names and "Cabinet Side R runners" in names, names
+    listed = results[4]["result"]
+    assert not [h for h in listed["hardware"] if "slide" in h["item"].lower()], listed["hardware"]
+    notes = [p.get("note", "") for p in listed["parts"] if "Cabinet Side L" in p["parts"]]
+    assert notes and "grooved for the drawer runners" in notes[0], listed["parts"]
+    # Edit to 2 drawers: the same 11 pitches, the fronts 6 and 5 of them from the bottom
+    edited = [boxes(results[7])[f"Cabinet Drawer {i} Front"] for i in (1, 2)]
+    assert [round(f[2], 3) for f in edited] == [2, 386], edited
+    assert [round(f[5] - f[2], 3) for f in edited] == [382, 318], edited
+    after = [f["name"] for f in results[8]["timeline"]]
+    assert "Cabinet Side L runners" in after and "Cabinet Side R runners" in after, after
+
+
+def test_a_runner_pitch_cabinet_off_the_grid_is_refused(approval):
+    # #259: 720 mm is not a whole number of 64 mm pitches: a new cabinet is refused, naming the
+    # two heights that fit, and so is an Edit to one.
+    setting_wood = setting(approval, {"slide_type": "wood", "runner_pitch": 64})
+    error = refused([setting_wood,
+                     plugin(approval, "cabinet", {"drawers": 3, "height": 720, "plinth": "no"})])
+    assert "make it 706 or 770 mm" in error, error
+    error = refused([setting_wood,
+                     plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no"}),
+                     select("Cabinet Side L"), plugin(approval, "edit", {"height": 720})])
+    assert "make it 706 or 770 mm" in error, error
+
+
+def test_a_drawer_free_rebuild_turns_the_runner_pitch_off(approval):
+    # #259: a grid cabinet rebuilt with doors only makes no drawer boxes, and its pitch
+    # parameter goes to 0 with them: Edit reads the design's parameters, so the drawers added
+    # again are not put back on the old pitch, which would refuse a height that is off it.
+    inspect = {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no"}), inspect,
+        select("Cabinet Side L"), plugin(approval, "edit", {"doors": 2, "drawers": 0}), inspect,
+        select("Cabinet Side L"), plugin(approval, "edit", {"height": 720}),
+        select("Cabinet Side L"), plugin(approval, "edit", {"doors": 0, "drawers": 3}), MEASURE])
+
+    def pitch(result):
+        return next(p["value"] for p in result["params"] if p["name"] == "Cabinet_runner_pitch")
+
+    assert pitch(results[1]) == 64
+    assert pitch(results[4]) == 0, results[4]["params"]
+    # the drawers are back, off the grid: three fronts sharing the 720 mm, not 254 mm pitches
+    fronts = {n: b for n, b in boxes(results[-1]).items() if "Drawer" in n and "Front" in n}
+    assert len(fronts) == 3, sorted(fronts)
+    assert [round(fronts[f"Cabinet Drawer {i} Front"][2], 3) for i in (1, 3)] == [2, 480.667], fronts
+    assert round(fronts["Cabinet Drawer 3 Front"][5], 3) == 718, fronts
+
+
+def test_a_doors_only_cabinet_edited_to_drawers_is_off_the_grid(approval):
+    # #259: the grid comes with the cabinet's own build, or with Apply settings — not with Edit.
+    # A cabinet made with doors has no pitch parameter, so the drawers added in Edit are off the
+    # grid, as they are on one whose pitch was turned off (its parameter reads 0).
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"doors": 1, "height": 706, "plinth": "no"}),
+        select("Cabinet Side L"), plugin(approval, "edit", {"doors": 0, "drawers": 3}), MEASURE])
+    bodies = boxes(results[-1])
+    assert not [n for n in bodies if n.endswith(" runners")], sorted(bodies)
+    assert len([n for n in bodies if "Drawer" in n and "Front" in n]) == 3, sorted(bodies)
+
+
+def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):
+    # #259: 1 to 31 mm has no room for a groove and a box at once. The field's name comes first,
+    # as the bounds' messages have it, so the dialog's hint lands on Runner pitch.
+    error = refused([plugin(approval, "settings", {"slide_type": "wood", "runner_pitch": 20})])
+    assert "`runner_pitch` must be 0 (off) or 32 mm or more" in error, error
+
+
+def test_apply_settings_refuses_an_off_grid_cabinet_by_its_name(approval):
+    # #259: a cabinet made before the pitch (720 mm, on the default slides) gets the setting,
+    # and Apply settings with the settings builds it again on the grid: refused, and the
+    # message names the cabinet first, so the user knows which one to fix.
+    error = refused([plugin(approval, "cabinet", {"drawers": 3, "height": 720, "plinth": "no"}),
+                     setting(approval, {"slide_type": "wood", "runner_pitch": 64}),
+                     plugin(approval, "rebuild", {"with": "settings"})])
+    # (the app prefixes the plugin's error with its name)
+    assert error.startswith("Woodwork: Cabinet: with a runner pitch of 64 mm"), error
+    assert "make it 706 or 770 mm" in error, error

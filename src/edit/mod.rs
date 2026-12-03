@@ -12,7 +12,7 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 36] = [
+const SIZES: [&str; 37] = [
     "width",
     "height",
     "depth",
@@ -30,6 +30,8 @@ const SIZES: [&str; 36] = [
     "tab_width",
     "runner_depth",
     "runner_play",
+    // the runners' grid (#259)
+    "runner_pitch",
     "strip_thickness",
     "strip_height",
     "false_back",
@@ -518,6 +520,13 @@ pub fn merge(
             expression = found.and_then(|p| p["expression"].as_str());
         }
     }
+    // The runners' grid (#259): the design's `<Prefix>_runner_pitch` is the pitch the cabinet
+    // was built with, and one that has no such parameter was built off the grid (0), whatever
+    // its remembered params say: a cabinet made with doors has none, and taking its doors away
+    // must not put it on a grid its height may not fit.
+    if !existing.contains_key("runner_pitch") {
+        params.insert("runner_pitch".into(), json!(0));
+    }
     // The fastener counts only tell `Kit` that the cabinet has them (`joint::COUNTS`).
     for key in crate::joint::COUNTS {
         let id = format!("{prefix}_{key}");
@@ -652,7 +661,8 @@ pub fn merge(
 /// the cabinet picked too). `pick` is the picked board, `<Cabinet> Drawer <n> ...`; `front` is in
 /// the cabinet's unit. A cabinet without a stack gets the one its Drawers and Drawer front height
 /// give, as it is `before` this edit. `_add` tells the build which drawer is new or changed, for
-/// its refusals, and `_stacked` that the run says the stack; the stack replaces Drawers, which
+/// its refusals, and `_stacked` that the run says the stack (and a height rounded to the
+/// runners' grid, #259, which rounds a new height up to whole pitches); the stack replaces Drawers, which
 /// follows its count.
 fn stack(
     params: &mut Map<String, Value>,
@@ -676,12 +686,15 @@ fn stack(
     let picked: Option<usize> = (op["pick"].as_str())
         .and_then(|b| b.strip_prefix(&format!("{name} Drawer ")))
         .and_then(|rest| rest.split(' ').next()?.parse().ok());
+    let (fronts, pitch, reveal) = crate::cabinet::drawers_of(before)?;
     let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
         Some(stack) => stack.clone(),
-        None => (crate::cabinet::fronts(before)?.into_iter())
+        None => (fronts.into_iter())
             .map(|(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
             .collect(),
     };
+    // What the run says beside the stack: a height rounded to the runners' grid (#259).
+    let mut said = String::new();
     let n = stack.len();
     let at = match (action, picked) {
         ("top", _) => n,
@@ -708,9 +721,25 @@ fn stack(
                 k @ ("box" | "sled") => k,
                 _ => return Err("Kind must be box or sled".into()),
             };
-            // ponytail: Runner pitch (#383) rounds `front` up to whole pitches here, when merged
-            let front = op["front"].as_f64().unwrap_or(0.0) * scale;
+            let mut front = op["front"].as_f64().unwrap_or(0.0) * scale;
             kit::check(front > 0.0, "Front height: give the drawer's front height")?;
+            // On the runners' grid (#259) a height that is not a whole number of pitches (the
+            // front and its reveal) is rounded up to the next one, and the run says so.
+            if pitch > 0.0 {
+                let k = (front / pitch - 1e-9).ceil().max(1.0);
+                let on = k * pitch - reveal;
+                if (on - front).abs() > 1e-6 {
+                    let length = |mm: f64| format!("{}", (mm / scale * 1e4).round() / 1e4);
+                    let unit = if scale == 1.0 { "mm" } else { "in" };
+                    said = format!(
+                        " Front height: {} {unit} rounded to {k} pitches, {} + {} {unit} reveal.",
+                        length(front),
+                        length(on),
+                        length(reveal)
+                    );
+                }
+                front = on;
+            }
             let i = match action {
                 "change" => {
                     stack.remove(at);
@@ -731,7 +760,7 @@ fn stack(
     params.insert("drawers".into(), json!(stack.len()));
     params.insert("drawer_stack".into(), Value::Array(stack));
     // the run says the stack it made (`rebuild`, from its own final values)
-    params.insert("_stacked".into(), json!(true));
+    params.insert("_stacked".into(), json!(said));
     Ok(())
 }
 

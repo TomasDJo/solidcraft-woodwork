@@ -15,7 +15,8 @@
     "strip_thickness": 12,
     "strip_height": 18,
     "false_back": 120,
-    "sled_bottom": 18
+    "sled_bottom": 18,
+    "runner_pitch": 0
   },
   "expect": {
     "reply": {

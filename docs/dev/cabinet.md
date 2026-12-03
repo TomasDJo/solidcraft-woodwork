@@ -80,7 +80,28 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   front's back, half the front deep, as high as the bottom: `Joinery::dado`, the same cut as a
   `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
   T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
-  dado. Runner pitch (#383) will round the front height up in `edit::stack`, where the comment says.
+  dado. **Runner pitch** (`runner_pitch`, #259, built on #383's
+  design: a design-wide Woodwork setting, Drawers, `To::Box`, 0 off, 32 to 300 mm, shown with
+  Dado runners; `input` and `settings::patch` refuse 1 to 31; the parameter
+  `<Prefix>_runner_pitch`, `edit::SIZES`) is `Input::runner_pitch` on a cabinet without doors on
+  dado runners, its drawers or none (the parameter then too, so a first drawer added lands on
+  the grid; 0 once it is not, `drawers::build`). With drawers it is on the grid
+  (`Input::slots`, the pitches `P` of the fronts' room `h - plinth - 2o = P * pitch + reveal`,
+  refused otherwise naming the two nearest heights): every front `k * pitch - reveal`, `k` at
+  least `k_min = ceil((box_front + reveal) / pitch)` (the floor then, not `MIN_DRAWER_FRONT`).
+  The stack Drawers and Drawer front height give takes its pitches from `Input::pitches` (Auto
+  split, extras at the bottom; a Drawer front height the top one's, on the grid), `drawers::stack`
+  making the fronts `(k*pitch - reveal)`; a remembered stack's fronts must be on it (refused
+  naming the nearest), and `edit::stack` rounds a new or changed front up to
+  `ceil(front / pitch)` pitches, telling the run (`_stacked`'s text, after the stack). The
+  grooves are one `<Side> runner 1` and a `solid.pattern.rectangular` `<Side> runners` of
+  `slots` copies a side, not a groove a drawer; a sled's bottom is `sled_bottom - drawer_bottom`
+  lower so its tongue runs in them (`input` refuses that past the lift under it, as with inset
+  fronts and a thick sled bottom). Edit reads a cabinet with no pitch parameter as 0
+  (`edit::merge`: made with doors, it is off the grid when they go). Apply settings writes the
+  pitch only to a cabinet without doors on dado runners after the settings (`settings::apply`),
+  and a rebuild it refuses names the cabinet (`lib::apply`). The cut list counts no slides for a
+  cabinet with `Side L runners`.
 - Match selected (`match`) is set by the Cabinet hook: `settings::matching` answers
   `{default: selected, visible: true}` when the picked board (the field, else the design's
   selection) is a box or corner cabinet's (`select::owner` and its `Side L`),

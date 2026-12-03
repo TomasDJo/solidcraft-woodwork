@@ -117,7 +117,9 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
   mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`; the Drawers entry runs as an
   Edit whose only change is `edit::DRAWER`, see cabinet.md). Drawer settings' `sled_bottom` (#393, 18 mm) is a sled's
-  bottom, the parameter `<Prefix>_sled_bottom` (`edit::SIZES`). What is design-wide (joinery,
+  bottom, the parameter `<Prefix>_sled_bottom` (`edit::SIZES`). Drawer settings' `runner_pitch` (#259)
+  reaches only a cabinet without doors on dado runners after the settings (`settings::apply`),
+  and one made before, with none, reads as 0: the setting 0 skips it (cabinet.md). What is design-wide (joinery,
   hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into
   Settings, Rebuild cabinets and the setting back). Every field is required with a default and

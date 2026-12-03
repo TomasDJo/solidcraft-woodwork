@@ -62,3 +62,32 @@ def test_drawers_on_metal_slides_and_on_a_cabinet_made_with_drawers(approval):
     assert fronts(boxes(three[4])) == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts(boxes(three[4]))
     why = refused([plugin(approval, "cabinet", {"drawers": 3}), *run("Cabinet Side L", action="top", front=140)])
     assert "Front height: 140 mm doesn't fit; 0 mm is left" in why, why
+
+
+def test_drawers_on_the_runner_pitch(approval):
+    # #259 with the stack: the worked example (pitch 64, 706 mm: fronts 254, 254, 190), drawer 2
+    # removed (the 190 down a slot of 4 pitches), a 130 added on top rounded up to 3 pitches
+    # (190), then changed to a 126 sled whose tongue runs in the grid's grooves: still 11 a side.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    timeline = {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no", "shelves": 0}), MEASURE,
+        *run("Cabinet Drawer 2 Front", action="remove"), MEASURE,
+        *run("Cabinet Side L", action="top", front=130), MEASURE,
+        *run("Cabinet Drawer 3 Front", action="change", front=126, kind="sled"), MEASURE, timeline,
+        faces("Cabinet Side L")])
+    assert fronts(boxes(results[1])) == [[2, 256], [258, 512], [514, 704]], fronts(boxes(results[1]))
+    assert fronts(boxes(results[4])) == [[2, 256], [258, 448]], fronts(boxes(results[4]))
+    message = results[6]["result"]["message"]
+    assert message.endswith("; 64 mm open above. Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal."), message
+    assert fronts(boxes(results[7])) == [[2, 256], [258, 448], [450, 640]], fronts(boxes(results[7]))
+    box = boxes(results[10])
+    assert fronts(box) == [[2, 256], [258, 448], [450, 576]], fronts(box)
+    # the sled's bottom 12 mm lower than a box drawer's (18 less 6): its tongue's top at the
+    # top of a box bottom in slot 8, so in the grid's groove (450 + 26 + 6 = 482)
+    bottom = box["Cabinet Drawer 3 Bottom"]
+    assert [bottom[2], bottom[5]] == [464, 482], bottom
+    names = [f["name"] for f in results[11]["timeline"]]
+    assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
+    grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    assert len(grooves) == 11, [f["centroid"] for f in grooves]

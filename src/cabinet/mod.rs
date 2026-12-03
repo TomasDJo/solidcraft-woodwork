@@ -141,10 +141,14 @@ pub fn checked(p: &Value) -> Result<(), String> {
     input::read(&Kit::new(&p)?, &p).map(|_| ())
 }
 
-/// Each drawer's front height in mm, bottom up, and whether it is a sled (`Input::fronts`): a
-/// drawer stack made from a cabinet's drawers as they are (#393).
-pub fn fronts(p: &Value) -> Result<Vec<(f64, bool)>, String> {
-    Ok(input::read(&Kit::new(p)?, p)?.fronts())
+/// Each drawer's front height in mm, bottom up, and whether it is a sled.
+pub type Fronts = Vec<(f64, bool)>;
+
+/// A cabinet's drawers as they are (#393): each front's height in mm, bottom up, and whether it
+/// is a sled (`Input::fronts`), its runners' pitch (#259, 0 off) and its reveal, in mm.
+pub fn drawers_of(p: &Value) -> Result<(Fronts, f64, f64), String> {
+    let input = input::read(&Kit::new(p)?, p)?;
+    Ok((input.fronts(), input.runner_pitch, input.reveal))
 }
 
 /// The drawer builder's message (#393): the stack, bottom up, and the space left open above.
