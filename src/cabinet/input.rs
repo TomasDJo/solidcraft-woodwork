@@ -111,8 +111,10 @@ pub struct Input<'a> {
     pub stack: Option<&'a [Value]>,
     /// A sled's bottom (`sled_bottom`, #393), in mm.
     pub sled_bottom: f64,
-    /// The least front height a new drawer takes, in mm (Drawer front height's, #393).
+    /// The least front height a new drawer takes, in mm (Drawer front height's, #393), and a
+    /// new sled not at the bottom.
     pub least: f64,
+    pub least_sled: f64,
     /// A stack's fronts fitted to the room (`fit`), in mm, bottom up, `drawers` of them.
     pub fitted: [f64; 8],
     /// The drawers fill the room (less than a pitch left on the runners' grid), and what the
@@ -189,6 +191,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         .filter_map(|d| d["front"].as_f64())
         .collect();
     let sleds = stack.is_some_and(|s| s.iter().any(|d| d["kind"] == "sled"));
+    let mut sled: Vec<bool> = (stack.into_iter().flatten())
+        .map(|d| d["kind"] == "sled")
+        .collect();
+    // the box drawers' lowest front, which every check of a front's height takes (a sled's
+    // own least is below, `least_of`)
+    let box_low = |fronts: &[f64], sled: &[bool]| {
+        (fronts.iter().zip(sled))
+            .filter(|(_, s)| !**s)
+            .map(|(f, _)| *f)
+            .fold(f64::MAX, f64::min)
+    };
     let drawers = match stack {
         Some(s) => s.len() as f64,
         None => num(p, "drawers", 0.0)?,
@@ -319,11 +332,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => 0.0,
     };
     let (mut front_h, door_h) = if stack.is_some() {
-        // the lowest front, which every check of a front's height then takes
-        (
-            fronts.iter().copied().fold(f64::MAX, f64::min).min(room),
-            room - 2.0 * g,
-        )
+        (box_low(&fronts, &sled).min(room), room - 2.0 * g)
     } else if mixed {
         (drawer_h, room - n * drawer_h - (n + 2.0) * g)
     } else if drawer_h > 0.0 {
@@ -386,11 +395,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             // A remembered stack: each front snapped to whole pitches less the reveal, as
             // `edit::stack` rounds a new one (up, at least `k_min`), and fitted below (`fit`).
             (Some(_), _) => {
-                for front in fronts.iter_mut() {
-                    let k = ((*front + g) / pitch - 1e-9).ceil().max(k_min as f64);
+                for (front, sled) in fronts.iter_mut().zip(&sled) {
+                    let least = if *sled { 1.0 } else { k_min as f64 };
+                    // a whole pitch count read back from a front saved to 1e-6 (an inch
+                    // design's pitch is not exact in mm) stays that count
+                    let k = ((*front + g) / pitch - 1e-4).ceil().max(least);
                     *front = k * pitch - g;
                 }
-                front_h = fronts.iter().copied().fold(f64::MAX, f64::min);
+                front_h = box_low(&fronts, &sled).min(room);
             }
             (None, true) => {
                 // The top drawer's own front height: a whole number of pitches less the reveal.
@@ -487,6 +499,37 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => k_min as f64 * runner_pitch - g,
         false => (box_front.max(MIN_DRAWER_FRONT) / step - 1e-6).ceil() * step,
     };
+    // A sled's least front (#393): its bottom with 5 mm of front under and over it, the lowest
+    // over an overlay cabinet's bottom panel; on strips on the lift and the strip; on the
+    // runners' grid its tongue in its slot's groove (the lift and a box drawer's bottom) and the
+    // lip over it, in whole pitches, one at least.
+    let sled_bottom = size("sled_bottom", 18.0)?;
+    let lift_mm = if inset && !mixed {
+        BOX_CLEAR
+    } else {
+        t + BOX_CLEAR
+    };
+    let strip_h = size("strip_height", 18.0)?;
+    let sled_least = |lowest: bool| {
+        let lip = 5.0;
+        let least = match (grid, kind_of == "strips") {
+            (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
+            (_, true) => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom,
+            _ => match lowest && !inset {
+                true => (t + 1.0 - g).max(lip) + sled_bottom + lip,
+                false => sled_bottom + 2.0 * lip,
+            },
+        };
+        match grid {
+            true => ((least + g) / runner_pitch - 1e-9).ceil().max(1.0) * runner_pitch - g,
+            false => least,
+        }
+    };
+    let least_of = |sled: &[bool]| -> Vec<f64> {
+        (sled.iter().enumerate())
+            .map(|(i, s)| if *s { sled_least(i == 0) } else { floor })
+            .collect()
+    };
     check(
         grid || dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
         &format!(
@@ -498,10 +541,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // least a box's room, below); and the fronts with a reveal under each and one over the top
     // fit, the space above them open.
     let added = p["_add"].as_u64().map(|i| i as usize);
-    if let Some(front) = added.and_then(|i| fronts.get(i)) {
+    if let Some((i, front)) = added.and_then(|i| Some((i, fronts.get(i)?))) {
+        let least = least_of(&sled)[i];
         check(
-            *front >= floor - 1e-6,
-            &format!("Front height: at least {}", kit.length(floor)),
+            *front >= least - 1e-6,
+            &format!("Front height: at least {}", kit.length(least)),
         )?;
     }
     let open = open_above(room, g, &fronts);
@@ -523,11 +567,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     if stack.is_some() && added.is_none() {
         let full = p["drawer_full"] == true;
         let step = if grid { runner_pitch } else { 0.0 };
-        fronts = fit(&fronts, room, g, floor, full, step).ok_or(format!(
+        let leasts = least_of(&sled);
+        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
             "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            kit.length(floor)
+            kit.length(leasts[0])
         ))?;
-        front_h = fronts.iter().copied().fold(f64::MAX, f64::min).min(room);
+        sled.truncate(fronts.len());
+        front_h = box_low(&fronts, &sled).min(room);
     }
     let drawers = match stack {
         Some(_) => fronts.len() as f64,
@@ -812,7 +858,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let wood = grooved || strips;
     let runner = [size("runner_depth", 6.0)?, size("runner_play", 1.0)?];
     check(
-        !grooved || drawers == 0.0 || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
+        !grooved || (drawers == 0.0 && slots == 0) || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
         "the runner groove must be 3 mm deep up to the panel thickness less 6 mm, with less play than its depth",
     )?;
     // A sled (#393): a bottom and a front, on runners; on dado runners its bottom's edges are
@@ -821,7 +867,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !sleds || wood,
         "a sled has no sides for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)",
     )?;
-    let sled_bottom = size("sled_bottom", 18.0)?;
     check(
         !sleds || (6.0..=40.0).contains(&sled_bottom),
         "the sled bottom must be 6 to 40 mm",
@@ -830,19 +875,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !sleds || !grooved || sled_bottom > box_t[1],
         "on dado runners the sled bottom must be thicker than the drawer bottom, its tongue",
     )?;
-    // its bottom within its front: on the lift above the front's lower edge, raised on strips
-    let sled_low = (stack.into_iter().flatten())
-        .filter(|d| d["kind"] == "sled")
-        .filter_map(|d| d["front"].as_f64())
-        .fold(f64::MAX, f64::min);
-    let sled_needs = lift + if strips { rise } else { 0.0 } + sled_bottom;
-    check(
-        sled_low >= sled_needs - 1e-6,
-        &format!(
-            "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
-            kit.length(sled_needs)
-        ),
-    )?;
+    // its bottom within its front (`sled_least`)
+    let leasts = least_of(&sled);
+    for ((front, sled), least) in fronts.iter().zip(&sled).zip(&leasts) {
+        check(
+            !sled || *front >= least - 1e-6,
+            &format!(
+                "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
+                kit.length(*least)
+            ),
+        )?;
+    }
     check(
         !sleds || !tabbed,
         "a sled takes no bottom tab: choose other drawer handles",
@@ -997,6 +1040,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         stack,
         sled_bottom,
         least: floor,
+        least_sled: sled_least(false),
         fitted,
         full,
         topup,
@@ -1019,7 +1063,7 @@ pub fn fit(
     fronts: &[f64],
     room: f64,
     reveal: f64,
-    least: f64,
+    least: &[f64],
     full: bool,
     step: f64,
 ) -> Option<Vec<f64>> {
@@ -1028,8 +1072,8 @@ pub fn fit(
         true => (v / step + 1e-9).floor() * step,
         false => v,
     };
-    // what a front can give, in whole steps
-    let give = |front: f64| {
+    // what a front can give (down to its own least), in whole steps
+    let give = |front: f64, least: f64| {
         let spare = (front - least).max(0.0);
         match step > 0.0 {
             true => (spare / step + 1e-9).floor() * step,
@@ -1046,14 +1090,14 @@ pub fn fit(
             }
             return Some(fronts);
         }
-        let spare: f64 = fronts.iter().map(|&f| give(f)).sum();
+        let spare: f64 = fronts.iter().zip(least).map(|(&f, &l)| give(f, l)).sum();
         if spare >= -open - 1e-6 {
             let mut need = match step > 0.0 {
                 true => (-open / step - 1e-9).ceil() * step,
                 false => -open,
             };
-            for front in fronts.iter_mut().rev() {
-                let take = need.min(give(*front));
+            for (front, &l) in fronts.iter_mut().zip(least).rev() {
+                let take = need.min(give(*front, l));
                 *front -= take;
                 need -= take;
             }

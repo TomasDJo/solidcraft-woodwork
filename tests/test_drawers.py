@@ -29,11 +29,12 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
     assert message == "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above.", message
     box = boxes(results[10])
     assert fronts(box) == [[2, 242], [244, 404], [406, 546], [548, 688]], fronts(box)
-    # the sled: no box, its 18 mm bottom across into the grooves (13 mm in from the outside),
+    # the sled: no box, its 18 mm bottom 5 mm over its front's lower edge, across into its
+    # grooves (13 mm in from the outside),
     # its edges rabbeted from below to a 6 mm tongue 6 mm wide, in a 9 mm dado in the front
     assert "Cabinet Drawer 2 Left" not in box and "Cabinet Drawer 1 Left" in box, sorted(box)
     bottom = box["Cabinet Drawer 2 Bottom"]
-    assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 270, 287, 288], bottom
+    assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 249, 287, 267], bottom
     deep = bottom[4] - bottom[1]
     assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - deep * (574 * 18 - 2 * 6 * 12)) < 1, deep
     assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
@@ -147,14 +148,21 @@ def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(appr
                    setting(approval, {"slide_type": "wood", "runner_pitch": 40}),
                    plugin(approval, "rebuild", {"with": "settings"}),
                    faces("Cabinet Side L"),
-                   *run("Cabinet Side L", action="top", front=140), MEASURE])
+                   *run("Cabinet Side L", action="top", front=140), MEASURE,
+                   *run("Cabinet Side L", action="top", front=20, kind="sled"), MEASURE])
     replies = [r for r in results if isinstance(r, dict)]
+    # a 1-pitch sled on top (38 mm): its tongue (188 to 194) in slot 5's groove (187 to 195)
+    box = boxes(replies[-1])
+    assert fronts(box) == [[2, 160], [162, 200]], fronts(box)
+    bottom = box["Cabinet Drawer 2 Bottom"]
+    assert [bottom[2], bottom[5]] == [176, 194], bottom
     side = next(r for r in replies if "faces" in r)
     grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01)
     assert [round(z - 4, 3) for z in grooves] == [27 + 40 * i for i in range(17)], grooves
     message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
     assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message
-    assert fronts(boxes(replies[-1])) == [[2, 160]], fronts(boxes(replies[-1]))
+    first = next(r for r in replies if "bodies" in r)
+    assert fronts(boxes(first)) == [[2, 160]], fronts(boxes(first))
 
 
 def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):

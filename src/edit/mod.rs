@@ -758,20 +758,19 @@ fn stack(
             // front and its reveal) is rounded up to the next one, and at least to the pitches
             // a box needs, and the run says so: the drawer snaps, it is not refused.
             if pitch > 0.0 {
-                let least = ((now.least + reveal) / pitch).round();
+                let least = match kind {
+                    "sled" => now.least_sled,
+                    _ => now.least,
+                };
+                let least = ((least + reveal) / pitch).round();
                 // the front and its reveal in whole pitches: `k * pitch - reveal` is k of them
                 let up = ((front + reveal) / pitch - 1e-9).ceil().max(least).max(1.0);
                 // Rounded up past the space left (the open space, and a changed drawer's own
                 // slot), it takes the most whole pitches that fit there instead, down to its
                 // least; below that the build refuses it.
+                // (the changed drawer's front as built, fitted to the room)
                 let freed = match action {
-                    "change" => {
-                        stack
-                            .get(at)
-                            .and_then(|d| d["front"].as_f64())
-                            .unwrap_or(0.0)
-                            + reveal
-                    }
+                    "change" => now.fronts.get(at).map_or(0.0, |f| f.0) + reveal,
                     _ => 0.0,
                 };
                 let most = ((now.open + freed) / pitch + 1e-9).floor();

@@ -1013,3 +1013,21 @@ fn a_front_rounds_up_by_itself_and_its_reveal() {
     let (_, p) = merge(&tight[KEY], &drawer("top", 0, 159.0, "box"), &grid).unwrap();
     assert_eq!(p["drawer_stack"][2]["front"], 158.0);
 }
+
+#[test]
+fn a_changed_drawer_counts_its_front_as_fitted() {
+    // #259: a 500 mm cabinet at a 40 mm pitch, remembered fronts 318 and 278 fitted to 318 and
+    // 158 (18 mm open): changing drawer 2 to 198 rounds down to the 4 pitches that fit (158),
+    // not to what its remembered front would have left
+    let made = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 40,
+        "height": 500, "plinth": 0, "shelves": 0, "drawer_stack": [
+        {"front": 318, "kind": "box"}, {"front": 278, "kind": "box"}]}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 40.0}]});
+    let (_, p) = merge(&made[KEY], &drawer("change", 2, 198.0, "box"), &grid).unwrap();
+    assert_eq!(p["drawer_stack"][1]["front"], 158.0);
+    crate::cabinet::checked(&p).unwrap();
+}

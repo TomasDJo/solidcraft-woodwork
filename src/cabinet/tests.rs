@@ -3718,8 +3718,9 @@ fn a_drawer_stack_on_the_runner_pitch() {
 #[test]
 fn a_stack_is_fitted_to_its_room() {
     // #393: 720 mm of room, 2 mm reveals, 102 mm the least front
-    let fit =
-        |fronts: &[f64], room: f64, full: bool| input::fit(fronts, room, 2.0, 102.0, full, 0.0);
+    let fit = |fronts: &[f64], room: f64, full: bool| {
+        input::fit(fronts, room, 2.0, &[102.0; 8], full, 0.0)
+    };
     // the open space first: 240 + 140 + 8 leaves 332, 300 less still fits
     assert_eq!(fit(&[240.0, 140.0], 420.0, false).unwrap(), [240.0, 140.0]);
     // then the fronts from the top down, each to its least: 30 too tall (386 in 356), the top
@@ -3750,8 +3751,9 @@ fn a_stack_on_the_runner_pitch_is_fitted_in_whole_pitches() {
     // #259: 64 mm pitches, 2 mm reveal, the least front 126 (two pitches): 2 pitches too many
     // take the top drawer from 5 to 3 pitches; 5 too many take it to 2 and the next one 4 to 3;
     // a full stack's top drawer grows by whole pitches
-    let fit =
-        |fronts: &[f64], room: f64, full: bool| input::fit(fronts, room, 2.0, 126.0, full, 64.0);
+    let fit = |fronts: &[f64], room: f64, full: bool| {
+        input::fit(fronts, room, 2.0, &[126.0; 8], full, 64.0)
+    };
     // 4 + 5 pitches in 7 (450 mm of room)
     assert_eq!(fit(&[254.0, 318.0], 450.0, false).unwrap(), [254.0, 190.0]);
     // 4 + 5 in 4: both to their least, 2 + 2; in 3 the top one goes and the bottom one fills
@@ -4238,4 +4240,67 @@ fn the_opening_margin_sets_the_slots_gap() {
     assert!(commands
         .iter()
         .all(|c| c.1["name"] != "Bench_box_opening_margin"));
+}
+
+#[test]
+fn a_sled_takes_a_much_lower_front_than_a_box_drawer() {
+    // #393: a sled's least front is its bottom and 5 mm under and over it, 28 mm with the 18 mm
+    // bottom; its bottom stands 5 mm over the front's lower edge (the lowest one over an overlay
+    // cabinet's bottom panel), its own groove round its tongue
+    let two = json!([{"front": 240, "kind": "box"}, {"front": 28, "kind": "sled"}]);
+    let (commands, _) = build(&stacked(two, json!({}))).unwrap();
+    let front = named(&commands, "Cabinet Drawer 2 Front")["corner"][2]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 2 Bottom")["corner"][2],
+        format!("{front} + 5 mm")
+    );
+    let lower = stacked(
+        json!([{"front": 240, "kind": "box"}, {"front": 27, "kind": "sled"}]),
+        json!({}),
+    );
+    assert!(checked(&lower)
+        .unwrap_err()
+        .starts_with("a sled's front must be at least 28 mm"));
+    // at the bottom of an overlay cabinet it clears the bottom panel: 18 + 1 - 2 under it
+    let lowest = stacked(json!([{"front": 28, "kind": "sled"}]), json!({}));
+    assert!(checked(&lowest)
+        .unwrap_err()
+        .starts_with("a sled's front must be at least 40 mm"));
+    // on a 40 mm pitch one pitch (38) holds a sled: its tongue in the slot's groove, 6 mm under
+    // the front's top
+    let p = json!({"slide_type": "wood", "runner_pitch": 40, "height": 720, "plinth": 0,
+        "shelves": 0, "drawer_stack": [{"front": 118, "kind": "box"}, {"front": 20, "kind": "sled"}]});
+    let (_, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["drawer_stack"][1],
+        json!({"front": 38.0, "kind": "sled"})
+    );
+    // the fit shrinks a sled to its own least, not a box drawer's
+    let fit = input::fit(
+        &[240.0, 140.0],
+        240.0 + 2.0 + 28.0 + 4.0,
+        2.0,
+        &[102.0, 28.0],
+        false,
+        0.0,
+    );
+    assert_eq!(fit.unwrap(), [240.0, 28.0]);
+}
+
+#[test]
+fn a_runner_pitch_keeps_its_rules_without_drawers_and_in_inches() {
+    // #259: an empty carcass with grooves checks the groove against its boards
+    let thin = json!({"thickness": 6, "back_thickness": 6, "shelves": 0, "slide_type": "wood",
+        "runner_pitch": 64});
+    assert!(checked(&thin)
+        .unwrap_err()
+        .starts_with("the runner groove must be"));
+    // a front saved to 1e-6 mm keeps its pitch count: 4 pitches of 70 less 2, a hair over
+    let p = json!({"slide_type": "wood", "runner_pitch": 70, "height": 720, "plinth": 0,
+        "shelves": 0, "drawer_stack": [{"front": 278.00005, "kind": "box"}]});
+    let (_, summary) = build(&p).unwrap();
+    assert_eq!(summary["drawer_stack"][0]["front"], 278.0);
 }

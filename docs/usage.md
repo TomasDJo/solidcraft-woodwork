@@ -850,7 +850,10 @@ filling it (its top drawer grows); otherwise the open space grows. The run says 
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
-`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. On dado
+`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. Its
+front can be low: the bottom and 5 mm of front under and over it (28 mm with the 18 mm bottom;
+the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm boards). With a
+Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
 runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
 at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,

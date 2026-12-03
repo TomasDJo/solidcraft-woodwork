@@ -416,6 +416,9 @@ def test_a_doors_only_cabinet_edited_to_drawers_is_off_the_grid(approval):
     bodies = boxes(results[-1])
     assert not [n for n in bodies if n.endswith(" runners")], sorted(bodies)
     assert len([n for n in bodies if "Drawer" in n and "Front" in n]) == 3, sorted(bodies)
+    # off the grid: three alike in 706 mm (232.667), not the grid's 254, 254 and 190
+    heights = [round(bodies[f"Cabinet Drawer {i} Front"][5] - bodies[f"Cabinet Drawer {i} Front"][2], 3) for i in (1, 2, 3)]
+    assert all(abs(h - 232.667) < 0.01 for h in heights), heights
 
 
 def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):

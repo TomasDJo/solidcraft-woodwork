@@ -86,7 +86,11 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   back less `et/2` to the box's back) and its front; on dado runners `Bottom rabbet L|R` cut it
   from below to a tongue of `drawer_bottom`, `runner_depth` wide, the groove round the tongue
   (`tongue - play`); on strips it rests on them whole. The bottom sits in a dado across the
-  front's back, half the front deep, as high as the bottom: `Joinery::dado`, the same cut as a
+  front's back, half the front deep, as high as the bottom (off the grid on dado runners the
+  bottom stands 5 mm over the front's lower edge, the lowest over an overlay cabinet's bottom
+  panel; a sled's least front, `input`'s `sled_least`, is its bottom and 5 mm under and over it,
+  on the grid its tongue in its slot's groove in whole pitches, one at least; `fit` and
+  `edit::stack` take each drawer's own least): `Joinery::dado`, the same cut as a
   `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
   T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
   dado. **Runner pitch** (`runner_pitch`, #259, built on #383's

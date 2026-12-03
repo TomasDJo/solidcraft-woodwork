@@ -353,6 +353,8 @@ pub fn build(cabinet: &Cabinet) {
             false => format!("({front_h} - 2*{lift})"),
         };
         let low = z.clone();
+        // the front's lower edge, where a sled's bottom stands over (#393)
+        let edge = low.clone();
         // The front's top edge: the side's forward section stops there (#343).
         let front_top = format!("{low} + {front_h}");
         let (z, front_h) = match tabbed {
@@ -717,8 +719,15 @@ pub fn build(cabinet: &Cabinet) {
             // A sled's bottom: on the runners' grid (#259) lower by what it is thicker than a
             // box drawer's, so its tongue runs in the grid's grooves; else from `z`, its own
             // groove round its tongue.
-            let sz = match (grid, &sb) {
-                (true, Some(sb)) => format!("{z} - ({sb} - {bb})"),
+            // Off the grid on dado runners a sled's bottom stands 5 mm over its front's lower
+            // edge, its own groove round its tongue, so a low front holds it (`input`'s
+            // `sled_least`); the lowest one over an overlay cabinet's bottom panel.
+            let sz = match (grid, &sb, &strip) {
+                (true, Some(sb), _) => format!("{z} - ({sb} - {bb})"),
+                (false, Some(_), None) if i == 0 && !inset => {
+                    format!("max({edge} + 5 mm, {} + {et} + 1 mm)", cabinet.epl)
+                }
+                (false, Some(_), None) => format!("{edge} + 5 mm"),
                 _ => z.clone(),
             };
             match (sled, &sb) {

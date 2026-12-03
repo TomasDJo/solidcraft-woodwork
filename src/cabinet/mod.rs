@@ -283,12 +283,14 @@ pub fn checked(p: &Value) -> Result<(), String> {
 }
 
 /// A cabinet's drawers as they are (#393): each front's height in mm, bottom up, and whether it
-/// is a sled (`Input::fronts`); the space open above them, the least front a new drawer takes,
+/// is a sled (`Input::fronts`); the space open above them, the least front a new box drawer and
+/// a new sled take,
 /// the reveal, and its runners' pitch (#259, 0 off), in mm.
 pub struct Drawers {
     pub fronts: Vec<(f64, bool)>,
     pub open: f64,
     pub least: f64,
+    pub least_sled: f64,
     pub reveal: f64,
     pub pitch: f64,
 }
@@ -299,6 +301,7 @@ pub fn drawers_of(p: &Value) -> Result<Drawers, String> {
         fronts: input.fronts(),
         open: input.open(),
         least: input.least,
+        least_sled: input.least_sled,
         reveal: input.reveal,
         pitch: input.runner_pitch,
     })
