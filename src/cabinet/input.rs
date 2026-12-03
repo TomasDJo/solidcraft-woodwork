@@ -386,7 +386,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             // `edit::stack` rounds a new one (up, at least `k_min`), and fitted below (`fit`).
             (Some(_), _) => {
                 for front in fronts.iter_mut() {
-                    let k = (*front / pitch - 1e-9).ceil().max(k_min as f64);
+                    let k = ((*front + g) / pitch - 1e-9).ceil().max(k_min as f64);
                     *front = k * pitch - g;
                 }
                 front_h = fronts.iter().copied().fold(f64::MAX, f64::min);

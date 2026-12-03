@@ -155,3 +155,20 @@ def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(appr
     message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
     assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message
     assert fronts(boxes(replies[-1])) == [[2, 160]], fronts(boxes(replies[-1]))
+
+
+def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):
+    # The user's design (#259): 720 mm on a 100 mm plinth, the cabinet's pitch 50 (built so),
+    # 198 and 248 from Drawers (4 and 5 pitches), 168 mm open. 151 and its reveal round up to 4
+    # pitches (198), more than is left: 3 that fit (148), filling the stack, its top drawer
+    # taking the 18 mm over the whole pitches; not refused.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    results = cli([setting(approval, {"slide_type": "wood", "runner_pitch": 50}),
+                   plugin(approval, "cabinet", {"shelves": 0, "plinth": 100}),
+                   *run("Cabinet Side L", action="top", front=198), *run("Cabinet Side L", action="top", front=248),
+                   *run("Cabinet Drawer 2 Front", action="above", front=151), MEASURE])
+    replies = [r for r in results if isinstance(r, dict)]
+    message = replies[-2]["result"]["message"]
+    assert message.endswith("Front height: 151 mm rounded down to fit to 3 pitches, 148 + 2 mm reveal."), message
+    spans = no_overlaps(boxes(replies[-1]))
+    assert spans == [[102, 300], [302, 550], [552, 718]], spans

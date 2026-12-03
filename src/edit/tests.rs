@@ -883,7 +883,7 @@ fn the_drawers_function_rounds_a_front_to_the_runner_pitch() {
         " Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal."
     );
     crate::cabinet::checked(&p).unwrap();
-    // the issue's own message: a 65 mm pitch, 130 is 2 of them
+    // a 65 mm pitch: 130 and its reveal are 3 of them
     let made = remember(
         "cabinet",
         &json!({"slide_type": "wood", "runner_pitch": 65,
@@ -894,7 +894,7 @@ fn the_drawers_function_rounds_a_front_to_the_runner_pitch() {
     let (_, p) = merge(&made[KEY], &drawer("top", 0, 130.0, "box"), &grid).unwrap();
     assert_eq!(
         p["_stacked"],
-        " Front height: 130 mm rounded to 2 pitches, 128 + 2 mm reveal."
+        " Front height: 130 mm rounded to 3 pitches, 193 + 2 mm reveal."
     );
     // under the pitches a box needs (two): snapped up to them, not refused
     let (_, p) = merge(&made[KEY], &drawer("top", 0, 50.0, "box"), &grid).unwrap();
@@ -981,4 +981,35 @@ fn a_front_rounded_past_the_space_left_is_rounded_down_to_fit() {
         crate::cabinet::checked(&p).unwrap_err(),
         "Front height: 118 mm doesn't fit; 78 mm is left"
     );
+}
+
+#[test]
+fn a_front_rounds_up_by_itself_and_its_reveal() {
+    // #259: a front of k pitches is `k * pitch - reveal`: at 40 mm, 151, 156 and 158 are 4
+    // pitches (158), 159 is 5 (198); with only 166 left, 159 rounds down to 4 to fit
+    let made = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 40,
+        "height": 720, "plinth": 0, "shelves": 0, "drawer_stack": [{"front": 118, "kind": "box"}]}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 40.0}]});
+    let top = |front: f64| {
+        let (_, p) = merge(&made[KEY], &drawer("top", 0, front, "box"), &grid).unwrap();
+        p["drawer_stack"][1]["front"].as_f64().unwrap()
+    };
+    assert_eq!(
+        [151.0, 156.0, 158.0, 159.0].map(top),
+        [158.0, 158.0, 158.0, 198.0]
+    );
+    // 13 pitches used of 17 and 38 mm over: 168 open, 166 for a front
+    let tight = remember(
+        "cabinet",
+        &json!({"slide_type": "wood", "runner_pitch": 40,
+        "height": 720, "plinth": 0, "shelves": 0, "drawer_stack": [
+        {"front": 238, "kind": "box"}, {"front": 278, "kind": "box"}]}),
+        "B",
+    );
+    let (_, p) = merge(&tight[KEY], &drawer("top", 0, 159.0, "box"), &grid).unwrap();
+    assert_eq!(p["drawer_stack"][2]["front"], 158.0);
 }

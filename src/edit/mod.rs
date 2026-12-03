@@ -759,7 +759,8 @@ fn stack(
             // a box needs, and the run says so: the drawer snaps, it is not refused.
             if pitch > 0.0 {
                 let least = ((now.least + reveal) / pitch).round();
-                let up = (front / pitch - 1e-9).ceil().max(least).max(1.0);
+                // the front and its reveal in whole pitches: `k * pitch - reveal` is k of them
+                let up = ((front + reveal) / pitch - 1e-9).ceil().max(least).max(1.0);
                 // Rounded up past the space left (the open space, and a changed drawer's own
                 // slot), it takes the most whole pitches that fit there instead, down to its
                 // least; below that the build refuses it.
