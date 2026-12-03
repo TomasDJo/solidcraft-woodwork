@@ -818,6 +818,14 @@ drawers on top that share out the open space (`Drawers: no room for more; remove
 Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
 settings keep it; Match selected doesn't take it.
 
+When a change leaves the drawers less room (inset fronts, a bigger reveal or plinth, a lower
+cabinet, by Edit or Apply settings), the stack is fitted, not refused: the open space above goes
+first, then the drawers from the top down shrink, each to its least height; if that is not
+enough the top drawer goes and the one below grows to fill the room again. Only a single drawer
+at its least that doesn't fit is refused. With more room, a stack that filled the cabinet keeps
+filling it (its top drawer grows); otherwise the open space grows. The run says what changed:
+`Drawers: top drawer 332 → 296 mm to fit`, `Drawers: top drawer removed, drawer 2 grown to 276 mm`.
+
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
 `Name_sled_bottom`), set into a dado across the back of the front, half the front deep. On dado

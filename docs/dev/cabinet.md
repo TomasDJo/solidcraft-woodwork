@@ -57,7 +57,13 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `_stacked` makes `rebuild` say the stack; neither is remembered). Cabinet's Edit of Drawers on
   a cabinet with a stack changes that stack in the same `stack` (fewer: the top ones dropped;
   more: box drawers sharing `cabinet::drawers_of`'s open space, at least `Input::least`), so
-  there is only ever the stack's one set of drawers. The hook starts at the
+  there is only ever the stack's one set of drawers. A remembered stack that no longer fits its room (or filled
+  it, `drawer_full`, and the room grew) is fitted in `input::read` by `input::fit` (open space,
+  then the fronts top down to `least`, then the top drawer removed and the one below grown;
+  `None` only when one drawer at its least does not fit), `Input::fitted` the build's fronts;
+  `cabinet::build` puts the fitted stack, `drawer_full` and the message (`fitted`) in the
+  summary, and `make` remembers them, so Edit, Apply settings and a new build all fit the same
+  way. A drawer just added (`_add`) that does not fit is still refused. The hook starts at the
   picked drawer: its `{front, kind}` from Edit's file (`edit::shown` keeps `drawer_stack`), else
   the front's measured height and Box; a cabinet's board, Add on top. A cabinet without a stack gets its drawers as they are first
   (`cabinet::fronts`, `Input::fronts`, all box). `input` reads the stack instead of Drawers and

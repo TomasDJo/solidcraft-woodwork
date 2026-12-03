@@ -688,6 +688,8 @@ fn stack(
         }
         if want != n {
             params.insert("_stacked".into(), json!(true));
+            // a stack changed by hand is not grown to fill (`input::fit`) until it is built again
+            params.remove("drawer_full");
         }
         params.insert("drawers".into(), json!(stack.len()));
         params.insert("drawer_stack".into(), Value::Array(stack));
@@ -752,6 +754,7 @@ fn stack(
     }
     params.insert("drawers".into(), json!(stack.len()));
     params.insert("drawer_stack".into(), Value::Array(stack));
+    params.remove("drawer_full");
     // the run says the stack it made (`rebuild`, from its own final values)
     params.insert("_stacked".into(), json!(true));
     Ok(())

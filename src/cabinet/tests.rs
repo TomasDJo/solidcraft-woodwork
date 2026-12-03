@@ -3239,11 +3239,50 @@ fn a_drawer_stack_refuses_what_does_not_fit() {
     // overlay front of 18 mm boards
     p["drawer_stack"][3]["front"] = json!(80);
     assert_eq!(checked(&p).unwrap_err(), "Front height: at least 102 mm");
-    // a cabinet made lower than its stack, no drawer added
+    // a cabinet made lower than its stack, no drawer added: fitted, not refused (`fit`)
     let low = stacked(three.clone(), json!({"height": 500}));
-    assert!(checked(&low)
-        .unwrap_err()
-        .starts_with("the drawers are 28 mm too tall"));
+    let (_, summary) = build(&low).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer 140 → 112 mm to fit"
+    );
+    assert_eq!(summary["drawer_stack"][2]["front"], 112.0);
+    // three drawers in 260 mm: the top one goes, the one below grows to fill the room
+    let short = stacked(three.clone(), json!({"height": 300}));
+    let (_, summary) = build(&short).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer removed, drawer 2 140 → 102 mm, drawer 1 240 → 192 mm"
+    );
+    // the top one gone leaves room to spare: the one below grows into it
+    let spare = stacked(
+        json!([{"front": 102, "kind": "box"}, {"front": 102, "kind": "box"}, {"front": 300, "kind": "box"}]),
+        json!({"height": 300}),
+    );
+    let (_, summary) = build(&spare).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer removed, drawer 2 grown to 192 mm"
+    );
+    // a full stack in a taller cabinet: its top drawer grows with it
+    let full = stacked(
+        json!([{"front": 240, "kind": "box"}, {"front": 472, "kind": "box"}]),
+        json!({"height": 750, "drawer_full": true}),
+    );
+    let (_, summary) = build(&full).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer 472 → 504 mm to fill"
+    );
+    // only a single drawer at its least that does not fit is refused
+    let tiny = stacked(
+        json!([{"front": 140, "kind": "box"}]),
+        json!({"height": 100}),
+    );
+    assert_eq!(
+        checked(&tiny).unwrap_err(),
+        "a drawer at its least, 102 mm, doesn't fit: make the cabinet taller"
+    );
     // a sled on metal slides, and doors beside a stack
     let sled = json!([{"front": 200, "kind": "sled"}]);
     assert_eq!(
@@ -3317,4 +3356,33 @@ fn a_sled_on_strips_is_checked_by_its_bottom_and_a_framed_front_takes_its_dado()
             .contains(&json!("Cabinet Drawer 1 Front rail bottom")),
         "{dado}"
     );
+}
+
+#[test]
+fn a_stack_is_fitted_to_its_room() {
+    // #393: 720 mm of room, 2 mm reveals, 102 mm the least front
+    let fit = |fronts: &[f64], room: f64, full: bool| input::fit(fronts, room, 2.0, 102.0, full);
+    // the open space first: 240 + 140 + 8 leaves 332, 300 less still fits
+    assert_eq!(fit(&[240.0, 140.0], 420.0, false).unwrap(), [240.0, 140.0]);
+    // then the fronts from the top down, each to its least: 30 too tall (386 in 356), the top
+    // 140 to 110
+    assert_eq!(fit(&[240.0, 140.0], 356.0, false).unwrap(), [240.0, 110.0]);
+    // more than the top can give: it goes to 102, the one below takes the rest
+    assert_eq!(fit(&[240.0, 140.0], 300.0, false).unwrap(), [192.0, 102.0]);
+    // not even every drawer at its least (228 too tall, 214 to give): the top one goes, and the
+    // two left fit as above
+    assert_eq!(
+        fit(&[240.0, 140.0, 140.0], 300.0, false).unwrap(),
+        [192.0, 102.0]
+    );
+    // the top one gone leaves room to spare: the one below grows to fill it
+    assert_eq!(
+        fit(&[102.0, 102.0, 300.0], 300.0, false).unwrap(),
+        [102.0, 192.0]
+    );
+    // a single drawer at its least that does not fit
+    assert!(fit(&[140.0], 100.0, false).is_none());
+    // more room: a full stack's top drawer grows, else the open space does
+    assert_eq!(fit(&[240.0, 140.0], 400.0, true).unwrap(), [240.0, 154.0]);
+    assert_eq!(fit(&[240.0, 140.0], 400.0, false).unwrap(), [240.0, 140.0]);
 }
