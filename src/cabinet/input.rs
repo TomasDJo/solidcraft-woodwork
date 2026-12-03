@@ -543,7 +543,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "too low for shelf pin holes",
     )?;
     let shelf_d = match back {
-        "overlay" | "rabbet" | "frame" => d - bt,
+        "overlay" | "rabbet" => d - bt,
+        // a frame back (#380) is a board of the carcass, a panel thick
+        "frame" => d - t,
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,
         "groove" => d - GROOVE_INSET - bt,

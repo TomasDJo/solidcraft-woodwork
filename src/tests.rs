@@ -1677,6 +1677,8 @@ fn all_of(body: &str, board: &str, params: Value) -> (Result<Vec<String>, String
             let entry = match args["component"].as_str() {
                 Some("Bench") => "worktop",
                 Some("B") => "base",
+                // a torsion box's own component remembers nothing
+                Some("Bench box") => "",
                 _ => "cabinet",
             };
             Ok(json!({"metadata": {edit::KEY: {"entry": entry, "params": params}}}))
@@ -1794,4 +1796,32 @@ fn the_drawers_hook_starts_at_the_picked_drawer() {
     );
     let reply = dialog("drawers", &pick("A Side L"), &mut run).unwrap();
     assert_eq!(reply, json!({"action": {"default": "top"}}));
+}
+
+#[test]
+fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
+    // a cabinet `Bench box` of its own beside the worktop `Bench`: its parts, nothing remembered
+    let names = ["Bench box Side L", "Bench box Top", "Bench 1"];
+    let mut written = Vec::new();
+    let mut run = |command: &str, args: Value| match command {
+        "inspect.measure" => Ok(json!({"bodies": names.map(|n| json!({"name": n}))})),
+        "component.list" => Ok(json!({"components": [{"name": "Bench"}, {"name": "Bench box"}]})),
+        "storage.get" => Ok(json!({"blobs": []})),
+        "component.metadata" => {
+            let entry = if args["component"] == "Bench" {
+                "worktop"
+            } else {
+                "cabinet"
+            };
+            Ok(json!({"metadata": {edit::KEY: {"entry": entry, "params": {}}}}))
+        }
+        "component.metadata.set" | "_put_blob" => {
+            written.push(args);
+            Ok(json!({}))
+        }
+        _ => Ok(json!({})),
+    };
+    let bodies = whole("Bench box Side L", "MDF", &mut run).unwrap();
+    assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
+    assert!(written.is_empty());
 }

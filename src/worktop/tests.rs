@@ -2029,3 +2029,26 @@ fn every_joinery_fits_the_example_in_one_run() {
         }
     }
 }
+
+#[test]
+fn a_torsion_box_never_takes_another_cabinets_parameters() {
+    // `Bench-box`'s parameters are `Bench_box_...`, as the box `Bench box` would have
+    let (p, mut m) = torsion(json!({"name": "Bench"}));
+    m["bodies"].as_array_mut().unwrap().push(body(
+        "Bench-box Side L",
+        [5000.0, 0.0, 0.0],
+        [5018.0, 1.0, 1.0],
+    ));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "name: the torsion box `Bench box` would share its sizes' parameters with the cabinet `Bench-box`; choose another name"
+    );
+    // its own box, made again, is no other cabinet
+    let (p, mut m) = torsion(json!({"name": "Bench"}));
+    m["bodies"].as_array_mut().unwrap().push(body(
+        "Bench box Side L",
+        [5000.0, 0.0, 0.0],
+        [5018.0, 1.0, 1.0],
+    ));
+    assert!(build(&p, &names(&["A"]), &m).is_ok());
+}

@@ -1416,7 +1416,11 @@ impl Cabinet<'_> {
 
     /// How deep the dividers run, front to back, in mm.
     fn depth_mm(&self) -> f64 {
-        self.input.shelf_d - self.inside.front_t(self.input.t)
+        // (inset fronts took a panel off `shelf_d` already: the front board stands there)
+        match self.input.inset {
+            true => self.input.shelf_d,
+            false => self.input.shelf_d - self.inside.front_t(self.input.t),
+        }
     }
 
     /// The clearance a fastener of `scope`'s method keeps from a slot (twice its hole), when it

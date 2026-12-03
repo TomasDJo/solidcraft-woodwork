@@ -3802,8 +3802,8 @@ fn the_dividers_depth_check_counts_the_front_board() {
 
 #[test]
 fn a_slot_as_long_as_it_is_high_is_none() {
-    // a 214 mm box: 138 mm high, longer than a 174 mm compartment's slot (134) would be
-    let (commands, _) = build(&torsion(json!({"height": 214, "_openings": "front"}))).unwrap();
+    // a 210 mm box: a 134 mm high slot, as long as a 174 mm compartment's (134): none
+    let (commands, _) = build(&torsion(json!({"height": 210, "_openings": "front"}))).unwrap();
     assert!(commands.iter().all(|c| c.1["name"] != "Bench box Slot 1"));
 }
 

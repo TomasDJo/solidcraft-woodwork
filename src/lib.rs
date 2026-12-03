@@ -48,6 +48,18 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
         .filter(|n| n.starts_with("base/"))
         .map(String::from)
         .collect();
+    // a cabinet of its own (`Bench box`, beside a worktop `Bench`) is no worktop's board
+    let tops = worktop::owners(body, &components);
+    let own = match (tops.is_empty(), select::owner(&names, body)) {
+        (false, Some(c)) => {
+            let about = run("component.metadata", json!({"component": c}))?;
+            matches!(
+                about["metadata"][edit::KEY]["entry"].as_str(),
+                Some("cabinet" | "corner")
+            )
+        }
+        _ => false,
+    };
     let mut remembers = |component: &str, file: String, kind: &str| -> Result<bool, String> {
         let about = run("component.metadata", json!({"component": component}))?;
         let mut ours = about["metadata"][edit::KEY].clone();
@@ -81,7 +93,7 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
         }
         Ok(true)
     };
-    for top in worktop::owners(body, &components) {
+    for top in tops.into_iter().filter(|_| !own) {
         if remembers(top, worktop::file(top), "worktop")? {
             let tool = [" Tool shelf", " Tool batten L", " Tool batten R"];
             return Ok((all.iter())
@@ -2167,9 +2179,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 false => select::picked(params, &design),
             };
             for body in picks {
-                // a worktop's piece first: a torsion box's boards read as a cabinet's (#380)
+                // a worktop's piece first: a torsion box's boards read as a cabinet's (#380); a
+                // cabinet of its own (`Bench box`, beside a worktop `Bench`) stays a cabinet
                 let mut found = false;
-                for c in worktop::owners(&body, &components) {
+                let tops = worktop::owners(&body, &components);
+                let own = match (tops.is_empty(), select::owner(&names, &body)) {
+                    (false, Some(c)) if components.contains(&c) => {
+                        remembered_as(c, "cabinet")?.is_some()
+                            || remembered_as(c, "corner")?.is_some()
+                    }
+                    _ => false,
+                };
+                for c in tops.into_iter().filter(|_| !own) {
                     if let Some((theirs, values)) = remembered_as(c, "worktop")? {
                         old.push(c.to_string());
                         cabinets.extend(theirs);
@@ -2283,6 +2304,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             if params["construction"] == "torsion" {
                 let mut cabinet = json!({"units": "mm"});
                 settings::design("cabinet", &mut cabinet, stored);
+                // Panel thickness is the Cabinet dialog's (a hook setting): the stored one
+                cabinet["thickness"] = json!(settings::panel_thickness(stored));
                 params["_cabinet"] = cabinet;
                 params["_params"] = design["params"].clone();
             }

@@ -681,6 +681,12 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
     Value::Object(reply)
 }
 
+/// Panel thickness as Woodwork settings keep it, in mm (its default without one): a torsion
+/// box's boards (#380), which no Cabinet dialog gives.
+pub fn panel_thickness(stored: &Value) -> f64 {
+    mm(&stored["document"]["settings"], "thickness")
+}
+
 /// The Worktop dialog's material, thickness and stock sizes (#397): what Woodwork settings stored
 /// before they moved into it, else their defaults, in the dialog's `units`, as the hook's
 /// defaults.

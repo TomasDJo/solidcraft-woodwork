@@ -711,3 +711,13 @@ fn a_torsion_box_starts_at_birch_plywood() {
         "Oak"
     );
 }
+
+#[test]
+fn a_torsion_box_takes_the_stored_panel_thickness() {
+    let stored = json!({"document": {"settings": {"thickness": 25.0}}});
+    assert_eq!(panel_thickness(&stored), 25.0);
+    assert_eq!(panel_thickness(&json!({})), 18.0);
+    // out of its bounds: the default
+    let odd = json!({"document": {"settings": {"thickness": 90.0}}});
+    assert_eq!(panel_thickness(&odd), 18.0);
+}

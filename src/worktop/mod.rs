@@ -1132,7 +1132,7 @@ impl Torsion {
             "depth": round(d), "dividers": n - 1, "doors": 0, "drawers": 0, "shelves": 0,
             "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
             "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
-            "_front": true, "_skins": true, "_crate": true,
+            "_front": true, "_skins": true, "_crate": true, "fronts": "overlay",
             "_openings": match self.openings.as_str() {
                 "fs" => "front_sides",
                 "bs" => "back_sides",
@@ -1535,6 +1535,20 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             };
             let at = (grid_at.zip(offset)).map(|((_, x0, _, y0), [dx, dy])| [x0 - dx, y0 - dy]);
             rows.push(at);
+            // its box's parameters (`<Prefix>_width`, ...) must not be another cabinet's, such as
+            // `Bench-box`'s for the box `Bench box`: a box made again would resize that one
+            let made = format!("{body} box");
+            let prefix = crate::kit::prefix(&made);
+            let cabinets = (measure["bodies"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str()?.strip_suffix(" Side L"));
+            if let Some(other) = cabinets
+                .into_iter()
+                .find(|c| *c != made && crate::kit::prefix(c) == prefix)
+            {
+                return Err(format!(
+                    "name: the torsion box `{made}` would share its sizes' parameters with the cabinet `{other}`; choose another name"
+                ));
+            }
             let asked = boxed.counts(piece.length(), piece.depth);
             let (commands, bodies, layout) = match boxed.cabinet(piece, body, at, asked) {
                 Ok(b) => b,
