@@ -784,9 +784,19 @@ fn the_drawers_function_refuses_what_it_cannot_do() {
         crate::cabinet::checked(&p).unwrap_err(),
         "Front height: at least 102 mm"
     );
-    // Drawers beside a stack follows the stack
-    let (_, p) = merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap();
-    assert_eq!(p["drawers"], 3);
+    // Cabinet's Drawers beside a stack changes it: one more shares out the 192 mm open above
+    // (190 and its reveal), fewer drop the top ones, and no room is refused
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 4}), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"][3], json!({"front": 190.0, "kind": "box"}));
+    assert_eq!(p["drawers"], 4);
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 1}), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"], json!([{"front": 240, "kind": "box"}]));
+    assert_eq!(
+        merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap_err(),
+        "Drawers: no room for more; remove a drawer in Drawers first"
+    );
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 3}), &json!({})).unwrap();
+    assert!(p.get("_stacked").is_none());
     // a corner cabinet has no drawer stack
     let corner = remember("corner", &json!({}), "C");
     assert!(merge(&corner[KEY], &drawer("top", 0, 100.0, "box"), &json!({})).is_err());
@@ -882,7 +892,50 @@ fn the_drawers_function_rounds_a_front_to_the_runner_pitch() {
         p["_stacked"],
         " Front height: 130 mm rounded to 2 pitches, 128 + 2 mm reveal."
     );
+    // under the pitches a box needs (two): snapped up to them, not refused
+    let (_, p) = merge(&made[KEY], &drawer("top", 0, 50.0, "box"), &grid).unwrap();
+    assert_eq!(p["drawer_stack"][0]["front"], 128.0);
     // off the grid (no pitch parameter: built with doors, or slides) nothing is rounded
     let (_, p) = merge(&made[KEY], &drawer("top", 0, 130.0, "box"), &json!({})).unwrap();
     assert_eq!(p["drawer_stack"][0]["front"], 130.0);
+}
+
+#[test]
+fn every_drawer_stays_in_a_groove_of_the_runner_pitch() {
+    // #259: on the grid every drawer's lower edge is whole pitches up from the lowest one's, so
+    // its bottom (a box's, or a sled's tongue, `drawers::build`) runs in a groove of the grid,
+    // after Add on top (snapped), Add above and below, Remove, and Cabinet's Drawers
+    let made = remember(
+        "cabinet",
+        &json!({"drawers": 3, "slide_type": "wood",
+        "runner_pitch": 64, "height": 706, "plinth": 0, "shelves": 0}),
+        "B",
+    );
+    let grid = json!({"params": [{"name": "B_runner_pitch", "value": 64.0}]});
+    let on_grid = |p: &Value| {
+        let mut below = 0.0;
+        for d in p["drawer_stack"].as_array().unwrap() {
+            assert!((below / 64.0_f64).fract().abs() < 1e-9, "{p}");
+            below += d["front"].as_f64().unwrap() + 2.0;
+        }
+        crate::cabinet::checked(p).unwrap();
+    };
+    let mut ours = made[KEY].clone();
+    for change in [
+        drawer("remove", 2, 0.0, "box"),
+        drawer("top", 0, 100.0, "sled"),
+        drawer("below", 2, 70.0, "box"),
+        drawer("remove", 1, 0.0, "box"),
+        json!({"drawers": 4}),
+    ] {
+        let (_, p) = merge(&ours, &change, &grid).unwrap();
+        on_grid(&p);
+        ours = remember("cabinet", &p, "B")[KEY].clone();
+    }
+    // pitches 2 (the 70), 3, 2 (the 100 sled), then the 4 left for Cabinet's fourth drawer
+    let fronts: Vec<f64> = (ours["params"]["drawer_stack"].as_array().unwrap().iter())
+        .map(|d| d["front"].as_f64().unwrap())
+        .collect();
+    assert_eq!(fronts, [126.0, 190.0, 126.0, 254.0]);
+    assert_eq!(ours["params"]["drawer_stack"][2]["kind"], "sled");
 }

@@ -91,3 +91,27 @@ def test_drawers_on_the_runner_pitch(approval):
     assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
     grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
+
+
+def no_overlaps(box):
+    """The drawer fronts' z ranges, bottom up, none over another; and a box (or a sled's
+    bottom) for each front."""
+    spans = sorted(fronts(box))
+    assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), spans
+    drawers = {n.split(" ")[2] for n in box if n.startswith("Cabinet Drawer ")}
+    assert len(drawers) == len(spans), (sorted(drawers), spans)
+    return spans
+
+
+def test_a_cabinet_edit_of_drawers_changes_the_stack(approval):
+    # Drawers adds two to a cabinet; Cabinet's Edit then sets Drawers to 3: one set of drawers,
+    # the stack's, with a third box drawer on top sharing out the open space; Drawers 1 removes
+    # the top ones; with no room left, more is refused.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    results = cli([plugin(approval, "cabinet", {"shelves": 0}),
+                   *run("Cabinet Side L", action="top", front=240), *run("Cabinet Side L", action="top", front=140),
+                   select("Cabinet Side L"), plugin(approval, "edit", {"drawers": 3, "shelves": 0}), MEASURE,
+                   select("Cabinet Side L"), plugin(approval, "edit", {"drawers": 1, "shelves": 0}), MEASURE])
+    spans = no_overlaps(boxes(results[7]))
+    assert spans == [[2, 242], [244, 384], [386, 718]], spans
+    assert no_overlaps(boxes(results[10])) == [[2, 242]]

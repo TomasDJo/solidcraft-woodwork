@@ -54,7 +54,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   remembered `drawer_stack`, a list of `{front (mm), kind}` bottom up, in `edit::merge` (`stack`:
   the drawer number from the pick's name; a cabinet's board only adds on top; `drawers` follows
   the count; `_add`, the drawer added or changed, goes to the build for its own refusals, and
-  `_stacked` makes `rebuild` say the stack; neither is remembered). The hook starts at the
+  `_stacked` makes `rebuild` say the stack; neither is remembered). Cabinet's Edit of Drawers on
+  a cabinet with a stack changes that stack in the same `stack` (fewer: the top ones dropped;
+  more: box drawers sharing `cabinet::drawers_of`'s open space, at least `Input::least`), so
+  there is only ever the stack's one set of drawers. The hook starts at the
   picked drawer: its `{front, kind}` from Edit's file (`edit::shown` keeps `drawer_stack`), else
   the front's measured height and Box; a cabinet's board, Add on top. A cabinet without a stack gets its drawers as they are first
   (`cabinet::fronts`, `Input::fronts`, all box). `input` reads the stack instead of Drawers and

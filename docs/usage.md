@@ -257,9 +257,10 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   the reveal, at least the pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm
   minimum does not apply). Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts
   254, 254 and 190 mm); a Drawer front height is the top drawer's and must be on the grid too.
-  [Drawers](#drawers) rounds a front height up to whole pitches and says so, and keeps every
-  drawer on the grid when one is added, changed or removed; a sled's tongue runs in the same
-  grooves. A height off the grid, a front off it, or too many drawers for the pitches are refused
+  [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs)
+  and says so, and keeps every drawer on the grid when one is added, changed or removed, as
+  Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
+  grooves. Only a drawer that does not fit in the space left is refused. A height off the grid, a front off it, or too many drawers for the pitches are refused
   naming the nearest that fit. Set it and **Apply settings** with the settings gives it to every
   cabinet without doors the settings put on dado runners; one off the grid is refused by its
   name. While used it is the parameter `Name_runner_pitch`; Edit cannot change it. Cabinets of
@@ -830,7 +831,10 @@ refused (`Front height: 300 mm doesn't fit; 158 mm is left`), as are doors besid
 Every drawer cabinet is built from such a stack: one made with Drawers and Drawer front height
 gets it from those two fields (exactly the drawers they give, all boxes), and follows them until
 Drawers first changes it; from then on the cabinet remembers its stack, which replaces those two
-fields. Edit of other fields and Apply settings keep it; Match selected doesn't take it.
+fields. Cabinet's Drawers (Edit) then shows the stack's count and changes the stack: more add box
+drawers on top that share out the open space (`Drawers: no room for more; remove a drawer in
+Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
+settings keep it; Match selected doesn't take it.
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter

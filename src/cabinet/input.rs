@@ -111,6 +111,8 @@ pub struct Input<'a> {
     pub stack: Option<&'a [Value]>,
     /// A sled's bottom (`sled_bottom`, #393), in mm.
     pub sled_bottom: f64,
+    /// The least front height a new drawer takes, in mm (Drawer front height's, #393).
+    pub least: f64,
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -960,6 +962,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         integrated,
         stack,
         sled_bottom,
+        least: floor,
         drawers_top,
         door_h,
         drawer_z,

@@ -671,14 +671,42 @@ fn stack(
     scale: f64,
 ) -> Result<(), String> {
     let Some(op) = changes.get(DRAWER).filter(|v| v.is_object()) else {
-        // a Drawers changed beside a stack changes nothing: the stack's count stays
-        if let Some(n) = params
+        // Cabinet's Drawers beside a stack changes the stack: fewer drop the top ones, more add
+        // box drawers on top that share out the space open above.
+        let Some(mut stack) = params
             .get("drawer_stack")
             .and_then(Value::as_array)
-            .map(Vec::len)
-        {
-            params.insert("drawers".into(), json!(n));
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let n = stack.len();
+        let want = changes["drawers"]
+            .as_f64()
+            .map_or(n, |v| v.max(0.0) as usize);
+        if want < n {
+            stack.truncate(want);
+        } else if want > n {
+            let now = crate::cabinet::drawers_of(before)?;
+            let share = now.open / (want - n) as f64;
+            // on the runners' grid (#259): whole pitches each, less the reveal
+            let share = match now.pitch > 0.0 {
+                true => (share / now.pitch + 1e-9).floor() * now.pitch,
+                false => share,
+            };
+            let front = share - now.reveal;
+            kit::check(
+                front >= now.least - 1e-6,
+                "Drawers: no room for more; remove a drawer in Drawers first",
+            )?;
+            let front = (front * 1e6).round() / 1e6;
+            stack.resize(want, json!({"front": front, "kind": "box"}));
         }
+        if want != n {
+            params.insert("_stacked".into(), json!(true));
+        }
+        params.insert("drawers".into(), json!(stack.len()));
+        params.insert("drawer_stack".into(), Value::Array(stack));
         return Ok(());
     };
     let action = op["action"].as_str().unwrap_or("top");
@@ -686,11 +714,12 @@ fn stack(
     let picked: Option<usize> = (op["pick"].as_str())
         .and_then(|b| b.strip_prefix(&format!("{name} Drawer ")))
         .and_then(|rest| rest.split(' ').next()?.parse().ok());
-    let (fronts, pitch, reveal) = crate::cabinet::drawers_of(before)?;
+    let now = crate::cabinet::drawers_of(before)?;
+    let (pitch, reveal) = (now.pitch, now.reveal);
     let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
         Some(stack) => stack.clone(),
-        None => (fronts.into_iter())
-            .map(|(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
+        None => (now.fronts.iter())
+            .map(|&(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
             .collect(),
     };
     // What the run says beside the stack: a height rounded to the runners' grid (#259).
@@ -724,9 +753,11 @@ fn stack(
             let mut front = op["front"].as_f64().unwrap_or(0.0) * scale;
             kit::check(front > 0.0, "Front height: give the drawer's front height")?;
             // On the runners' grid (#259) a height that is not a whole number of pitches (the
-            // front and its reveal) is rounded up to the next one, and the run says so.
+            // front and its reveal) is rounded up to the next one, and at least to the pitches
+            // a box needs, and the run says so: the drawer snaps, it is not refused.
             if pitch > 0.0 {
-                let k = (front / pitch - 1e-9).ceil().max(1.0);
+                let least = ((now.least + reveal) / pitch).round();
+                let k = (front / pitch - 1e-9).ceil().max(least).max(1.0);
                 let on = k * pitch - reveal;
                 if (on - front).abs() > 1e-6 {
                     let length = |mm: f64| format!("{}", (mm / scale * 1e4).round() / 1e4);
