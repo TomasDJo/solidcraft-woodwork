@@ -2983,10 +2983,18 @@ fn remove_cabinet(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     if !bolts.is_empty() {
         run("timeline.delete", json!({"features": bolts}))?;
     }
-    // the cabinets held to it: their links go with it
+    // the cabinets held to it: their links go with it. On a base (directly or through its
+    // neighbours), they are held to the base instead, so they still ride on it and Apply
+    // settings finds the base through them; else they are grounded where they stand.
     let held = edit::hanging(tree, &run("joint.list", json!({}))?, name);
+    let about = run("component.metadata", json!({"component": name}))?;
+    let on = reached_base(&about, tree, run);
     delete_component(name, tree, run)?;
     for c in held {
+        if let Some(base) = &on {
+            on_base(base, &c, run)?;
+            continue;
+        }
         let about = run("component.metadata", json!({"component": c}))?;
         let mut ours = about["metadata"][edit::KEY].clone();
         if ours["link"]["to"] == name {

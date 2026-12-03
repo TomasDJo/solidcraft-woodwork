@@ -983,7 +983,8 @@ for its own kind, which shows only the pick. Pick one board and run:
   - **an end panel** or **a filler**: that panel goes, as Panel's Remove;
   - **any other board** (a side, the top, bottom, back, a rail, the plinth): the whole cabinet
     goes with its panels, doors and drawers. Its neighbours lose their connector bolt holes into
-    it, a cabinet held to it stays where it is (grounded), and its parameters go when nothing
+    it, a cabinet held to it stays where it is (held to the base the removed one stood on, else
+    grounded), and its parameters go when nothing
     else uses them (a matched run another cabinet follows stays). The worktops and bases it stood
     under forget it but keep their shape for now, as Cabinet has no room to build them again:
     the message says to run **Worktop** with a piece of the worktop picked, and **Apply settings**,

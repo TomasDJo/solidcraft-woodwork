@@ -158,7 +158,7 @@ or base would be left on no cabinet (`remove::left_empty`, before anything chang
 neighbours' connector bolt features into it (`remove::bolts_to`), the cabinets held to it
 (`edit::hanging`, read before the delete takes the joints), its component and unused parameters
 (`delete_component`: `remove::unused` over `parameters.list`, then `parameters.delete`, which the
-app refuses while a parameter is used), those cabinets grounded with their note cleared, and the
+app refuses while a parameter is used), those cabinets held to the base the removed one reached (`reached_base`, `on_base`, so Apply settings still finds it) or else grounded with their note cleared, and the
 cabinet taken out of each worktop's and base's `cabinets`. Cabinet is no job (256 commands; a
 worktop alone may take 230), so they are not built again in the run: the message says to run
 Worktop and Apply settings, whose base run reads the list. `holders` finds worktops and bases by

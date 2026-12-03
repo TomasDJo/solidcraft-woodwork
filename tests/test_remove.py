@@ -149,3 +149,18 @@ def test_a_torsion_box_worktop_and_a_kick_board(approval):
     assert "Bench Frame front" in after, sorted(after)
     params = [p["name"] for p in results[11]["parameters"]]
     assert not [p for p in params if p.startswith("Top_")], params
+
+
+def test_the_first_cabinet_of_a_run_on_a_base(approval):
+    # A on the base Bench, B held to A. Remove A: B is held to Bench now, so Apply settings still
+    # finds the base through it and builds it again under B alone.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600}), select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "width": 400, "place": "right"}),
+        pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+        *remove(approval, "A Side L"), again(approval), MEASURE,
+        {"command": "component.metadata", "params": {"component": "B"}}])
+    before, after = boxes(results[5]), boxes(results[9])
+    assert after["B Side L"] == before["B Side L"], (before["B Side L"], after["B Side L"])
+    assert after["Bench Frame front"][0] == before["B Side L"][0], after["Bench Frame front"]
+    assert results[10]["metadata"]["io.github.tomasdjo.woodwork"]["link"] == {"to": "Bench", "place": "base"}
