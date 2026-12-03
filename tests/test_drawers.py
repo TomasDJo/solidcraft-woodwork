@@ -115,3 +115,22 @@ def test_a_cabinet_edit_of_drawers_changes_the_stack(approval):
     spans = no_overlaps(boxes(results[7]))
     assert spans == [[2, 242], [244, 384], [386, 718]], spans
     assert no_overlaps(boxes(results[10])) == [[2, 242]]
+
+
+def test_a_stack_is_fitted_when_its_room_shrinks(approval):
+    # A stack filling the cabinet with overlay fronts (240 and 140 from Drawers, a third from
+    # Cabinet's Drawers sharing the rest: 332), then Apply settings to inset fronts: 36 mm less
+    # room, taken from the top drawer (332 to 296), not refused, and nothing overlaps. Back to
+    # overlay, the full stack's top drawer grows again.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    again = plugin(approval, "rebuild", {"with": "settings"})
+    results = cli([plugin(approval, "cabinet", {"shelves": 0}),
+                   *run("Cabinet Side L", action="top", front=240), *run("Cabinet Side L", action="top", front=140),
+                   select("Cabinet Side L"), plugin(approval, "edit", {"drawers": 3, "shelves": 0}), MEASURE,
+                   setting(approval, {"fronts": "inset"}), again, MEASURE,
+                   setting(approval, {"fronts": "overlay"}), again, MEASURE])
+    measures = [r for r in results if isinstance(r, dict) and "bodies" in r]
+    assert no_overlaps(boxes(measures[0])) == [[2, 242], [244, 384], [386, 718]]
+    spans = no_overlaps(boxes(measures[1]))
+    assert spans == [[20, 260], [262, 402], [404, 700]], spans
+    assert no_overlaps(boxes(measures[2])) == [[2, 242], [244, 384], [386, 718]]

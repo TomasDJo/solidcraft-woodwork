@@ -113,6 +113,8 @@ pub struct Input<'a> {
     pub sled_bottom: f64,
     /// The least front height a new drawer takes, in mm (Drawer front height's, #393).
     pub least: f64,
+    /// A stack's fronts fitted to the room (`fit`), in mm, bottom up, `drawers` of them.
+    pub fitted: [f64; 8],
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -179,7 +181,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             "drawer_stack: each drawer needs a front height and a kind, box or sled",
         )?;
     }
-    let fronts: Vec<f64> = (stack.into_iter().flatten())
+    let mut fronts: Vec<f64> = (stack.into_iter().flatten())
         .filter_map(|d| d["front"].as_f64())
         .collect();
     let sleds = stack.is_some_and(|s| s.iter().any(|d| d["kind"] == "sled"));
@@ -382,21 +384,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         );
         match (stack, drawer_h > 0.0 && many > 1) {
             // a remembered stack: each front a whole number of pitches less the reveal
+            // A remembered stack: each front snapped to whole pitches less the reveal, as
+            // `edit::stack` rounds a new one (up, at least `k_min`), and fitted below (`fit`).
             (Some(_), _) => {
-                for (i, front) in fronts.iter().enumerate() {
-                    let k = (front + g) / pitch;
-                    let near = (k.floor().max(1.0), k.ceil().max(k.floor().max(1.0) + 1.0));
-                    check(
-                        whole(k),
-                        &format!(
-                            "with a runner pitch of {} drawer {}'s front must be a whole number of pitches less the reveal, such as {} or {}: change it with Drawers",
-                            kit.length(pitch),
-                            i + 1,
-                            amount(near.0 * pitch - g),
-                            kit.length(near.1 * pitch - g)
-                        ),
-                    )?;
+                for front in fronts.iter_mut() {
+                    let k = (*front / pitch - 1e-9).ceil().max(k_min as f64);
+                    *front = k * pitch - g;
                 }
+                front_h = fronts.iter().copied().fold(f64::MAX, f64::min);
             }
             (None, true) => {
                 // The top drawer's own front height: a whole number of pitches less the reveal.
@@ -512,13 +507,23 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             kit.length((open + front).max(0.0))
         ));
     }
-    check(
-        open >= -1e-6,
-        &format!(
-            "the drawers are {} too tall for the cabinet: remove one or make it taller",
-            kit.length(-open)
-        ),
-    )?;
+    // A remembered stack that no longer fits, or that filled the room before it grew, is fitted
+    // to it (`fit`): the build uses the fitted stack, and `make` remembers it.
+    if stack.is_some() && added.is_none() {
+        let full = p["drawer_full"] == true;
+        let step = if grid { runner_pitch } else { 0.0 };
+        fronts = fit(&fronts, room, g, floor, full, step).ok_or(format!(
+            "a drawer at its least, {}, doesn't fit: make the cabinet taller",
+            kit.length(floor)
+        ))?;
+        front_h = fronts.iter().copied().fold(f64::MAX, f64::min).min(room);
+    }
+    let drawers = match stack {
+        Some(_) => fronts.len() as f64,
+        None => drawers,
+    };
+    let mut fitted = [0.0; 8];
+    fitted[..fronts.len()].copy_from_slice(&fronts);
     check(
         stack.is_none() || doors == 0.0,
         "a drawer stack takes no doors: set Doors to 0",
@@ -963,6 +968,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         stack,
         sled_bottom,
         least: floor,
+        fitted,
         drawers_top,
         door_h,
         drawer_z,
@@ -970,6 +976,66 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         slide_type,
         slide_position,
     })
+}
+
+/// A stack's fronts fitted to the fronts' `room` (#393), bottom up, in mm. Too tall: the open
+/// space goes first, then the fronts from the top down shrink, each to `least` at most, and if
+/// that is not enough the top drawer goes and the one below grows to fill the room again, as
+/// often as needed. The room grown, and the stack filled it before (`full`): the top drawer
+/// grows so it still does. `None` when a single drawer at its least does not fit. On the
+/// runners' grid (#259) in whole pitches (`step`; 0 off): a front shrinks by whole pitches.
+pub fn fit(
+    fronts: &[f64],
+    room: f64,
+    reveal: f64,
+    least: f64,
+    full: bool,
+    step: f64,
+) -> Option<Vec<f64>> {
+    // what a front can give, in whole steps
+    let give = |front: f64| {
+        let spare = (front - least).max(0.0);
+        match step > 0.0 {
+            true => (spare / step + 1e-9).floor() * step,
+            false => spare,
+        }
+    };
+    let mut fronts = fronts.to_vec();
+    loop {
+        let open = open_above(room, reveal, &fronts);
+        if open >= -1e-6 {
+            // a full stack in more room: the top one fills it
+            if let (true, Some(top)) = (full && open > 1e-6, fronts.last_mut()) {
+                *top += open;
+            }
+            return Some(fronts);
+        }
+        let spare: f64 = fronts.iter().map(|&f| give(f)).sum();
+        if spare >= -open - 1e-6 {
+            let mut need = match step > 0.0 {
+                true => (-open / step - 1e-9).ceil() * step,
+                false => -open,
+            };
+            for front in fronts.iter_mut().rev() {
+                let take = need.min(give(*front));
+                *front -= take;
+                need -= take;
+            }
+            return Some(fronts);
+        }
+        if fronts.len() < 2 {
+            return None;
+        }
+        fronts.pop();
+        // the drawer below grows into the room the removed one leaves
+        let open = open_above(room, reveal, &fronts);
+        if open >= -1e-6 {
+            if let Some(top) = fronts.last_mut() {
+                *top += open;
+            }
+            return Some(fronts);
+        }
+    }
 }
 
 /// The space left open over a drawer stack (#393): the fronts' room less each front with the
@@ -984,10 +1050,9 @@ impl Input<'_> {
     /// `drawer_h` when that is set.
     pub fn fronts(&self) -> Vec<(f64, bool)> {
         if let Some(stack) = self.stack {
-            let front = |d: &Value| d["front"].as_f64().unwrap_or(0.0);
-            return stack
-                .iter()
-                .map(|d| (front(d), d["kind"] == "sled"))
+            let n = self.drawers as usize;
+            return (stack.iter().take(n).enumerate())
+                .map(|(i, d)| (self.fitted[i], d["kind"] == "sled"))
                 .collect();
         }
         let n = self.drawers as usize;

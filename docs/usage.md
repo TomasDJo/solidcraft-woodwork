@@ -260,7 +260,9 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs)
   and says so, and keeps every drawer on the grid when one is added, changed or removed, as
   Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
-  grooves. Only a drawer that does not fit in the space left is refused. A height off the grid, a front off it, or too many drawers for the pitches are refused
+  grooves. Only a drawer that does not fit in the space left is refused. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to it, and
+  a stack too tall for its room is fitted in whole pitches (see [Drawers](#drawers)). A height off
+  the grid, or too many drawers for the pitches (Drawers and Drawer front height), are refused
   naming the nearest that fit. Set it and **Apply settings** with the settings gives it to every
   cabinet without doors the settings put on dado runners; one off the grid is refused by its
   name. While used it is the parameter `Name_runner_pitch`; Edit cannot change it. Cabinets of
@@ -835,6 +837,14 @@ fields. Cabinet's Drawers (Edit) then shows the stack's count and changes the st
 drawers on top that share out the open space (`Drawers: no room for more; remove a drawer in
 Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
 settings keep it; Match selected doesn't take it.
+
+When a change leaves the drawers less room (inset fronts, a bigger reveal or plinth, a lower
+cabinet, by Edit or Apply settings), the stack is fitted, not refused: the open space above goes
+first, then the drawers from the top down shrink, each to its least height; if that is not
+enough the top drawer goes and the one below grows to fill the room again. Only a single drawer
+at its least that doesn't fit is refused. With more room, a stack that filled the cabinet keeps
+filling it (its top drawer grows); otherwise the open space grows. The run says what changed:
+`Drawers: top drawer 332 → 296 mm to fit`, `Drawers: top drawer removed, drawer 2 grown to 276 mm`.
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter

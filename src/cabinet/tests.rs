@@ -3239,11 +3239,50 @@ fn a_drawer_stack_refuses_what_does_not_fit() {
     // overlay front of 18 mm boards
     p["drawer_stack"][3]["front"] = json!(80);
     assert_eq!(checked(&p).unwrap_err(), "Front height: at least 102 mm");
-    // a cabinet made lower than its stack, no drawer added
+    // a cabinet made lower than its stack, no drawer added: fitted, not refused (`fit`)
     let low = stacked(three.clone(), json!({"height": 500}));
-    assert!(checked(&low)
-        .unwrap_err()
-        .starts_with("the drawers are 28 mm too tall"));
+    let (_, summary) = build(&low).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer 140 → 112 mm to fit"
+    );
+    assert_eq!(summary["drawer_stack"][2]["front"], 112.0);
+    // three drawers in 260 mm: the top one goes, the one below grows to fill the room
+    let short = stacked(three.clone(), json!({"height": 300}));
+    let (_, summary) = build(&short).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer removed, drawer 2 140 → 102 mm, drawer 1 240 → 192 mm"
+    );
+    // the top one gone leaves room to spare: the one below grows into it
+    let spare = stacked(
+        json!([{"front": 102, "kind": "box"}, {"front": 102, "kind": "box"}, {"front": 300, "kind": "box"}]),
+        json!({"height": 300}),
+    );
+    let (_, summary) = build(&spare).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer removed, drawer 2 grown to 192 mm"
+    );
+    // a full stack in a taller cabinet: its top drawer grows with it
+    let full = stacked(
+        json!([{"front": 240, "kind": "box"}, {"front": 472, "kind": "box"}]),
+        json!({"height": 750, "drawer_full": true}),
+    );
+    let (_, summary) = build(&full).unwrap();
+    assert_eq!(
+        summary["drawers"],
+        "Drawers: top drawer 472 → 504 mm to fill"
+    );
+    // only a single drawer at its least that does not fit is refused
+    let tiny = stacked(
+        json!([{"front": 140, "kind": "box"}]),
+        json!({"height": 100}),
+    );
+    assert_eq!(
+        checked(&tiny).unwrap_err(),
+        "a drawer at its least, 102 mm, doesn't fit: make the cabinet taller"
+    );
     // a sled on metal slides, and doors beside a stack
     let sled = json!([{"front": 200, "kind": "sled"}]);
     assert_eq!(
@@ -3631,12 +3670,13 @@ fn a_drawer_stack_on_the_runner_pitch() {
     );
     let off = json!([{"front": 254, "kind": "box"}, {"front": 150, "kind": "box"}]);
     assert_eq!(
-        checked(&p(off)).unwrap_err(),
-        "with a runner pitch of 64 mm drawer 2's front must be a whole number of pitches less the reveal, such as 126 or 190 mm: change it with Drawers"
+        build(&p(off)).unwrap().1["drawers"],
+        "Drawers: top drawer 150 → 190 mm to fill"
     );
+    // a front under a box's two pitches is snapped up to them, not refused
     let mut low = p(json!([{"front": 62, "kind": "box"}]));
     low["_add"] = json!(0);
-    assert_eq!(checked(&low).unwrap_err(), "Front height: at least 126 mm");
+    assert_eq!(build(&low).unwrap().1["drawer_stack"][0]["front"], 126.0);
     // inset fronts leave 8 mm under a box's bottom, less than an 18 mm sled's is lower
     let mut inset = p(json!([{"front": 126, "kind": "sled"}]));
     inset["fronts"] = json!("inset");
@@ -3644,4 +3684,61 @@ fn a_drawer_stack_on_the_runner_pitch() {
     assert!(checked(&inset)
         .unwrap_err()
         .starts_with("on the runner grid a sled's bottom stands 12 mm lower"));
+}
+
+#[test]
+fn a_stack_is_fitted_to_its_room() {
+    // #393: 720 mm of room, 2 mm reveals, 102 mm the least front
+    let fit =
+        |fronts: &[f64], room: f64, full: bool| input::fit(fronts, room, 2.0, 102.0, full, 0.0);
+    // the open space first: 240 + 140 + 8 leaves 332, 300 less still fits
+    assert_eq!(fit(&[240.0, 140.0], 420.0, false).unwrap(), [240.0, 140.0]);
+    // then the fronts from the top down, each to its least: 30 too tall (386 in 356), the top
+    // 140 to 110
+    assert_eq!(fit(&[240.0, 140.0], 356.0, false).unwrap(), [240.0, 110.0]);
+    // more than the top can give: it goes to 102, the one below takes the rest
+    assert_eq!(fit(&[240.0, 140.0], 300.0, false).unwrap(), [192.0, 102.0]);
+    // not even every drawer at its least (228 too tall, 214 to give): the top one goes, and the
+    // two left fit as above
+    assert_eq!(
+        fit(&[240.0, 140.0, 140.0], 300.0, false).unwrap(),
+        [192.0, 102.0]
+    );
+    // the top one gone leaves room to spare: the one below grows to fill it
+    assert_eq!(
+        fit(&[102.0, 102.0, 300.0], 300.0, false).unwrap(),
+        [102.0, 192.0]
+    );
+    // a single drawer at its least that does not fit
+    assert!(fit(&[140.0], 100.0, false).is_none());
+    // more room: a full stack's top drawer grows, else the open space does
+    assert_eq!(fit(&[240.0, 140.0], 400.0, true).unwrap(), [240.0, 154.0]);
+    assert_eq!(fit(&[240.0, 140.0], 400.0, false).unwrap(), [240.0, 140.0]);
+}
+
+#[test]
+fn a_stack_on_the_runner_pitch_is_fitted_in_whole_pitches() {
+    // #259: 64 mm pitches, 2 mm reveal, the least front 126 (two pitches): 2 pitches too many
+    // take the top drawer from 5 to 3 pitches; 5 too many take it to 2 and the next one 4 to 3;
+    // a full stack's top drawer grows by whole pitches
+    let fit =
+        |fronts: &[f64], room: f64, full: bool| input::fit(fronts, room, 2.0, 126.0, full, 64.0);
+    // 4 + 5 pitches in 7 (450 mm of room)
+    assert_eq!(fit(&[254.0, 318.0], 450.0, false).unwrap(), [254.0, 190.0]);
+    // 4 + 5 in 4: both to their least, 2 + 2; in 3 the top one goes and the bottom one fills
+    assert_eq!(fit(&[254.0, 318.0], 258.0, false).unwrap(), [126.0, 126.0]);
+    assert_eq!(fit(&[254.0, 318.0], 194.0, false).unwrap(), [190.0]);
+    // 4 + 5 in 6: the top one gives its 3 spare pitches
+    assert_eq!(fit(&[254.0, 318.0], 386.0, false).unwrap(), [254.0, 126.0]);
+    assert_eq!(fit(&[254.0, 190.0], 706.0, true).unwrap(), [254.0, 446.0]);
+    // a stack on a cabinet that a pitch reaches later is snapped and fitted (`read`)
+    let p = json!({"slide_type": "wood", "runner_pitch": 64, "height": 706, "plinth": 0,
+        "shelves": 0, "drawer_stack": [{"front": 300, "kind": "box"}, {"front": 300, "kind": "box"}, {"front": 140, "kind": "box"}]});
+    let (_, summary) = build(&p).unwrap();
+    // 300 is 5 pitches (318), 140 is 3 (190): 13 in 11, the top one gives its 1 spare, the
+    // middle one 1
+    assert_eq!(
+        summary["drawer_stack"],
+        json!([{"front": 318.0, "kind": "box"}, {"front": 254.0, "kind": "box"}, {"front": 126.0, "kind": "box"}])
+    );
 }

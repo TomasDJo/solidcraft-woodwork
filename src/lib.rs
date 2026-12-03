@@ -38,6 +38,14 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// `design` is `document.inspect`'s reply.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
     let built = build(entry, params)?;
+    // A drawer stack fitted to the room (#393): remembered as built.
+    let mut params = params.clone();
+    if let Some(stack) = built.1.get("drawer_stack") {
+        params["drawers"] = json!(stack.as_array().map_or(0, Vec::len));
+        params["drawer_stack"] = stack.clone();
+        params["drawer_full"] = built.1["drawer_full"].clone();
+    }
+    let params = &params;
     // The hinges' and slides' shared sizes, the first time a cabinet needs them.
     if hardware::used(&built.0) {
         for (command, args) in hardware::parameters(design) {
@@ -380,6 +388,13 @@ fn rebuild(
     if let Some(said) = params.get("_stacked") {
         let said = said.as_str().unwrap_or_default();
         summary["message"] = json!(format!("{}{said}", cabinet::stack_message(params)?));
+    }
+    // A stack fitted to a changed room says what changed (#393).
+    if let Some(fit) = summary["drawers"].as_str().map(String::from) {
+        let said = summary["message"]
+            .as_str()
+            .map_or(String::new(), |m| format!("{m} "));
+        summary["message"] = json!(format!("{said}{fit}"));
     }
     // Its panels, those whose boards were still there; they get their material back
     // with the rest below.

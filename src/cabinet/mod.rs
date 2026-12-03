@@ -163,6 +163,51 @@ pub fn drawers_of(p: &Value) -> Result<Drawers, String> {
     })
 }
 
+/// What fitting a stack to its room changed (#393, `input::fit`), for the run's message: `None`
+/// when nothing did.
+fn fitted(stack: &[Value], fronts: &[(f64, bool)]) -> Option<String> {
+    let was: Vec<f64> = stack
+        .iter()
+        .map(|d| d["front"].as_f64().unwrap_or(0.0))
+        .collect();
+    let mm = |v: f64| format!("{}", (v * 10.0).round() / 10.0);
+    let n = fronts.len();
+    let changed: Vec<usize> = (0..n)
+        .filter(|&i| (fronts[i].0 - was[i]).abs() > 1e-6)
+        .collect();
+    let grew = |i: usize| fronts[i].0 > was[i];
+    if n < was.len() {
+        let removed = match was.len() - n {
+            1 => "top drawer removed".to_string(),
+            k => format!("top {k} drawers removed"),
+        };
+        // the drawer below grown into the room, or the ones left fitted as well
+        let rest = match changed.as_slice() {
+            [] => String::new(),
+            [i] if *i + 1 == n && grew(*i) => {
+                format!(", drawer {n} grown to {} mm", mm(fronts[*i].0))
+            }
+            _ => (changed.iter().rev())
+                .map(|&i| format!(", drawer {} {} → {} mm", i + 1, mm(was[i]), mm(fronts[i].0)))
+                .collect(),
+        };
+        return Some(format!("Drawers: {removed}{rest}"));
+    }
+    let what = |i: usize| match i + 1 == n {
+        true => "top drawer".to_string(),
+        false => format!("drawer {}", i + 1),
+    };
+    let how = if changed.iter().any(|&i| grew(i)) {
+        "fill"
+    } else {
+        "fit"
+    };
+    let list: Vec<String> = (changed.iter().rev())
+        .map(|&i| format!("{} {} → {} mm", what(i), mm(was[i]), mm(fronts[i].0)))
+        .collect();
+    (!list.is_empty()).then(|| format!("Drawers: {} to {how}", list.join(", ")))
+}
+
 /// The drawer builder's message (#393): the stack, bottom up, and the space left open above.
 pub fn stack_message(p: &Value) -> Result<String, String> {
     let kit = Kit::new(p)?;
@@ -365,6 +410,21 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         cost <= 230,
         "too many parts for one run: fewer doors, drawers or shelves, or no labels",
     )?;
+    // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
+    // what the run says changed.
+    if let Some(stack) = input.stack {
+        let fronts = input.fronts();
+        let kept: Vec<Value> = (fronts.iter().zip(stack))
+            .map(
+                |(&(front, _), d)| json!({"front": (front * 1e6).round() / 1e6, "kind": d["kind"]}),
+            )
+            .collect();
+        summary["drawer_stack"] = json!(kept);
+        summary["drawer_full"] = json!(input.open() < 1e-6);
+        if let Some(said) = fitted(stack, &fronts) {
+            summary["drawers"] = json!(said);
+        }
+    }
     // one compartment
     summary["inner"] =
         json!({ "width": input.cell_w, "height": input.clear_h, "depth": input.shelf_d });

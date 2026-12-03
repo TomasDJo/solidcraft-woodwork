@@ -789,8 +789,12 @@ fn the_drawers_function_refuses_what_it_cannot_do() {
     let (_, p) = merge(&made[KEY], &json!({"drawers": 4}), &json!({})).unwrap();
     assert_eq!(p["drawer_stack"][3], json!({"front": 190.0, "kind": "box"}));
     assert_eq!(p["drawers"], 4);
-    let (_, p) = merge(&made[KEY], &json!({"drawers": 1}), &json!({})).unwrap();
+    let mut full = made[KEY].clone();
+    full["params"]["drawer_full"] = json!(true);
+    let (_, p) = merge(&full, &json!({"drawers": 1}), &json!({})).unwrap();
     assert_eq!(p["drawer_stack"], json!([{"front": 240, "kind": "box"}]));
+    // removed by hand: not grown back to fill the cabinet
+    assert!(p.get("drawer_full").is_none());
     assert_eq!(
         merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap_err(),
         "Drawers: no room for more; remove a drawer in Drawers first"
