@@ -125,6 +125,14 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// `design` is `document.inspect`'s reply.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
     let built = build(entry, params)?;
+    // A drawer stack fitted to the room (#393): remembered as built.
+    let mut params = params.clone();
+    if let Some(stack) = built.1.get("drawer_stack") {
+        params["drawers"] = json!(stack.as_array().map_or(0, Vec::len));
+        params["drawer_stack"] = stack.clone();
+        params["drawer_full"] = built.1["drawer_full"].clone();
+    }
+    let params = &params;
     // The hinges' and slides' shared sizes, the first time a cabinet needs them.
     if hardware::used(&built.0) {
         for (command, args) in hardware::parameters(design) {
@@ -510,6 +518,17 @@ fn rebuild(
     run("component.activate", json!({"component": parent}))?;
     let gone = run("component.delete", json!({"component": name}))?;
     let (mut summary, made) = make(entry, params, design, run)?;
+    // The drawer builder (#393) says the stack it made, from the values built with.
+    if params.get("_stacked").is_some() {
+        summary["message"] = json!(cabinet::stack_message(params)?);
+    }
+    // A stack fitted to a changed room says what changed (#393).
+    if let Some(fit) = summary["drawers"].as_str().map(String::from) {
+        let said = summary["message"]
+            .as_str()
+            .map_or(String::new(), |m| format!("{m} "));
+        summary["message"] = json!(format!("{said}{fit}"));
+    }
     // Its panels, those whose boards were still there; they get their material back
     // with the rest below.
     let parts = select::parts(measure, &name);
@@ -1112,6 +1131,20 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
                 }
             }
         }
+    }
+    // Drawers (#393): an Edit of the picked drawer's cabinet, its change to the stack only.
+    if entry == "drawers" {
+        let design = run(
+            "document.inspect",
+            json!({"bodies": false, "timeline": false}),
+        )?;
+        let pick = select::picked(&params, &design).into_iter().next();
+        let pick = pick.ok_or("pick a drawer, or a board of a cabinet to add a drawer on top")?;
+        let change = json!({"action": params["action"], "front": params["front"],
+            "kind": params["kind"], "pick": pick});
+        params = json!({"selection": [{"type": "body", "name": pick}], "place": "auto",
+            edit::DRAWER: change});
+        entry = "edit";
     }
     let params = &params;
     // Woodwork settings: the design-wide joinery and hardware of a new cabinet, and the camera.
@@ -2692,6 +2725,57 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             reply["shape"] = json!({"default": "box", "enabled": false});
         }
         return Ok(reply);
+    }
+    // Drawers (#393): the picked drawer's front height (its cabinet's units) and kind, to
+    // change it; with a cabinet picked (no drawer), Add on top. Its stack from the cabinet's
+    // file when it has one, else the front's measured height (all are box drawers then).
+    // ponytail: a grip edge's front is measured that much lower than the drawer's height
+    if entry == "drawers" {
+        let picked = match select::picked(values, &Value::Null) {
+            p if p.is_empty() => run("_selection", json!({}))
+                .map(|d| select::picked(values, &d))
+                .unwrap_or_default(),
+            p => p,
+        };
+        let Some(body) = picked.first() else {
+            return Ok(json!({}));
+        };
+        let names = body_names(run)?;
+        let Some(cabinet) = select::owner(&names, body) else {
+            return Ok(json!({}));
+        };
+        let n: Option<usize> = (body.strip_prefix(&format!("{cabinet} Drawer ")))
+            .and_then(|rest| rest.split(' ').next()?.parse().ok());
+        let Some(n) = n else {
+            return Ok(json!({"action": {"default": "top"}}));
+        };
+        let file = run("_get_blob", json!({"name": edit::blob(cabinet)})).unwrap_or_default();
+        let scale = if file["units"] == "in" { 25.4 } else { 1.0 };
+        let kept = &file["shown"]["drawer_stack"][n - 1];
+        let (front, kind) = match kept["front"].as_f64() {
+            Some(mm) => (mm, kept["kind"].as_str().unwrap_or("box")),
+            None => {
+                let fronts = [" Front", " Box front"].map(|f| format!("{cabinet} Drawer {n}{f}"));
+                let found = names["bodies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find_map(|b| fronts.iter().find(|f| b["name"] == f.as_str()).cloned());
+                let Some(front) = found else {
+                    return Ok(json!({"action": {"default": "change"}}));
+                };
+                let measure = run("inspect.measure", json!({"bodies": [front]}))?;
+                let bbox = &measure["bodies"][0]["bbox"];
+                let h =
+                    bbox["max"][2].as_f64().unwrap_or(0.0) - bbox["min"][2].as_f64().unwrap_or(0.0);
+                (h, "box")
+            }
+        };
+        let front = (front / scale * 1e3).round() / 1e3;
+        return Ok(
+            json!({"action": {"default": "change"}, "front": {"default": front},
+            "kind": {"default": kind}}),
+        );
     }
     if entry == "edit" {
         // Kept light, as the hook has 10M fuel and reading a 30-cabinet design's body names and
