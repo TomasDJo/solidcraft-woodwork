@@ -138,20 +138,20 @@ def test_a_stack_is_fitted_when_its_room_shrinks(approval):
 
 def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(approval):
     # The user's case (#259): a 720 mm cabinet on dado runners, no drawers yet, then Runner
-    # pitch 60 and Apply settings. 720 is not whole pitches of 60: 11 of them from the bottom,
-    # the rest open at the top, not refused; the 11 grooves are there before any drawer. Then
-    # Add on top 140 rounds up to 3 pitches (178).
+    # pitch 40 and Apply settings. 720 is not whole pitches of 40: 17 of them from the bottom,
+    # the rest open at the top, not refused; the 17 grooves are there before any drawer. Then
+    # Add on top 140 rounds up to 4 pitches (158).
     run = lambda pick, **p: drawers(approval, pick, **p)
     results = cli([setting(approval, {"slide_type": "wood"}),
                    plugin(approval, "cabinet", {"shelves": 0}),
-                   setting(approval, {"slide_type": "wood", "runner_pitch": 60}),
+                   setting(approval, {"slide_type": "wood", "runner_pitch": 40}),
                    plugin(approval, "rebuild", {"with": "settings"}),
                    faces("Cabinet Side L"),
                    *run("Cabinet Side L", action="top", front=140), MEASURE])
     replies = [r for r in results if isinstance(r, dict)]
     side = next(r for r in replies if "faces" in r)
     grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01)
-    assert [round(z - 4, 3) for z in grooves] == [27 + 60 * i for i in range(11)], grooves
+    assert [round(z - 4, 3) for z in grooves] == [27 + 40 * i for i in range(17)], grooves
     message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
-    assert message.endswith("Front height: 140 mm rounded to 3 pitches, 178 + 2 mm reveal."), message
-    assert fronts(boxes(replies[-1])) == [[2, 180]], fronts(boxes(replies[-1]))
+    assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message
+    assert fronts(boxes(replies[-1])) == [[2, 160]], fronts(boxes(replies[-1]))
