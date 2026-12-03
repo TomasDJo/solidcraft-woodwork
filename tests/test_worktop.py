@@ -106,13 +106,15 @@ def test_an_island_in_an_inch_design(approval):
     # it sends the app carries its unit, so an inch design reads it as mm (#323).
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    *mobile_bench(approval),
-                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in"}),
+                   # the sizes in inches, as the dialog's hook gives them (#397)
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in",
+                                                "thickness": 1.5, "stock_depth": 24, "stock_length": 120}),
                    MEASURE])
     box = boxes(results[-1])
     # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
-    # two pieces of 610 mm stock meeting on the back-to-back line
-    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758], box["Worktop 1"]
-    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+    # two pieces of 24 in (609.6 mm) stock meeting on the back-to-back line, 1.5 in thick
+    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758.1], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758.1], box["Worktop 2"]
 
 
 def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
@@ -143,12 +145,14 @@ def test_an_island_in_the_cut_list(approval):
     assert oak["worktop_stock"] == [{"material": "Oak", "thickness_mm": 38, "length_mm": 3000, "count": 2}], oak["worktop_stock"]
 
 
-def test_worktop_stock_counts_a_wing_and_takes_the_setting(approval):
-    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock they do
+def test_worktop_stock_counts_a_wing_and_takes_the_worktops(approval):
+    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock (the worktop's own,
+    # #397) they do
+    wing = {"wing": "right", "wing_length": 1300}
     results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1800}), pick("A Top"),
-                   plugin(approval, "worktop", {"wing": "right", "wing_length": 1300}),
-                   plugin(approval, "cutlist"),
-                   setting(approval, {"worktop_stock_length": 3600}), plugin(approval, "cutlist")])
+                   plugin(approval, "worktop", wing), plugin(approval, "cutlist"),
+                   pick("A Top"), plugin(approval, "worktop", {**wing, "stock_length": 3600}),
+                   plugin(approval, "cutlist")])
     assert results[3]["result"]["worktop_stock"][0]["count"] == 2, results[3]["result"]["worktop_stock"]
     longer = results[-1]["result"]["worktop_stock"][0]
     assert (longer["length_mm"], longer["count"]) == (3600, 1), longer
@@ -424,3 +428,175 @@ def test_two_worktops_may_not_share_their_saved_values(approval):
     script.write_text(json.dumps(flat(steps)), encoding="utf-8")
     done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
     assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
+
+
+# A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380) of 18 mm birch
+# plywood, the Worktop dialog's Material (#397).
+TORSION = {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610, "right_overhang": 610,
+           "front_overhang": 320, "back_overhang": 320, "construction": "torsion"}
+
+
+def within(x0, y0, x1, y1, z0=738, z1=822):
+    """The bodies in a box between the skins of the torsion box on A (its underside at 720)."""
+    return {"command": "inspect.measure", "params": {"within": {"min": [x0, y0, z0], "max": [x1, y1, z1]}, "names_only": True}}
+
+
+def test_a_torsion_box_bench_top(approval):
+    saved = ROOT / "dist" / "worktop-torsion.sc"
+    # the dog holes' columns (x) and rows (y) on the 96 mm grid, 70 mm in from the edges
+    columns = [-1210 + 106 + 96 * i for i in range(24)]
+    rows = [-600 + 72 + 96 * j for j in range(12)]
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "dog_holes": "all", "openings": "front"}), MEASURE,
+                   plugin(approval, "cutlist"),
+                   *[within(x - 10, -600, x + 10, 600) for x in columns],
+                   *[within(-1210, y - 10, 1210, y + 10) for y in rows]], "--save", str(saved))
+    made, measure, listed = results[2]["result"], results[3], results[4]["result"]
+    box = boxes(measure)
+    parts = [b for b in box if b.startswith("Bench box ")]
+    # 2 skins, 4 frame boards, 6 compartments along (5 ribs front to back) and 3 across (2 ribs
+    # from side to side, an egg-crate), each rib midway between two hole rows: a cabinet where
+    # a solid top would be, its top at 840
+    assert len(parts) == 2 + 4 + 5 + 2 and made["construction"] == "torsion", (len(parts), made)
+    assert box["Bench box Top"] == [-1210, -600, 822, 1210, 600, 840], box["Bench box Top"]
+    assert box["Bench box Bottom"] == [-1210, -600, 720, 1210, 600, 738], box["Bench box Bottom"]
+    assert box["Bench box Side L"] == [-1210, -600, 738, -1192, 600, 822], box["Bench box Side L"]
+    assert box["Bench box Front"] == [-1192, -600, 738, 1192, -582, 822], box["Bench box Front"]
+    assert box["Bench box Back"] == [-1192, 582, 738, 1192, 600, 822], box["Bench box Back"]
+    assert box["Bench box Divider 1"] == [-777, -582, 738, -759, 582, 822], box["Bench box Divider 1"]
+    assert box["Bench box Divider 5"] == [759, -582, 738, 777, 582, 822], box["Bench box Divider 5"]
+    assert box["Bench box Cross divider 1"] == [-1192, -201, 738, 1192, -183, 822], box["Bench box Cross divider 1"]
+    assert made["dog_holes"] == 288, made
+    # dog holes through the top skin only, none over a rib: a column of holes meets no rib
+    # front to back, a row no rib across
+    for result in results[5:5 + 24]:
+        names = {b["name"] for b in result["bodies"]}
+        assert not any(" Divider " in n and "Cross" not in n for n in names), names
+    for result in results[5 + 24:]:
+        names = {b["name"] for b in result["bodies"]}
+        assert not any("Cross divider" in n for n in names), names
+    # one rounded slot per cell in the front: 2 cells 415 wide inside, 4 of 366, each slot the
+    # cell less the 20 mm margin each side, 44 high with round ends; the back has none (it has a
+    # few more fastener holes, on the stretches the front's slots take, so within 1 %)
+    slot = lambda w: (w - 40 - 44) * 44 + math.pi * 22 ** 2
+    slots = 2 * slot(415) + 4 * slot(366)
+    gone = volume(measure, "Bench box Back") - volume(measure, "Bench box Front")
+    assert abs(gone - slots * 18) < 0.01 * slots * 18, (gone, slots * 18)
+    # the boards on the worktop material's sheets, the ribs of one length counted together
+    laid = [p["part"] for layout in listed["layouts"] for p in layout["parts"]]
+    assert "Bench box Top" in laid and "Bench box Cross divider 2" in laid and listed["worktops"] == [], laid
+    assert {layout["material"] for layout in listed["layouts"]} == {"Birch plywood"}, listed["layouts"]
+    assert {b["name"]: b["material"] for b in measure["bodies"]}["Bench box Top"] == "Birch plywood"
+
+
+def test_a_torsion_box_made_again_from_a_rib(approval):
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", TORSION),
+                   # opened on a rib: its values (the dialog shows Torsion box, so the count with
+                   # it), fewer compartments
+                   pick("Bench box Divider 3"),
+                   reopen(approval, "Bench box Divider 3", construction="torsion", compartments=4), MEASURE, LIST])
+    first, again, measure = results[2]["result"], results[4]["result"], results[5]
+    assert len(first["ribs"][0]["along"]) == 5, first["ribs"]
+    assert again["ribs"][0]["along"] == [609.5, 1210, 1810.5] and again["replaced"] == ["Bench"], again
+    assert again["construction"] == "torsion" and again["thickness"] == 120, again
+    dividers = [b for b in boxes(measure) if b.startswith("Bench box Divider ")]
+    assert len(dividers) == 3, dividers
+    names = [c["name"] for c in results[6]["components"]]
+    assert names.count("Bench") == 1 and names.count("Bench box") == 1, names
+
+
+def materials(measure, prefix):
+    """The material of each body whose name starts with `prefix`."""
+    return {b["name"]: b["material"] for b in measure["bodies"] if b["name"].startswith(prefix)}
+
+
+def test_material_on_a_torsion_box_kept_by_apply_settings(approval):
+    # Oak, the Worktop dialog's default, is refused for a torsion box (#397)
+    oak = refused([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "material": "Oak"})])
+    assert "choose Birch plywood, MDF or White melamine as Material" in oak, oak
+    # Material, All of it, from one rib: every board of the box; then one board alone; Apply
+    # settings makes the worktop again and keeps both
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", TORSION),
+                   pick("Bench box Divider 3"), plugin(approval, "material", {"material": "MDF", "scope": "cabinet"}),
+                   pick("Bench box Front"), plugin(approval, "material", {"material": "White melamine", "scope": "parts"}),
+                   MEASURE, plugin(approval, "rebuild", {"with": "settings"}), MEASURE])
+    first, made, after = materials(results[7], "Bench box "), results[8]["result"], materials(results[9], "Bench box ")
+    assert first["Bench box Front"] == "White melamine" and first["Bench box Top"] == "MDF", first
+    assert set(first.values()) == {"MDF", "White melamine"}, first
+    assert "Bench" in made["applied"], made
+    assert after == first, after
+
+
+def test_material_on_a_solid_worktop_kept_when_made_again(approval):
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop"),
+                   pick("Worktop"), plugin(approval, "material", {"material": "MDF", "scope": "cabinet"}),
+                   MEASURE, pick("Worktop"), reopen(approval, "Worktop"), MEASURE])
+    assert materials(results[5], "Worktop")["Worktop"] == "MDF", materials(results[5], "Worktop")
+    # run again from its piece: the dialog starts at MDF, which it now remembers
+    assert materials(results[8], "Worktop")["Worktop"] == "MDF", materials(results[8], "Worktop")
+
+
+def test_openings_tunnel_through_the_ribs(approval):
+    # Front and sides: each front slot goes on through the cross dividers behind it, the back
+    # stays closed; each side slot through both sides and every divider. The slots' round ends
+    # (22 mm radius) line up: the same axes in each board.
+    def ends(result, axis):
+        """The (across, up) of each slot end's axis, round to the mm, in a model.faces reply."""
+        found = set()
+        for face in result["faces"]:
+            c = face.get("cylinder")
+            if c and abs(c["radius"] - 22) < 0.01 and abs(abs(c["axis"][axis]) - 1) < 1e-6:
+                o = c["origin"]
+                found.add((round(o[1 - axis]), round(o[2])))
+        return found
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "dog_holes": "all", "openings": "fs"}), MEASURE,
+                   faces("Bench box Front"), faces("Bench box Cross divider 1"), faces("Bench box Back"),
+                   faces("Bench box Side L"), faces("Bench box Divider 2")])
+    front, cross, back = ends(results[4], 1), ends(results[5], 1), ends(results[6], 1)
+    assert len(front) == 12 and cross == front and not back, (front, cross, back)
+    side, divider = ends(results[7], 0), ends(results[8], 0)
+    assert len(side) == 6 and divider == side, (side, divider)
+
+
+def test_the_ribs_are_an_egg_crate(approval):
+    # where a cross divider crosses a divider each is notched half way, a board and 0.5 mm wide:
+    # the divider from its bottom edge, the cross divider from its top (box from 738 to 822)
+    def notch(result, axis):
+        """The planes across `axis` (0 x, 1 y) of a board's notches: (position, middle height)."""
+        found = []
+        for face in result["faces"]:
+            n = face.get("plane_normal")
+            if n and abs(abs(n[axis]) - 1) < 1e-6:
+                found.append((round(face["centroid"][axis], 2), round(face["centroid"][2], 1)))
+        return found
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "dog_holes": "all"}),
+                   faces("Bench box Divider 2"), faces("Bench box Cross divider 1")])
+    # cross divider 1 at 408 from the front (y -192), divider 2 at 826 from the left (x -384)
+    divider = [f for f in notch(results[3], 1) if -210 < f[0] < -170]
+    assert sorted(divider) == [(-201.25, 759.0), (-182.75, 759.0)], divider
+    cross = [f for f in notch(results[4], 0) if -400 < f[0] < -360]
+    assert sorted(cross) == [(-393.25, 801.0), (-374.75, 801.0)], cross
+
+
+def test_dog_holes_of_another_size_and_spacing(approval):
+    # 3/4 in holes on a 4 in grid in an inch design: the holes measure 19.05 mm across, their
+    # centres 101.6 mm apart along and across
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {"units": "in", "dog_holes": "all", "dog_d": 0.75, "dog_spacing": 4,
+                                                "front_overhang": 1.5, "thickness": 1.5, "stock_depth": 24,
+                                                "stock_length": 120}),
+                   faces("Worktop")])
+    made, found = results[3]["result"], results[4]["faces"]
+    holes = [f["cylinder"] for f in found if f.get("cylinder")]
+    assert holes and all(abs(h["radius"] - 9.525) < 1e-3 for h in holes), holes[:2]
+    xs = sorted({round(h["origin"][0], 3) for h in holes})
+    ys = sorted({round(h["origin"][1], 3) for h in holes})
+    assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(xs, xs[1:])), xs
+    assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(ys, ys[1:])), ys
+    assert made["dog_holes"] == len(xs) * len(ys), (made["dog_holes"], len(xs), len(ys))

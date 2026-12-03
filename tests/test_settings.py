@@ -14,8 +14,9 @@ def without(step, *keys):
 
 
 def test_settings(approval):
+    # (no material: each part's dialog chooses it since #397)
     kept = ("material", "thickness")
-    results = cli([plugin(approval, "settings", {"material": "MDF", "thickness": 25, "plinth": 100,
+    results = cli([plugin(approval, "settings", {"thickness": 25, "plinth": 100,
                                                  "plinth_type": "legs"}),
                    plugin(approval, "settings", {"units": "in", "thickness": 1}),  # only this changes
                    without(plugin(approval, "cabinet", {"name": "A", "plinth": "yes"}), *kept),
@@ -25,11 +26,12 @@ def test_settings(approval):
                    MEASURE])
     stored = results[1].get("result", results[1])["settings"]
     # 100 is the default; Units is kept for the other sections
-    assert stored == {"material": "MDF", "thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
+    assert stored == {"thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
     box = boxes(results[5])
     material = {b["name"]: b["material"] for b in results[5]["bodies"]}
-    # A from the settings: MDF, 25.4 mm sides, on 100 mm legs (Plinth Yes).
-    assert material["A Side L"] == "MDF", material
+    # A from the settings: 25.4 mm sides, on 100 mm legs (Plinth Yes); its material its own
+    # dialog's default.
+    assert material["A Side L"] == "Birch plywood", material
     assert round(box["A Side L"][3] - box["A Side L"][0], 3) == 25.4 and box["A Side L"][2] == 100, box["A Side L"]
     assert "A Leg 1" in box, box
     # B's dialog in inches gets them in inches: the same boards.
@@ -104,11 +106,11 @@ def test_see_through_boards(approval):
 
 
 def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
-    # Settings: a 120 mm plinth on legs, inset fronts, no back, 2800 x 2070 sheets, a 30 mm
-    # worktop. A takes them (Plinth Yes); W, a wall unit, has Plinth No; W gets the settings'
-    # plinth by Edit (Plinth Yes), and A keeps its own when the settings change.
+    # Settings: a 120 mm plinth on legs, inset fronts, no back, 2800 x 2070 sheets. A takes them
+    # (Plinth Yes); W, a wall unit, has Plinth No; W gets the settings' plinth by Edit (Plinth
+    # Yes), and A keeps its own when the settings change. The worktop's 30 mm is its own (#397).
     results = cli([setting(approval, {"plinth": 120, "plinth_type": "legs", "fronts": "inset", "back": "none",
-                                      "sheet": "2800x2070", "worktop_thickness": 30}),
+                                      "sheet": "2800x2070"}),
                    entry_step(approval, "cabinet", {"name": "A", "doors": 1, "plinth": "yes"}),
                    entry_step(approval, "cabinet", {"name": "W", "plinth": "no", "place": "origin"}),
                    MEASURE,
@@ -116,7 +118,7 @@ def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
                    select("W Side L"), plugin(approval, "edit", {"plinth": "yes"}),
                    select("A Side L"), plugin(approval, "edit", {"plinth": "yes", "shelves": 2}),
                    MEASURE, plugin(approval, "cutlist"),
-                   select("A Top"), plugin(approval, "worktop"), MEASURE])
+                   select("A Top"), plugin(approval, "worktop", {"thickness": 30}), MEASURE])
     box = boxes(results[3])
     assert box["A Side L"][2] == 120 and "A Leg 1" in box and "A Back" not in box, box["A Side L"]
     assert box["A Door"][1] == box["A Side L"][1], (box["A Door"], box["A Side L"])  # inset: flush

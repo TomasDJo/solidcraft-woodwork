@@ -755,6 +755,7 @@ pub fn build(cabinet: &Cabinet) {
                         run: length.clone(),
                         single: false,
                         between: false,
+                        fixed: None,
                     };
                     cabinet.joinery.dado(&joint, &format!("{et}/2"), sb);
                 }

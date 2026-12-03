@@ -839,3 +839,29 @@ fn a_corner_cabinet_is_finger_jointed_where_its_corners_are_open() {
     let right = finger(json!({"corner": "right"}));
     assert!(fingered(&right, "Back", "Side L") && fingered(&right, "Bottom", "Side R"));
 }
+
+#[test]
+fn a_long_count_counts_alike_rows_once() {
+    // under the app's 4096 characters: each row, as before
+    assert_eq!(summed(&["a", "b", "a"]), "a + b + a");
+    // past it (a torsion box's many ribs, #380): each alike row once, times how many
+    let long = "x".repeat(300);
+    let rows: Vec<&str> = (0..20)
+        .map(|i| if i < 14 { long.as_str() } else { "5" })
+        .collect();
+    assert_eq!(summed(&rows), format!("14*({long}) + 6*(5)"));
+}
+
+#[test]
+fn solid_stretches_leave_out_what_is_blocked() {
+    // two openings in a 100 mm run, one past its end, one shorter than a millimetre left over
+    assert_eq!(
+        solid(0.0, 100.0, &[[20.0, 30.0], [60.0, 70.0]]),
+        [[0.0, 20.0], [30.0, 60.0], [70.0, 100.0]]
+    );
+    assert_eq!(
+        solid(10.0, 90.0, &[[80.0, 120.0], [-5.0, 10.5]]),
+        [[10.5, 80.0]]
+    );
+    assert!(solid(0.0, 10.0, &[[0.5, 9.5]]).is_empty());
+}

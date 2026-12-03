@@ -177,6 +177,48 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   - A group's parameter the user wrote with a subtraction of their own (`Top_l1 - 50 mm`) keeps
     its members in the run, and the base lowers them as it lowers any other
     (`Run_A_height - 208 mm`), so they keep following what they followed (#354).
+- **Torsion box options** (#380, `Inside` in `cabinet/mod.rs`): internal keys a worktop's torsion
+  box passes, not dialog fields, off by default (a cabinet without them builds as before). They
+  are internal for now and meant to become Cabinet fields once the dialog has icon and row
+  choices (and the manifest has room), so each works on any cabinet on its own and has its own
+  unit tests (`..._alone_...` in `cabinet/tests.rs`):
+  `_skins` (top and bottom the whole width over the sides, the sides between them, their ends
+  joined into the skins by the carcass's and bottom's method: `Cabinet::between`), `_front` (a
+  `Front` board a panel thick between the sides and skins, as `back: frame`'s `Back`:
+  `Cabinet::frame_board`, joined to all four by the carcass's method; the dividers start behind
+  it, `ein` a panel), `_openings` (none, front, back, sides, both, front_sides, back_sides, all:
+  `Cabinet::tunnels` and `tunnel`: per compartment (front or back) or row between cross
+  dividers (sides) whose slot is longer than high a box and two cylinders through the whole
+  depth or width, cutting only the open outer boards and every cross divider (or both sides and
+  every divider), `_opening_margin` in (mm, 20 by default; the
+  parameter `<Prefix>_opening_margin` while there are slots) from the compartment's sides and
+  the inside top and bottom, a pattern over the next compartments as wide), `_divider_at`
+  (each divider's centre from the left, mm: the parameters `<Prefix>_divider_<k>`; `cell_x` and
+  `cell_w` follow; up to 40 dividers then) and `_cross_at` (each cross divider's centre from the front, mm: `Cross divider <cell>.<n>` in
+  each compartment, the parameters `<Prefix>_cross_<n>`, each end into the side or divider by
+  the inside's method as fixed shelves; evenly spaced, `Joinery::stack_along` one cut and a
+  pattern front to back, dados and single fasteners too, else a joint each). Joints whose run (the clear height) has no room for a row
+  (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
+  board with one on its left goes a quarter along (`between`). Finger joints are refused with a
+  front board or a frame back: their corners are three boards (it, a side, the bottom or top),
+  which each pair's fingers would interleave (`worktop::Torsion::read` says it for a torsion box). A count's parameter past the
+  app's 4096 characters counts alike rows once (`joint::summed`). `_crate` (an egg-crate,
+  `Cabinet::crate_cross` and `notches`): each cross divider one board from side to side
+  (`Cross divider <n>`), its ends into the sides and its edges into the skins by the inside's
+  method; where it crosses a divider a halving notch each, `PLAY` 0.5 mm wider than a board and
+  half the clear height, the divider's from its bottom edge, the cross divider's from its top
+  (one cut a cross divider through every divider, one a divider through every cross divider);
+  no joint there. Fasteners clear of openings (`Cabinet::join`, `Joinery::joint_solid`):
+  a joint near a slot (`reaches`: the fastener's reach into its board and twice its hole, by
+  `Joinery::reach`, past the Opening margin), and every joint of an egg-crate, gets its
+  fasteners placed by number on the solid stretches of its run (`joint::solid`), evenly spaced
+  within each, `joint_edge` in from a long run's ends, none in a stretch under a millimetre:
+  the slots' ranges (`columns_mm`, `rows_mm`) and the crossings (`crossings`) are blocked; a
+  joint with nothing blocked, outside an egg-crate, is as before (`Joint::fixed` None).
+  An egg-crate's evenly spaced ribs join the skins (and the cross dividers the sides) at once
+  (`Cabinet::stacked`, `Joinery::stack_solid`): one cut a stretch, a pattern along it and up the
+  stack. A skin fastener skips the crossings only on the notched side (the bottom of a divider,
+  the top of a cross divider).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face

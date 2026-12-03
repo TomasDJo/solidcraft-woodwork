@@ -410,10 +410,10 @@ fn refusals() {
 #[test]
 fn dog_hole_grid() {
     // 1000 long: centres 70 in at least, 96 apart, centred
-    assert_eq!(grid(0.0, 1000.0, 70.0), Some((9, 116.0)));
-    assert_eq!(grid(0.0, 140.0, 70.0), Some((1, 70.0)));
-    assert_eq!(grid(0.0, 139.0, 70.0), None);
-    assert_eq!(grid(100.0, 300.0, 10.0), Some((2, 152.0)));
+    assert_eq!(grid(0.0, 1000.0, 70.0, 96.0), Some((9, 116.0)));
+    assert_eq!(grid(0.0, 140.0, 70.0, 96.0), Some((1, 70.0)));
+    assert_eq!(grid(0.0, 139.0, 70.0, 96.0), None);
+    assert_eq!(grid(100.0, 300.0, 10.0, 96.0), Some((2, 152.0)));
 }
 
 #[test]
@@ -1261,9 +1261,794 @@ fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
     let params = json!({"name": "Bench top", "left_overhang": 25, "selection": [1], "material": "Oak",
         "thickness": 38, "stock_length": 3000, "stock_depth": 610, "_sheet": [1, 2]});
     let kept = kept(&params);
-    assert_eq!(kept, json!({"name": "Bench top", "left_overhang": 25}));
+    // the material, thickness and stock are its dialog's since #397
+    assert_eq!(
+        kept,
+        json!({"name": "Bench top", "left_overhang": 25, "material": "Oak", "thickness": 38,
+               "stock_length": 3000, "stock_depth": 610})
+    );
     let reply = fields(&kept);
     assert_eq!(reply["left_overhang"]["default"], 25);
     assert_eq!(reply["name"]["default"], "Bench top");
     assert_eq!(reply["name"]["hint"], "Editing Bench top");
+}
+
+/// One cabinet 2420 wide against the wall: with a 640 front overhang the top is 2420 x 1200,
+/// the plan's example, built as a torsion box (#380) of 18 mm boards.
+fn torsion(more: Value) -> (Value, Value) {
+    let mut p = json!({
+        "construction": "torsion", "material": "Birch plywood", "front_overhang": 640,
+        "compartments": 6, "compartments_y": 3,
+        "_cabinet": {"units": "mm", "thickness": 18, "joints": "dowels", "joints_inner": "dowels"},
+    });
+    for (k, v) in more.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    (p, measure(vec![base("A", 0.0, 2420.0, 720.0)]))
+}
+
+#[test]
+fn rib_positions_from_the_frame_inward() {
+    // along: 6 compartments evenly, or with dog holes each rib midway between two rows
+    let along = |n, holes| ribs("Compartments along", 2420.0, 18.0, n, holes);
+    let even = along(6, None).unwrap();
+    assert_eq!(
+        even,
+        [409.333333, 809.666667, 1210.0, 1610.333333, 2010.666667]
+    );
+    let dogs = along(6, Some((106.0, 96.0))).unwrap();
+    assert_eq!(dogs, [442.0, 826.0, 1210.0, 1594.0, 1978.0]);
+    // across the same: 3 compartments on 1200, or with the hole rows from 72
+    let across = |holes| ribs("Compartments across", 1200.0, 18.0, 3, holes);
+    assert_eq!(across(None).unwrap(), [403.0, 797.0]);
+    assert_eq!(across(Some((72.0, 96.0))).unwrap(), [408.0, 792.0]);
+    // refused, naming the way: a cell under three boards, two ribs in one gap
+    assert_eq!(
+        along(40, None).unwrap_err(),
+        "Compartments along: a cell would be under 54 mm; choose fewer than 40"
+    );
+    assert_eq!(
+        ribs("Compartments across", 1200.0, 18.0, 13, Some((72.0, 96.0))).unwrap_err(),
+        "Compartments across: two ribs would share a gap between dog holes; choose fewer than 13"
+    );
+    // every hole in an open cell, 29 mm clear of the ribs' faces
+    for hole in (0..24).map(|i| 106.0 + 96.0 * i as f64) {
+        for &rib in &dogs {
+            assert!(
+                (hole - rib).abs() - 10.0 - 9.0 >= 29.0 - 1e-9,
+                "{hole} {rib}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_torsion_box_is_a_cabinet_where_the_top_would_be() {
+    let (p, m) = torsion(json!({}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    // its own component, the cabinet's commands in it, then back to the worktop's
+    let made = named(&commands, "Worktop box");
+    assert_eq!(made["grounded"], false);
+    named(&commands, "Worktop box Divider 5");
+    // 2 skins, 4 frame boards, 5 ribs along, 2 across in each of the 6 cells (384 apart)
+    assert_eq!(summary["bodies"].as_array().unwrap().len(), 2 + 4 + 5 + 2);
+    assert_eq!(summary["thickness"], 120.0);
+    assert_eq!(summary["construction"], "torsion");
+    assert_eq!(
+        summary["ribs"][0]["along"],
+        json!([409.333333, 809.666667, 1210.0, 1610.333333, 2010.666667])
+    );
+    assert_eq!(summary["ribs"][0]["across"], json!([403.0, 797.0]));
+    // moved last, made with its holes: centred on the piece, its underside on the cabinets
+    let moved = &commands
+        .iter()
+        .find(|c| c.0 == "occurrence.move")
+        .unwrap()
+        .1;
+    assert_eq!(moved["_component"], "Worktop box");
+    assert_eq!(moved["matrix"][0], json!([1.0, 0.0, 0, "1210 mm"]));
+    assert_eq!(moved["matrix"][1], json!([0.0, 1.0, 0, "-600 mm"]));
+    assert_eq!(moved["matrix"][2], json!([0, 0, 1, "720 mm"]));
+    assert!(
+        commands
+            .iter()
+            .rposition(|c| c.0 == "occurrence.move")
+            .unwrap()
+            > commands.iter().rposition(|c| c.0 == "solid.box").unwrap()
+    );
+    // within one run
+    assert!(commands.len() <= LIMIT, "{}", commands.len());
+    // the cabinet takes Woodwork settings' joinery and boards
+    named(&commands, "Worktop box joint Side L Front dowels");
+    assert_eq!(
+        named(&commands, "Worktop_box_thickness")["expression"],
+        "18 mm"
+    );
+}
+
+#[test]
+fn dog_holes_go_through_the_top_skin_between_the_ribs() {
+    let (p, m) = torsion(json!({"dog_holes": "all"}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let hole = named(&commands, "Worktop dog hole");
+    assert_eq!(hole["targets"], json!(["Worktop box Top"]));
+    assert_eq!(hole["height"], "18 mm");
+    // in the box's frame: from its middle, at the top skin's underside
+    assert_eq!(hole["base"], json!(["-1104 mm", "-528 mm", "102 mm"]));
+    assert_eq!(summary["dog_holes"], 288);
+    assert_eq!(
+        summary["ribs"][0]["along"],
+        json!([442.0, 826.0, 1210.0, 1594.0, 1978.0])
+    );
+    assert_eq!(summary["ribs"][0]["across"], json!([408.0, 792.0]));
+    // cut in the box's component, before it is moved
+    let at = |c: &str, n: &str| {
+        commands
+            .iter()
+            .position(|x| x.0 == c && x.1.to_string().contains(n))
+            .unwrap()
+    };
+    assert!(at("component.activate", "Worktop box") < at("solid.cylinder", "Worktop dog hole"));
+    assert!(at("solid.cylinder", "Worktop dog hole") < at("occurrence.move", "Worktop box"));
+}
+
+#[test]
+fn a_cut_out_goes_through_the_top_skin_only() {
+    let (p, m) = torsion(json!({"cutout": "rebated", "cutout_x": 1000, "cutout_y": 600}));
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["targets"], json!(["Worktop box Top"]));
+    assert_eq!(
+        (cut["height"].as_str(), cut["corner"][2].as_str()),
+        (Some("18 mm"), Some("102 mm"))
+    );
+    let rebate = named(&commands, "Worktop rebate");
+    assert_eq!(rebate["corner"][2], "110 mm");
+    // a ledge deeper than the skin
+    let (p, m) = torsion(json!({"cutout": "rebated", "rebate_depth": 20}));
+    assert!(refused(p, &["A"], &m).starts_with("the rebate must be"));
+}
+
+#[test]
+fn a_tool_goes_through_the_box_lined_with_boards() {
+    let mut more: Value = serde_json::from_str(TOOL).unwrap();
+    more["tool_x"] = json!(1200);
+    more["tool_y"] = json!(850);
+    let (p, _) = torsion(more);
+    // the cabinet under it, 900 deep inside, its sides 1200 apart round the tool
+    let mut cabinet = base("A", 0.0, 2420.0, 900.0);
+    cabinet.retain(|b| b["name"] != "A Door");
+    let m = measure(vec![cabinet]);
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let opening = named(&commands, "Worktop box tool opening");
+    assert_eq!(
+        opening["targets"],
+        json!(["Worktop box Top", "Worktop box Bottom"])
+    );
+    assert_eq!(opening["height"], "120 mm");
+    let ribs = named(&commands, "Worktop box tool opening ribs");
+    let cut: Vec<&str> = ribs["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t.as_str())
+        .collect();
+    assert!(
+        cut.contains(&"Worktop box Divider 3") && cut.contains(&"Worktop box Cross divider 2"),
+        "{cut:?}"
+    );
+    // the ribs cut the whole height, in case they reach into the skins
+    assert_eq!(
+        (ribs["corner"][2].as_str(), ribs["height"].as_str()),
+        (Some("0 mm"), Some("120 mm"))
+    );
+    let lining = named(&commands, "Worktop box Tool lining front");
+    assert_eq!(lining["height"], "84 mm");
+    assert!(summary["bodies"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Worktop box Tool lining R")));
+}
+
+#[test]
+fn a_torsion_box_refuses() {
+    let (p, m) = torsion(json!({"box_height": 70}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Box height: at least 76 mm for 18 mm boards"
+    );
+    let (p, m) = torsion(json!({"compartments": 40}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Compartments along: a cell would be under 54 mm; choose fewer than 40"
+    );
+    let (p, m) = torsion(json!({"compartments": 30, "dog_holes": "all"}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Compartments along: two ribs would share a gap between dog holes; choose fewer than 30"
+    );
+    let (p, m) = torsion(json!({"openings": "front", "opening_margin": 40}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: the slots would be under 20 mm high; make it smaller or Box height higher"
+    );
+    let (p, m) = torsion(json!({"openings": "front", "box_height": 600, "opening_margin": 185}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments along fewer"
+    );
+    let (p, m) = torsion(json!({"compartments_y": 30}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Compartments across: a cell would be under 54 mm; choose fewer than 30"
+    );
+    let (p, m) = torsion(json!({"material": "Oak"}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material"
+    );
+    let (p, m) = torsion(json!({"right_overhang": 100}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "a torsion box skin can't be bigger than the sheet (2420 x 1200 mm) yet: make the top smaller, or Solid"
+    );
+    let (p, m) = torsion(json!({"wing": "left"}));
+    assert!(refused(p, &["A"], &m).contains("no side wing"));
+    // a mitred corner
+    let mut p = torsion(json!({"joint": "mitre", "front_overhang": 40})).0;
+    p["_sheet"] = json!([5000, 5000]);
+    assert_eq!(
+        refused(p, &["K", "A", "C"], &kitchen()),
+        "a torsion box needs square ends: choose Corner joint Butt"
+    );
+    let mut p = torsion(json!({})).0;
+    p["_cabinet"]["joints"] = json!("finger");
+    assert!(refused(p, &["A"], &torsion(json!({})).1)
+        .starts_with("a torsion box takes no finger joints yet"));
+    let (p, m) = torsion(json!({"name": "Workbench top with a long name, 38 ch"}));
+    let err = refused(p, &["A"], &m);
+    assert!(
+        err.starts_with("name: at most 36 characters for a torsion box"),
+        "{err}"
+    );
+    let (p, m) = torsion(json!({"dog_holes": "zone", "zone_x": 10, "zone_y": 100}));
+    assert!(refused(p, &["A"], &m)
+        .starts_with("the dog hole zone must be inside the torsion box's frame"));
+    // so many ribs that the box is past one run: the spacing that fits named
+    let (p, m) = torsion(json!({"compartments": 33, "compartments_y": 16}));
+    let err = refused(p, &["A"], &m);
+    assert!(
+        err.starts_with("too many ribs for one run: Compartments along "),
+        "{err}"
+    );
+    // too many joints for one run: the spacing that fits named
+    let mut p = torsion(json!({"compartments": 20, "compartments_y": 16})).0;
+    p["_cabinet"]["joints"] = json!("cam");
+    p["_cabinet"]["joints_inner"] = json!("cam");
+    let err = refused(p, &["A"], &torsion(json!({})).1);
+    assert!(
+        err.starts_with("too many ribs for one run: Compartments along "),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_torsion_box_made_again_keeps_its_parameters() {
+    let (mut p, m) = torsion(json!({}));
+    p["_params"] = json!([
+        {"name": "Worktop_box_width", "value": 2420.0},
+        {"name": "Worktop_box_divider_1", "value": 400.0},
+        {"name": "Other_width", "value": 600.0},
+    ]);
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    // the same value: left as it is; another: changed, not added again
+    assert!(commands.iter().all(|c| c.1["name"] != "Worktop_box_width"));
+    let pitch = named(&commands, "Worktop_box_divider_1");
+    assert_eq!(pitch["expression"], "409.333333 mm");
+    assert!(commands
+        .iter()
+        .any(|c| c.0 == "parameters.change" && c.1["name"] == "Worktop_box_divider_1"));
+}
+
+#[test]
+fn a_torsion_box_board_is_a_piece_of_its_worktop() {
+    for body in [
+        "Worktop box Top",
+        "Worktop box Side L",
+        "Worktop 2 box Divider 3",
+        "Worktop box Cross divider 2.1",
+        "Worktop box Tool lining front",
+    ] {
+        assert!(piece_of(body, "Worktop"), "{body}");
+    }
+    assert!(!piece_of("Worktop box", "Worktop"));
+    assert!(!piece_of("Worktop Top", "Worktop"));
+    assert!(!piece_of("Worktop box Cross divider", "Worktop"));
+    let files = ["worktop/Worktop.json", "worktop/Bench.json"];
+    assert_eq!(file_owner("Worktop box Divider 3", &files), Some(files[0]));
+    assert_eq!(
+        file_owner("Bench 2 box Cross divider 1.4", &files),
+        Some(files[1])
+    );
+    // a worktop made again over its old box is not refused as named like a cabinet
+    let (p, mut m) = torsion(json!({}));
+    m["bodies"]
+        .as_array_mut()
+        .unwrap()
+        .push(body("Worktop box Side L", [0.0; 3], [1.0; 3]));
+    assert!(build(&p, &names(&["A"]), &m).is_ok());
+}
+
+#[test]
+fn a_torsion_box_in_inches() {
+    // the dialog's inch defaults: 4.75 in high, ribs 7.5 in apart; the box's sizes in mm
+    let (mut p, m) = torsion(json!({"units": "in", "box_height": 4.75,
+                                    "front_overhang": 25.196850393700785}));
+    p["thickness"] = json!(1.5);
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(summary["thickness"], 120.65);
+    assert_eq!(summary["ribs"][0]["across"], json!([403.0, 797.0]));
+    assert_eq!(
+        named(&commands, "Worktop_box_height")["expression"],
+        "120.65 mm"
+    );
+}
+
+#[test]
+fn a_remembered_rib_spacing_along_gives_the_compartments() {
+    // a top made before Compartments: 200 mm apart over 2420 is 12 compartments
+    let (mut p, m) = torsion(json!({"rib_spacing_x": 200}));
+    p.as_object_mut().unwrap().remove("compartments");
+    let (_, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(summary["ribs"][0]["along"].as_array().unwrap().len(), 11);
+}
+
+#[test]
+fn a_worktops_stock_and_its_boards_own_materials() {
+    // the stock it was made with, in mm (#397); none saved before
+    assert_eq!(
+        stock(&json!({"stock_length": 3600, "stock_depth": 650})),
+        Some([3600.0, 650.0])
+    );
+    assert_eq!(
+        stock(&json!({"units": "in", "stock_length": 120, "stock_depth": 24})),
+        Some([3048.0, 609.6])
+    );
+    assert_eq!(stock(&json!({"name": "Old"})), None);
+    // the boards given another material than most of them: kept when it is made again
+    let measure = json!({"bodies": [
+        {"name": "W box Top", "material": "Birch plywood"},
+        {"name": "W box Bottom", "material": "Birch plywood"},
+        {"name": "W box Front", "material": "MDF"},
+        {"name": "W box Back", "material": "Default"},
+    ]});
+    let front = vec![("MDF".to_string(), vec!["W box Front".to_string()])];
+    assert_eq!(own_materials(&measure, "Birch plywood"), front);
+    // by what the worktop remembers, not by how many: a one-board worktop changed alone
+    let one = json!({"bodies": [{"name": "W", "material": "MDF"}]});
+    assert_eq!(
+        own_materials(&one, "Oak"),
+        vec![("MDF".to_string(), vec!["W".to_string()])]
+    );
+    // its material changed in the dialog: the old boards are all its old one, nothing kept
+    let all_oak =
+        json!({"bodies": [{"name": "W 1", "material": "Oak"}, {"name": "W 2", "material": "Oak"}]});
+    assert!(own_materials(&all_oak, "Oak").is_empty());
+}
+
+#[test]
+fn every_openings_choice_builds_in_one_run() {
+    for choice in OPENINGS {
+        let (p, m) = torsion(json!({"dog_holes": "all", "openings": choice}));
+        let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+        // the 2420 x 1200 example: 125 to 133 commands, 113 All round
+        assert!(commands.len() <= 133, "{choice}: {}", commands.len());
+        let sent = commands
+            .iter()
+            .find(|c| c.1["name"] == "Worktop_box_opening_margin");
+        assert_eq!(sent.is_some(), choice != "none", "{choice}");
+    }
+    // the cabinet takes the short names spelt out
+    let (p, m) = torsion(json!({"openings": "fs"}));
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Worktop box Side slot 1"));
+    // a margin that would cut the boards through, and side slots too short
+    let (p, m) = torsion(json!({"openings": "all", "opening_margin": 3}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: at least 5 mm, or a slot would cut its boards through to their edges"
+    );
+    let (p, m) = torsion(json!({"openings": "sides", "compartments_y": 16}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: the side slots would be under 20 mm long; make it smaller or Compartments across fewer"
+    );
+}
+
+#[test]
+fn a_remembered_rib_spacing_across_gives_the_compartments_across() {
+    // a top made before Compartments across: 200 mm apart over 1200 is 6 compartments
+    let (mut p, m) = torsion(json!({"rib_spacing_y": 200}));
+    p.as_object_mut().unwrap().remove("compartments_y");
+    let (_, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(summary["ribs"][0]["across"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn dog_holes_of_another_size_and_spacing() {
+    // ribs between rows 128 mm apart: the nearest midway line on that grid, from 100
+    let along = ribs("Compartments along", 2420.0, 18.0, 6, Some((100.0, 128.0))).unwrap();
+    assert_eq!(along, [420.0, 804.0, 1188.0, 1572.0, 1956.0]);
+    for rib in &along {
+        assert_eq!((rib - 100.0 - 64.0) % 128.0, 0.0, "{rib}");
+    }
+    // a 3/4 in hole on a 4 in grid: the cuts and their pattern take them
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 19.05, "dog_spacing": 101.6}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let hole = named(&commands, "Worktop dog hole");
+    assert_eq!(hole["diameter"], "19.05 mm");
+    assert_eq!(
+        named(&commands, "Worktop dog holes")["spacing1"],
+        "101.6 mm"
+    );
+    // every rib midway between two columns of holes: the first column from the box's middle
+    let first = 1210.0
+        + hole["base"][0]
+            .as_str()
+            .unwrap()
+            .trim_end_matches(" mm")
+            .parse::<f64>()
+            .unwrap();
+    for rib in summary["ribs"][0]["along"].as_array().unwrap() {
+        let gaps = (rib.as_f64().unwrap() - first - 50.8) / 101.6;
+        assert!((gaps - gaps.round()).abs() < 1e-6, "{rib}");
+    }
+    // refused: a hole under 5 mm, a spacing under the hole and 10 mm, and one the ribs can't
+    // stand between
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 4}));
+    assert_eq!(refused(p, &["A"], &m), "Dog hole diameter: at least 5 mm");
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 79}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least 80 mm (3 in)"
+    );
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 75, "dog_spacing": 82}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least the diameter and 10 mm (85 mm)"
+    );
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 60, "dog_spacing": 85}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least 88 mm for a torsion box's ribs to stand clear between the rows"
+    );
+    // 3 in in an inch design
+    let mut inch = torsion(
+        json!({"dog_holes": "all", "units": "in", "dog_spacing": 3, "dog_d": 0.75,
+                                  "box_height": 4.75, "front_overhang": 25.196850393700785}),
+    )
+    .0;
+    inch["thickness"] = json!(1.5);
+    assert!(build(&inch, &names(&["A"]), &torsion(json!({})).1).is_ok());
+    // a solid top takes 80 mm, and one made before has 20 on 96
+    let mut solid = torsion(json!({"dog_holes": "all", "dog_spacing": 80})).0;
+    solid["construction"] = json!("solid");
+    solid["material"] = json!("Oak");
+    assert!(build(&solid, &names(&["A"]), &torsion(json!({})).1).is_ok());
+    let (p, m) = torsion(json!({"dog_holes": "all"}));
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(named(&commands, "Worktop dog hole")["diameter"], "20 mm");
+}
+
+/// The value of an app expression (`Worktop_box_width/2 - 9 mm`, `max(2, ceil(...))`) in mm,
+/// the parameters' from their `parameters.add`.
+fn value(expr: &str, params: &std::collections::HashMap<String, String>) -> f64 {
+    struct P<'a> {
+        s: &'a [u8],
+        i: usize,
+        params: &'a std::collections::HashMap<String, String>,
+    }
+    impl P<'_> {
+        fn ws(&mut self) {
+            while self.i < self.s.len() && self.s[self.i] == b' ' {
+                self.i += 1;
+            }
+        }
+        fn sum(&mut self) -> f64 {
+            let mut v = self.product();
+            loop {
+                self.ws();
+                match self.s.get(self.i) {
+                    Some(b'+') => {
+                        self.i += 1;
+                        v += self.product();
+                    }
+                    Some(b'-') => {
+                        self.i += 1;
+                        v -= self.product();
+                    }
+                    _ => return v,
+                }
+            }
+        }
+        fn product(&mut self) -> f64 {
+            let mut v = self.atom();
+            loop {
+                self.ws();
+                match self.s.get(self.i) {
+                    Some(b'*') => {
+                        self.i += 1;
+                        v *= self.atom();
+                    }
+                    Some(b'/') => {
+                        self.i += 1;
+                        v /= self.atom();
+                    }
+                    _ => return v,
+                }
+            }
+        }
+        fn atom(&mut self) -> f64 {
+            self.ws();
+            let c = self.s[self.i];
+            if c == b'-' {
+                self.i += 1;
+                return -self.atom();
+            }
+            if c == b'(' {
+                self.i += 1;
+                let v = self.sum();
+                self.ws();
+                self.i += 1;
+                return v;
+            }
+            let start = self.i;
+            if c.is_ascii_digit() || c == b'.' {
+                while self.i < self.s.len()
+                    && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.')
+                {
+                    self.i += 1;
+                }
+                let v: f64 = std::str::from_utf8(&self.s[start..self.i])
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                self.ws();
+                if self.s[self.i..].starts_with(b"mm") {
+                    self.i += 2;
+                }
+                return v;
+            }
+            while self.i < self.s.len()
+                && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_')
+            {
+                self.i += 1;
+            }
+            let word = std::str::from_utf8(&self.s[start..self.i])
+                .unwrap()
+                .to_string();
+            self.ws();
+            if self.s.get(self.i) == Some(&b'(') {
+                self.i += 1;
+                let mut args = vec![self.sum()];
+                self.ws();
+                while self.s[self.i] == b',' {
+                    self.i += 1;
+                    args.push(self.sum());
+                    self.ws();
+                }
+                self.i += 1;
+                return match word.as_str() {
+                    "max" => args.iter().cloned().fold(f64::MIN, f64::max),
+                    "min" => args.iter().cloned().fold(f64::MAX, f64::min),
+                    "ceil" => args[0].ceil(),
+                    "floor" => args[0].floor(),
+                    _ => panic!("{word}"),
+                };
+            }
+            let e = self
+                .params
+                .get(&word)
+                .unwrap_or_else(|| panic!("no {word}"));
+            value(e, self.params)
+        }
+    }
+    let mut p = P {
+        s: expr.as_bytes(),
+        i: 0,
+        params,
+    };
+    p.sum()
+}
+
+#[test]
+fn fasteners_stay_on_the_ribs_and_clear_of_the_holes_and_slots() {
+    let (p, m) = torsion(json!({"dog_holes": "all", "openings": "all"}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let params: std::collections::HashMap<String, String> = (commands.iter())
+        .filter(|c| c.0.starts_with("parameters."))
+        .map(|c| {
+            (
+                c.1["name"].as_str().unwrap().to_string(),
+                c.1["expression"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let num = |v: &Value| value(v.as_str().unwrap(), &params);
+    let (t, (w, d), high) = (18.0, (2420.0, 1200.0), 120.0);
+    // every fastener hole: its axis from base along axis, as points, and its radius
+    let mut holes: Vec<(String, Vec<[f64; 3]>, f64)> = Vec::new();
+    for (_, a) in commands.iter().filter(|c| c.0 == "solid.cylinder") {
+        let name = a["name"].as_str().unwrap();
+        if !name.contains(" joint ") {
+            continue;
+        }
+        let base = [num(&a["base"][0]), num(&a["base"][1]), num(&a["base"][2])];
+        let axis = [0, 1, 2].map(|i| a["axis"][i].as_f64().unwrap());
+        let (h, r) = (num(&a["height"]), num(&a["diameter"]) / 2.0);
+        // its copies, if a pattern repeats it
+        let pattern = (commands.iter()).find(|c| {
+            c.0 == "solid.pattern.rectangular"
+                && c.1["features"].as_array().unwrap().contains(&json!(name))
+        });
+        let (count, step, dir) = match pattern {
+            Some((_, p)) => (
+                p["count1"]
+                    .as_str()
+                    .map_or_else(|| p["count1"].as_f64().unwrap(), |c| value(c, &params))
+                    as usize,
+                num(&p["spacing1"]),
+                [0, 1, 2].map(|i| p["dir1"][i].as_f64().unwrap()),
+            ),
+            None => (1, 0.0, [0.0; 3]),
+        };
+        for k in 0..count {
+            let at = [0, 1, 2].map(|i| base[i] + dir[i] * step * k as f64);
+            let points = (0..=10)
+                .map(|s| [0, 1, 2].map(|i| at[i] + axis[i] * h * s as f64 / 10.0))
+                .collect();
+            holes.push((name.to_string(), points, r));
+        }
+    }
+    assert!(holes.len() > 40, "{}", holes.len());
+    // the box's frame: x from -1210, y from -600, z from 0
+    let (along, across) = (&summary["ribs"][0]["along"], &summary["ribs"][0]["across"]);
+    let ribs_x: Vec<f64> = along
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap() - w / 2.0)
+        .collect();
+    let ribs_y: Vec<f64> = across
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap() - d / 2.0)
+        .collect();
+    for (name, points, _) in &holes {
+        // a skin's fastener into a rib is on its centreline
+        if name.contains("joint Top Divider") || name.contains("joint Bottom Divider") {
+            assert!(
+                ribs_x.iter().any(|x| (points[0][0] - x).abs() < 1e-6),
+                "{name} {:?}",
+                points[0]
+            );
+        }
+        if name.contains("joint Top Cross divider") || name.contains("joint Bottom Cross divider") {
+            assert!(
+                ribs_y.iter().any(|y| (points[0][1] - y).abs() < 1e-6),
+                "{name} {:?}",
+                points[0]
+            );
+        }
+    }
+    // no hole in a slot: the slots' boxes (front and back through the depth, sides through
+    // the width), from the tunnels' cuts
+    let slots: Vec<([f64; 3], [f64; 3])> = (commands.iter())
+        .filter(|c| c.0 == "solid.box" && c.1["name"].as_str().unwrap().contains("lot "))
+        .flat_map(|(_, a)| {
+            let lo = [
+                num(&a["corner"][0]),
+                num(&a["corner"][1]),
+                num(&a["corner"][2]),
+            ];
+            let size = [num(&a["length"]), num(&a["width"]), num(&a["height"])];
+            let h = size[2];
+            // the slot with its round ends, as a box that long; its copies
+            let name = a["name"].as_str().unwrap().to_string();
+            let pattern = (commands.iter())
+                .find(|c| {
+                    c.0 == "solid.pattern.rectangular"
+                        && c.1["features"].as_array().unwrap().contains(&json!(name))
+                })
+                .map(|(_, p)| {
+                    (
+                        p["count1"].as_u64().unwrap() as usize,
+                        num(&p["spacing1"]),
+                        [0, 1, 2].map(|i| p["dir1"][i].as_f64().unwrap()),
+                    )
+                });
+            let (count, step, dir) = pattern.unwrap_or((1, 0.0, [0.0; 3]));
+            let along = if size[0] < size[1] { 0 } else { 1 };
+            (0..count)
+                .map(move |k| {
+                    let mut a = [0, 1, 2].map(|i| lo[i] + dir[i] * step * k as f64);
+                    let mut b = [0, 1, 2].map(|i| a[i] + size[i]);
+                    a[along] -= h / 2.0;
+                    b[along] += h / 2.0;
+                    (a, b)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(!slots.is_empty());
+    for (name, points, r) in &holes {
+        for (a, b) in &slots {
+            let inside = points
+                .iter()
+                .any(|p| (0..3).all(|i| p[i] > a[i] - r + 1e-6 && p[i] < b[i] + r - 1e-6));
+            assert!(!inside, "{name} meets a slot {a:?} {b:?}");
+        }
+    }
+    // no hole meets a dog hole (through the top skin, 20 mm on the 96 mm grid)
+    let dog = named(&commands, "Worktop dog hole");
+    let (x0, y0) = (num(&dog["base"][0]), num(&dog["base"][1]));
+    for (name, points, r) in &holes {
+        for p in points.iter().filter(|p| p[2] > high - t - 1e-6) {
+            let (dx, dy) = ((p[0] - x0).rem_euclid(96.0), (p[1] - y0).rem_euclid(96.0));
+            let (dx, dy) = (dx.min(96.0 - dx), dy.min(96.0 - dy));
+            assert!(
+                (dx * dx + dy * dy).sqrt() > 10.0 + r,
+                "{name} meets a dog hole at {p:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_joinery_fits_the_example_in_one_run() {
+    // the default 2420 x 1200 top with dog holes, every Openings choice, every method: the
+    // egg-crate's alike rib joints are one cut a stretch and patterns (screws: 191 at most)
+    for method in [
+        "dowels",
+        "screws",
+        "confirmat",
+        "pocket",
+        "cam",
+        "biscuit",
+        "dado",
+    ] {
+        for choice in OPENINGS {
+            let (mut p, m) = torsion(json!({"dog_holes": "all", "openings": choice}));
+            p["_cabinet"]["joints"] = json!(method);
+            p["_cabinet"]["joints_inner"] = json!(method);
+            let built = build(&p, &names(&["A"]), &m);
+            assert!(built.is_ok(), "{method} {choice}: {:?}", built.err());
+        }
+    }
+}
+
+#[test]
+fn a_torsion_box_never_takes_another_cabinets_parameters() {
+    // `Bench-box`'s parameters are `Bench_box_...`, as the box `Bench box` would have
+    let (p, mut m) = torsion(json!({"name": "Bench"}));
+    m["bodies"].as_array_mut().unwrap().push(body(
+        "Bench-box Side L",
+        [5000.0, 0.0, 0.0],
+        [5018.0, 1.0, 1.0],
+    ));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "name: the torsion box `Bench box` would share its sizes' parameters with the cabinet `Bench-box`; choose another name"
+    );
+    // its own box, made again, is no other cabinet
+    let (p, mut m) = torsion(json!({"name": "Bench"}));
+    m["bodies"].as_array_mut().unwrap().push(body(
+        "Bench box Side L",
+        [5000.0, 0.0, 0.0],
+        [5018.0, 1.0, 1.0],
+    ));
+    assert!(build(&p, &names(&["A"]), &m).is_ok());
 }
