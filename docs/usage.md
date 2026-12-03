@@ -969,6 +969,32 @@ between the two is a change and is applied. It reads them from the cabinet's par
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
 number, so one written by hand in another way is read as a fixed width.
 
+### Remove
+
+**Build again: Remove picked** takes away the one thing you pick, and updates what referred to it
+so the rest of the design still builds. Pick one board:
+
+- **A drawer** (its front, a side or the bottom): that drawer goes, as Drawers' Remove; the ones
+  above move down.
+- **A door**: the cabinet's doors go (Doors 0, or None on a corner cabinet).
+- **A shelf** or **a divider**: one fewer; the rest are spaced again.
+- **An end panel** or **a filler**: that panel goes, and Edit does not make it again.
+- **Any other board of a cabinet** (a side, the top, bottom, back, a rail, the plinth): the whole
+  cabinet goes with its panels, doors and drawers. Its neighbours lose their connector bolt holes
+  into it, a cabinet held to it stays where it is (grounded), its parameters go when nothing else
+  uses them (a matched run another cabinet follows stays), and each base and worktop it stood
+  under is built again without it.
+- **A piece of a worktop** (a torsion box's board too): the worktop goes, its tool opening is
+  closed in the cabinet's top, and a base that keeps the overall height gives its cabinets the
+  worktop's thickness back.
+- **A board, block, caster or foot of a base**: the base goes; its cabinets go down to the floor
+  with their own height back, and their worktops follow.
+- **A kick board**: only the base's kick boards go (the base is built again with Kick No).
+
+Refused, with nothing changed: a worktop or base that stands on that cabinet alone ("`Top` stands
+only on `A`: remove the worktop first"), and one that cannot be built again without it (the
+message says why). A drawing's sheet of a removed cabinet stays until Drawing runs again.
+
 ## Panel
 
 ![Panel: an end panel on the right, a filler with its return on the left.](images/panel.png)

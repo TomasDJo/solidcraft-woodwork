@@ -1825,3 +1825,113 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+/// A fake app for Remove: cabinets A and B (B held to A, with bolt holes into A) and the worktop
+/// Top over `top_on`; the commands asked, with their arguments.
+fn removing(pick: &str, top_on: Value) -> (Result<Value, String>, Vec<Value>) {
+    let mut asked = Vec::new();
+    let at = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+    let occurrence = json!([{"id": 1, "parent": 0, "transform": at, "grounded": true}]);
+    let mut run = |command: &str, args: Value| {
+        asked.push(json!([command, args]));
+        Ok(match command {
+            "inspect.measure" => json!({"bodies": [{"name": "A Side L"}, {"name": "A Shelf 1"},
+                {"name": "B Side L"}, {"name": "Top"}]}),
+            "component.list" => json!({"active": 0, "components": [
+                {"name": "A", "features": ["A Side L"], "occurrences": occurrence},
+                {"name": "B", "features": ["B Side L connector hole 1 to A Side R", "B Side L"],
+                 "occurrences": occurrence},
+                {"name": "Top", "features": ["Top"], "occurrences": occurrence}]}),
+            "component.metadata" => match args["component"].as_str() {
+                Some("Top") => {
+                    json!({"metadata": {edit::KEY: {"entry": "worktop", "cabinets": top_on}}})
+                }
+                Some("B") => {
+                    json!({"metadata": {edit::KEY: {"entry": "cabinet", "link": {"to": "A", "place": "right"}}}})
+                }
+                _ => {
+                    json!({"metadata": {edit::KEY: {"entry": "cabinet", "params": {"name": "A", "shelves": 2}}}})
+                }
+            },
+            "parameters.list" => {
+                json!({"parameters": [{"name": "A_width", "source": "user", "used_by": []}]})
+            }
+            _ => json!({}),
+        })
+    };
+    let params = json!({"with": "remove", "selection": [pick]});
+    (execute("rebuild", &params, &mut run), asked)
+}
+
+#[test]
+fn remove_refuses_a_worktop_left_on_nothing_before_it_deletes_anything() {
+    let (result, asked) = removing("A Side L", json!(["A"]));
+    assert_eq!(
+        result.unwrap_err(),
+        "`Top` stands only on `A`: remove the worktop first"
+    );
+    assert!(!asked
+        .iter()
+        .any(|a| a[0] == "component.delete" || a[0] == "timeline.delete"));
+}
+
+#[test]
+fn remove_takes_a_cabinet_and_what_referred_to_it() {
+    // Top over B only: not built again
+    let (result, asked) = removing("A Side L", json!(["B"]));
+    let summary = result.unwrap();
+    assert_eq!(summary["removed"], "A");
+    let args = |name: &str| -> Vec<Value> {
+        (asked.iter())
+            .filter(|a| a[0] == name)
+            .map(|a| a[1].clone())
+            .collect()
+    };
+    // B's bolt holes into A, then A, its unused parameter, B grounded and its note cleared
+    assert_eq!(
+        args("timeline.delete"),
+        [json!({"features": ["B Side L connector hole 1 to A Side R"]})]
+    );
+    assert_eq!(args("component.delete"), [json!({"component": "A"})]);
+    assert_eq!(args("parameters.delete"), [json!({"name": "A_width"})]);
+    assert!(args("occurrence.ground").contains(&json!({"occurrence": "B:1", "grounded": true})));
+    let noted = args("component.metadata.set");
+    assert_eq!(noted[0]["values"][edit::KEY]["link"], Value::Null);
+}
+
+#[test]
+fn remove_takes_one_shelf_by_an_edit_of_the_count() {
+    let (_, asked) = removing("A Shelf 1", json!(["B"]));
+    // no component deleted outright: an Edit of A with one shelf fewer
+    assert!(!asked
+        .iter()
+        .any(|a| a[0] == "component.delete" && a[1]["component"] != "A"));
+    assert!(!asked.iter().any(|a| a[0] == "timeline.delete"));
+    // the Edit read A's own file
+    assert!(asked
+        .iter()
+        .any(|a| a[0] == "_get_blob" && a[1]["name"] == edit::blob("A")));
+}
+
+#[test]
+fn remove_says_what_to_pick() {
+    let mut run = |_: &str, _: Value| Ok(json!({}));
+    let err = execute("rebuild", &json!({"with": "remove"}), &mut run).unwrap_err();
+    assert!(err.starts_with("pick a board of what to remove"), "{err}");
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "inspect.measure" => json!({"bodies": [{"name": "Body 1"}]}),
+            _ => json!({}),
+        })
+    };
+    let err = execute(
+        "rebuild",
+        &json!({"with": "remove", "selection": ["Body 1"]}),
+        &mut run,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        "`Body 1` is not part of a cabinet, a worktop or a base"
+    );
+}
