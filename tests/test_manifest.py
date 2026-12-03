@@ -80,7 +80,7 @@ def test_choices_have_titles(approval):
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape", "under") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("units", "shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
@@ -106,7 +106,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 79, choices
+    assert choices == 82, choices
     # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -123,7 +123,7 @@ def test_choices_have_titles(approval):
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
     assert manifest["runtime"]["ribbon_groups"] == [
         {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
-    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list and worktop", "Display"]
+    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
     # Settings only store values, so their dialogs have no Preview box: a job has none. Display
@@ -202,3 +202,25 @@ def test_fuel_covers_apply_settings_on_a_bench(approval):
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     fuel = manifest["runtime"]["limits"]["fuel"]
     assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel
+
+
+def test_a_torsion_box_shows_nothing_it_refuses(approval):
+    """With Construction Torsion box the Worktop dialog hides what a torsion box refuses or
+    ignores (a side wing, the corner joint's mitre, a solid top's thickness, worktop stock), the
+    torsion box's fields hide for Solid, and Material starts at Birch plywood (#380)."""
+    from build import holds
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    fields = next(e for e in manifest["runtime"]["entries"] if e["name"] == "worktop")["input_schema"]["properties"]
+    shown = lambda key, values: holds(fields[key].get(WHEN, {"all": []}), values)
+    torsion = {"construction": "torsion", "layout": "runs", "material": "Oak", "wing": "none"}
+    for key in ("joint", "thickness", "stock_depth", "stock_length", "wing"):
+        assert not shown(key, torsion), key
+    # Side wing hidden matches nothing: its length and support hide with it
+    for key in ("wing_length", "wing_support"):
+        assert not shown(key, {**torsion, "wing": None}), key
+    solid = {**torsion, "construction": "solid"}
+    for key in ("box_height", "compartments", "compartments_y", "openings", "opening_margin"):
+        assert shown(key, torsion) and not shown(key, solid), key
+    rule = fields["material"]["x-solidcraft-defaults"][0]
+    assert holds(rule["when"], torsion) and rule["value"] == "Birch plywood"
+    assert not holds(rule["when"], solid) and fields["material"]["default"] == "Oak"

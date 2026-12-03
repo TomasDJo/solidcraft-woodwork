@@ -159,6 +159,15 @@ SHOTS = [
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
       lambda: run("cabinet", {"drawers": 3, "plinth": 100, "handles": "pull"})],
      [*cam([0, 0, 420], 1400, yaw=-1.2), "--section", "YZ"]),
+    ("drawer-stack", "A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.",
+     [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
+      lambda: run("cabinet", {"shelves": 0, "plinth": 100, "handles": "pull"}),
+      *[step for picked, change in (("Cabinet Side L", {"action": "top", "front": 240}),
+                                    ("Cabinet Side L", {"action": "top", "front": 140}),
+                                    ("Cabinet Drawer 2 Front", {"action": "below", "front": 160, "kind": "sled"}))
+        for step in (pick(picked), lambda change=change: run("drawers", change))],
+      drive("Cabinet Drawer 2 slide", 250)],
+     ONE),
     ("back-rabbet", "A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.",
      [lambda: run("settings", {"back": "rabbet", "back_thickness": 9}),
       lambda: run("cabinet", {"shelves": 1, "top": "full", "plinth": 100})],
@@ -279,6 +288,13 @@ SHOTS = [
                               "zone_y": 100, "zone_length": 800, "zone_width": 400, "cutout": "rebated",
                               "cutout_length": 300, "cutout_width": 200, "cutout_x": 1400, "cutout_y": 300})],
      cam([0, 0, 450], 3200, pitch=0.5)),
+    ("torsion-box", "A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a "
+                    "slot into each cell in the front.",
+     [lambda: run("cabinet", {"name": "A", "width": 1200, "doors": 2}), pick("A Top"),
+      lambda: run("worktop", {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610,
+                              "right_overhang": 610, "front_overhang": 320, "back_overhang": 320,
+                              "construction": "torsion", "dog_holes": "all", "openings": "front"})],
+     cam([0, 0, 450], 3600, pitch=0.5)),
 ]
 
 

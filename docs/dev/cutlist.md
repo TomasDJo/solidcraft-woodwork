@@ -6,8 +6,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own
   component (a sketch drawn at an angle) is measured by its smallest enclosing box, its
-  thickness across its largest flat faces (`cutlist::extents`). The mesh is asked at a chord
-  tolerance of 5 mm: `extents` and `open_corner` read only the board's outer corners, exact at
+  thickness across its largest flat faces (`cutlist::extents`). A worktop's torsion box's board
+  (`worktop::box_board`, #380) stands square, turned by quarter turns, so it goes by its box
+  whatever its dog holes or slots take out (its top skin's mesh is over the app's 16384
+  triangles). The mesh is asked at a chord tolerance of 5 mm: `extents` and `open_corner` read only the board's outer corners, exact at
   any tolerance on flat faces, and a drilled board's holes then take few triangles. A mesh still
   over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
   the whole run (measured on 0.51.2 and 0.53.0), so the box fallback cannot rescue it: a board

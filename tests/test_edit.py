@@ -181,3 +181,4 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     assert results[4]["result"]["name"] == "B" and "right of A" in results[4]["result"].get("placed", ""), results[4]
     tops = [c["name"] for c in results[5]["components"] if c["name"] in ("A", "B", "Cabinet")]
     assert sorted(tops) == ["A", "B"], tops
+
