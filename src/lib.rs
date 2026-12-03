@@ -1119,6 +1119,10 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
         Ok(reply)
     };
     let run: Run = &mut run;
+    // Remove (#406): the entry's `remove` choice
+    if remove_field(entry).is_some_and(|f| params[f] == "remove") {
+        return remove(entry, params, run);
+    }
     // Cabinet's Mode Edit picked is Edit (one dialog for a new cabinet and a change to one);
     // Auto goes by what is picked (`select::auto`, as the dialog hook does).
     let mut params = params.clone();
@@ -2686,14 +2690,24 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         // Apply settings (a job, 0.48): the cabinets picked in its field, or every one when it
         // is empty (not the design's selection, which a script may have left), built again with
         // the settings or as each was made, with progress per cabinet and no 30 s limit.
-        // Remove (Apply settings' Build again Remove picked: no room in the manifest for an entry)
-        "rebuild" if params["with"] == "remove" => remove(params, run),
         "rebuild" => {
             let stored = run("storage.get", json!({}))?;
             let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
             apply(params, &stored, all, params["with"] != "made", run)
         }
         _ => Err(format!("unknown entry `{entry}`")),
+    }
+}
+
+/// The field whose `remove` choice makes an entry's run a Remove (#406): Cabinet's Mode,
+/// Panel's Kind, Worktop's Layout, Base's Under the frame. None for the other entries.
+pub fn remove_field(entry: &str) -> Option<&'static str> {
+    match entry {
+        "cabinet" => Some("mode"),
+        "panel" => Some("kind"),
+        "worktop" => Some("layout"),
+        "base" => Some("under"),
+        _ => None,
     }
 }
 
@@ -2704,27 +2718,29 @@ enum Owner {
     Base(String),
 }
 
-/// Remove: the picked part of a cabinet (`remove::part`), or the whole cabinet, worktop or base
-/// it belongs to, and what referred to it updated so the rest still builds (`docs/usage.md`).
-fn remove(params: &Value, run: Run) -> Result<Value, String> {
+/// Remove (#406) from the entry `entry`: its one picked board's part (`remove::part`), or the
+/// whole cabinet, worktop or base it belongs to, and what referred to it updated so the rest
+/// still builds (`docs/usage.md`). Each entry removes its own kind.
+fn remove(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
     let design = run(
         "document.inspect",
         json!({"bodies": false, "timeline": false}),
     )?;
+    let what = match entry {
+        "panel" => "an end panel or filler",
+        "worktop" => "a piece of the worktop",
+        "base" => "a board of the base",
+        _ => "a board of the cabinet, or the part of it",
+    };
     let body = match select::picked(params, &design).as_slice() {
         [one] => one.clone(),
-        [] => {
-            return Err(
-                "pick a board of what to remove: a cabinet or a part of one, a worktop or a base"
-                    .into(),
-            )
-        }
-        _ => return Err("Remove takes one pick: a board of one cabinet, worktop or base".into()),
+        [] => return Err(format!("pick {what} to remove")),
+        _ => return Err(format!("Remove takes one pick: {what}")),
     };
     let names = body_names(run)?;
     let tree = run("component.list", json!({}))?;
-    let components: Vec<String> = (tree["components"].as_array().into_iter().flatten())
-        .filter_map(|c| c["name"].as_str().map(String::from))
+    let all: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
         .collect();
     let entry_of = |c: &str, run: Run| -> Result<String, String> {
         let about = run("component.metadata", json!({"component": c}))?;
@@ -2733,18 +2749,16 @@ fn remove(params: &Value, run: Run) -> Result<Value, String> {
             .unwrap_or_default()
             .to_string())
     };
-    // a worktop's piece first: its torsion box's boards read as a cabinet's (#380)
-    let all: Vec<&str> = components.iter().map(String::as_str).collect();
+    // a cabinet first; a worktop's piece before a cabinet's that is no box or corner cabinet (a
+    // torsion box's boards read as a cabinet's, #380)
     let mut owner = None;
-    let cabinet = select::owner(&names, &body).map(String::from);
-    let own = match &cabinet {
-        Some(c) if all.contains(&c.as_str()) => {
-            let entry = entry_of(c, run)?;
-            matches!(entry.as_str(), "cabinet" | "corner").then_some((c.clone(), entry))
+    if let Some(c) = select::owner(&names, &body).filter(|c| all.contains(c)) {
+        let kind = entry_of(c, run)?;
+        if matches!(kind.as_str(), "cabinet" | "corner") {
+            owner = Some(Owner::Cabinet(c.to_string(), kind));
         }
-        _ => None,
-    };
-    if own.is_none() {
+    }
+    if owner.is_none() {
         for top in worktop::owners(&body, &all) {
             if entry_of(top, run)? == "worktop" {
                 owner = Some(Owner::Worktop(top.to_string()));
@@ -2752,7 +2766,7 @@ fn remove(params: &Value, run: Run) -> Result<Value, String> {
             }
         }
     }
-    if owner.is_none() && own.is_none() {
+    if owner.is_none() {
         for c in &all {
             if base::owner(&body, &[base::file(c).as_str()]).is_some()
                 && entry_of(c, run)? == "base"
@@ -2762,21 +2776,18 @@ fn remove(params: &Value, run: Run) -> Result<Value, String> {
             }
         }
     }
-    let owner = match (owner, own) {
-        (Some(o), _) => o,
-        (None, Some((c, entry))) => Owner::Cabinet(c, entry),
-        _ => {
-            return Err(format!(
-                "`{body}` is not part of a cabinet, a worktop or a base"
-            ))
-        }
-    };
-    let mut summary = match owner {
-        Owner::Cabinet(c, entry) => match remove::part(&body, &c) {
-            Some(part) => remove_part(&body, &c, &entry, part, &design, &tree, run)?,
+    let wrong = || format!("`{body}` is not {what}: pick {what} to remove");
+    let mut summary = match (entry, owner) {
+        ("panel", Some(Owner::Cabinet(c, _))) => match remove::part(&body, &c) {
+            Some(remove::Part::Panel(part)) => remove_panel(&c, &part, &tree, run)?,
+            _ => return Err(wrong()),
+        },
+        ("cabinet", Some(Owner::Cabinet(c, kind))) => match remove::part(&body, &c) {
+            Some(remove::Part::Panel(part)) => remove_panel(&c, &part, &tree, run)?,
+            Some(part) => remove_part(&body, &c, &kind, part, &design, run)?,
             None => remove_cabinet(&c, &tree, run)?,
         },
-        Owner::Base(b) if remove::kick(&body, &b) => {
+        ("base", Some(Owner::Base(b))) if remove::kick(&body, &b) => {
             // only its kick boards: the base made again without them
             let about = run("component.metadata", json!({"component": b}))?;
             let mut again = about["metadata"][edit::KEY]["params"].clone();
@@ -2787,8 +2798,9 @@ fn remove(params: &Value, run: Run) -> Result<Value, String> {
             execute("base", &again, run)?;
             json!({"removed": format!("{b} kick boards"), "rebuilt": [b]})
         }
-        Owner::Base(b) => remove_base(&b, &tree, run)?,
-        Owner::Worktop(w) => remove_worktop(&w, &tree, run)?,
+        ("base", Some(Owner::Base(b))) => remove_base(&b, &tree, run)?,
+        ("worktop", Some(Owner::Worktop(w))) => remove_worktop(&w, &tree, run)?,
+        _ => return Err(wrong()),
     };
     let removed = summary["removed"].as_str().unwrap_or_default().to_string();
     let rebuilt: Vec<&str> = (summary["rebuilt"].as_array().into_iter().flatten())
@@ -2798,72 +2810,91 @@ fn remove(params: &Value, run: Run) -> Result<Value, String> {
     if !rebuilt.is_empty() {
         message += &format!("; built again: {}", rebuilt.join(", "));
     }
+    if let Some(left) = summary["left"].as_str() {
+        message += &format!("; {left}");
+    }
     summary["message"] = json!(message);
     run("select.clear", json!({}))?;
     Ok(summary)
 }
 
 /// A drawer (the drawer builder's Remove), the doors, a shelf or a divider (an Edit of that
-/// count), or an end panel or filler (its features, and the cabinet forgets it).
+/// count).
 fn remove_part(
     body: &str,
     cabinet: &str,
     entry: &str,
     part: remove::Part,
     design: &Value,
-    tree: &Value,
     run: Run,
 ) -> Result<Value, String> {
     let pick = json!([{"type": "body", "name": body}]);
     let about = run("component.metadata", json!({"component": cabinet}))?;
-    let ours = &about["metadata"][edit::KEY];
-    let (_, now) = edit::merge(ours, &json!({}), design)?;
+    let (_, now) = edit::merge(&about["metadata"][edit::KEY], &json!({}), design)?;
     let count = |key: &str| (now[key].as_f64().unwrap_or(1.0) - 1.0).max(0.0);
-    let (what, change) = match part {
+    let (what, mut params) = match part {
         remove::Part::Drawer => {
             let params =
                 json!({"selection": pick, "action": "remove", "front": 140, "kind": "box"});
             execute("drawers", &params, run)?;
             return Ok(json!({"removed": body, "rebuilt": [cabinet]}));
         }
-        remove::Part::Panel(part) => {
-            let features: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
-                .filter(|c| c["name"] == cabinet)
-                .flat_map(|c| c["features"].as_array().into_iter().flatten())
-                .filter_map(Value::as_str)
-                .collect();
-            let gone = remove::panel_features(&features, cabinet, &part);
-            run("timeline.delete", json!({"features": gone}))?;
-            let mut ours = ours.clone();
-            let board = format!("{cabinet} {part}");
-            if let Some(panels) = ours["panels"].as_array_mut() {
-                panels.retain(|p| panel::body(cabinet, p) != board);
-            }
-            run(
-                "component.metadata.set",
-                json!({"component": cabinet, "values": { edit::KEY: ours }}),
-            )?;
-            return Ok(json!({"removed": board, "rebuilt": []}));
-        }
         remove::Part::Doors if entry == "corner" => ("doors", json!({"corner_doors": "none"})),
         remove::Part::Doors => ("doors", json!({"doors": 0})),
         remove::Part::Shelf => ("a shelf", json!({"shelves": count("shelves")})),
         remove::Part::Divider => ("a divider", json!({"dividers": count("dividers")})),
+        remove::Part::Panel(_) => return Err("a panel goes by Panel's Remove".into()),
     };
-    let mut params = change;
     params["mode"] = json!("edit");
     params["selection"] = pick;
     execute("cabinet", &params, run)?;
     Ok(json!({"removed": format!("{what} of {cabinet}"), "rebuilt": [cabinet]}))
 }
 
-/// The worktops and bases (by `entry`) and the cabinets each remembers.
+/// An end panel or filler (`part`, `End panel L`): its features, and the cabinet forgets it,
+/// so Edit does not make it again.
+fn remove_panel(cabinet: &str, part: &str, tree: &Value, run: Run) -> Result<Value, String> {
+    let features: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter(|c| c["name"] == cabinet)
+        .flat_map(|c| c["features"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    let gone = remove::panel_features(&features, cabinet, part);
+    if !gone.is_empty() {
+        run("timeline.delete", json!({"features": gone}))?;
+    }
+    let about = run("component.metadata", json!({"component": cabinet}))?;
+    let mut ours = about["metadata"][edit::KEY].clone();
+    let board = format!("{cabinet} {part}");
+    if let Some(panels) = ours["panels"].as_array_mut() {
+        panels.retain(|p| panel::body(cabinet, p) != board);
+    }
+    run(
+        "component.metadata.set",
+        json!({"component": cabinet, "values": { edit::KEY: ours }}),
+    )?;
+    Ok(json!({"removed": board, "rebuilt": []}))
+}
+
+/// The worktops or bases (`entry`) in the design and the cabinets each remembers: the
+/// components with a saved dialog file of that kind (`worktop/`, `base/`), so only they are read.
 fn holders(tree: &Value, entry: &str, run: Run) -> Result<Vec<(String, Vec<String>)>, String> {
+    let stored = run("storage.get", json!({}))?;
+    let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .collect();
     let mut found = Vec::new();
     for c in tree["components"].as_array().into_iter().flatten() {
         let Some(name) = c["name"].as_str() else {
             continue;
         };
+        let file = match entry {
+            "base" => base::file(name),
+            _ => worktop::file(name),
+        };
+        if !files.contains(&file.as_str()) {
+            continue;
+        }
         let about = run("component.metadata", json!({"component": name}))?;
         let ours = &about["metadata"][edit::KEY];
         if ours["entry"] == entry {
@@ -2887,9 +2918,9 @@ fn delete_component(name: &str, tree: &Value, run: Run) -> Result<(), String> {
     if !inside {
         run("component.activate", json!({"component": tree["active"]}))?;
     }
-    let now = run("component.list", json!({}))?;
-    let others: Vec<&str> = (now["components"].as_array().into_iter().flatten())
+    let others: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
         .filter_map(|c| c["name"].as_str())
+        .filter(|c| *c != name && !c.starts_with(&format!("{name} ")))
         .collect();
     let list = run("parameters.list", json!({}))?;
     for p in remove::unused(&list, name, &others) {
@@ -2898,26 +2929,16 @@ fn delete_component(name: &str, tree: &Value, run: Run) -> Result<(), String> {
     Ok(())
 }
 
-/// Builds the worktop or base (`entry`) `name` again by its name over the cabinets it
-/// remembers, as Base and Apply settings do, in the component it is in (it is made in the
-/// active one), and back to where the user was.
-fn remake(entry: &str, name: &str, without: &str, run: Run) -> Result<(), String> {
-    let again = match entry {
-        "base" => {
-            let about = run("component.metadata", json!({"component": name}))?;
-            let mut again = about["metadata"][edit::KEY]["params"].clone();
-            again["name"] = json!(name);
-            again["selection"] = json!([]);
-            again
-        }
-        _ => json!({"name": name, "_remake": true, "selection": []}),
-    };
+/// Builds the worktop `name` again by its name over the cabinets it remembers, as Base does, in
+/// the component it is in.
+fn remake_worktop(name: &str, without: &str, run: Run) -> Result<(), String> {
     let tree = run("component.list", json!({}))?;
     let (parent, _, _) = edit::placement(&tree, name)?;
     run("component.activate", json!({"component": parent}))?;
     run("select.clear", json!({}))?;
-    execute(entry, &again, run).map_err(|e| {
-        format!("`{name}` cannot be built again without `{without}`: {e}; remove the {entry} first")
+    let again = json!({"name": name, "_remake": true, "selection": []});
+    execute("worktop", &again, run).map_err(|e| {
+        format!("`{name}` cannot be built again without `{without}`: {e}; remove the worktop first")
     })?;
     run("component.activate", json!({"component": tree["active"]}))?;
     Ok(())
@@ -2925,7 +2946,10 @@ fn remake(entry: &str, name: &str, without: &str, run: Run) -> Result<(), String
 
 /// A whole cabinet: refused when a worktop or base stands on it alone; else its connector bolts
 /// out of its neighbours, its component and parameters deleted, the cabinets held to it grounded
-/// where they stand, and its bases and worktops built again without it.
+/// where they stand, and it is taken out of the worktops and bases that remember it. Cabinet is
+/// no job (256 commands), so they are not built again here: the reply says what does it.
+// ponytail: a worktop or base keeps its old shape until Worktop or Apply settings runs; a job
+// entry for Remove would build them here, but the manifest has no room for one.
 fn remove_cabinet(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     let live: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
         .filter_map(|c| c["name"].as_str())
@@ -2959,42 +2983,60 @@ fn remove_cabinet(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     if !bolts.is_empty() {
         run("timeline.delete", json!({"features": bolts}))?;
     }
-    // the cabinets that note a link to it: its joints go with it
-    let mut held = Vec::new();
-    for c in &live {
-        if *c == name {
-            continue;
-        }
-        let about = run("component.metadata", json!({"component": c}))?;
-        if about["metadata"][edit::KEY]["link"]["to"] == name {
-            held.push((c.to_string(), about));
-        }
-    }
+    // the cabinets held to it: their links go with it
+    let held = edit::hanging(tree, &run("joint.list", json!({}))?, name);
     delete_component(name, tree, run)?;
-    for (c, about) in held {
+    for c in held {
+        let about = run("component.metadata", json!({"component": c}))?;
         let mut ours = about["metadata"][edit::KEY].clone();
-        ours["link"] = Value::Null;
-        run(
-            "component.metadata.set",
-            json!({"component": c, "values": { edit::KEY: ours }}),
-        )?;
+        if ours["link"]["to"] == name {
+            ours["link"] = Value::Null;
+            run(
+                "component.metadata.set",
+                json!({"component": c, "values": { edit::KEY: ours }}),
+            )?;
+        }
         run(
             "occurrence.ground",
             json!({"occurrence": format!("{c}:1"), "grounded": true}),
         )?;
     }
-    let mut rebuilt: Vec<String> = Vec::new();
-    for (base, _) in bases.iter().filter(|b| b.1.iter().any(|c| c == name)) {
-        remake("base", base, name, run)?;
-        rebuilt.push(base.clone());
-    }
-    for (top, theirs) in tops.iter().filter(|t| t.1.iter().any(|c| c == name)) {
-        if !remove::with_a_base(theirs, &bases, name, &live) {
-            remake("worktop", top, name, run)?;
+    // out of what remembers it
+    let mut fit = Vec::new();
+    for (holder, theirs) in tops.iter().chain(&bases) {
+        if !theirs.iter().any(|c| c == name) {
+            continue;
         }
-        rebuilt.push(top.clone());
+        let about = run("component.metadata", json!({"component": holder}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        let kept: Vec<&String> = theirs.iter().filter(|c| *c != name).collect();
+        ours["cabinets"] = json!(kept);
+        run(
+            "component.metadata.set",
+            json!({"component": holder, "values": { edit::KEY: ours }}),
+        )?;
+        fit.push(holder.clone());
     }
-    Ok(json!({"removed": name, "rebuilt": rebuilt}))
+    let mut summary = json!({"removed": name, "rebuilt": []});
+    if !fit.is_empty() {
+        summary["fit"] = json!(fit);
+        let tops: Vec<&str> = (tops.iter())
+            .filter(|t| fit.contains(&t.0))
+            .map(|t| t.0.as_str())
+            .collect();
+        let mut left = Vec::new();
+        if !tops.is_empty() {
+            left.push(format!(
+                "run Worktop with a piece of {} picked to fit it",
+                tops.join(", ")
+            ));
+        }
+        if fit.len() > tops.len() {
+            left.push("Apply settings fits the base".to_string());
+        }
+        summary["left"] = json!(left.join("; "));
+    }
+    Ok(summary)
 }
 
 /// A base: the cabinets on it lose their screws into it and go down to the floor, each with its
@@ -3065,15 +3107,16 @@ fn remove_base(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     }
     for (top, theirs) in &tops {
         if theirs.iter().any(|c| cabinets.contains(c)) {
-            remake("worktop", top, name, run)?;
+            remake_worktop(top, name, run)?;
             rebuilt.push(top.clone());
         }
     }
     Ok(json!({"removed": name, "rebuilt": rebuilt}))
 }
 
-/// A worktop (its torsion box too): its tool opening out of the cabinet's top, and a base that
-/// keeps the overall height of its cabinets built again, so they get the worktop's thickness back.
+/// A worktop (its torsion box too): its tool opening out of the cabinet's top. Worktop is no job,
+/// so a base that keeps its cabinets' overall height is not built again here: Apply settings
+/// gives them the worktop's thickness back, and the reply says so.
 fn remove_worktop(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     let about = run("component.metadata", json!({"component": name}))?;
     let under: Vec<String> = (about["metadata"][edit::KEY]["cabinets"].as_array())
@@ -3090,18 +3133,24 @@ fn remove_worktop(name: &str, tree: &Value, run: Run) -> Result<Value, String> {
     if !cuts.is_empty() {
         run("timeline.delete", json!({"features": cuts}))?;
     }
-    let bases = holders(tree, "base", run)?;
-    delete_component(name, tree, run)?;
-    let mut rebuilt = Vec::new();
-    for (base, theirs) in bases {
-        let about = run("component.metadata", json!({"component": base}))?;
-        let keeps = base::keeps_height(&about["metadata"][edit::KEY]["params"]);
-        if keeps && theirs.iter().any(|c| under.contains(c)) {
-            remake("base", &base, name, run)?;
-            rebuilt.push(base);
+    let mut lowered = Vec::new();
+    for (base, theirs) in holders(tree, "base", run)? {
+        let about = run("component.metadata", json!({"component": &base}))?;
+        if base::keeps_height(&about["metadata"][edit::KEY]["params"])
+            && theirs.iter().any(|c| under.contains(c))
+        {
+            lowered.push(base);
         }
     }
-    Ok(json!({"removed": name, "rebuilt": rebuilt}))
+    delete_component(name, tree, run)?;
+    let mut summary = json!({"removed": name, "rebuilt": []});
+    if !lowered.is_empty() {
+        summary["left"] = json!(format!(
+            "Apply settings gives the cabinets on {} the worktop's thickness back",
+            lowered.join(", ")
+        ));
+    }
+    Ok(summary)
 }
 
 /// What the build would refuse in the Cabinet dialog's own fields (`values`), with the
@@ -3129,6 +3178,21 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
 pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
+    // Remove (#406): only the pick and the choice shown. Every field the dialog sends, as the
+    // hook's reply is read afresh each time (the hidden ones are still sent).
+    // ponytail: no list of the fields: a field the dialog did not send stays as it is.
+    if let Some(field) = remove_field(entry).filter(|f| values[*f] == "remove") {
+        let mut reply = json!({});
+        for key in values.as_object().into_iter().flatten().map(|(k, _)| k) {
+            if key != "selection" && key != field {
+                reply[key] = json!({"visible": false});
+            }
+        }
+        return Ok(reply);
+    }
+    if entry == "panel" {
+        return Ok(json!({}));
+    }
     // Mode Auto with a door, front, shelf... picked: Edit picked's fields, the new cabinet's
     // hidden (`select::auto`, as the run decides).
     let mut read = None;

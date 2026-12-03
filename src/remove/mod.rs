@@ -130,20 +130,5 @@ pub fn left_empty<'a>(
         .map(|(name, _)| name.as_str())
 }
 
-/// Whether the worktop over `top` (the cabinets it remembers) was made again by a base built
-/// again without `gone`, of `bases`: Base makes a worktop again when it stands on one of the
-/// base's cabinets still in the design (`live`), not on one deleted that both remember.
-pub fn with_a_base(
-    top: &[String],
-    bases: &[(String, Vec<String>)],
-    gone: &str,
-    live: &[&str],
-) -> bool {
-    (bases.iter())
-        .filter(|(_, cabinets)| cabinets.iter().any(|c| c == gone))
-        .flat_map(|(_, cabinets)| cabinets)
-        .any(|c| c != gone && live.contains(&c.as_str()) && top.contains(c))
-}
-
 #[cfg(test)]
 mod tests;
