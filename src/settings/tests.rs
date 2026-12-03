@@ -530,6 +530,12 @@ fn a_section_dialog_gets_only_its_fields() {
 #[test]
 fn a_refusal_names_the_field_it_is_about() {
     let field = |why: &str, corner: bool| problem(why, corner).0;
+    // the sled's (#393)
+    assert_eq!(
+        field("the sled bottom must be 6 to 40 mm", false),
+        "sled_bottom"
+    );
+    assert_eq!(on_cabinet("sled_bottom"), "shape");
     assert_eq!(
         field(
             "doors must be 0, 1, 2 or one per compartment (dividers + 1 = 1 here)",

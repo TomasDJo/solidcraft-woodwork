@@ -72,6 +72,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("strip_thickness", "", Length(12.0, 6.0, 30.0), Box),
         ("strip_height", "", Length(18.0, 10.0, 60.0), Box),
         ("false_back", "", Length(120.0, 0.0, 1000.0), Box),
+        ("sled_bottom", "", Length(18.0, 6.0, 40.0), Box),
         ("fronts", "", Choice("overlay"), Cabinets),
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
@@ -520,6 +521,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
         ("drawer front height", "drawer_height"),
+        // the sled's (#393), before the generic words
+        ("sled bottom", "sled_bottom"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
         ("drawer box", "drawer_thickness"),
@@ -571,9 +574,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
 pub fn on_cabinet(field: &'static str) -> &'static str {
     match field {
         "cleat_height" | "cleat_thickness" => "wall_mount",
-        "back_thickness" | "drawer_thickness" | "groove_depth" | "frame_width" | "grip_gap" => {
-            "shape"
-        }
+        "back_thickness" | "drawer_thickness" | "sled_bottom" | "groove_depth" | "frame_width"
+        | "grip_gap" => "shape",
         f => f,
     }
 }
@@ -722,6 +724,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "strip_thickness",
             "strip_height",
             "false_back",
+            "sled_bottom",
         ],
     ),
     (

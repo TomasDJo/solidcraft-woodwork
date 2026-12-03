@@ -63,7 +63,7 @@ component can hold its cabinets.
 | **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
-| **Drawers** | Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
+| **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
 | **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. In the dialog's units. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
 | **Drawers at** | With doors too: Top puts the drawers at the top and the doors below them, Bottom the drawers at the bottom on the plinth and the doors above. |
@@ -768,7 +768,8 @@ corner's return), the top (full or top rails) or a corner's shape, doors and the
 first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
 shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
 back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
-settings; No takes it away), plinth type, wall mount and labels. What is the same for the
+settings; No takes it away), plinth type, wall mount and labels; a drawer at a time is [Drawers](#drawers). What is the
+same for the
 whole design (joinery, hardware models, hinge opening, slide type, board thickness, reveal,
 the plinth's height and set-back) is changed in [Woodwork settings](#woodwork-settings), then
 Apply settings. Drawers added to a cabinet with doors go at the top unless Drawers at says
@@ -790,6 +791,51 @@ are made again to fit it.
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
 it no method of its own; until then the cut list still counts its old holes.
+
+## Drawers
+
+Changes a box cabinet's drawers one at a time, from the bottom up, each with its own front height
+and kind: a deep drawer for planes at the bottom, a sled for a bench tool, a few shallow drawers
+for chisels, the rest left open. Pick a board of a drawer (its front, a side or the bottom), or a
+board of the cabinet to add a drawer on top. The dialog opens at the picked drawer's height and
+kind.
+
+| Field | What it does |
+|---|---|
+| **Action** | **Change**: the picked drawer gets this height and kind, those above move. **Add above**, **Add below**: a new drawer next to the picked one, those above moving up by its height and a reveal. **Remove**: the picked drawer goes, those above move down. **Add on top**: a new drawer on top of the others; with a cabinet's board picked, the only one. |
+| **Front height** | The new or changed drawer's front, in the cabinet's units. At least 100 mm (4 in; more with thick boards, as Drawer front height). |
+| **Kind** | **Box** (a drawer as any other: its box, its bottom in the runner grooves or on the strips, the false back, or slides with their holes) or **Sled**. |
+
+The run says the stack: `Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above.`
+The space above the top drawer stays open, with no front. A drawer too tall for what is left is
+refused (`Front height: 300 mm doesn't fit; 158 mm is left`), as are doors beside the drawers.
+
+Every drawer cabinet is built from such a stack: one made with Drawers and Drawer front height
+gets it from those two fields (exactly the drawers they give, all boxes), and follows them until
+Drawers first changes it; from then on the cabinet remembers its stack, which replaces those two
+fields. Cabinet's Drawers (Edit) then shows the stack's count and changes the stack: more add box
+drawers on top that share out the open space (`Drawers: no room for more; remove a drawer in
+Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
+settings keep it; Match selected doesn't take it.
+
+When a change leaves the drawers less room (inset fronts, a bigger reveal or plinth, a lower
+cabinet, by Edit or Apply settings), the stack is fitted, not refused: the open space above goes
+first, then the drawers from the top down shrink, each to its least height; if that is not
+enough the top drawer goes and the one below grows to fill the room again. Only a single drawer
+at its least that doesn't fit is refused. With more room, a stack that filled the cabinet keeps
+filling it (its top drawer grows); otherwise the open space grows. The run says what changed:
+`Drawers: top drawer 332 → 296 mm to fit`, `Drawers: top drawer removed, drawer 2 grown to 276 mm`.
+
+A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
+thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
+`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. On dado
+runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
+so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
+at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
+Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
+sled. With Runner pitch, a height is rounded up to whole pitches: that follows #383.
+
+![A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.](images/drawer-stack.png)
 
 ## Material
 

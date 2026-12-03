@@ -115,7 +115,9 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `maxItems` 1; more is refused) and has only what is per cabinet: sizes (width, height, depth,
   a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
-  mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`). What is design-wide (joinery,
+  mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`; the Drawers entry runs as an
+  Edit whose only change is `edit::DRAWER`, see cabinet.md). Drawer settings' `sled_bottom` (#393, 18 mm) is a sled's
+  bottom, the parameter `<Prefix>_sled_bottom` (`edit::SIZES`). What is design-wide (joinery,
   hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into
   Settings, Rebuild cabinets and the setting back). Every field is required with a default and
