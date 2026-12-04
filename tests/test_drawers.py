@@ -180,3 +180,28 @@ def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):
     assert message.endswith("Front height: 151 mm rounded down to fit to 3 pitches, 148 + 2 mm reveal."), message
     spans = no_overlaps(boxes(replies[-1]))
     assert spans == [[102, 300], [302, 550], [552, 718]], spans
+
+
+def test_a_sled_with_its_front_below(approval):
+    # #411: a 240 box drawer, then a 160 "Sled, front below" on dado runners: its bottom 5 mm
+    # under the front's top (399), 18 mm thick, its tongue in its own groove there; on a 40 mm
+    # pitch a 3-pitch one has its tongue (108 to 114) in its slot's top groove (107 to 115).
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    results = cli([setting(approval, {"slide_type": "wood"}),
+                   plugin(approval, "cabinet", {"shelves": 0}),
+                   *run("Cabinet Side L", action="top", front=240),
+                   *run("Cabinet Side L", action="top", front=160, kind="hung"), MEASURE,
+                   setting(approval, {"slide_type": "wood", "runner_pitch": 40}),
+                   plugin(approval, "cabinet", {"name": "Grid", "shelves": 0}),
+                   select("Grid Side L"), plugin(approval, "drawers", {"action": "top", "front": 118, "kind": "hung"}),
+                   MEASURE])
+    measures = [r for r in results if isinstance(r, dict) and "bodies" in r]
+    box = boxes(measures[0])
+    assert fronts(box) == [[2, 242], [244, 404]], fronts(box)
+    bottom = box["Cabinet Drawer 2 Bottom"]
+    assert [bottom[2], bottom[5]] == [381, 399], bottom
+    message = next(r["result"]["message"] for r in results if isinstance(r, dict) and "160 sled, front below" in str(r.get("result", {}).get("message", "")))
+    assert message.startswith("Drawers from the bottom: 240 box, 160 sled, front below;"), message
+    grid = boxes(measures[1])
+    assert grid["Grid Drawer 1 Front"][2:6:3] == [2, 120], grid["Grid Drawer 1 Front"]
+    assert [grid["Grid Drawer 1 Bottom"][2], grid["Grid Drawer 1 Bottom"][5]] == [96, 114], grid["Grid Drawer 1 Bottom"]

@@ -826,7 +826,7 @@ kind.
 |---|---|
 | **Action** | **Change**: the picked drawer gets this height and kind, those above move. **Add above**, **Add below**: a new drawer next to the picked one, those above moving up by its height and a reveal. **Remove**: the picked drawer goes, those above move down. **Add on top**: a new drawer on top of the others; with a cabinet's board picked, the only one. |
 | **Front height** | The new or changed drawer's front, in the cabinet's units. At least 100 mm (4 in; more with thick boards, as Drawer front height). |
-| **Kind** | **Box** (a drawer as any other: its box, its bottom in the runner grooves or on the strips, the false back, or slides with their holes) or **Sled**. |
+| **Kind** | **Box** (a drawer as any other: its box, its bottom in the runner grooves or on the strips, the false back, or slides with their holes), **Sled**, or **Sled, front below** (its bottom as high as the drawer's slot allows, the front hanging below it). |
 
 The run says the stack: `Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above.`
 The space above the top drawer stays open, with no front. A drawer too tall for what is left is
@@ -853,7 +853,12 @@ thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the 
 `Name_sled_bottom`), set into a dado across the back of the front, half the front deep. Its
 front can be low: the bottom and 5 mm of front under and over it (28 mm with the 18 mm bottom;
 the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm boards). With a
-Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
+Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up).
+**Sled, front below** puts the bottom as high as it can go: 5 mm under the front's top edge, its
+own groove there on dado runners, or with a Runner pitch the groove at the top of its slot, on
+strip runners its strips under it. The front still reaches down to its slot's lower edge, clear of
+the drawer below, and the dado across its back moves up with the bottom. Its least front is a
+sled's (28 mm with the 18 mm bottom, here also at the bottom of an overlay cabinet). On dado
 runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
 at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,

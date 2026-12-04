@@ -4304,3 +4304,47 @@ fn a_runner_pitch_keeps_its_rules_without_drawers_and_in_inches() {
     let (_, summary) = build(&p).unwrap();
     assert_eq!(summary["drawer_stack"][0]["front"], 278.0);
 }
+
+#[test]
+fn a_sled_with_its_front_below_has_its_bottom_at_the_top() {
+    // #411: the bottom 5 mm under the front's top, its own groove round its tongue there
+    let two = json!([{"front": 240, "kind": "box"}, {"front": 160, "kind": "hung"}]);
+    let p = stacked(two, json!({}));
+    let (commands, _) = build(&p).unwrap();
+    let front = named(&commands, "Cabinet Drawer 2 Front");
+    let top = format!(
+        "{} + {}",
+        front["corner"][2].as_str().unwrap(),
+        front["height"].as_str().unwrap()
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 2 Bottom")["corner"][2],
+        format!("{top} - 5 mm - Cabinet_sled_bottom")
+    );
+    assert!(named(&commands, "Cabinet Side L runner 2")["corner"][2]
+        .as_str()
+        .unwrap()
+        .starts_with(&format!(
+            "{top} - 5 mm - Cabinet_sled_bottom + Cabinet_sled_bottom"
+        )));
+    assert_eq!(
+        crate::cabinet::stack_message(&p).unwrap(),
+        "Drawers from the bottom: 240 box, 160 sled, front below; 314 mm open above."
+    );
+    // its least is a sled's, with no bottom panel to clear at the bottom of the stack
+    let low = stacked(json!([{"front": 28, "kind": "hung"}]), json!({}));
+    assert!(checked(&low).is_ok());
+    let lower = stacked(json!([{"front": 27, "kind": "hung"}]), json!({}));
+    assert!(checked(&lower)
+        .unwrap_err()
+        .starts_with("a sled's front must be at least 28 mm"));
+    // on a 40 mm pitch a 3-pitch one (118) has its tongue in the slot's top groove: 2 pitches
+    // over the slot's first
+    let grid = json!({"slide_type": "wood", "runner_pitch": 40, "height": 720, "plinth": 0,
+        "shelves": 0, "drawer_stack": [{"front": 118, "kind": "hung"}]});
+    let (commands, _) = build(&grid).unwrap();
+    assert!(named(&commands, "Cabinet Drawer 1 Bottom")["corner"][2]
+        .as_str()
+        .unwrap()
+        .ends_with("+ (Cabinet_thickness + 8 mm) + 2*Cabinet_runner_pitch - (Cabinet_sled_bottom - Cabinet_drawer_bottom)"));
+}
