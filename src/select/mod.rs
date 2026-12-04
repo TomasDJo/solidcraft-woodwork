@@ -129,7 +129,7 @@ impl Cabinet {
     }
 }
 
-fn names(measure: &Value) -> impl Iterator<Item = &str> {
+pub(crate) fn names(measure: &Value) -> impl Iterator<Item = &str> {
     measure["bodies"]
         .as_array()
         .into_iter()

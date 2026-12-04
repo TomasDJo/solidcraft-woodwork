@@ -825,6 +825,19 @@ fn apply_gives_the_runner_pitch_only_to_a_cabinet_that_can_use_it() {
 }
 
 #[test]
+fn a_corner_cabinet_takes_pocket_screws_for_by_visibility() {
+    // A corner cabinet's ends are its run's visible ends: pocket screws (#305).
+    let stored = json!({"document": {"settings": {"joints": "visibility"}}});
+    let mut p = json!({});
+    design("corner", &mut p, &stored);
+    assert_eq!(p["joints"], "pocket");
+    // a box cabinet takes By visibility as it is
+    let mut p = json!({});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["joints"], "visibility");
+}
+
+#[test]
 fn the_worktop_dialog_starts_at_what_the_settings_stored() {
     // nothing stored: the defaults
     let none = worktop_fields(&json!({}), &json!({}));

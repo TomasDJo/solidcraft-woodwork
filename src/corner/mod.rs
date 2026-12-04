@@ -125,6 +125,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         joinery.method(CARCASS) != "dado",
         "`joints`: a dado is for box cabinets; choose another joint for a corner cabinet",
     )?;
+    // A corner cabinet's ends are its run's visible ends: they take pocket screws, which
+    // `settings::design` gives it for By visibility (#305).
+    crate::kit::check(
+        joinery.method(CARCASS) != "visibility",
+        "`joints`: By visibility is for box cabinets; choose another joint for a corner cabinet",
+    )?;
     // the shortest joint: the backs and the ends, the return's end, a split board's return
     let shortest = [d - t, dr - t, h - plinth - 2.0 * t, b - d - t];
     let shortest = match split {

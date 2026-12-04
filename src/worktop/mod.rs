@@ -1563,8 +1563,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             // `Bench-box`'s for the box `Bench box`: a box made again would resize that one
             let made = format!("{body} box");
             let prefix = crate::kit::prefix(&made);
-            let cabinets = (measure["bodies"].as_array().into_iter().flatten())
-                .filter_map(|b| b["name"].as_str()?.strip_suffix(" Side L"));
+            let cabinets = select::cabinet_names(measure);
             if let Some(other) = cabinets
                 .into_iter()
                 .find(|c| *c != made && crate::kit::prefix(c) == prefix)

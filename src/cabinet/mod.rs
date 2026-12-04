@@ -1165,7 +1165,13 @@ impl Cabinet<'_> {
                     fixed: None,
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
-                self.joinery.joint(scope, &joint);
+                // By visibility: the method of this side, screws where a neighbour hides it
+                // and pocket screws where it shows (#305).
+                let method = match self.joinery.method(scope) {
+                    "visibility" => self.joinery.side_method(side),
+                    other => other,
+                };
+                self.joinery.joint_by(method, &joint);
             }
         }
         // The bottom rails (#304): the sides into each, one fastener each, down through the
