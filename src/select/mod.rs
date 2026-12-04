@@ -144,8 +144,8 @@ pub fn names(measure: &Value) -> impl Iterator<Item = &str> {
 /// cabinets on neither. Under a cabinet its drawers (bottom up, the front height from its
 /// remembered `drawer_stack`, mm) and its end panels and fillers. `parts` are the components
 /// with their metadata under our key (`entry`, `params`, a base's or worktop's `cabinets`),
-/// `measure` the body names. A row's id is "<n> <body>": the body a click selects (none: the
-/// row selects nothing), so Mode Auto, Drawers, Worktop and Base open on that object.
+/// `measure` the body names. A row's id is "<n>\t<object>": what a click selects (`bodies`),
+/// the whole object, so Cabinet, Drawers, Worktop and Base open on it.
 pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
     let is = |p: &(String, Value), kinds: &[&str]| {
         kinds.contains(&p.1["entry"].as_str().unwrap_or_default())
@@ -174,33 +174,34 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             .filter(|b| owner(measure, b) == Some(name.as_str()))
             .collect();
         let part = |b: &&str| b[name.len() + 1..].to_string();
-        // a door or a drawer front opens Cabinet's Mode Auto as Edit; else its Side L (Mode Edit)
-        let pick = (own.iter().find(|b| part(b).starts_with("Door")))
-            .or(own
-                .iter()
-                .find(|b| part(b).starts_with("Drawer ") && part(b).ends_with(" Front")))
-            .or(own.iter().find(|b| part(b) == "Side L"));
         let kind = ours["entry"].as_str().unwrap_or_default();
-        row(rows, name, kind, indent, pick.copied(), Value::Null);
+        row(
+            rows,
+            name,
+            kind,
+            indent,
+            format!("cabinet\t{name}"),
+            Value::Null,
+        );
         // `<cabinet> Drawer <n> Front` (a false front) or `Box front` (the box's own)
-        let mut drawers: Vec<(usize, &str)> = (own.iter())
+        let mut drawers: Vec<(usize, ())> = (own.iter())
             .filter_map(|b| {
                 let rest = part(b);
                 let n = rest.strip_prefix("Drawer ")?;
                 let (n, what) = n.split_once(' ')?;
-                matches!(what, "Front" | "Box front").then_some((n.parse().ok()?, *b))
+                matches!(what, "Front" | "Box front").then_some((n.parse().ok()?, ()))
             })
             .collect();
         drawers.sort();
         drawers.dedup_by_key(|d| d.0);
-        for (n, front) in drawers {
+        for (n, _) in drawers {
             let height = ours["params"]["drawer_stack"][n - 1]["front"].clone();
             row(
                 rows,
                 &format!("Drawer {n}"),
                 "drawer",
                 indent + 1,
-                Some(front),
+                format!("part\t{name}\t{name} Drawer {n}"),
                 height,
             );
         }
@@ -215,19 +216,12 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
                     &rest,
                     &kind.to_lowercase(),
                     indent + 1,
-                    Some(b),
+                    format!("part\t{name}\t{b}"),
                     Value::Null,
                 );
             }
         }
     };
-    // one of a base's or worktop's own boards, as its dialog hook knows them
-    let base_board = |name: &str| {
-        let file = crate::base::file(name);
-        (bodies.iter().copied()).find(|b| crate::base::owner(b, &[file.as_str()]).is_some())
-    };
-    let worktop_board =
-        |name: &str| (bodies.iter().copied()).find(|b| crate::worktop::piece_of(b, name));
     let worktops: Vec<&(String, Value)> = parts.iter().filter(|p| is(p, &["worktop"])).collect();
     for base in parts.iter().filter(|p| is(p, &["base"])) {
         row(
@@ -235,7 +229,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             &base.0,
             "base",
             0,
-            base_board(&base.0),
+            format!("base\t{}", base.0),
             Value::Null,
         );
         let on = members(base);
@@ -249,7 +243,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
                 &top.0,
                 "worktop",
                 1,
-                worktop_board(&top.0),
+                format!("worktop\t{}", top.0),
                 Value::Null,
             );
             for c in members(top) {
@@ -269,7 +263,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             &top.0,
             "worktop",
             0,
-            worktop_board(&top.0),
+            format!("worktop\t{}", top.0),
             Value::Null,
         );
         for c in members(top) {
@@ -282,15 +276,38 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
     rows
 }
 
-fn row(
-    rows: &mut Vec<Value>,
-    name: &str,
-    kind: &str,
-    indent: usize,
-    body: Option<&str>,
-    front: Value,
-) {
-    let id = format!("{} {}", rows.len(), body.unwrap_or_default());
+/// The bodies a Woodwork panel row's object (`tree`'s id after the `<n>\t`) has now, from the
+/// body names `measure`: a whole cabinet, a drawer (front first, for Drawers), an end panel or
+/// filler, all of a worktop's pieces or a base's boards.
+pub fn bodies(object: &str, measure: &Value) -> Vec<String> {
+    let mut words = object.split('\t');
+    let (kind, name) = (
+        words.next().unwrap_or_default(),
+        words.next().unwrap_or_default(),
+    );
+    if kind == "cabinet" {
+        return parts(measure, name);
+    }
+    let file = crate::base::file(name);
+    let mut found: Vec<String> = names(measure)
+        .filter(|b| match kind {
+            "part" => {
+                let prefix = words.clone().next().unwrap_or_default();
+                owner(measure, b) == Some(name)
+                    && (*b == prefix || b.starts_with(&format!("{prefix} ")))
+            }
+            "worktop" => crate::worktop::piece_of(b, name),
+            "base" => crate::base::owner(b, &[file.as_str()]).is_some(),
+            _ => false,
+        })
+        .map(String::from)
+        .collect();
+    found.sort_by_key(|b| !(b.ends_with(" Front") || b.ends_with(" Box front")));
+    found
+}
+
+fn row(rows: &mut Vec<Value>, name: &str, kind: &str, indent: usize, object: String, front: Value) {
+    let id = format!("{}\t{object}", rows.len());
     rows.push(json!({"id": id, "name": name, "kind": kind, "indent": indent, "front": front}));
 }
 
@@ -317,6 +334,16 @@ pub enum Auto<'a> {
 }
 
 pub fn auto<'a>(names: &'a Value, picked: &[String]) -> Auto<'a> {
+    // a whole cabinet (the Woodwork panel's click): all its boards and nothing else
+    let first = picked.first().and_then(|b| owner(names, b));
+    if let Some(cabinet) = first.filter(|c| {
+        let all = parts(names, c);
+        all.len() > 1
+            && all.iter().all(|b| picked.contains(b))
+            && picked.iter().all(|b| owner(names, b) == Some(c))
+    }) {
+        return Auto::Edit(cabinet, "the whole cabinet");
+    }
     let Some((body, cabinet)) = picked.first().and_then(|b| Some((b, owner(names, b)?))) else {
         return Auto::New;
     };

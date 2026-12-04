@@ -891,11 +891,11 @@ fillers. A cabinet on no base and under no worktop stands at the top.
 
 - **Refresh** fills the table. **Plugins > Woodwork > Woodwork panel** opens the panel again
   after you closed it, and fills it.
-- **Click a row** to select that object in the model, then press its button on the ribbon:
-  - a cabinet selects its door or drawer front, so **Cabinet** (Mode Auto) opens it as Edit; a
-    cabinet with no fronts selects its left side: pick Mode **Edit** in Cabinet;
-  - a drawer selects its front: **Drawers** opens on that drawer;
-  - a worktop or a base selects one of its boards: **Worktop** or **Base** opens with its values.
+- **Click a row** to select that whole object in the model, then press its button on the ribbon:
+  - a cabinet: all its boards, so **Cabinet** (Mode Auto) opens it as Edit;
+  - a drawer: its front and box, so **Drawers** opens on that drawer;
+  - an end panel or filler: its boards;
+  - a worktop or a base: all its pieces or boards, so **Worktop** or **Base** opens with its values.
 - Any change to the design blanks the table ("The design changed: press Refresh" in its
   first row): press Refresh.
 

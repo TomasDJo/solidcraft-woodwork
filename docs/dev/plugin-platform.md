@@ -162,12 +162,15 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   files' names (`storage.get`) and `component.list`, then `component.metadata` of our
   components only (cabinets by `Side L`, bases and worktops by their files), and
   `select::tree` makes the rows; the `_panel` pseudo-command becomes `ui.clear-data`,
-  `ui.set-data` and `ui.show-panel`. A row's id is "<n> <body>": `cabinets-pick` (the table's
-  `on_select`) runs `select.set` on that body. A plugin run that changes only the selection
+  `ui.set-data` and `ui.show-panel`. A row's id is "<n>	<object>" (`cabinet	<name>`,
+  `part	<cabinet>	<prefix>` for a drawer or panel, `worktop	<name>`, `base	<name>`):
+  `cabinets-pick` (the table's `on_select`) reads the body names and runs `select.set` on all
+  of the object's bodies (`select::bodies`; 0.54.1's `select.set` takes no component item). A plugin run that changes only the selection
   keeps it (`accept_plugin_session` in the engine's `plugin.rs`, 0.54), and it is no design
-  change, so the listener does not fire. Then the function's ribbon button opens on it: a door
-  or drawer front makes Cabinet's Mode Auto Edit (`select::auto`), a drawer's front fills
-  Drawers, a worktop's piece or a base's board fills Worktop or Base.
+  change, so the listener does not fire. Then the function's ribbon button opens on it: all of a
+  cabinet's boards (and nothing else) make Cabinet's Mode Auto Edit (`select::auto`, "the whole
+  cabinet"), a drawer's boards (its front first) fill Drawers, a worktop's pieces or a base's
+  boards fill Worktop or Base (a worktop picked by several pieces counts once in its run).
   **On a change:** `runtime.listeners` runs `cabinets-changed` (a `read` entry) on
   `design.changed` while the panel is open, with `{"design": ...}`. A listener has 1M fuel and
   100 ms, and reading the sample kitchen (11 cabinets) takes 7.5M (the instance alone about

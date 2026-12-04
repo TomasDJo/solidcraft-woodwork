@@ -2197,6 +2197,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     _ => false,
                 };
                 for c in tops.into_iter().filter(|_| !own) {
+                    // a worktop picked by several of its pieces (the Woodwork panel) counts once
+                    if old.iter().any(|o| o == c) {
+                        found = true;
+                        break;
+                    }
                     if let Some((theirs, values)) = remembered_as(c, "worktop")? {
                         old.push(c.to_string());
                         cabinets.extend(theirs);
@@ -2270,7 +2275,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         cabinets = theirs;
                         params = values;
                     }
-                    old.push(name.clone());
+                    if !old.contains(&name) {
+                        old.push(name.clone());
+                    }
                     name
                 }
                 None => {
@@ -2735,19 +2742,25 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let message = format!("{} rows in the panel", rows.len());
             Ok(json!({"rows": rows, "message": message}))
         }
-        // A click on a row selects its body in the model (the row id "<n> <body>",
-        // `select::tree`): the function's ribbon button then opens on that object.
+        // A click on a row selects its whole object in the model (the row id "<n>\t<object>",
+        // `select::tree`, its bodies as they are now): the function's ribbon button then opens
+        // on that object.
         "cabinets-pick" => {
             let row = params["row"].as_str().unwrap_or_default();
-            let body = row.split_once(' ').map_or("", |r| r.1);
+            let object = row.split_once('\t').map_or("", |r| r.1);
+            let bodies = match object.is_empty() {
+                true => vec![],
+                false => select::bodies(object, &body_names(run)?),
+            };
             check(
-                !body.is_empty(),
+                !bodies.is_empty(),
                 "nothing to select in this row: press Refresh",
             )?;
-            let items = json!({"items": [{"type": "body", "name": body}]});
-            run("select.set", items)
-                .map_err(|e| format!("`{body}` is not in the design: press Refresh ({e})"))?;
-            Ok(json!({ "selected": body }))
+            let items: Vec<Value> = (bodies.iter())
+                .map(|b| json!({"type": "body", "name": b}))
+                .collect();
+            run("select.set", json!({ "items": items }))?;
+            Ok(json!({ "selected": bodies }))
         }
         _ => Err(format!("unknown entry `{entry}`")),
     }

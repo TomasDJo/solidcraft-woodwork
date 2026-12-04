@@ -1880,17 +1880,18 @@ fn the_woodwork_panel_fills_its_tree_and_a_click_selects_a_row() {
     let ids: Vec<&str> = (reply["rows"].as_array().unwrap().iter())
         .map(|r| r["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["0 Top", "1 A Door", "2 B Side L"]);
+    assert_eq!(ids, ["0\tworktop\tTop", "1\tcabinet\tA", "2\tcabinet\tB"]);
     assert_eq!(panel.borrow()["rows"], reply["rows"]);
     // a click selects the row's body in the model; a blank row selects nothing
     calls.borrow_mut().clear();
     let click = |row: &str| json!({"panel": "cabinets", "event": "select", "row": row});
-    execute("cabinets-pick", &click("1 A Door"), &mut run).unwrap();
+    // (the whole cabinet: all its boards)
+    execute("cabinets-pick", &click("1\tcabinet\tA"), &mut run).unwrap();
     assert_eq!(
         calls.borrow().last().unwrap(),
         &(
             "select.set".to_string(),
-            json!({"items": [{"type": "body", "name": "A Door"}]})
+            json!({"items": [{"type": "body", "name": "A Side L"}, {"type": "body", "name": "A Door"}]})
         )
     );
     let err = execute("cabinets-pick", &click("0"), &mut run).unwrap_err();

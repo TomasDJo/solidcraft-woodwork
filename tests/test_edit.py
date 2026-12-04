@@ -185,31 +185,38 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
 
 def test_woodwork_panel(approval):
     # The Woodwork panel (proof of concept, SolidCraft 0.54): Refresh fills the table with the
-    # design's objects as a tree (row ids "<n> <body>"), and a click on a row runs its entry with
-    # the panel's event, which selects that body in the model: a cabinet's door, so Cabinet's
-    # Mode Auto opens it as Edit; a drawer's front. The listener's call (a read entry, reading the
-    # user storage) works, and a blank row is refused.
+    # design's objects as a tree (row ids "<n>	<object>"), and a click on a row runs its entry
+    # with the panel's event, which selects the whole object in the model: all of a cabinet's
+    # boards, so Cabinet's Mode Auto edits it; a drawer's boards, front first. The listener's call
+    # (a read entry, reading the user storage) works, and a blank row is refused.
     event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": "/rows",
                                                             "value": None, **more})
     cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A", "doors": 1}),
                 select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right", "drawers": 2}),
                 {"command": "select.clear", "params": {}}]
     get = {"command": "selection.get", "params": {"detail": False}}
+    auto = plugin(approval, "cabinet", {"mode": "auto"})
+    auto = {"command": "plugin.run", "params": {**auto["params"], "params": {"mode": "auto", "selection": [], "shelves": 3}}}
     with tempfile.TemporaryDirectory(dir=ROOT / "dist") as settings:
         LOCAL.env = os.environ | {"SOLIDCRAFT_SETTINGS_DIR": settings}
         try:
             rows = cli([*cabinets, event("cabinets")])[-1]["result"]["rows"]
             by = {r["name"]: r["id"] for r in rows}
-            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", row=by["A"]), get,
-                           event("cabinets-pick", row=by["Drawer 2"]), get,
+            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", row=by["Drawer 2"]), get,
+                           event("cabinets-pick", row=by["A"]), get, auto,
                            plugin(approval, "cabinets-changed", {"design": {"document_id": "x", "revision": "y"}})])
             error = refused([*cabinets, event("cabinets-pick", row="0")])
         finally:
             del LOCAL.env
     assert [(r["name"], r["indent"]) for r in rows] == [("A", 0), ("B", 0), ("Drawer 1", 1), ("Drawer 2", 1)], rows
-    door, got_door, front, got_front, _ = results[-5:]
-    assert door["result"]["selected"] == by["A"].split(" ", 1)[1] == "A Door", (by, door)
-    assert front["result"]["selected"] == "B Drawer 2 Box front", front
-    assert [i["name"] for i in got_door["items"]] == ["A Door"], got_door
-    assert [i["name"] for i in got_front["items"]] == ["B Drawer 2 Box front"], got_front
+    drawer, got_drawer, whole, got_whole, edited, _ = results[-6:]
+    boards = drawer["result"]["selected"]
+    assert boards[0] == "B Drawer 2 Front" and len(boards) > 3, boards
+    assert all(b.startswith("B Drawer 2 ") for b in boards), boards
+    assert [i["name"] for i in got_drawer["items"]] == boards, got_drawer
+    cabinet = whole["result"]["selected"]
+    assert {"A Side L", "A Side R", "A Door"} <= set(cabinet) and all(b.startswith("A ") for b in cabinet), cabinet
+    assert [i["name"] for i in got_whole["items"]] == cabinet, got_whole
+    # Cabinet with Mode Auto (the hook, then the run) edits A, the cabinet selected whole
+    assert edited["result"]["edited"] is True and edited["result"]["name"] == "A", edited
     assert "nothing to select in this row: press Refresh" in error, error

@@ -254,28 +254,43 @@ fn the_woodwork_panel_shows_bases_worktops_cabinets_and_drawers_as_a_tree() {
             "Lone (cabinet) null",
         ]
     );
-    // what a click selects: a base's and a worktop's board, a cabinet's drawer front or door
-    // (Mode Auto edits it), else its Side L; a drawer's front
+    // what a click selects: the whole object, as its bodies are now
     let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids[0], "0\tbase\tRun");
+    assert_eq!(ids[3], "3\tpart\tA\tA Drawer 1");
+    let click = |n: usize| bodies(ids[n].split_once('\t').unwrap().1, &measure);
+    assert_eq!(click(0), ["Run Frame_front", "Run Frame_back"]);
+    assert_eq!(click(1), ["Top", "Top 2"]); // a worktop split to fit the sheet: both pieces
     assert_eq!(
-        ids,
+        click(2),
         [
-            "0 Run Frame_front",
-            "1 Top",
-            "2 A Drawer 1 Front",
-            "3 A Drawer 1 Front",
-            "4 A Drawer 2 Box front",
-            "5 B Door",
-            "6 B End panel R",
-            "7 C Drawer 1 Front",
-            "8 C Drawer 1 Front",
-            "9 C Drawer 2 Front",
-            "10 Lone Side L",
+            "A Side L",
+            "A Side R",
+            "A Drawer 1 Front",
+            "A Drawer 2 Box front"
         ]
     );
-    // the board a cabinet's row selects makes Mode Auto edit it, but the Side L (Beside)
-    let auto_of = |id: &str| auto(&measure, &[id.split_once(' ').unwrap().1.to_string()]);
-    assert_eq!(auto_of(ids[2]), Auto::Edit("A", "a drawer front"));
-    assert_eq!(auto_of(ids[5]), Auto::Edit("B", "a door"));
-    assert_eq!(auto_of(ids[10]), Auto::Beside("Lone"));
+    assert_eq!(click(4), ["A Drawer 2 Box front"]);
+    assert_eq!(click(6), ["B End panel R"]);
+    assert_eq!(click(10), ["Lone Side L", "Lone Top"]);
+    // Cabinet's Mode Auto edits a whole cabinet picked; one Side L, or a side of two cabinets,
+    // is still a new cabinet beside it; a front still edits
+    assert_eq!(
+        auto(&measure, &click(2)),
+        Auto::Edit("A", "the whole cabinet")
+    );
+    assert_eq!(
+        auto(&measure, &click(10)),
+        Auto::Edit("Lone", "the whole cabinet")
+    );
+    let one = |b: &str| auto(&measure, &[b.to_string()]);
+    assert_eq!(one("Lone Side L"), Auto::Beside("Lone"));
+    assert_eq!(one("B Door"), Auto::Edit("B", "a door"));
+    let mut more = click(10);
+    more.push("B Side L".into());
+    assert_eq!(auto(&measure, &more), Auto::Beside("Lone"));
+    assert_eq!(
+        Auto::Edit("A", "the whole cabinet").hint(),
+        "Auto: editing A (the whole cabinet is picked)"
+    );
 }

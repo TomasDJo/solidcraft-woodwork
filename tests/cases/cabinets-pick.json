@@ -1,7 +1,7 @@
 {
   "entry": "cabinets-pick",
-  "description": "A click on a Woodwork panel row selects its body in the model.",
+  "description": "A click on a Woodwork panel row selects the whole object (here a cabinet) in the model.",
   "design": "cabinets.sc",
-  "params": { "panel": "cabinets", "event": "select", "path": "/rows", "row": "0 Cabinet Side L" },
-  "expect": { "reply": { "result": { "selected": "Cabinet Side L" } } }
+  "params": { "panel": "cabinets", "event": "select", "path": "/rows", "row": "0\tcabinet\tCabinet" },
+  "expect": { "reply": { "result": { "selected": ["Cabinet Side L", "Cabinet Side R", "Cabinet Bottom", "Cabinet Top", "Cabinet Back"] } } }
 }
