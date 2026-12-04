@@ -14,7 +14,7 @@ guide (SolidCraft 0.50).
 - [Changing sizes](#changing-sizes)
 - [Edit a cabinet](#edit-a-cabinet)
 - [Material](#material)
-- [Cabinets panel](#cabinets-panel)
+- [Woodwork panel](#woodwork-panel)
 - [Woodwork settings](#woodwork-settings)
 - [Apply settings](#apply-settings)
 - [Panel](#panel)
@@ -882,27 +882,22 @@ opened on it starts at it. **Selected parts** changes only those boards; a workt
 changed that way keeps its material when the worktop is made again, as a cabinet's does on
 Edit and Apply settings.
 
-## Cabinets panel
+## Woodwork panel
 
-A panel docked on the right (SolidCraft 0.53 or later) with a table of the design's cabinets:
-name, kind (box or corner), width, height and depth (in the design's units), the material of
-its left side, and its fronts ("2 doors", "1 door, 3 drawers", "open"). It is a second way to
-pick cabinets, beside clicking their boards in the model.
+A proof of concept (SolidCraft 0.54 or later): a panel docked on the right with the design's
+Woodwork objects as a tree. A base, under it the worktop over its cabinets, under that the
+cabinets, under each cabinet its drawers (with their front heights) and its end panels or
+fillers. A cabinet on no base and under no worktop stands at the top.
 
-- **Refresh** fills the table. **Plugins > Woodwork > Cabinets panel** opens the panel again
+- **Refresh** fills the table. **Plugins > Woodwork > Woodwork panel** opens the panel again
   after you closed it, and fills it.
-- **Click rows to pick cabinets**; a second click on a row takes it out again. Then open
-  Cabinet (Edit), Material, Panel, Base, Connector bolts, Worktop, Drawing or Apply settings as
-  usual: with nothing selected in the model, it works on the picked cabinets, as if you had
-  clicked each one's left side. Something selected in the model wins. Apply settings, which
-  never reads the model's selection, takes the picked cabinets, else all of them.
-- Cabinet and Panel take one cabinet: with more picked they say "2 cabinets are picked in the
-  Cabinets panel: this takes one". Material's **Selected parts** takes parts picked in the
-  model only.
+- **Click a row** to select that object in the model, then press its button on the ribbon:
+  - a cabinet selects its door or drawer front, so **Cabinet** (Mode Auto) opens it as Edit; a
+    cabinet with no fronts selects its left side: pick Mode **Edit** in Cabinet;
+  - a drawer selects its front: **Drawers** opens on that drawer;
+  - a worktop or a base selects one of its boards: **Worktop** or **Base** opens with its values.
 - Any change to the design blanks the table ("The design changed: press Refresh" in its
-  first row) and ends the pick, so neither is ever out of date: press Refresh and pick again. A click on a row from before a change says "the design
-  changed: press Refresh in the Cabinets panel".
-- The pick is not a selection in the model: the boards are not highlighted there.
+  first row): press Refresh.
 
 ## Woodwork settings
 

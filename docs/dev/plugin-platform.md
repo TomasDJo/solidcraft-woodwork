@@ -149,34 +149,25 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   `execute` runs first for these entries, which also gives a new cabinet its design-wide
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
-- **The Cabinets panel (0.53, `ui@0.1`, `user-storage@0.1`, `design@0.1`).** `runtime.ui`
-  declares one docked panel, `cabinets`, whose layout is the file `layouts/cabinets.json` (a
-  layout file is read and checked with the manifest but does not count toward its 64 KiB; the
-  panel costs plugin.json about 500 bytes). The guest's `ui-provider.describe` builds its answer
-  from the same file (`include_str!`); the app refuses the plugin on any difference ("describe
-  differs from the manifest's approved declarations", also through the CLI, so
-  `test_cabinets_panel` catches it). A Refresh toolbar button, a line of text, a multi-select
-  table (`select: "multi"`: a click adds the row or takes it out, and sends it to `on_select`;
-  a toolbar button would get all picked ids joined by commas). Entries named only by a panel
-  stay out of the Plugins menu and ribbon (0.53); `cabinets` also has a menu slot, which opens
-  the panel again (`ui.show-panel`) after the user closed it.
-  `cabinets` reads with `document.inspect` and `inspect.measure` (`select::rows`); the
-  `_panel` pseudo-command becomes `ui.clear-data`, `ui.set-data` (text, sizes as numbers with
-  the column unit `mm`, so the app shows them in the user's units) and `ui.show-panel`.
-  **The pick:** a window run's `select.set` is not adopted (the run is taken as a design and a
-  view command), so the panel cannot select in the model. `cabinets-pick` (an `edit` entry, as
-  it writes) toggles the clicked cabinet in a pick kept in `user-storage@0.1` (key `pick`, per
-  user, outside the design: no undo step, the revision unchanged, measured through the CLI) with
-  the design's `design-state` token. `with_pick` in `started` (a run the app or a script
-  started, not one a function makes itself, such as Apply settings rebuilding a base) and in
-  the dialog hook puts the pick, as each cabinet's `Side L`, into an empty `selection` of the eight entries with one
-  (`PICKS`) when the design's selection is empty too (`_selection`), so a selection in the
-  model wins (Apply settings takes it anyway; Material's `parts` scope never). The pick counts
-  only while the token is the same, so any change ends it. A row's id is "<revision> <name>":
-  the app keeps a table's pick by row id, so a table filled after a change starts unpicked
-  like ours, and a click on an old row is refused. A script or agent passes `cabinet` instead
-  of `row`. This is no plugin data in the design, so the rule above (design storage holds only
-  Woodwork settings) stands.
+- **The Woodwork panel (proof of concept, 0.54; `ui@0.1`, `user-storage@0.1`, `design@0.1`).**
+  Built on the Cabinets panel (0.53). `runtime.ui` declares one docked panel, `cabinets`, whose
+  layout is the file `layouts/cabinets.json` (read and checked with the manifest, outside its
+  64 KiB). The guest's `ui-provider.describe` builds its answer from the same file
+  (`include_str!`); the app refuses the plugin on any difference. A Refresh toolbar button, a
+  line of text and a single-select table whose rows carry `indent` (0.54 indents the first
+  column by it, at most 8): the tree. Neither `item-tree` (drawn as "needs a newer SolidCraft")
+  nor the kit `controls` widget (`ui_version` 2, but the 0.54.1 WIT has no `controls` widget
+  and no `set-controls`, so a wasm plugin's `describe` cannot declare it) is usable.
+  `cabinets` (Refresh, also a menu slot that opens the panel again) reads the body names, our
+  files' names (`storage.get`) and `component.list`, then `component.metadata` of our
+  components only (cabinets by `Side L`, bases and worktops by their files), and
+  `select::tree` makes the rows; the `_panel` pseudo-command becomes `ui.clear-data`,
+  `ui.set-data` and `ui.show-panel`. A row's id is "<n> <body>": `cabinets-pick` (the table's
+  `on_select`) runs `select.set` on that body. A plugin run that changes only the selection
+  keeps it (`accept_plugin_session` in the engine's `plugin.rs`, 0.54), and it is no design
+  change, so the listener does not fire. Then the function's ribbon button opens on it: a door
+  or drawer front makes Cabinet's Mode Auto Edit (`select::auto`), a drawer's front fills
+  Drawers, a worktop's piece or a base's board fills Worktop or Base.
   **On a change:** `runtime.listeners` runs `cabinets-changed` (a `read` entry) on
   `design.changed` while the panel is open, with `{"design": ...}`. A listener has 1M fuel and
   100 ms, and reading the sample kitchen (11 cabinets) takes 7.5M (the instance alone about
@@ -209,7 +200,7 @@ The pattern: a module is plain Rust that turns input into `Vec<(command, json ar
 from the app first (selection, measurements, the active component) is fetched in `lib.rs` and
 passed in.
 
-Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit; the Cabinets panel's `cabinets` and `cabinets-pick` (edit, writing only user storage) and `cabinets-changed` (read, the listener).
+Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit; the Woodwork panel's `cabinets` (edit, writing only user storage) and `cabinets-pick` (edit, `select.set`) and `cabinets-changed` (read, the listener).
 A selection field (an array) has no `default`: the app's dialog refuses one with any keyword but
 type, title, description, `maxItems` and the conditions, and the menu then says "This entry needs to
 be run from the agent or CLI" (0.49.0, `selection_field`). `test_manifest` checks it.

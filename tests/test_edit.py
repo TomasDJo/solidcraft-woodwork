@@ -183,30 +183,33 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     assert sorted(tops) == ["A", "B"], tops
 
 
-def test_cabinets_panel(approval):
-    # The Cabinets panel (0.53): Refresh fills the table (row ids "<revision> <cabinet>"), a click
-    # on a row picks that cabinet (kept per user, not in the design; a script names the cabinet),
-    # and a function with nothing selected works on the picked cabinets. The pick adds no undo
-    # step and leaves the revision as it is: Refresh after it gives the same ids. The listener's
-    # call (a read entry, reading the user storage) works, and a row of another revision is refused.
-    event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": entry,
+def test_woodwork_panel(approval):
+    # The Woodwork panel (proof of concept, SolidCraft 0.54): Refresh fills the table with the
+    # design's objects as a tree (row ids "<n> <body>"), and a click on a row runs its entry with
+    # the panel's event, which selects that body in the model: a cabinet's door, so Cabinet's
+    # Mode Auto opens it as Edit; a drawer's front. The listener's call (a read entry, reading the
+    # user storage) works, and a blank row is refused.
+    event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": "/rows",
                                                             "value": None, **more})
-    cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A"}),
-                select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+    cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A", "doors": 1}),
+                select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right", "drawers": 2}),
                 {"command": "select.clear", "params": {}}]
+    get = {"command": "selection.get", "params": {"detail": False}}
     with tempfile.TemporaryDirectory(dir=ROOT / "dist") as settings:
         LOCAL.env = os.environ | {"SOLIDCRAFT_SETTINGS_DIR": settings}
         try:
-            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", cabinet="A"),
-                           event("cabinets-pick", cabinet="B"), event("cabinets"),
-                           plugin(approval, "bolts", {}), plugin(approval, "cabinets-changed", {"design": {"document_id": "x", "revision": "y"}})])
-            error = refused([*cabinets, event("cabinets-pick", row="0:0 A")])
+            rows = cli([*cabinets, event("cabinets")])[-1]["result"]["rows"]
+            by = {r["name"]: r["id"] for r in rows}
+            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", row=by["A"]), get,
+                           event("cabinets-pick", row=by["Drawer 2"]), get,
+                           plugin(approval, "cabinets-changed", {"design": {"document_id": "x", "revision": "y"}})])
+            error = refused([*cabinets, event("cabinets-pick", row="0")])
         finally:
             del LOCAL.env
-    before, _, picked, after, bolts, emptied = (r["result"] for r in results[-6:])
-    assert before["cabinets"] == 2 and before["rows"][1].endswith(" B"), before
-    assert picked["picked"] == ["A", "B"], picked
-    assert after["rows"] == before["rows"], (before, after)
-    assert bolts["cabinets"] == ["A", "B"], bolts  # Connector bolts on the picked two
-    assert emptied["cabinets"] == 0, emptied
-    assert "the design changed: press Refresh in the Cabinets panel" in error, error
+    assert [(r["name"], r["indent"]) for r in rows] == [("A", 0), ("B", 0), ("Drawer 1", 1), ("Drawer 2", 1)], rows
+    door, got_door, front, got_front, _ = results[-5:]
+    assert door["result"]["selected"] == by["A"].split(" ", 1)[1] == "A Door", (by, door)
+    assert front["result"]["selected"] == "B Drawer 2 Box front", front
+    assert [i["name"] for i in got_door["items"]] == ["A Door"], got_door
+    assert [i["name"] for i in got_front["items"]] == ["B Drawer 2 Box front"], got_front
+    assert "nothing to select in this row: press Refresh" in error, error

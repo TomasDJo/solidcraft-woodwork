@@ -138,67 +138,160 @@ pub fn names(measure: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|b| b.as_str().or(b["name"].as_str()))
 }
 
-/// The Cabinets panel's rows (SolidCraft 0.53): one per cabinet (its `Side L`), by name, with
-/// its kind, outside sizes from its parameters (mm; none when one is missing), its Side L's
-/// material and its fronts. `measure` is `inspect.measure`'s reply (names only is enough), `sides`
-/// the measure of the Side L bodies, `params` `document.inspect`'s `params`.
-pub fn rows(measure: &Value, sides: &Value, params: &Value) -> Vec<Value> {
-    let param = |name: &str| {
-        let all = params.as_array().into_iter().flatten();
-        all.into_iter()
-            .find(|p| p["name"] == name)
-            .map(|p| p["value"].clone())
+/// The Woodwork panel's rows (proof of concept): the design's Woodwork objects as a tree, each
+/// row `{id, name, kind, indent, front}`. A base, under it the worktops over its cabinets, under
+/// each its cabinets; then the base's other cabinets; then the worktops on no base, then the
+/// cabinets on neither. Under a cabinet its drawers (bottom up, the front height from its
+/// remembered `drawer_stack`, mm) and its end panels and fillers. `parts` are the components
+/// with their metadata under our key (`entry`, `params`, a base's or worktop's `cabinets`),
+/// `measure` the body names. A row's id is "<n> <body>": the body a click selects (none: the
+/// row selects nothing), so Mode Auto, Drawers, Worktop and Base open on that object.
+pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
+    let is = |p: &(String, Value), kinds: &[&str]| {
+        kinds.contains(&p.1["entry"].as_str().unwrap_or_default())
     };
-    let mut cabinets: Vec<&str> = names(measure)
-        .filter_map(|name| name.strip_suffix(" Side L"))
+    let members = |p: &(String, Value)| -> Vec<String> {
+        let all = p.1["cabinets"].as_array().into_iter().flatten();
+        all.filter_map(|c| c.as_str().map(String::from)).collect()
+    };
+    let cabinets: Vec<&(String, Value)> = parts
+        .iter()
+        .filter(|p| is(p, &["cabinet", "corner"]))
         .collect();
-    cabinets.sort();
-    let all: Vec<&str> = names(measure).collect();
-    (cabinets.into_iter())
-        .map(|cabinet| {
-            let prefix = crate::kit::prefix(cabinet);
-            let size = |key: &str| param(&format!("{prefix}_{key}")).unwrap_or(Value::Null);
-            let kind = match param(&format!("{prefix}_return")) {
-                Some(_) => "corner",
-                None => "box",
-            };
-            // its own bodies only: `A Drawer 1 Drawer 1 Front` is cabinet `A Drawer 1`'s
-            let parts: Vec<&str> = (all.iter())
-                .filter(|n| owner(measure, n) == Some(cabinet))
-                .filter_map(|n| n.strip_prefix(cabinet))
-                .collect();
-            let side = format!("{cabinet} Side L");
-            let material = (sides["bodies"].as_array().into_iter().flatten())
-                .find(|b| b["name"] == side.as_str())
-                .map_or(Value::Null, |b| b["material"].clone());
-            // `Door`, `Door L`, `Door 3`, `Door return`; not a shaker door's `Door rail top`
-            let doors = (parts.iter().filter_map(|rest| rest.strip_prefix(" Door")))
-                .filter(|rest| match rest.strip_prefix(' ') {
-                    None => rest.is_empty(),
-                    Some(r) => ["L", "R", "return"].contains(&r) || r.parse::<u32>().is_ok(),
-                })
-                .count();
-            let drawers = (parts.iter())
-                .filter(|rest| rest.starts_with(" Drawer ") && rest.ends_with(" Front"))
-                .count();
-            let count = |n: usize, what: &str| match n {
-                0 => None,
-                1 => Some(format!("1 {what}")),
-                n => Some(format!("{n} {what}s")),
-            };
-            let fronts: Vec<String> = [count(doors, "door"), count(drawers, "drawer")]
+    let bodies: Vec<&str> = names(measure).collect();
+    let mut rows = Vec::new();
+    let mut done: Vec<String> = Vec::new();
+    let cabinet = |rows: &mut Vec<Value>, done: &mut Vec<String>, name: &str, indent: usize| {
+        let Some((name, ours)) = cabinets
+            .iter()
+            .find(|c| c.0 == name && !done.contains(&c.0))
+            .copied()
+        else {
+            return;
+        };
+        done.push(name.clone());
+        let own: Vec<&str> = (bodies.iter().copied())
+            .filter(|b| owner(measure, b) == Some(name.as_str()))
+            .collect();
+        let part = |b: &&str| b[name.len() + 1..].to_string();
+        // a door or a drawer front opens Cabinet's Mode Auto as Edit; else its Side L (Mode Edit)
+        let pick = (own.iter().find(|b| part(b).starts_with("Door")))
+            .or(own
+                .iter()
+                .find(|b| part(b).starts_with("Drawer ") && part(b).ends_with(" Front")))
+            .or(own.iter().find(|b| part(b) == "Side L"));
+        let kind = ours["entry"].as_str().unwrap_or_default();
+        row(rows, name, kind, indent, pick.copied(), Value::Null);
+        // `<cabinet> Drawer <n> Front` (a false front) or `Box front` (the box's own)
+        let mut drawers: Vec<(usize, &str)> = (own.iter())
+            .filter_map(|b| {
+                let rest = part(b);
+                let n = rest.strip_prefix("Drawer ")?;
+                let (n, what) = n.split_once(' ')?;
+                matches!(what, "Front" | "Box front").then_some((n.parse().ok()?, *b))
+            })
+            .collect();
+        drawers.sort();
+        drawers.dedup_by_key(|d| d.0);
+        for (n, front) in drawers {
+            let height = ours["params"]["drawer_stack"][n - 1]["front"].clone();
+            row(
+                rows,
+                &format!("Drawer {n}"),
+                "drawer",
+                indent + 1,
+                Some(front),
+                height,
+            );
+        }
+        for b in &own {
+            let rest = part(b);
+            if let Some(kind) = ["End panel", "Filler"]
                 .into_iter()
-                .flatten()
-                .collect();
-            let fronts = match fronts.is_empty() {
-                true => "open".to_string(),
-                false => fronts.join(", "),
-            };
-            json!({"id": cabinet, "name": cabinet, "kind": kind, "width": size("width"),
-                   "height": size("height"), "depth": size("depth"), "material": material,
-                   "fronts": fronts})
-        })
-        .collect()
+                .find(|k| rest == format!("{k} L") || rest == format!("{k} R"))
+            {
+                row(
+                    rows,
+                    &rest,
+                    &kind.to_lowercase(),
+                    indent + 1,
+                    Some(b),
+                    Value::Null,
+                );
+            }
+        }
+    };
+    // one of a base's or worktop's own boards, as its dialog hook knows them
+    let base_board = |name: &str| {
+        let file = crate::base::file(name);
+        (bodies.iter().copied()).find(|b| crate::base::owner(b, &[file.as_str()]).is_some())
+    };
+    let worktop_board =
+        |name: &str| (bodies.iter().copied()).find(|b| crate::worktop::piece_of(b, name));
+    let worktops: Vec<&(String, Value)> = parts.iter().filter(|p| is(p, &["worktop"])).collect();
+    for base in parts.iter().filter(|p| is(p, &["base"])) {
+        row(
+            &mut rows,
+            &base.0,
+            "base",
+            0,
+            base_board(&base.0),
+            Value::Null,
+        );
+        let on = members(base);
+        for top in &worktops {
+            if done.contains(&top.0) || !members(top).iter().any(|c| on.contains(c)) {
+                continue;
+            }
+            done.push(top.0.clone());
+            row(
+                &mut rows,
+                &top.0,
+                "worktop",
+                1,
+                worktop_board(&top.0),
+                Value::Null,
+            );
+            for c in members(top) {
+                cabinet(&mut rows, &mut done, &c, 2);
+            }
+        }
+        for c in on {
+            cabinet(&mut rows, &mut done, &c, 1);
+        }
+    }
+    for top in &worktops {
+        if done.contains(&top.0) {
+            continue;
+        }
+        row(
+            &mut rows,
+            &top.0,
+            "worktop",
+            0,
+            worktop_board(&top.0),
+            Value::Null,
+        );
+        for c in members(top) {
+            cabinet(&mut rows, &mut done, &c, 1);
+        }
+    }
+    for c in &cabinets {
+        cabinet(&mut rows, &mut done, &c.0, 0);
+    }
+    rows
+}
+
+fn row(
+    rows: &mut Vec<Value>,
+    name: &str,
+    kind: &str,
+    indent: usize,
+    body: Option<&str>,
+    front: Value,
+) {
+    let id = format!("{} {}", rows.len(), body.unwrap_or_default());
+    rows.push(json!({"id": id, "name": name, "kind": kind, "indent": indent, "front": front}));
 }
 
 /// The cabinet a body belongs to. Every cabinet has a body called "<name> Side L"; of the

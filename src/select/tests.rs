@@ -197,37 +197,85 @@ fn picked_parts_resolve_to_their_cabinets_once_and_the_hint_says_so() {
 }
 
 #[test]
-fn the_cabinets_panel_has_a_row_per_cabinet() {
-    let measure = json!({"bodies": ["B Side L", "B Door L", "B Door R", "B Door rail top", "A Side L",
-        "A Drawer 1 Front", "A Door", "C Side L", "A 2 Side L", "A 2 Drawer 1 Front",
-        "C Drawer 1 Side L", "C Drawer 1 Drawer 1 Front"]});
-    let sides = json!({"bodies": [{"name": "A Side L", "material": "Birch plywood"}]});
-    let params = json!([{"name": "A_width", "value": 600.0}, {"name": "A_height", "value": 720.0},
-        {"name": "A_depth", "value": 560.0}, {"name": "C_return", "value": 900.0}]);
-    let rows = rows(&measure, &sides, &params);
-    let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["A", "A 2", "B", "C", "C Drawer 1"]);
-    let a = &rows[0];
-    assert_eq!(
-        (&a["width"], &a["height"], &a["depth"]),
-        (&json!(600.0), &json!(720.0), &json!(560.0))
-    );
-    assert_eq!(
-        (&a["kind"], &a["material"], &a["fronts"]),
+fn the_woodwork_panel_shows_bases_worktops_cabinets_and_drawers_as_a_tree() {
+    let measure = json!({"bodies": ["Run Frame_front", "Run Frame_back", "Top", "Top 2",
+        "A Side L", "A Side R", "A Drawer 1 Front", "A Drawer 2 Box front",
+        "B Side L", "B Door", "B End panel R",
+        "C Side L", "C Drawer 1 Front", "C Drawer 2 Front", "Lone Side L", "Lone Top"]});
+    let cabinet = |stack: Value| json!({"entry": "cabinet", "params": {"drawer_stack": stack}});
+    let parts = [
         (
-            &json!("box"),
-            &json!("Birch plywood"),
-            &json!("1 door, 1 drawer")
-        )
-    );
+            "Lone".to_string(),
+            json!({"entry": "cabinet", "params": {}}),
+        ),
+        (
+            "A".to_string(),
+            cabinet(json!([{"front": 140, "kind": "box"}, {"front": 280, "kind": "box"}])),
+        ),
+        ("B".to_string(), cabinet(Value::Null)),
+        (
+            "C".to_string(),
+            cabinet(json!([{"front": 200, "kind": "box"}, {"front": 500, "kind": "sled"}])),
+        ),
+        (
+            "Top".to_string(),
+            json!({"entry": "worktop", "cabinets": ["A", "B"]}),
+        ),
+        (
+            "Run".to_string(),
+            json!({"entry": "base", "cabinets": ["A", "B", "C", "Gone"]}),
+        ),
+    ];
+    let rows = tree(&parts, &measure);
+    let got: Vec<String> = (rows.iter())
+        .map(|r| {
+            format!(
+                "{}{} ({}) {}",
+                "  ".repeat(r["indent"].as_u64().unwrap() as usize),
+                r["name"].as_str().unwrap(),
+                r["kind"].as_str().unwrap(),
+                r["front"]
+            )
+        })
+        .collect();
     assert_eq!(
-        (&rows[1]["fronts"], &rows[1]["width"]),
-        (&json!("1 drawer"), &Value::Null)
+        got,
+        [
+            "Run (base) null",
+            "  Top (worktop) null",
+            "    A (cabinet) null",
+            "      Drawer 1 (drawer) 140",
+            "      Drawer 2 (drawer) 280",
+            "    B (cabinet) null",
+            "      End panel R (end panel) null",
+            "  C (cabinet) null",
+            "    Drawer 1 (drawer) 200",
+            "    Drawer 2 (drawer) 500",
+            "Lone (cabinet) null",
+        ]
     );
-    assert_eq!(rows[2]["fronts"], "2 doors"); // not the shaker door's rail
+    // what a click selects: a base's and a worktop's board, a cabinet's drawer front or door
+    // (Mode Auto edits it), else its Side L; a drawer's front
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(
-        (&rows[3]["kind"], &rows[3]["fronts"]),
-        (&json!("corner"), &json!("open"))
+        ids,
+        [
+            "0 Run Frame_front",
+            "1 Top",
+            "2 A Drawer 1 Front",
+            "3 A Drawer 1 Front",
+            "4 A Drawer 2 Box front",
+            "5 B Door",
+            "6 B End panel R",
+            "7 C Drawer 1 Front",
+            "8 C Drawer 1 Front",
+            "9 C Drawer 2 Front",
+            "10 Lone Side L",
+        ]
     );
-    assert_eq!(rows[4]["fronts"], "1 drawer"); // and C's are not C Drawer 1's
+    // the board a cabinet's row selects makes Mode Auto edit it, but the Side L (Beside)
+    let auto_of = |id: &str| auto(&measure, &[id.split_once(' ').unwrap().1.to_string()]);
+    assert_eq!(auto_of(ids[2]), Auto::Edit("A", "a drawer front"));
+    assert_eq!(auto_of(ids[5]), Auto::Edit("B", "a door"));
+    assert_eq!(auto_of(ids[10]), Auto::Beside("Lone"));
 }

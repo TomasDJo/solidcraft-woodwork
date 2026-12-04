@@ -54,8 +54,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   the cut list. Finger joints also for the drawer boxes.
 - **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
   parts you pick (the doors, say).
-- **Cabinets panel**: a docked table of the design's cabinets (kind, sizes, material, fronts);
-  the rows you pick there are what Edit, Material, Base, Worktop and the others work on.
+- **Woodwork panel** (proof of concept): the design's bases, worktops, cabinets and drawers as a
+  tree; a click selects one in the model, for its button to open it in Edit.
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
 - **Base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
   cabinets, with stiffeners across it, a toe recess and an optional kick board; the cabinets lose
