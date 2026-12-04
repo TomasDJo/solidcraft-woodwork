@@ -47,6 +47,76 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
+- **Drawer stack** (#393): the Drawers entry (`woodwork.drawers`: a drawer's or a cabinet's
+  board, Action change / above / below / remove / top, Front height in the cabinet's unit, Kind
+  box / sled) runs as an Edit of the picked board's cabinet (`execute` turns it into `edit` with
+  `edit::DRAWER`, `{action, front, kind, pick}`, which `edit::taken` keeps) and changes the
+  remembered `drawer_stack`, a list of `{front (mm), kind}` bottom up, in `edit::merge` (`stack`:
+  the drawer number from the pick's name; a cabinet's board only adds on top; `drawers` follows
+  the count; `_add`, the drawer added or changed, goes to the build for its own refusals, and
+  `_stacked` makes `rebuild` say the stack; neither is remembered). Cabinet's Edit of Drawers on
+  a cabinet with a stack changes that stack in the same `stack` (fewer: the top ones dropped;
+  more: box drawers sharing `cabinet::drawers_of`'s open space, at least `Input::least`), so
+  there is only ever the stack's one set of drawers. A remembered stack that no longer fits its room (or filled
+  it, `drawer_full`, and the room grew) is fitted in `input::read` by `input::fit` (open space,
+  then the fronts top down to `least`, then the top drawer removed and the one below grown;
+  `None` only when one drawer at its least does not fit), `Input::fitted` the build's fronts;
+  `cabinet::build` puts the fitted stack, `drawer_full` and the message (`fitted`) in the
+  summary, and `make` remembers them, so Edit, Apply settings and a new build all fit the same
+  way. A drawer just added (`_add`) that does not fit is still refused. The hook starts at the
+  picked drawer: its `{front, kind}` from Edit's file (`edit::shown` keeps `drawer_stack`), else
+  the front's measured height and Box; a cabinet's board, Add on top. A cabinet without a stack gets its drawers as they are first
+  (`cabinet::fronts`, `Input::fronts`, all box). `input` reads the stack instead of Drawers and
+  Drawer front height: `front_h` is the lowest front (every existing check of a front takes it),
+  the drawer added or changed at least the drawer front height's floor (the others kept as
+  they are, a box's room at least), the fronts with a reveal under each and one
+  over the top within the room (`open_above`, the open space, which `cabinet::stack_message` says
+  after an Edit), no doors beside it, a sled only on runners (`slide_type` is in Edit's file,
+  `edit::shown`, for the hook's check). One path for every drawer cabinet: `drawers::stack` gives the
+  drawers bottom up (front height as an expression and in mm, sled), the remembered stack's
+  fronts as `mm` constants, else the stack Drawers and Drawer front height give, all box (the
+  height rules are there: alike, the top one `drawer_height` and the rest sharing what is left,
+  or `drawer_height` beside doors; in mm `Input::fronts`), so a cabinet without a stack builds
+  exactly as before and follows those fields and their parameters. `places` puts each front's
+  lower edge at `edraw` plus the fronts below in runs of one height, `(height + reveal) * n`
+  (the same expressions as before for drawers alike); the space above a remembered stack is
+  open.
+  A stack's top drawer on strips has its box as the others' (pitch less the strip), not up to
+  the top. A **sled** is no box: `Drawer <n> Bottom` (`<Prefix>_sled_bottom`, from the front's
+  back less `et/2` to the box's back) and its front; on dado runners `Bottom rabbet L|R` cut it
+  from below to a tongue of `drawer_bottom`, `runner_depth` wide, the groove round the tongue
+  (`tongue - play`); on strips it rests on them whole. The bottom sits in a dado across the
+  front's back, half the front deep, as high as the bottom (off the grid on dado runners the
+  bottom stands 5 mm over the front's lower edge, the lowest over an overlay cabinet's bottom
+  panel; a sled's least front, `input`'s `sled_least`, is its bottom and 5 mm under and over it,
+  on the grid its tongue in its slot's groove in whole pitches, one at least; `fit` and
+  `edit::stack` take each drawer's own least): `Joinery::dado`, the same cut as a
+  `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
+  T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
+  dado. **Runner pitch** (`runner_pitch`, #259, built on #383's
+  design: a design-wide Woodwork setting, Drawers, `To::Box`, 0 off, 32 to 300 mm, shown with
+  Dado runners; `input` and `settings::patch` refuse 1 to 31; the parameter
+  `<Prefix>_runner_pitch`, `edit::SIZES`) is `Input::runner_pitch` on a cabinet without doors on
+  dado runners, its drawers or none (the parameter then too, so a first drawer added lands on
+  the grid; 0 once it is not, `drawers::build`). With drawers it is on the grid
+  (`Input::slots`, the whole pitches `P` up the fronts' room from the bottom, `floor((h - plinth
+  - 2o - reveal) / pitch)`; the remainder stays open at the top, or is the top drawer's,
+  `Input::topup`, when the drawers fill the room, `Input::full`, less than a pitch left; with no
+  drawers and no shelves the grooves are cut too): every front `k * pitch - reveal`, `k` at
+  least `k_min = ceil((box_front + reveal) / pitch)` (the floor then, not `MIN_DRAWER_FRONT`).
+  The stack Drawers and Drawer front height give takes its pitches from `Input::pitches` (Auto
+  split, extras at the bottom; a Drawer front height the top one's, on the grid), `drawers::stack`
+  making the fronts `(k*pitch - reveal)`; a remembered stack's fronts are snapped to it (up, at least
+  `k_min`) and `input::fit` fits it in whole pitches (`step`), and `edit::stack` rounds a new or changed front up to
+  `ceil((front + reveal) / pitch)` pitches (down to the most that fit in the open space and a changed drawer's own slot, when those do not and at least `k_min` do), telling the run (`_stacked`'s text, after the stack). The
+  grooves are one `<Side> runner 1` and a `solid.pattern.rectangular` `<Side> runners` of
+  `slots` copies a side, not a groove a drawer; a sled's bottom is `sled_bottom - drawer_bottom`
+  lower so its tongue runs in them (`input` refuses that past the lift under it, as with inset
+  fronts and a thick sled bottom). Edit reads a cabinet with no pitch parameter as 0
+  (`edit::merge`: made with doors, it is off the grid when they go). Apply settings writes the
+  pitch only to a cabinet without doors on dado runners after the settings (`settings::apply`),
+  and a rebuild it refuses names the cabinet (`lib::apply`). The cut list counts no slides for a
+  cabinet with `Side L runners`.
 - Match selected (`match`) is set by the Cabinet hook: `settings::matching` answers
   `{default: selected, visible: true}` when the picked board (the field, else the design's
   selection) is a box or corner cabinet's (`select::owner` and its `Side L`),
@@ -74,6 +144,22 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   expression, the group's parameter on its own or less the lift a base took off, `base_lift`),
   and `Kit::parameter_as` writes it. A size the user gave a value of its own is out of the run,
   so it is a number as before.
+- A height with an expression of the user's own keeps it when a base lowers it (#346): the
+  expression less the lift (`Tall - 100 mm - 170 mm`), not a number, so the cabinet follows what
+  it followed. `edit::merge` reads the design's expression for the height (`_own`; `kit::own`
+  takes the plugin's own term off again, by its text) and `Kit::parameter_as` writes it. The
+  line's case and the run's case come first: a height from a line keeps the line's expression,
+  and a height of a run keeps the group's parameter. The run's vocabulary is the shared
+  parameter's name: that alone is not kept, but an expression over it (`Run_A_height + 100 mm`)
+  is the user's own and is kept like any other. A height the user gave a value of its own
+  (Edit) is a number, as before. The plugin's own term is found by its text (`kit::own`'s
+  `ponytail:`): an expression the user edited by hand so that its last term is the same number
+  as the lift is taken for the plugin's, and the user's own term is not kept. When the term is
+  not there at all (the expression was rewritten, the terms folded into one, `Tall - 270 mm`
+  for `Tall - 100 mm - 170 mm`), the expression is derived from the height the cabinet was made
+  with (`kit::derived`), so the height the base asks for is right: its last term is changed, or
+  the lift is added as a term of its own when that term is not a length the plugin can read
+  (`Tall + Offset`).
 - The lift is in each member's expression, not in the group's parameter (`kit::group`'s
   `ponytail:`), and two things follow: the group's value stays the height from before the base
   took its part off (`Run_A_height` reads the line's 910 while the cabinets are 702), and the
@@ -85,26 +171,64 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
     no expression to follow: the size is the number the line is read at (`along_line` puts it
     in `_line`), and Apply settings reads the line again and writes the number. The run's
     expression must not take its place: the size would stop following the line.
-  - The **split run** (#347): a match made after a base's keep-height makes a second group
-    whose parameter carries the lift (`Run_A_height_2` = `Run_A_height - 170 mm`), and the
-    cabinet it repointed names that group on its own. Its height would get the lift twice
-    (`Run_A_height_2 - 180 mm` = 550 where the base asks for 720), so it is not in the run
-    (`kit::group`: the group's parameter must be the height from before the base took its part
-    off) and its height is the number the base asks for, as before #332. That number follows
-    nothing: the cabinet is in no group, and its height is a plain number of its own. A matched
-    pair can end up with different heights, too: the owner follows the line, the member the
-    group's frozen parameter. The split itself is #347 and stays open.
-  - Only the split run's parameter takes a member out of the run: it is the run's own parameter
-    less the base's lift (`Run_A_height - 170 mm`). A group's parameter the user wrote with a
-    subtraction of their own (`Top_l1 - 50 mm`) is not that one: the member stays in the run,
-    and the base lowers it as it lowers any other (`Run_A_height - 208 mm`), so it keeps
-    following what it followed (#354).
+  - A **match after a base** (#347): the selected cabinet's height is the run's parameter less
+    the lift (`Run_A_height - 170 mm`), or, for the owner, the line's. `kit::matched` joins the
+    run that expression names, or the one named after the owner (`Run_A_height`), and the new
+    cabinet takes the lift too (the run's height less the selected one's, noted as its
+    `base_lift`): it stands beside the selected one at the base's level, so the tops stay level
+    and there is never a second group. A base built again with another lift changes its own
+    cabinets, not this one (`docs/dev/known-limits.md`).
+  - A group's parameter the user wrote with a subtraction of their own (`Top_l1 - 50 mm`) keeps
+    its members in the run, and the base lowers them as it lowers any other
+    (`Run_A_height - 208 mm`), so they keep following what they followed (#354).
+- **Torsion box options** (#380, `Inside` in `cabinet/mod.rs`): internal keys a worktop's torsion
+  box passes, not dialog fields, off by default (a cabinet without them builds as before). They
+  are internal for now and meant to become Cabinet fields once the dialog has icon and row
+  choices (and the manifest has room), so each works on any cabinet on its own and has its own
+  unit tests (`..._alone_...` in `cabinet/tests.rs`):
+  `_skins` (top and bottom the whole width over the sides, the sides between them, their ends
+  joined into the skins by the carcass's and bottom's method: `Cabinet::between`), `_front` (a
+  `Front` board a panel thick between the sides and skins, as `back: frame`'s `Back`:
+  `Cabinet::frame_board`, joined to all four by the carcass's method; the dividers start behind
+  it, `ein` a panel), `_openings` (none, front, back, sides, both, front_sides, back_sides, all:
+  `Cabinet::tunnels` and `tunnel`: per compartment (front or back) or row between cross
+  dividers (sides) whose slot is longer than high a box and two cylinders through the whole
+  depth or width, cutting only the open outer boards and every cross divider (or both sides and
+  every divider), `_opening_margin` in (mm, 20 by default; the
+  parameter `<Prefix>_opening_margin` while there are slots) from the compartment's sides and
+  the inside top and bottom, a pattern over the next compartments as wide), `_divider_at`
+  (each divider's centre from the left, mm: the parameters `<Prefix>_divider_<k>`; `cell_x` and
+  `cell_w` follow; up to 40 dividers then) and `_cross_at` (each cross divider's centre from the front, mm: `Cross divider <cell>.<n>` in
+  each compartment, the parameters `<Prefix>_cross_<n>`, each end into the side or divider by
+  the inside's method as fixed shelves; evenly spaced, `Joinery::stack_along` one cut and a
+  pattern front to back, dados and single fasteners too, else a joint each). Joints whose run (the clear height) has no room for a row
+  (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
+  board with one on its left goes a quarter along (`between`). Finger joints are refused with a
+  front board or a frame back: their corners are three boards (it, a side, the bottom or top),
+  which each pair's fingers would interleave (`worktop::Torsion::read` says it for a torsion box). A count's parameter past the
+  app's 4096 characters counts alike rows once (`joint::summed`). `_crate` (an egg-crate,
+  `Cabinet::crate_cross` and `notches`): each cross divider one board from side to side
+  (`Cross divider <n>`), its ends into the sides and its edges into the skins by the inside's
+  method; where it crosses a divider a halving notch each, `PLAY` 0.5 mm wider than a board and
+  half the clear height, the divider's from its bottom edge, the cross divider's from its top
+  (one cut a cross divider through every divider, one a divider through every cross divider);
+  no joint there. Fasteners clear of openings (`Cabinet::join`, `Joinery::joint_solid`):
+  a joint near a slot (`reaches`: the fastener's reach into its board and twice its hole, by
+  `Joinery::reach`, past the Opening margin), and every joint of an egg-crate, gets its
+  fasteners placed by number on the solid stretches of its run (`joint::solid`), evenly spaced
+  within each, `joint_edge` in from a long run's ends, none in a stretch under a millimetre:
+  the slots' ranges (`columns_mm`, `rows_mm`) and the crossings (`crossings`) are blocked; a
+  joint with nothing blocked, outside an egg-crate, is as before (`Joint::fixed` None).
+  An egg-crate's evenly spaced ribs join the skins (and the cross dividers the sides) at once
+  (`Cabinet::stacked`, `Joinery::stack_solid`): one cut a stretch, a pattern along it and up the
+  stack. A skin fastener skips the crossings only on the notched side (the bottom of a divider,
+  the top of a cross divider).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
   away from `Joint::out`, the housing cut first: the shank into it is about a third cheaper than the other way round, #173; `<Prefix>_cam_d`, `_cam_bolt`), `pocket` (a 9.5 mm pocket and a pilot,
   cylinders on an axis at 15 degrees, a fixed angle: plugin runs take a non-axis `axis`; the
-  pocket in the end board's `out` face, or the other with `pocket_face: inside`), `biscuit` (a box cut through both boards
+  pocket in the end board's `out` face, or the other with `pocket_face: inside`; its seat `POCKET_SCREW` less the pilot's depth in the face board back from the joint, so the 32 mm screw ends 3 mm short of the face board's far face, #367; refused under 15 mm boards), `biscuit` (a box cut through both boards
   and a pattern, sizes from the `biscuit` choice, `SLOTS`, not parameters; a count parameter per
   size) or `dado` (box cabinets only: the end board
   is `Joinery::extension` (`<Prefix>_dado_depth`) longer at each end in the builder, and the

@@ -37,12 +37,16 @@ pub fn turned(measure: &Value) -> Vec<String> {
     // A leg or a caster is not a board, so never measured. A worktop is bought at its box, also
     // when it is mitred or has a cut-out, and it stands square in a component on the origin;
     // but a fold-down wing turns on its hinge, so it is always measured in its own component:
-    // a few degrees off level still fills 97 % of its box.
+    // a few degrees off level still fills 97 % of its box. So does a torsion box's board, full of
+    // dog holes or slots (#380).
     bodies
         .filter_map(|body| Some((body, body["name"].as_str()?)))
         .filter(|(body, name)| {
             (worktop(name) && name.ends_with(" Wing"))
-                || (loose(body) && !crate::fittings::is_foot(name) && !worktop(name))
+                || (loose(body)
+                    && !crate::fittings::is_foot(name)
+                    && !worktop(name)
+                    && !crate::worktop::box_board(name))
         })
         .map(|(_, name)| name.to_string())
         .collect()
@@ -250,7 +254,8 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         }
     }
     // a drawer on wooden runners (`<Name> Side L runner <n>`) or strips (`<Name> Side L strip
-    // <n>`, a body) has no slides
+    // <n>`, a body) has no slides; with a Runner pitch (#259) one pattern up each side cuts
+    // every groove (`<Name> Side L runners`)
     // (split at the last ` Drawer `, as a cabinet's own name may hold one)
     let runners = |b: &String| {
         let Some((cabinet, n)) = b.trim_end_matches(" Front").rsplit_once(" Drawer ") else {
@@ -258,6 +263,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         };
         features.contains(&format!("{cabinet} Side L runner {n}"))
             || bodies.contains(&format!("{cabinet} Side L strip {n}"))
+            || features.contains(&format!("{cabinet} Side L runners"))
     };
     let drawers = |b: &&String| b.contains(" Drawer ") && b.ends_with(" Front") && !runners(b);
     let counts = [

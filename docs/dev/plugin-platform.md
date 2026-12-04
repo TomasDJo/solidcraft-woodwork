@@ -105,7 +105,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 - One run is one undo step. A failed command discards the whole run. The result is ordinary
   features, so a design opens without the plugin.
 - Limits per run: 256 app commands, 30 s (native command time included), 1 MiB result (`"job": true` entries have other
-  limits: a Mobile base run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
+  limits: a Base run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
   manifest asks for `runtime.permissions.clock` so that `clock.now` gives Unix seconds (0
   without it), which Drawing uses to stop in time (`lib.rs` `now`). No network access. Plugin
   data in the design (`storage@0.1`) holds only Woodwork settings; beyond that the design keeps
@@ -187,6 +187,21 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   storage), and the listener overwrites that many rows with blanks, the first reading "The
   design changed: press Refresh"; their ids become empty, so the app's highlight goes too.
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
+- CI runs `solidcraft-cli plugin test dist/woodwork --require-cases` on the built package:
+  SolidCraft's own test of the plugin, which installs it with the app's installer and runs the
+  cases in the package's `tests` folder through `plugin.run`, with the app's limits. The cases
+  are in `tests/cases/` (one or more per entry of the manifest) and the designs they run on in
+  `tests/fixtures/`; `build.py` copies both into the package, and the zip leaves them out.
+  `--require-cases` fails an entry no case covers, so every entry of the manifest needs one:
+  an entry that works on an existing design (Material, Panel, Base, Bolts, Worktop, Cut list,
+  Drawing, Apply settings) names a design in its case's `design` field, and one that does not
+  (Cabinet, the settings) runs on its schema's defaults. A case's `params` are the entry's
+  required fields with their schema defaults, and a pick is `{"type": "body", "name": ...}`.
+  An expectation is **partial**: an object matches what it lists and ignores the rest, so
+  `{"settings": {}}` says a settings object comes back, not that it is empty — a setting the
+  entry reports as changed would still pass the settings cases. The host has no exact-match
+  option (measured on 0.51.2), so a case that must fail on an extra key cannot be written; the
+  design and the entries themselves are what the cases cover.
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
   `tangency-labs/solidcraft`.
 The pattern: a module is plain Rust that turns input into `Vec<(command, json args)>`, so

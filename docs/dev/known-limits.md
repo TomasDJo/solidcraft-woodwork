@@ -27,6 +27,11 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   its own: another cabinet's (`Cabinet` and `Cabinet 2`: a height over `Cabinet_2_height`
   gives the group a number) or the user's own (`Cabinet_foo`: the group takes its value and
   the expression is lost).
+- A cabinet matched after a base with Keep overall height takes the selected cabinet's lift
+  (`kit::matched`, #347). The base built again with another lift changes the cabinets on it,
+  not this one: its height keeps the old lift until it is matched or edited again. A run's
+  owner whose height Edit made a number of its own still names the run, so a cabinet matched to
+  it joins that run.
 - A setting's size is in the design's unit, but the bounds of its field are one number for both
   units. The grip gap's least is 5 mm (0.197 in) and its field's least is 0.2 in (5.08 mm), so an
   inch design cannot set 5 mm; the joinery sizes are the same, all but the finger width (whose
@@ -36,3 +41,25 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   from its one size that is a thickness parameter, so the drawer boxes' 12 mm boards get
   none. The label sits in the middle of the board's bounding box, which on a corner
   cabinet's L-shaped board can be over the cut-out; a side's label is on its left face.
+- A height with an expression of the user's own is kept when a base lowers it (#346), but the
+  plugin's own term in it (`... - 170 mm`) is found by its text (`kit::own`): an expression the
+  user edited by hand so that its last term is the same number as the lift is taken for the
+  plugin's, and the user's own term is not kept — the expression is the plugin's again (the
+  rest of it, less the new lift), worth the height the design had plus the difference in the
+  lift, not the height the user's own expression would give. When the term is not there at all —
+  the expression was rewritten, the terms folded into one (`Tall - 100 mm - 170 mm` as
+  `Tall - 270 mm`) — the expression is derived from the height the cabinet was made with
+  (`kit::derived`): its last term is changed, or the lift is added as a term of its own when
+  that term is not a length the plugin can read (`Tall + Offset`), so that the expression is
+  worth the height without the base again, and the height the base asks for is right. The
+  derived expression is not the one the user wrote, though: an expression the user edited by
+  hand (the lift is not in it) has its own term changed or a term added to it. A matched
+  cabinet still follows the run's shared parameter through the run handling (`kit::group`):
+  only the expression capture does not keep that name alone, and an expression over it
+  (`Run_A_height + 100 mm`) is the user's own and is kept.
+- A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
+  `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they
+  were built (the stack's own fronts are mm constants, the pattern's count fixed) until the
+  next Edit or Apply settings builds it again. The grid starts at
+  each cabinet's own `drawer_z`, so cabinets with different plinths or board thicknesses do not
+  line up drawer for drawer.

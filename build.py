@@ -3,7 +3,15 @@
     python build.py            build dist/woodwork/ and dist/woodwork-<version>.zip, then test
     python build.py --install  also install the zip into SolidCraft
     python build.py corner     only the end-to-end tests with "corner" in their file or name
+    python build.py --no-test  only build and package
+    python build.py --no-build --shard 2/4   only the 2nd of 4 shares of the tests, on the dist/ built before
+    python build.py --write-timings          also store each test's seconds in tests/timings.json
 
+WOODWORK_VERSION_SUFFIX=-nightly.20261201 packages version <version>-nightly.20261201.
+
+A shard is a share of the tests balanced by the seconds in tests/timings.json (CI runs 4 shards).
+A test missing there counts as the median; refresh the file with --write-timings when tests
+were added or got much slower.
 The end-to-end tests run in parallel, min(4, CPUs) at a time; WOODWORK_TEST_JOBS=1 runs them one by one.
 
 The end-to-end tests are in tests/, one file per function of the plugin.
@@ -13,11 +21,13 @@ in SOLIDCRAFT_CLI).
 """
 import json
 import os
+import statistics
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -86,8 +96,6 @@ MOVED = {
                  "door_handles": ("door_handles", "none")},
     "cutlist": {"banding": ("banding", "1"), "size": ("cut_sizes", "finished"), "sheet": ("sheet", "2440x1220"),
                 "kerf": ("kerf", 4), "trim": ("trim", 10)},
-    "worktop": {"material": ("worktop_material", "Oak"), "thickness": ("worktop_thickness", 38),
-                "stock_depth": ("worktop_stock_depth", 610), "stock_length": ("worktop_stock_length", 3000)},
 }
 
 # Fields Edit had that are design-wide now (Woodwork settings), with the setting's default.
@@ -265,6 +273,9 @@ def build():
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    # A nightly build packages "0.7.0-nightly.20261201" (.github/workflows/nightly.yml); plugin.json
+    # and the Workshop listing keep the release's version.
+    manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     # General settings shows the version under About (#336), filled here from "version" so
     # nobody edits a second copy; the field's help link opens the repository.
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
@@ -274,6 +285,15 @@ def build():
     shutil.copy(ROOT / "LICENSE", PKG)
     shutil.copytree(ROOT / "icons", PKG / "icons", dirs_exist_ok=True)
     shutil.copytree(ROOT / "layouts", PKG / "layouts", dirs_exist_ok=True)
+    # SolidCraft's own plugin test reads the cases, and the design they run on, from the
+    # package's tests folder (tests/cases/*.json and tests/fixtures/*.sc). They stay out of the
+    # zip: users get the plugin, not its tests. An old case must not linger in the folder.
+    shutil.rmtree(PKG / "tests", ignore_errors=True)
+    (PKG / "tests").mkdir(parents=True, exist_ok=True)
+    for path in sorted((ROOT / "tests" / "cases").glob("*.json")):
+        shutil.copy(path, PKG / "tests")
+    for path in sorted((ROOT / "tests" / "fixtures").glob("*.sc")):
+        shutil.copy(path, PKG / "tests")
     version = manifest["version"]
     workshop()
     archive = ROOT / "dist" / f"woodwork-{version}.zip"
@@ -287,7 +307,24 @@ def build():
     return archive
 
 
-def test(only=()):
+def shard(tests, spec):
+    """The labels of share i of n (`"i/n"`): longest tests first, each to the share with the least
+    time so far, by tests/timings.json (a test it lacks counts as the median)."""
+    i, n = map(int, spec.split("/"))
+    assert 1 <= i <= n, f"bad shard {spec}"
+    path = ROOT / "tests" / "timings.json"
+    known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    guess = statistics.median(known.values()) if known else 1
+    loads, shares = [0.0] * n, [[] for _ in range(n)]
+    for label in sorted(tests, key=lambda label: (-known.get(label, guess), label)):
+        k = loads.index(min(loads))
+        loads[k] += known.get(label, guess)
+        shares[k].append(label)
+    print(f"shard {spec}: {len(shares[i - 1])} of {len(tests)} tests, about {loads[i - 1]:.0f} s")
+    return shares[i - 1]
+
+
+def test(only=(), spec=None, write=False):
     """Run the end-to-end tests in tests/test_*.py: every `test_*(approval)` function, or those
     whose file or name contains one of the words in `only`."""
     import importlib
@@ -301,31 +338,49 @@ def test(only=()):
             if name.startswith("test_") and (not only or any(word in label for word in only)):
                 tests[label] = function
     assert tests, f"no test matches {only}"
+    if spec:
+        tests = {label: tests[label] for label in shard(tests, spec)}
 
     def run(function):
+        start = time.monotonic()
         try:
             function(approval)
         except BaseException:
-            return traceback.format_exc()
+            return traceback.format_exc(), time.monotonic() - start
+        return None, time.monotonic() - start
 
     jobs = int(os.environ.get("WOODWORK_TEST_JOBS") or min(4, os.cpu_count() or 1))
-    failed = []
+    failed, took = [], {}
+    start = time.monotonic()
     with ThreadPoolExecutor(jobs) as pool:
         futures = {pool.submit(run, function): label for label, function in tests.items()}
         for future in as_completed(futures):
-            label, error = futures[future], future.result()
+            label = futures[future]
+            error, took[label] = future.result()
             if error:
                 failed.append(label)
                 print(f"FAIL {label}\n{error}", flush=True)
             else:
-                print("ok  ", label, flush=True)
+                print(f"ok   {took[label]:6.1f} s  {label}", flush=True)
+    print(f"{len(tests)} tests, {sum(took.values()):.0f} s of test time in {time.monotonic() - start:.0f} s")
+    if write:
+        path = ROOT / "tests" / "timings.json"
+        known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        known.update({label: max(1, round(seconds)) for label, seconds in took.items() if label not in failed})
+        if not (only or spec):  # a full run drops the tests that are gone
+            known = {label: seconds for label, seconds in known.items() if label in tests}
+        path.write_text(json.dumps(dict(sorted(known.items())), indent=0) + "\n", encoding="utf-8")
     if failed:
         sys.exit(f"FAIL: {len(failed)} of {len(tests)} tests: {', '.join(sorted(failed))}")
     print("PASS" if not only else f"PASS ({len(tests)} of the tests)")
 
 
 if __name__ == "__main__":
-    archive = build()
-    test([word for word in sys.argv[1:] if not word.startswith("-")])
-    if "--install" in sys.argv:
+    args = sys.argv[1:]
+    spec = args[args.index("--shard") + 1] if "--shard" in args else None
+    words = [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "--shard")]
+    archive = next(iter((ROOT / "dist").glob("woodwork-*.zip")), None) if "--no-build" in args else build()
+    if "--no-test" not in args:
+        test(words, spec, "--write-timings" in args)
+    if "--install" in args:
         print(cli([{"command": "plugin.install", "params": {"path": str(archive), "replace": True}}]))

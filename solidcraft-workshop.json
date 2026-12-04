@@ -3,9 +3,9 @@
   "id": "woodwork",
   "name": "Woodwork",
   "kind": "plugin",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "licence": "MIT",
-  "min_app_version": "0.51.2",
+  "min_app_version": "0.53.0",
   "summary": "Parametric kitchen and furniture cabinets with joinery, hardware, cut lists and shop drawings.",
   "description": "README.md",
   "category": "generators",
@@ -40,7 +40,7 @@
   ],
   "files": [
     {
-      "asset": "woodwork-0.6.0.zip",
+      "asset": "woodwork-0.7.0.zip",
       "role": "package"
     },
     {
@@ -52,11 +52,31 @@
       "role": "image"
     },
     {
-      "path": "docs/workshop/see-through.png",
+      "path": "docs/workshop/base.png",
       "role": "image"
     },
     {
-      "path": "docs/workshop/drawer.png",
+      "path": "docs/workshop/island.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/drawers.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/rails.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/fronts.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/cut-list.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/see-through.png",
       "role": "image"
     },
     {

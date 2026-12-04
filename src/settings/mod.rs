@@ -71,7 +71,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("tab_width", "", Length(120.0, 40.0, 600.0), Box),
         ("strip_thickness", "", Length(12.0, 6.0, 30.0), Box),
         ("strip_height", "", Length(18.0, 10.0, 60.0), Box),
+        ("runner_pitch", "", Length(0.0, 0.0, 300.0), Box),
         ("false_back", "", Length(120.0, 0.0, 1000.0), Box),
+        ("sled_bottom", "", Length(18.0, 6.0, 40.0), Box),
         ("fronts", "", Choice("overlay"), Cabinets),
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
@@ -96,6 +98,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("trim", "", Mm(10.0, 0.0, 50.0), Cutlist),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
+        // No section's since #397 (General's material, the cut list's worktop fields): what an
+        // older design stored still starts the Cabinet and Worktop dialogs (`worktop_fields`)
+        // and fills a script's worktop.
         ("worktop_material", "material", Choice("Oak"), Worktop),
         (
             "worktop_thickness",
@@ -188,6 +193,12 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
                 };
                 if !(min..=max).contains(&mm) {
                     return Err(format!("`{key}` must be {min} to {max} mm"));
+                }
+                // A pitch just over 0 has no room for a groove and a box at once (#259); the
+                // field's own bounds start at 0 (off), so the gap is refused here, the field's
+                // name first, as the bounds' messages have it, so the hint lands on it.
+                if key == "runner_pitch" && mm > 0.0 && mm < 32.0 {
+                    return Err("`runner_pitch` must be 0 (off) or 32 mm or more".into());
                 }
                 json!(mm)
             }
@@ -431,6 +442,14 @@ pub fn apply(
         }
     }
     design(entry, &mut wanted, stored);
+    // The runners' grid (#259) is for a cabinet without doors on dado runners (`input`'s rule):
+    // another one cannot take the pitch, and writing it would list it as changed and build it
+    // again on every Apply settings. Doors are the cabinet's own; the slide type the settings'.
+    if on(&params["doors"]) || wanted["slide_type"] != "wood" {
+        if let Some(all) = wanted.as_object_mut() {
+            all.remove("runner_pitch");
+        }
+    }
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {
@@ -440,6 +459,9 @@ pub fn apply(
         // reads the mode from the design parameter's expression).
         let differs = match key.as_str() {
             "finger_width" => !crate::edit::same(&out[key.as_str()], value),
+            // A cabinet made before the runners' grid (#259) has no `runner_pitch`, read as 0
+            // (`cabinet::input`): the setting 0 leaves it unchanged, not built again.
+            "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
             _ => !same(&out[key.as_str()], value),
         };
         if differs {
@@ -520,6 +542,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
         ("drawer front height", "drawer_height"),
+        // the sled's (#393), before the generic words
+        ("sled bottom", "sled_bottom"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
         ("drawer box", "drawer_thickness"),
@@ -571,9 +595,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
 pub fn on_cabinet(field: &'static str) -> &'static str {
     match field {
         "cleat_height" | "cleat_thickness" => "wall_mount",
-        "back_thickness" | "drawer_thickness" | "groove_depth" | "frame_width" | "grip_gap" => {
-            "shape"
-        }
+        "back_thickness" | "drawer_thickness" | "sled_bottom" | "groove_depth" | "frame_width"
+        | "grip_gap" => "shape",
         f => f,
     }
 }
@@ -676,19 +699,36 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
     Value::Object(reply)
 }
 
+/// Panel thickness as Woodwork settings keep it, in mm (its default without one): a torsion
+/// box's boards (#380), which no Cabinet dialog gives.
+pub fn panel_thickness(stored: &Value) -> f64 {
+    mm(&stored["document"]["settings"], "thickness")
+}
+
+/// The Worktop dialog's material, thickness and stock sizes (#397): what Woodwork settings stored
+/// before they moved into it, else their defaults, in the dialog's `units`, as the hook's
+/// defaults.
+pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
+    let mut filled = json!({"units": values["units"].as_str().unwrap_or("mm")});
+    design("worktop", &mut filled, stored);
+    // a torsion box is sheet: its own default, as the dialog's (#380)
+    let sheet = |m: &Value| crate::material::SHEETS.iter().any(|s| m == s);
+    if values["construction"] == "torsion" && !sheet(&filled["material"]) {
+        filled["material"] = json!("Birch plywood");
+    }
+    let mut reply = Map::new();
+    for key in ["material", "thickness", "stock_depth", "stock_length"] {
+        reply.insert(key.into(), json!({"default": filled[key]}));
+    }
+    Value::Object(reply)
+}
+
 /// Settings' sections, an entry each (`settings-<section>`, the same fields in the manifest).
 /// The entry `settings` (no dialog, for scripts) takes them all, and Apply to.
 pub const SECTIONS: [(&str, &[&str]); 8] = [
     (
         "general",
-        &[
-            "units",
-            "material",
-            "thickness",
-            "back",
-            "back_thickness",
-            "labels",
-        ],
+        &["units", "thickness", "back", "back_thickness", "labels"],
     ),
     (
         "fronts",
@@ -721,7 +761,9 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "slide_position",
             "strip_thickness",
             "strip_height",
+            "runner_pitch",
             "false_back",
+            "sled_bottom",
         ],
     ),
     (
@@ -754,18 +796,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
     ),
     (
         "cutlist",
-        &[
-            "banding",
-            "cut_sizes",
-            "sheet",
-            "kerf",
-            "trim",
-            "prices",
-            "worktop_material",
-            "worktop_thickness",
-            "worktop_stock_depth",
-            "worktop_stock_length",
-        ],
+        &["banding", "cut_sizes", "sheet", "kerf", "trim", "prices"],
     ),
     (
         "display",

@@ -12,6 +12,8 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   `gh issue list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"` and
   `gh pr list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"`.
   If someone has it, comment on their issue or PR instead of starting a second one.
+- **Only an `accepted` issue:** the maintainer decides first. An issue without the `accepted`
+  label can't be claimed, and a PR for it fails the PR checks: don't start on it.
 - **Claim the issue:** comment exactly `/claim` on it and check that the bot assigned you (it
   labels it `in progress`, or says who holds it). If GitHub refused the assignment, the bot's
   "Claimed by" reply with the `in progress` label is your claim. Open a PR with `Closes #N` or `Part of #N`
@@ -39,9 +41,11 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   - Validation: what you ran and what came out (measured sizes for geometry).
   - `Closes #N` (`Part of #N` when the issue stays open), or `No issue: <reason>`. The PR
     checks fail without one.
-  - A screenshot of the dialog and the result when the PR touches `plugin.json` or `src/`, or a
-    line `No picture: <reason>` (a refactor, nothing visible). The PR checks fail without one.
-    Make it yourself from a small design (`solidcraft-cli snapshot --in file.sc --out shot.png`
-    renders one); a file in the diff doesn't count. No private paths or names in it.
+  - Before and after when the PR touches `plugin.json` or `src/`: a picture of the dialog and
+    the result on `develop`, and one with your change, from the same view and the same design.
+    One picture and a line `No before: <reason>` when there is nothing to compare (a new
+    function); a line `No picture: <reason>` when nothing is visible (a refactor). The PR
+    checks fail otherwise. `.agents/skills/woodwork-screenshots/SKILL.md` makes and uploads them;
+    a file in the diff doesn't count. No private paths or names in them.
 - Write the body to a file and pass `--body-file`; don't put it inline in a shell command.
 - After pushing: `.agents/skills/woodwork-review-loop/SKILL.md`.
