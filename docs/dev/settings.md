@@ -161,7 +161,20 @@ a hardware model's definition, is "not part of a cabinet". Each one's `edit::mer
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
 has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, panels,
 materials, place, links), with a `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
-long as several cabinets) that the guest's `run` turns into `control.progress`. A cabinet on a base
+long as several cabinets) that the guest's `run` turns into `control.progress`. Before any of
+them is built, each cabinet's sizes are settled (`settle`: its drawers' outside, and its line
+read again) and its `rebuild` is checked for what it would lose (`lost`, #297): if one holds
+something Woodwork did not make, nothing is built and the run is refused with the list per
+cabinet, unless its `rebuild_anyway` field is ticked, in which case the reply's `lost` and
+message say what was dropped. The settle is for the check: each build settles again, so a line
+on a cabinet built earlier in the run is read where that cabinet then stands. The check lists,
+it does not validate: a builder that refuses the settled parameters may build once a cabinet it
+depends on has been rebuilt first, so the rebuild itself refuses what still cannot be built, and
+it validates before it deletes the component. That check covers
+the cabinets the run builds; the bases made again at the end are checked too, and so are the
+cabinets one of them rebuilds: the base entry checks them before it rebuilds them and refuses,
+naming them, unless the run's `rebuild_anyway` is ticked (the base's own run has no tick, so
+it refuses and says what to do instead). A cabinet on a base
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type

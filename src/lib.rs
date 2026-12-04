@@ -310,6 +310,7 @@ fn apply(
     settings: bool,
     run: Run,
 ) -> Result<Value, String> {
+    let rebuild_anyway = params["rebuild_anyway"] == true;
     let design = run(
         "document.inspect",
         json!({"bodies": false, "timeline": false}),
@@ -407,7 +408,36 @@ fn apply(
             .iter()
             .any(|f| body(f) == Some(true))
     });
+    // What building each again would throw away, every cabinet checked before any of them is
+    // deleted: nothing is built when one would lose what Woodwork did not make and Rebuild
+    // anyway is not ticked.
+    let timeline = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": "summary"}),
+    )?;
+    let mut losses: Vec<(String, Value)> = Vec::new();
+    for (name, _, entry, params, _) in &todo {
+        // the sizes a rebuild settles, so the check builds the cabinet a rebuild would (the
+        // build below settles again: a line on a cabinet built earlier in this run is read
+        // then, where it stands)
+        let (ready, _) = settle(entry, params, &design, run)?;
+        let theirs = lost(name, entry, &ready, &timeline, run)?;
+        if anything_lost(&theirs) {
+            losses.push((name.clone(), theirs));
+        }
+    }
+    if !losses.is_empty() && !rebuild_anyway {
+        let each: Vec<String> = losses
+            .iter()
+            .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
+            .collect();
+        return Err(format!(
+            "Apply settings would lose what Woodwork did not make: {}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first.",
+            each.join("; ")
+        ));
+    }
     let (mut applied, mut changes, mut lines) = (Vec::new(), Map::new(), Map::new());
+    let mut lost_any: Map<String, Value> = Map::new();
     // the bases made again at the end are steps too: a base (and the worktops on it) takes
     // as long as several cabinets
     let rebuilt = todo.len();
@@ -426,8 +456,10 @@ fn apply(
         // #259) refuses the run, and says which cabinet. Nothing is left half applied: one run
         // is one undo step and the platform discards a failed one, the deletes in it too
         // (`docs/dev/plugin-platform.md`).
-        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)
-            .map_err(|why| format!("{name}: {why}"))?;
+        let built = rebuild(
+            &name, &about, &entry, &params, None, &design, &measure, true, run,
+        )
+        .map_err(|why| format!("{name}: {why}"))?;
         // along a line: what it read, or why it was left where it stood
         if let Some(said) = built["line"].as_str() {
             lines.insert(name.clone(), json!(said));
@@ -455,8 +487,17 @@ fn apply(
         let mut again = about["metadata"][edit::KEY]["params"].clone();
         again["name"] = json!(base);
         again["selection"] = json!([]);
+        // Rebuild anyway is the run's tick (#297): the base may rebuild the cabinets that
+        // stand on it without what they hold
+        again["rebuild_anyway"] = json!(rebuild_anyway);
         run("select.clear", json!({}))?;
-        execute("base", &again, run)?;
+        let summary = execute("base", &again, run)?;
+        // what the base's own rebuilds lost
+        if let Some(lost) = summary["lost"].as_object() {
+            for (name, found) in lost {
+                losses.push((name.clone(), found.clone()));
+            }
+        }
     }
     // A torsion box's worktop, as Worktop run again by its name: with the joinery and Panel
     // thickness of the settings (#380).
@@ -477,48 +518,230 @@ fn apply(
     if !skipped.is_empty() {
         message += &format!("; {} skipped (see skipped)", skipped.len());
     }
-    Ok(
-        json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
-        "message": message}),
-    )
+    if !losses.is_empty() {
+        let counts: Vec<Value> = losses.iter().map(|(_, found)| found.clone()).collect();
+        message += &format!("; lost {}", lost_message(&counts));
+    }
+    let mut reply = json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
+        "message": message});
+    for (name, found) in losses {
+        lost_any.insert(name, found);
+    }
+    if !lost_any.is_empty() {
+        reply["lost"] = Value::Object(lost_any);
+    }
+    Ok(reply)
 }
 
-/// Builds the cabinet `name` again from `params` (`edit::merge`'s), where it stands: the same
-/// name, place, links, the materials of the boards that had another than the rest, and its
-/// panels. `about` is its `component.metadata`, `design` and `measure` read before. Edit, and
-/// Apply settings.
-#[allow(clippy::too_many_arguments)]
-fn rebuild(
-    name: &str,
-    about: &Value,
-    entry: &str,
-    params: &Value,
-    design: &Value,
-    measure: &Value,
-    follow_line: bool,
-    run: Run,
-) -> Result<Value, String> {
-    let name = name.to_string();
-    let tree = run("component.list", json!({}))?;
-    let (parent, matrix, grounded) = edit::placement(&tree, &name)?;
-    let materials = edit::materials(measure, &select::parts(measure, &name));
-    // The cabinets held to this one lose their link with it: found now, held again after.
-    let joints = run("joint.list", json!({}))?;
-    let hanging = edit::hanging(&tree, &joints, &name);
-    // Sized by its drawers' inside: its outside again from that, whatever changed the boxes.
-    let mut params = params.clone();
+/// The sizes a rebuild settles before its builder runs: a cabinet sized by its drawers' inside
+/// gets its outside from them, or outside sizing when it has no drawers.
+fn sized(entry: &str, params: &mut Value) -> Result<(), String> {
     if entry == "cabinet" && params["sizing"] == "drawer" {
         match params["drawers"].as_f64().unwrap_or(0.0) > 0.0 {
-            true => cabinet::from_drawers(&mut params)?,
+            true => cabinet::from_drawers(params)?,
             false => params["sizing"] = json!("outside"),
         }
     }
+    Ok(())
+}
+
+/// The parameters a rebuild builds from (#297): its drawers' outside (`sized`), and the line it
+/// stands on read again. The loss check uses these too, so the cabinet it builds is the one the
+/// rebuild builds. `found` is what the line read, or why it could not be read: a rebuild leaves
+/// the cabinet where it stands for that.
+fn settle(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Found), String> {
+    let mut params = params.clone();
+    sized(entry, &mut params)?;
     // Along a line: read it again (Apply settings follows an edge or an undimensioned line so).
     // A line that can no longer be read leaves the cabinet where it stands, and says why.
     let found = match along(&params) {
         true => Some(along_line(&mut params, design, run)),
         false => None,
     };
+    Ok((params, found))
+}
+
+/// What reading a cabinet's line gave, or why it could not be read (`along_line`'s): a rebuild
+/// leaves the cabinet standing for an error, not for a line.
+type Found = Option<Result<(line::Line, [f64; 2], String), String>>;
+
+/// What building the cabinet `name` again would throw away: the features and bodies in its own
+/// component that its builder (`build(entry, params)`) would not make again. `params` are the
+/// ones a rebuild settles (`settle`), so the check builds the cabinet the rebuild will. `design`
+/// is `document.inspect`'s reply with `timeline: "summary"`, read before anything is deleted.
+/// Nothing is changed: the builder only returns its commands.
+///
+/// The check lists, it does not validate: a builder that refuses the settled parameters may build
+/// after a cabinet this run rebuilds first has its new size (a height read from its edge), so
+/// what is not Woodwork's by name is listed as lost and the rebuild itself refuses what still
+/// cannot be built, before its component is deleted.
+///
+/// A name that starts with `<cabinet> ` is Woodwork's own and is not compared: the counts rename
+/// its parts (`A Door`, `A Door L` and `A Door R`; `A Side R hinge plate 2.1`), so an exact
+/// comparison would list its own hinges on every change of them. The end panels and fillers a
+/// rebuild makes again, the frame screws Base drills and the connector bolts #299 will replay are
+/// among those names. What another entry cut under its own name is compared, and listed until
+/// that entry is run again: a Worktop's tool station cuts `<worktop> tool opening in <cabinet>`
+/// into the cabinet's top, and a rebuild makes the top whole. A door's or a drawer's own
+/// component is not read for the same reason, and a feature the user adds there is not listed.
+fn lost(
+    name: &str,
+    entry: &str,
+    params: &Value,
+    design: &Value,
+    run: Run,
+) -> Result<Value, String> {
+    let tree = run("component.list", json!({}))?;
+    let mine = tree["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["name"] == name);
+    // the features, sketches and axes of the component, as the timeline has them
+    let mut theirs: Vec<String> = Vec::new();
+    let mut bodies: Vec<String> = Vec::new();
+    if let Some(component) = mine {
+        for key in ["features", "sketches", "construction"] {
+            for feature in component[key].as_array().into_iter().flatten() {
+                if let Some(feature) = feature.as_str() {
+                    if !theirs.iter().any(|f| f == feature) {
+                        theirs.push(feature.to_string());
+                    }
+                }
+            }
+        }
+        for body in component["bodies"].as_array().into_iter().flatten() {
+            if let Some(body) = body.as_str() {
+                if !bodies.iter().any(|b| b == body) {
+                    bodies.push(body.to_string());
+                }
+            }
+        }
+    }
+    // Woodwork names its own parts `<cabinet> <part>`, and the counts rename some of them
+    // (`A Door`, `A Door L` and `A Door R`; `A Side R hinge plate 2.1`), so they are left out:
+    // a name the build does not make this time is not the user's. What the user adds is named
+    // by the app (`Fillet 1`, `Body 7`, `Hole 2`) and has no such prefix.
+    let own = |part: &String| part == name || part.starts_with(&format!("{name} "));
+    theirs.retain(|part| !own(part));
+    bodies.retain(|part| !own(part));
+    // the timeline's order is the order they were made in, and reads best; any name the summary
+    // lacks (a feature the app does not list) comes after, as the component has it
+    let mut features: Vec<String> = (design["timeline"].as_array().into_iter().flatten())
+        .filter_map(|f| f["name"].as_str())
+        .filter(|name| theirs.iter().any(|t| t == name))
+        .map(String::from)
+        .collect();
+    for feature in theirs {
+        if !features.contains(&feature) {
+            features.push(feature);
+        }
+    }
+    // what the rebuild makes again, from the builder it will run, with the sizes it settles
+    let (commands, summary) = match build(entry, params) {
+        Ok(built) => built,
+        // A builder that refuses here may build once another cabinet this run rebuilds has its
+        // new size (a height read from its edge). There is then no list of what it would make,
+        // so what is not Woodwork's by name is what it would lose; a cabinet that still cannot
+        // be built is refused by the rebuild, before its component is deleted.
+        Err(_) => {
+            return Ok(json!({
+                "features": features,
+                "bodies": bodies,
+            }))
+        }
+    };
+    let mut made: Vec<String> = (commands.iter())
+        .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+        .collect();
+    made.extend(
+        (summary["bodies"].as_array().into_iter().flatten())
+            .filter_map(|b| b.as_str().map(String::from)),
+    );
+    Ok(json!({
+        "features": edit::lost(&made, &features),
+        "bodies": edit::lost(&made, &bodies),
+    }))
+}
+
+/// Whether a `lost` reply has anything in it.
+fn anything_lost(lost: &Value) -> bool {
+    ["features", "bodies"]
+        .iter()
+        .any(|key| lost[key].as_array().is_some_and(|names| !names.is_empty()))
+}
+
+/// One cabinet's losses as a refusal names them: "features `A`, `B`; bodies `C`".
+fn lost_parts(lost: &Value) -> String {
+    let quoted = |key: &str| -> Vec<String> {
+        (lost[key].as_array().into_iter().flatten())
+            .filter_map(|name| name.as_str().map(|name| format!("`{name}`")))
+            .collect()
+    };
+    let mut parts = Vec::new();
+    for (key, what) in [("features", "features"), ("bodies", "bodies")] {
+        let names = quoted(key);
+        if !names.is_empty() {
+            parts.push(format!("{what} {}", names.join(", ")));
+        }
+    }
+    parts.join("; ")
+}
+
+/// How many features and bodies a run lost, as its message says it: "2 features and 1 body you
+/// added".
+fn lost_message(lost: &[Value]) -> String {
+    let count = |key: &str| -> usize {
+        lost.iter()
+            .map(|one| one[key].as_array().map_or(0, Vec::len))
+            .sum()
+    };
+    let (features, bodies) = (count("features"), count("bodies"));
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    match (features, bodies) {
+        (0, 0) => String::new(),
+        (0, bodies) => format!("{} you added", plural(bodies, "body", "bodies")),
+        (features, 0) => format!("{} you added", plural(features, "feature", "features")),
+        (features, bodies) => format!(
+            "{} and {} you added",
+            plural(features, "feature", "features"),
+            plural(bodies, "body", "bodies")
+        ),
+    }
+}
+
+/// Builds the cabinet `name` again from `params` (`edit::merge`'s), where it stands: the same
+/// name, place, links, the materials of the boards that had another than the rest, and its
+/// panels. `about` is its `component.metadata`, `design` and `measure` read before. `found` is
+/// the line `settle` read, when the caller settled the parameters for its check too (Edit); with
+/// `None`, `rebuild` settles them now (Apply settings, where a line may be on a cabinet built
+/// earlier in the run). The builder validates before the component is deleted, so a cabinet that
+/// cannot be built is left standing. Edit, and Apply settings.
+#[allow(clippy::too_many_arguments)]
+fn rebuild(
+    name: &str,
+    about: &Value,
+    entry: &str,
+    params: &Value,
+    found: Option<Found>,
+    design: &Value,
+    measure: &Value,
+    follow_line: bool,
+    run: Run,
+) -> Result<Value, String> {
+    let name = name.to_string();
+    let (params, found) = match found {
+        Some(found) => (params.clone(), found),
+        None => settle(entry, params, design, run)?,
+    };
+    let params = &params;
+    let tree = run("component.list", json!({}))?;
+    let (parent, matrix, grounded) = edit::placement(&tree, &name)?;
+    let materials = edit::materials(measure, &select::parts(measure, &name));
+    // The cabinets held to this one lose their link with it: found now, held again after.
+    let joints = run("joint.list", json!({}))?;
+    let hanging = edit::hanging(&tree, &joints, &name);
     // On a base (#215) that is still there, the base holds it: it goes back where it
     // stood and is held to the base again; a line still sets its width and height, not where it
     // stands.
@@ -531,7 +754,8 @@ fn rebuild(
     let (base, rebase) = on_base_or_line(base, follow_line, read);
     // (a line that could not be read is kept: the reply says why, the base still holds it)
     let found = found.filter(|f| base.is_none() || f.is_err());
-    let params = &params;
+    // A builder that refuses must not take the cabinet with it: validated before the delete
+    build(entry, params)?;
     run("component.activate", json!({"component": parent}))?;
     let gone = run("component.delete", json!({"component": name}))?;
     let (mut summary, made) = make(entry, params, design, run)?;
@@ -1611,6 +1835,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The picked cabinet, built again where it stands with the dialog's fields, which
             // start as it is: left so, nothing is built. Its parameters stay, so what is linked
             // to it still follows.
+            let rebuild_anyway = params["rebuild_anyway"] == true;
             let design = run(
                 "document.inspect",
                 json!({"bodies": false, "timeline": false}),
@@ -1706,9 +1931,28 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             depth_line_or_drawers(&params)?;
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
-            // off the base it was lowered for (#303): its own height back
+            // off the base it was lowered for (#303): its own height back. Before the check
+            // below, which builds the cabinet it is given: a draft height would refuse a
+            // replacement the rebuild itself accepts (#297).
             if base.is_none() {
                 base::fitted(&mut params, 0.0, false);
+            }
+            // The sizes the rebuild settles, taken before the check so both build one cabinet
+            // (#297): its drawers' outside, and the line it stands on read again.
+            let (mut params, found) = settle(&entry, &params, &design, run)?;
+            // What building it again would throw away: the features and bodies in it that
+            // Woodwork did not make. Refused unless Rebuild anyway is ticked, naming them so
+            // they can be moved out first, and before anything is changed.
+            let timeline = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": "summary"}),
+            )?;
+            let losses = lost(&name, &entry, &params, &timeline, run)?;
+            if anything_lost(&losses) && !rebuild_anyway {
+                return Err(format!(
+                    "`{name}` would lose what Woodwork did not make: {}. Tick Rebuild anyway to build it again without them, or move them out of the cabinet first.",
+                    lost_parts(&losses)
+                ));
             }
             // A size that followed a line and no longer does (the line off, or Width from line
             // unticked, a Height or Depth line cleared) keeps its value as a plain number.
@@ -1749,8 +1993,24 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 *link = Value::Null;
             }
             let mut summary = rebuild(
-                &name, &about, &entry, &params, &design, &measure, false, run,
+                &name,
+                &about,
+                &entry,
+                &params,
+                Some(found),
+                &design,
+                &measure,
+                false,
+                run,
             )?;
+            if anything_lost(&losses) {
+                summary["lost"] = json!({});
+                summary["lost"][name.as_str()] = losses.clone();
+                summary["message"] = json!(format!(
+                    "{name} built again, lost {}",
+                    lost_message(std::slice::from_ref(&losses))
+                ));
+            }
             summary["edited"] = json!(true);
             // A new size on a base: the frame is numeric, so it is made again by a run of
             // its own (#198), which an Edit has no room for in its 256 commands.
@@ -1961,7 +2221,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     }
                 }
             }
-            let mut dropped = false;
+            // The cabinets the base rebuilds (#281: to drop a plinth, #303: to fit their
+            // height): those on it with a plinth or a height to fit, with the values the
+            // rebuild builds them with.
+            let design = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": false}),
+            )?;
+            let mut rebuilds: Vec<(String, String, Value, Value)> = Vec::new();
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
                 let ours = &about["metadata"][edit::KEY];
@@ -1971,10 +2238,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 else {
                     continue;
                 };
-                let design = run(
-                    "document.inspect",
-                    json!({"bodies": false, "timeline": false}),
-                )?;
                 let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
                 // and kept at its overall height (#303): lower by the lift
                 let top = base::worktop_on(cabinet, &worktops);
@@ -1983,8 +2246,52 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     continue;
                 }
                 plain["plinth"] = json!(0);
+                rebuilds.push((cabinet.clone(), entry.to_string(), about, plain));
+            }
+            // #297: what rebuilding each of them would throw away, checked before any of them
+            // is deleted: the run stops and names them, unless Rebuild anyway is ticked.
+            // ponytail: the base's turn is at the end of the run, so a refusal here leaves the
+            // cabinets the run picked already built; the base's own cabinets are not touched.
+            let timeline = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": "summary"}),
+            )?;
+            let mut losses: Vec<(String, Value)> = Vec::new();
+            for (cabinet, entry, _, plain) in &rebuilds {
+                let (ready, _) = settle(entry, plain, &design, run)?;
+                let theirs = lost(cabinet, entry, &ready, &timeline, run)?;
+                if anything_lost(&theirs) {
+                    losses.push((cabinet.clone(), theirs));
+                }
+            }
+            // Rebuild anyway is Apply settings' tick (#297): the run may rebuild the cabinets
+            // without what they hold.
+            let rebuild_anyway = params["rebuild_anyway"] == true;
+            if !losses.is_empty() && !rebuild_anyway {
+                let each: Vec<String> = losses
+                    .iter()
+                    .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
+                    .collect();
+                let what = each.join("; ");
+                return Err(match params.get("rebuild_anyway") {
+                    // Apply settings: the tick is in the dialog the run came from
+                    Some(_) => format!(
+                        "Apply settings would lose what Woodwork did not make: {what}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
+                    ),
+                    // the Base dialog has no tick: Apply settings has one
+                    None => format!(
+                        "Base would lose what Woodwork did not make: {what}. Move them out of the cabinets first, or run Apply settings with Rebuild anyway."
+                    ),
+                });
+            }
+            let mut dropped = false;
+            for (cabinet, entry, about, plain) in &rebuilds {
+                let design = run(
+                    "document.inspect",
+                    json!({"bodies": false, "timeline": false}),
+                )?;
                 rebuild(
-                    cabinet, &about, entry, &plain, &design, &measure, false, run,
+                    cabinet, about, entry, plain, None, &design, &measure, false, run,
                 )?;
                 dropped = true;
             }
@@ -2127,6 +2434,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             if let Some(all) = kept.as_object_mut() {
                 all.remove("selection");
                 all.remove("_existing");
+                // Rebuild anyway is the run's tick, not the base's
+                all.remove("rebuild_anyway");
                 // a timber frame's material is no choice of the field
                 if base::timber(&params)?.is_some() {
                     all.remove("material");
@@ -2138,6 +2447,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             summary["cabinets"] = json!(cabinets);
             summary["raised"] = Value::Object(raised);
+            // what the cabinets the base rebuilt lost (#297): the run says it, as the
+            // Apply settings run does
+            if !losses.is_empty() {
+                let mut lost = Map::new();
+                for (name, found) in &losses {
+                    lost.insert(name.clone(), found.clone());
+                }
+                summary["lost"] = Value::Object(lost);
+            }
             for (worktop, remembered, under) in &worktops {
                 if under.iter().any(|c| cabinets.contains(c)) {
                     let mut again = remembered.clone();
