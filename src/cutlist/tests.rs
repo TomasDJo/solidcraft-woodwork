@@ -1114,7 +1114,8 @@ fn drawers_on_strips_or_runners_count_no_slides() {
     // on the runners' grid (#259) one pattern up each side cuts every groove, and the drawer
     // has none of its own: the pattern's name counts for all of them
     let design = json!({"timeline": named(&["B Side L runner 1", "B Side L runners"])});
-    let bodies = named(&["B Drawer 1 Front", "B Drawer 2 Front"]);
+    // (its `Side L` names cabinet B: a feature under no cabinet of ours is not counted, #334)
+    let bodies = named(&["B Side L", "B Drawer 1 Front", "B Drawer 2 Front"]);
     assert_eq!(
         pairs(&hardware(
             &json!({"bodies": bodies}),
