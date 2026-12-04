@@ -46,6 +46,23 @@ fn stack(cabinet: &Cabinet) -> Vec<(String, f64, bool)> {
             .collect();
     }
     let count = fronts.len();
+    // On the runners' grid (#259): each front its pitches less the reveal.
+    if cabinet.input.slots > 0 {
+        let pitch = format!("{}_runner_pitch", cabinet.kit.prefix);
+        let slots = cabinet.input.slots;
+        // the top one also takes the room's remainder over the whole pitches
+        let rest = match cabinet.input.topup > 1e-6 {
+            true => format!(" + ({eh} - {epl} - 2*{ein} - {er} - {slots}*{pitch})"),
+            false => String::new(),
+        };
+        return (fronts.into_iter().enumerate())
+            .map(|(i, (front, sled))| {
+                let k = cabinet.input.pitches[i];
+                let rest = if i + 1 == count { rest.as_str() } else { "" };
+                (format!("({k}*{pitch} - {er}{rest})"), front, sled)
+            })
+            .collect();
+    }
     // The fronts' room: the height above the plinth, less the panels round inset fronts.
     let room = format!("{eh} - {epl} - 2*{ein}");
     // The fronts below the top one, and the top one.
@@ -190,8 +207,18 @@ pub fn build(cabinet: &Cabinet) {
             "drawer false back from the box's back",
         )
     });
+    // The runners' grid (#259): the pitch as a parameter while the cabinet takes it (no doors,
+    // dado runners), its drawers or none, which the grooves' pattern spaces by; one turned off
+    // goes to 0, as a stale value would bring the grid back on the next Edit (`edit::SIZES`).
+    // Before the boxes' parameters, which a cabinet with no drawers returns without.
+    let pitch = cabinet.input.runner_pitch;
+    let epitch = (pitch > 0.0 || kit.has("runner_pitch"))
+        .then(|| kit.parameter("runner_pitch", pitch, "runner pitch"))
+        .filter(|_| pitch > 0.0);
+    let grid = cabinet.input.slots > 0;
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
-    let [bt, bb] = match count > 0 {
+    // (the runners' grid's grooves need the bottom's, with no drawers yet too, #259)
+    let [bt, bb] = match count > 0 || grid {
         true => [
             kit.parameter("drawer_thickness", box_t[0], "drawer box board thickness"),
             kit.parameter("drawer_bottom", box_t[1], "drawer box bottom thickness"),
@@ -239,6 +266,46 @@ pub fn build(cabinet: &Cabinet) {
         true => mm(BOX_CLEAR),
         false => format!("({et} + {})", mm(BOX_CLEAR)),
     };
+    // The runners' grid (#259): one groove per pitch up each side, whether or not a drawer
+    // uses it, as one cut and one pattern: 4 commands for the cabinet instead of 2 a drawer.
+    // The grooves start at the bottom the drawers stand on in the first slot, less the play,
+    // so a bottom tab (no `lift` under it) and a grip edge at the bottom (whose gap raises the
+    // front and its box) put them where the bottom's own groove would be; then one pitch apart.
+    // A sled's tongue runs in them too (its bottom lower by what it is thicker, below).
+    if let (Some([depth, play]), Some(epitch), true, None) = (&wood, &epitch, grid, &strip) {
+        let low = match &cabinet.egap {
+            Some(gap) if cabinet.input.handles == "grip" && cabinet.input.handle_at == "bottom" => {
+                format!("{edraw} + {gap}")
+            }
+            _ => edraw.clone(),
+        };
+        let base = match tab_p.is_some() {
+            true => low,
+            false => format!("{low} + {lift}"),
+        };
+        let (gz, gh) = (format!("{base} - {play}"), format!("{bb} + 2*{play}"));
+        let gd = format!("{ein} + {eshelf_d} + 1 mm");
+        let sides = [
+            ("Side L", format!("{et} - {depth}")),
+            ("Side R", format!("{ew} - {et}")),
+        ];
+        for (side, gx) in sides {
+            let target = [format!("{} {side}", kit.name)];
+            let part = format!("{side} runner 1");
+            kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+            kit.push((
+                "solid.pattern.rectangular",
+                json!({
+                    "features": [format!("{} {part}", kit.name)],
+                    "name": format!("{} {side} runners", kit.name),
+                    "dir1": [0, 0, 1], "count1": cabinet.input.slots, "spacing1": epitch,
+                }),
+            ));
+        }
+    }
+    if count == 0 {
+        return;
+    }
     let back_y = format!("{eback} + {box_d} - {bt}");
     // The top drawer's box reaches up to just under the top, or under the rail between the
     // drawers and the doors when there is one above them.
@@ -286,6 +353,8 @@ pub fn build(cabinet: &Cabinet) {
             false => format!("({front_h} - 2*{lift})"),
         };
         let low = z.clone();
+        // the front's lower edge, where a sled's bottom stands over (#393)
+        let edge = low.clone();
         // The front's top edge: the side's forward section stops there (#343).
         let front_top = format!("{low} + {front_h}");
         let (z, front_h) = match tabbed {
@@ -647,6 +716,20 @@ pub fn build(cabinet: &Cabinet) {
             // The bottom's upper face less a box drawer's bottom: where the bottom (or a
             // sled's tongue) runs in the groove.
             let mut tongue = z.clone();
+            // A sled's bottom: on the runners' grid (#259) lower by what it is thicker than a
+            // box drawer's, so its tongue runs in the grid's grooves; else from `z`, its own
+            // groove round its tongue.
+            // Off the grid on dado runners a sled's bottom stands 5 mm over its front's lower
+            // edge, its own groove round its tongue, so a low front holds it (`input`'s
+            // `sled_least`); the lowest one over an overlay cabinet's bottom panel.
+            let sz = match (grid, &sb, &strip) {
+                (true, Some(sb), _) => format!("{z} - ({sb} - {bb})"),
+                (false, Some(_), None) if i == 0 && !inset => {
+                    format!("max({edge} + 5 mm, {} + {et} + 1 mm)", cabinet.epl)
+                }
+                (false, Some(_), None) => format!("{edge} + 5 mm"),
+                _ => z.clone(),
+            };
             match (sled, &sb) {
                 // A sled (#393): its bottom `sled_bottom` thick, from a dado across the back of
                 // the front (half the front deep, joined through `joint`) to the back; on dado
@@ -655,12 +738,12 @@ pub fn build(cabinet: &Cabinet) {
                 (true, Some(sb)) => {
                     let (by, bd) = (format!("{y} - {et}/2"), format!("{box_d} + {et}/2"));
                     let bottom = format!("{drawer} Bottom");
-                    panel(&bottom, [out, &by, &z], [&length, &bd, sb]);
+                    panel(&bottom, [out, &by, &sz], [&length, &bd, sb]);
                     if strip.is_none() {
-                        tongue = format!("{z} + {sb} - {bb}");
+                        tongue = format!("{sz} + {sb} - {bb}");
                         let target = [format!("{} {bottom}", kit.name)];
                         let (ry, rd) = (format!("{by} - 1 mm"), format!("{bd} + 2 mm"));
-                        let (rz, rh) = (format!("{z} - 1 mm"), format!("{sb} - {bb} + 1 mm"));
+                        let (rz, rh) = (format!("{sz} - 1 mm"), format!("{sb} - {bb} + 1 mm"));
                         let sides = [
                             ("L", format!("{out} - 1 mm")),
                             ("R", format!("{out} + {length} - {depth}")),
@@ -674,7 +757,7 @@ pub fn build(cabinet: &Cabinet) {
                     let joint = crate::joint::Joint {
                         face: front.clone(),
                         end: bottom,
-                        at: [out.clone(), y.clone(), format!("{z} + {sb}/2")],
+                        at: [out.clone(), y.clone(), format!("{sz} + {sb}/2")],
                         into: [0, 1, 0],
                         out: [0, 0, -1],
                         along: [1, 0, 0],
@@ -728,6 +811,10 @@ pub fn build(cabinet: &Cabinet) {
             // slides out of it, so a set-back there would lock the drawer in. The dado half of
             // #261 is open: it needs another design (the drawer in from the back, or a bottom
             // that does not run in the groove).
+            // The grid's grooves are cut once for the cabinet, above (#259).
+            if grid {
+                continue;
+            }
             let (gz, gh) = (format!("{tongue} - {play}"), format!("{bb} + 2*{play}"));
             let gd = format!("{ein} + {eshelf_d} + 1 mm");
             let sides = [
