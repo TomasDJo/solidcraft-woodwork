@@ -8,6 +8,12 @@ use std::collections::BTreeMap;
 /// Our key in a component's metadata.
 pub const KEY: &str = "io.github.tomasdjo.woodwork";
 
+/// The shape of the params a cabinet remembers: how many steps of the migration chain have
+/// been applied to it. `version` beside it is the release that wrote the blob, not its shape.
+/// A step is added when the shape of the remembered params changes: the new step is the
+/// last in the chain, and this number is the chain's length.
+pub const SPEC: u32 = STEPS.len() as u32;
+
 /// The sizes that are design parameters: on an edit they are read from the design, where the
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
@@ -226,9 +232,11 @@ pub fn blob(name: &str) -> String {
     format!("edit/{}.json", kit::prefix(name))
 }
 
-/// What Edit's file for the cabinet `name` keeps (`blob`): its `shown` values and its boards'
-/// first words (Side, Top, Drawer...) from their names `bodies`, so the hook knows a board of
-/// "Cabinet 2" (made before, no file of its own) is not one of "Cabinet"'s.
+/// What Edit's file for the cabinet `name` keeps (`blob`): its `shown` values, the shape they
+/// were written in (`spec`, as the cabinet remembers it, so a file of this release is not
+/// migrated again) and its boards' first words (Side, Top, Drawer...) from their names `bodies`,
+/// so the hook knows a board of "Cabinet 2" (made before, no file of its own) is not one of
+/// "Cabinet"'s.
 pub fn copy<'a>(
     entry: &str,
     params: &Value,
@@ -245,7 +253,7 @@ pub fn copy<'a>(
         }
     }
     let shown = shown(entry, params);
-    json!({"entry": entry, "units": params["units"], "shown": shown, "parts": parts})
+    json!({"entry": entry, "spec": SPEC, "units": params["units"], "shown": shown, "parts": parts})
 }
 
 /// Whether a cabinet made by `entry` (`cabinet` or `corner`) takes the Edit field `key`.
@@ -294,9 +302,22 @@ pub fn takes(entry: &str, key: &str) -> bool {
 
 /// The Edit dialog's patch for one cabinet made by `entry`, as it is: each field it takes starts
 /// at its value (`shown`, the sizes from the design's parameters as `sizes`, in the cabinet's
-/// units), the other kind's fields hidden.
-pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value>) -> Value {
+/// units), the other kind's fields hidden. `spec` is the shape `shown` was written in, from the
+/// file (`copy`): a file of a release that did not know a field is migrated, and one of this
+/// release is not, so the dialog shows what the build gives, not a value the old shape would
+/// have made up for a field the cabinet does not have (#298).
+pub fn fields(
+    entry: &str,
+    shown: &Map<String, Value>,
+    sizes: &Map<String, Value>,
+    spec: u64,
+) -> Value {
     let mut reply = Map::new();
+    // The file the dialog reads may be from a release that did not know a field (#298): the
+    // chain brings it up to date, so the dialog shows the truth and the run does not undo the
+    // migration with the value the file did not have. A file of this release is already at this
+    // shape: nothing is filled in for it.
+    let shown = migrate(shown, spec);
     for key in CABINETS.iter().chain(&BOX_ONLY).chain(&CORNER_ONLY) {
         let mut value = sizes.get(*key).or(shown.get(*key)).cloned();
         // a file from before Shelf pin holes was a tick box
@@ -458,7 +479,93 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         params.remove(key);
     }
     params.insert("name".into(), json!(name));
-    json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "params": params} })
+    json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "spec": SPEC, "params": params} })
+}
+
+/// The steps of the chain, oldest first: each brings the params of the spec before it to the
+/// one after it. A step is `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys
+/// it is about. A step is idempotent: it does nothing when the params are already at the
+/// shape it makes, so a cabinet that already has the field keeps it.
+const STEPS: [fn(&mut Map<String, Value>); 1] = [migrate_0];
+
+/// The params of a cabinet remembered by an older release, brought up to date: the steps from
+/// the shape it was written in (`spec`, 0 when it has none) to the current one. A step never
+/// fails: a migration that cannot be applied leaves the params as they are, rather than
+/// refusing the cabinet.
+pub fn migrate(values: &Map<String, Value>, spec: u64) -> Map<String, Value> {
+    let mut values = values.clone();
+    for step in STEPS.iter().skip(spec as usize) {
+        step(&mut values);
+    }
+    values
+}
+
+/// The shape a remembered blob is in: the value of its `spec`, or the oldest shape (0) when it
+/// has none. That is what every cabinet made before this release says, and every Edit file
+/// written before it (#298).
+pub fn spec(remembered: &Value) -> u64 {
+    remembered["spec"].as_u64().unwrap_or(0)
+}
+
+/// A cabinet made by a newer Woodwork is refused: this release may read its values wrong
+/// (#298). It is left alone, and the message names it. `remembered` is what its component holds
+/// under our key. A run that would change more than one cabinet (`lib.rs`'s Base, and Apply
+/// settings through it) asks every one before it builds any: the refusal is known from the
+/// metadata, so nothing is left half-made.
+pub fn refuse_newer(remembered: &Value) -> Result<(), String> {
+    let spec = spec(remembered);
+    if spec <= SPEC as u64 {
+        return Ok(());
+    }
+    let who = match remembered["params"]["name"].as_str() {
+        Some(name) => format!("`{name}`"),
+        None => "The cabinet".to_string(),
+    };
+    Err(format!(
+        "{who} was made by a newer Woodwork (spec {spec}): update Woodwork to edit it"
+    ))
+}
+
+/// The doors' handle of the old one handle of every front: the handle itself when it is one the
+/// doors take (knob, pull, grip or groove), none otherwise — a bottom tab is the drawer bottom's
+/// own, and a handle the doors do not take is none for them.
+fn door_handle(old: Option<&str>) -> &str {
+    match old {
+        Some(handle @ ("knob" | "pull" | "grip" | "groove")) => handle,
+        _ => "none",
+    }
+}
+
+/// The handles were one field for every front of the cabinet: the doors' and the drawer
+/// fronts' alike. The split made two: `handles` (the drawer fronts', in the Drawers settings)
+/// and `door_handles` (the doors', in the Doors settings). A cabinet made before reads an
+/// absent `door_handles` as none (`fittings::door_handles`), so its doors lose their pull.
+/// The old value was the handle of *both*, so it becomes both: a knob, a pull, a grip or a
+/// groove. A bottom tab is the drawer bottom's own, and the doors never took one, so it
+/// becomes none for them, as does a handle the doors do not take at all. The old default goes
+/// with the old value: the doors' default was the old default, so a cabinet that took it keeps
+/// following the settings (`settings::apply`) and one that chose another keeps its own. The
+/// drawer fronts keep the handle they had.
+fn migrate_0(values: &mut Map<String, Value>) {
+    if values.contains_key("door_handles") {
+        return; // already split: nothing to do
+    }
+    let old = values
+        .get("handles")
+        .and_then(Value::as_str)
+        .map(String::from);
+    let door = door_handle(old.as_deref()).to_string();
+    values.insert("door_handles".into(), json!(door));
+    // The doors' old default was the old `handles` default, as the doors read it: a bottom tab
+    // was the drawer bottom's own, so it is none for the doors.
+    if let Some(defaults) = values.get_mut("_defaults").and_then(Value::as_object_mut) {
+        let old = defaults
+            .get("handles")
+            .and_then(Value::as_str)
+            .map(String::from);
+        let door = door_handle(old.as_deref()).to_string();
+        defaults.insert("door_handles".into(), json!(door));
+    }
 }
 
 /// The entry and the values to build a cabinet again with: what it `remembered`, its sizes as
@@ -476,7 +583,13 @@ pub fn merge(
     ) else {
         return Err("it does not remember how it was made: only a cabinet made by Woodwork 0.1.7 or later can be edited".into());
     };
-    let mut params = params.clone();
+    // A cabinet made by a newer Woodwork is refused: this release may read its values wrong
+    // (#298). It is left alone, and the message names it.
+    refuse_newer(remembered)?;
+    let spec = spec(remembered);
+    // The params of a cabinet made by an older release, brought up to date (#298): the chain
+    // from the shape it was written in to this one's. No `spec` means the oldest shape.
+    let mut params = migrate(params, spec);
     let scale = if params.get("units") == Some(&json!("in")) {
         25.4
     } else {
