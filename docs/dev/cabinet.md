@@ -672,3 +672,38 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   own materials, and the joinery made again. A new dialog field must survive this round
   trip; a field Edit should offer goes into `edit::merge` and the `edit` schema, where an
   empty number or `keep` means unchanged.
+- **A rebuild says what it would lose (#297).** Edit and Apply settings delete the cabinet's
+  component and build it again, so anything in it Woodwork did not make used to go silently.
+  `lost` in `lib.rs` reads the cabinet's **own** component (`component.list`: its features,
+  sketches, axes and bodies; the timeline's order from `document.inspect {timeline: "summary"}`)
+  and subtracts the names in the commands of `build(entry, params)` — the same builder the
+  rebuild runs, computed without changing the design. `edit::lost` is then a plain difference:
+  what Woodwork made carries the cabinet's own name (`A Side L`, `A End panel L`, `A Side R
+  connector bolt 1 to B Side L`, `A Door hinge cup 1`) and is left out by the prefix, because the
+  counts rename its parts (`A Door`, `A Door L`/`A Door R`, `A Side R hinge plate 2.1`): the
+  issue's own example, Doors 2 to 1, would otherwise list Woodwork's own hinges. There is no
+  rule over a part of a name, because one cannot tell Woodwork's from a user's (a body named
+  `Spare axis` would be dropped without a word). The price is that a stale feature an older
+  release made under the cabinet's name is not listed either, and a feature the user adds inside
+  a door's or drawer's own component is not read. The frame screws, the end panels and fillers,
+  the connector bolts (#299 replays them) and the hardware models are all under that prefix. A
+  worktop's tool station is not: it cuts `<worktop> tool opening in <cabinet>` into the cabinet's
+  top, and a rebuild makes the top whole, so the opening is listed; running Worktop again cuts it
+  again. Before the check, Edit restores the height of a cabinet that has left its base
+  (`base::fitted`), and `settle` reads its line again: the check builds the cabinet the rebuild
+  will, and Edit's rebuild uses the values the check built (Apply settings settles each cabinet
+  again as it builds it, for a line on a cabinet built earlier in the run). The check lists, it
+  does not validate: a builder that refuses the settled values is refused by `rebuild` itself
+  (which builds before it deletes the component). The tick box `rebuild_anyway`
+  is per run (`edit::remember` drops it, `merge` skips it like `selection`, `edit::EDIT_ONLY`
+  hides it for New, on Cabinet and on Apply settings after Build again); without it the run
+  returns the refusal naming the features then the bodies, before anything is changed, and with
+  it the reply's `lost` and message say what was dropped. The cabinets a base made again at the
+  end of Apply settings rebuilds are checked too: the base entry plans its rebuilds first (those
+  on it with a plinth to drop or a height to fit, `base::fitted`), checks each of them with the
+  same `lost`, and refuses before it rebuilds any of them, naming the ones that would lose
+  something. The tick is the Apply settings run's (`rebuild_anyway`, passed on in the base's
+  parameters), so a ticked run rebuilds them and the base's reply says in its `lost` what they
+  dropped, which the Apply settings reply takes over; a base run on its own has no tick, so it
+  refuses and says to move the things out of the cabinets first or to run Apply settings with
+  Rebuild anyway.

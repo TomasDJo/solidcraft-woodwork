@@ -810,6 +810,20 @@ in Parameters, its doors keep their material, its joinery is made again, and cab
 matched to it still follow. Doors and drawers come back closed. Its end panels and fillers
 are made again to fit it.
 
+A rebuild deletes the cabinet's component, so anything in it that Woodwork did not make is
+lost with it: a fillet, a hole, a body you modelled there. Before it deletes anything, the
+run lists what would be lost and stops, unless **Rebuild anyway** is ticked: tick it to build
+the cabinet again without them, or move them out of the cabinet first. Woodwork's own parts
+are not listed: they carry the cabinet's name (`A Side L`, `A End panel L`), so the rebuild
+knows them — its boards and holes, an end panel or filler, the frame screws Base drilled, the
+connector bolts, the hardware models and the hinge cups they cut. The entry that added one of
+those makes it again when it is run again. A worktop's tool station is different: it cuts its
+opening into the cabinet's top under the worktop's own name, which a rebuild does not
+recognise, so the opening is listed — run Worktop again afterwards to cut it again. The tick
+is for this run only (it is never remembered), and a ticked run's reply has `lost` (each
+feature and body dropped) and says in its message how many. The check is on the cabinet's own
+component: a feature you add inside a door's or a drawer's own component is not listed.
+
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
 it no method of its own; until then the cut list still counts its old holes.
@@ -960,6 +974,20 @@ Builds cabinets again with the Woodwork settings, where they stand (the same nam
 and the materials of single parts you changed), as a long job: no 30 s limit, a row in the
 operations panel with a bar that moves on per cabinet ("A (2 of 6)") and per base made again under them, and Cancel, which leaves
 the design as it was. A job has no Preview.
+
+Every cabinet the run itself builds is checked before any is built. A rebuild deletes the
+cabinet's component, so anything in it that Woodwork did not make (a fillet, a hole, a body
+you modelled there) is lost: if one cabinet has such a thing, Apply settings stops, lists it
+per cabinet, and builds nothing, unless **Rebuild anyway** is ticked. Tick it to build them
+again without those, or move them out of the cabinets first. Woodwork's own parts are not
+listed (its boards and holes, end panels and fillers, frame screws, connector bolts, hardware
+models and their hinge cups), nor is a feature you added inside a door's or a drawer's own
+component. A worktop's tool opening cut into a cabinet's top is listed: run Worktop again
+afterwards. The tick is for this run only; a ticked run's reply has `lost` and its message
+says how many it dropped. A base made again at the end of the run also builds again the
+cabinets that stand on it, to drop a plinth or to fit their height; those are checked too,
+before the base rebuilds them. A refusal there leaves the cabinets Apply settings picked
+already built, and the base's own cabinets are not touched.
 
 - **Cabinets**: a part of each cabinet to build again (any board, a hinge or slide model
   too); several parts of one cabinet count once. Empty: all box and corner cabinets in the

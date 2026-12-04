@@ -62,6 +62,11 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   for the metadata of a component that is gone: it keeps the first failed command of a run and
   fails the whole run at the end. The worktops over the cabinets are made again at the end,
   kept height or not (`execute("worktop")` with their remembered values, nothing picked).
+- The cabinets a base rebuilds are checked with the same `lost` as Edit before the base rebuilds
+  any of them (#297): the run stops and names the ones that would lose something, unless
+  Rebuild anyway is ticked (Apply settings' tick, passed on in the base's parameters). The
+  base's turn is at the end of the run, so a refusal there leaves the cabinets the run picked
+  already built; the base's own cabinets are not touched.
 - The worktops over a base's cabinets are made again with `_remake` (#320): the worktop takes
   no selection then, so a board of the base picked in the Base dialog (Preview keeps the
   selection through `select.clear`) is not refused as "not part of a cabinet or a worktop".
