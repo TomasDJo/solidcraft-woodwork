@@ -248,6 +248,28 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
+- **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off,
+  else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. Whole
+  pitches run up the fronts' room (the height above the plinth, less the panels round inset
+  fronts) from the bottom, and what is left over stays open at the top, or goes to the top drawer
+  when the drawers fill the cabinet: any height works with any pitch. With a 64 mm pitch, a 2 mm
+  reveal and no plinth, 720 mm is 11 pitches and 14 mm over. A groove runs at every pitch up each
+  side, with drawers or before the first one (the first 27 mm up, one cut and one pattern a
+  side), and every drawer front is a whole number of pitches less the reveal, at least the
+  pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm minimum does not apply).
+  Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts 254, 254 and 190 mm, the
+  top one 204 with the 14 over); a Drawer front height is the top drawer's and must be on the grid
+  too. [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs),
+  or down to the most whole pitches left when that does not fit, and says so, and keeps every drawer on the grid when one is added, changed or removed, as
+  Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
+  grooves. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to
+  it, and a stack too tall for its room is fitted in whole pitches. Only a drawer that does not
+  fit in the space left, or too many drawers for the pitches (Drawers and Drawer front height),
+  is refused. Set it and **Apply settings** with the settings gives it to every cabinet without
+  doors the settings put on dado runners. Until then a cabinet keeps the pitch it was built with,
+  in Drawers and Edit too. While used it is the parameter `Name_runner_pitch`; Edit cannot change
+  it. Cabinets of the same width, depth, pitch, plinth and boards have their grooves at the same
+  heights, so a drawer of k pitches fits any k free pitches of another.
 - **Strip runners** (Slide type Strip runners, #146): the same, for a workshop without a router
   or dado blade. Instead of a groove, a wooden strip (`Name Side L strip 1` and on, 12 mm thick
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
@@ -832,12 +854,16 @@ filling it (its top drawer grows); otherwise the open space grows. The run says 
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
-`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. On dado
+`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. Its
+front can be low: the bottom and 5 mm of front under and over it (28 mm with the 18 mm bottom;
+the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm boards). With a
+Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
 runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
 at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
 Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
-sled. With Runner pitch, a height is rounded up to whole pitches: that follows #383.
+sled. With a Runner pitch (see [Hinges and slides](#hinges-and-slides)), a front height is
+rounded up to whole pitches: `Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal.`
 
 ![A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.](images/drawer-stack.png)
 
