@@ -422,7 +422,12 @@ fn apply(
             "document.inspect",
             json!({"bodies": false, "timeline": false}),
         )?;
-        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)?;
+        // A cabinet the new settings would make unbuildable (a height off the runners' grid,
+        // #259) refuses the run, and says which cabinet. Nothing is left half applied: one run
+        // is one undo step and the platform discards a failed one, the deletes in it too
+        // (`docs/dev/plugin-platform.md`).
+        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)
+            .map_err(|why| format!("{name}: {why}"))?;
         // along a line: what it read, or why it was left where it stood
         if let Some(said) = built["line"].as_str() {
             lines.insert(name.clone(), json!(said));

@@ -12,7 +12,7 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 36] = [
+const SIZES: [&str; 37] = [
     "width",
     "height",
     "depth",
@@ -30,6 +30,8 @@ const SIZES: [&str; 36] = [
     "tab_width",
     "runner_depth",
     "runner_play",
+    // the runners' grid (#259)
+    "runner_pitch",
     "strip_thickness",
     "strip_height",
     "false_back",
@@ -518,6 +520,14 @@ pub fn merge(
             expression = found.and_then(|p| p["expression"].as_str());
         }
     }
+    // The runners' grid (#259): the design's `<Prefix>_runner_pitch` is the pitch the cabinet
+    // was built with, and one that has no such parameter was built off the grid — 0 — whatever
+    // its remembered params say. A grid cabinet rebuilt without drawers has its parameter at 0
+    // (`drawers::build`); one made with doors has none: the two must read alike here, or
+    // converting either to drawers puts one on the grid and leaves the other off it.
+    if !existing.contains_key("runner_pitch") {
+        params.insert("runner_pitch".into(), json!(0));
+    }
     // The fastener counts only tell `Kit` that the cabinet has them (`joint::COUNTS`).
     for key in crate::joint::COUNTS {
         let id = format!("{prefix}_{key}");
@@ -732,7 +742,8 @@ fn stack(
                 k @ ("box" | "sled") => k,
                 _ => return Err("Kind must be box or sled".into()),
             };
-            // ponytail: Runner pitch (#383) rounds `front` up to whole pitches here, when merged
+            // ponytail: Runner pitch (#383) does not round `front` up to whole pitches here yet:
+            // a drawer stack is not on the grid (`input`).
             let front = op["front"].as_f64().unwrap_or(0.0) * scale;
             kit::check(front > 0.0, "Front height: give the drawer's front height")?;
             let i = match action {

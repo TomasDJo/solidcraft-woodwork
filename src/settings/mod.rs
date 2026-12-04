@@ -71,6 +71,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("tab_width", "", Length(120.0, 40.0, 600.0), Box),
         ("strip_thickness", "", Length(12.0, 6.0, 30.0), Box),
         ("strip_height", "", Length(18.0, 10.0, 60.0), Box),
+        ("runner_pitch", "", Length(0.0, 0.0, 300.0), Box),
         ("false_back", "", Length(120.0, 0.0, 1000.0), Box),
         ("sled_bottom", "", Length(18.0, 6.0, 40.0), Box),
         ("fronts", "", Choice("overlay"), Cabinets),
@@ -192,6 +193,12 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
                 };
                 if !(min..=max).contains(&mm) {
                     return Err(format!("`{key}` must be {min} to {max} mm"));
+                }
+                // A pitch just over 0 has no room for a groove and a box at once (#259); the
+                // field's own bounds start at 0 (off), so the gap is refused here. The field's
+                // name first, as the bounds' messages have it, so the hint lands on it.
+                if key == "runner_pitch" && mm > 0.0 && mm < 32.0 {
+                    return Err("`runner_pitch` must be 0 (off) or 32 mm or more".into());
                 }
                 json!(mm)
             }
@@ -435,6 +442,21 @@ pub fn apply(
         }
     }
     design(entry, &mut wanted, stored);
+    // The runners' grid (#259) is for a cabinet with drawers alone on dado runners (`input`'s
+    // rule): another one cannot take the pitch, and writing it would list it as changed and
+    // build it again on every Apply settings — a cabinet rebuilt without drawers keeps its own
+    // 0, and the replacement cannot use the setting either. A drawer stack (#393) is not on the
+    // grid either: it gives each of its drawers a front of its own height (`input`). Drawers
+    // and doors are the cabinet's own (never a setting); the slide type is the settings'.
+    let grid = on(&params["drawers"])
+        && !on(&params["doors"])
+        && wanted["slide_type"] == "wood"
+        && params.get("drawer_stack").is_none_or(Value::is_null);
+    if !grid {
+        if let Some(all) = wanted.as_object_mut() {
+            all.remove("runner_pitch");
+        }
+    }
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {
@@ -444,6 +466,11 @@ pub fn apply(
         // reads the mode from the design parameter's expression).
         let differs = match key.as_str() {
             "finger_width" => !crate::edit::same(&out[key.as_str()], value),
+            // A cabinet made before the runners' grid (#259) has no `runner_pitch`, and none is
+            // off: the builders read it as 0 (`cabinet::input`). Read as 0 here too, the
+            // setting 0 leaves such a cabinet unchanged — not listed as changed, not built
+            // again by an Apply settings that gives it nothing.
+            "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
             _ => !same(&out[key.as_str()], value),
         };
         if differs {
@@ -743,6 +770,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "slide_position",
             "strip_thickness",
             "strip_height",
+            "runner_pitch",
             "false_back",
             "sled_bottom",
         ],

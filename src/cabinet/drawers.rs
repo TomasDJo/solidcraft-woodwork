@@ -107,6 +107,8 @@ pub fn build(cabinet: &Cabinet) {
         box_h: heights,
         runner,
         strip,
+        runner_pitch,
+        pitches,
         under,
         box_fingers: fingers,
         integrated,
@@ -190,6 +192,16 @@ pub fn build(cabinet: &Cabinet) {
             "drawer false back from the box's back",
         )
     });
+    // The runners' grid (#259): the pitch as a parameter, which the grooves' pattern spaces
+    // by. Only a cabinet whose fronts are on the grid has one (`input`). A cabinet whose pitch
+    // is turned off writes it to 0 when it has one: a stale value would bring the grid back on
+    // the next Edit, which reads it (`edit::SIZES`), and could then refuse its height.
+    // Before the boxes' parameters, which a cabinet with no drawers returns without: Edit reads
+    // the design's parameters, so a grid cabinet rebuilt with no drawers must lose its pitch too.
+    let grid = runner_pitch > 0.0;
+    if !grid && kit.has("runner_pitch") {
+        kit.parameter("runner_pitch", 0.0, "runner pitch");
+    }
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
     let [bt, bb] = match count > 0 {
         true => [
@@ -198,6 +210,7 @@ pub fn build(cabinet: &Cabinet) {
         ],
         false => return,
     };
+    let epitch = grid.then(|| kit.parameter("runner_pitch", runner_pitch, "runner pitch"));
     // The bottom's tab (#181): a parameter while drawers have one.
     let tab_p = (cabinet.input.handles == "tab")
         .then(|| kit.parameter("tab_width", cabinet.input.tab_w, "drawer bottom tab width"));
@@ -239,6 +252,43 @@ pub fn build(cabinet: &Cabinet) {
         true => mm(BOX_CLEAR),
         false => format!("({et} + {})", mm(BOX_CLEAR)),
     };
+    // The runners' grid (#259): one groove per pitch up each side, whether or not a drawer
+    // uses it, as one cut and one pattern: 4 commands for the cabinet instead of 2 a drawer.
+    // The grooves start at the bottom the drawers stand on in the first slot, less the play,
+    // so a bottom tab (no `lift` under it) and a grip edge at the bottom (whose gap raises the
+    // front and its box) put them where the bottom's own groove would be; then one pitch apart.
+    if let (Some([depth, play]), Some(epitch)) = (&wood, &epitch) {
+        let low = match &cabinet.egap {
+            Some(gap) if cabinet.input.handles == "grip" && cabinet.input.handle_at == "bottom" => {
+                format!("{edraw} + {gap}")
+            }
+            _ => edraw.clone(),
+        };
+        let base = match tab_p.is_some() {
+            true => low,
+            false => format!("{low} + {lift}"),
+        };
+        let (gz, gh) = (format!("{base} - {play}"), format!("{bb} + 2*{play}"));
+        let gd = format!("{ein} + {eshelf_d} + 1 mm");
+        let sides = [
+            ("Side L", format!("{et} - {depth}")),
+            ("Side R", format!("{ew} - {et}")),
+        ];
+        let total: u32 = pitches.iter().sum();
+        for (side, gx) in sides {
+            let target = [format!("{} {side}", kit.name)];
+            let part = format!("{side} runner 1");
+            kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+            kit.push((
+                "solid.pattern.rectangular",
+                json!({
+                    "features": [format!("{} {part}", kit.name)],
+                    "name": format!("{} {side} runners", kit.name),
+                    "dir1": [0, 0, 1], "count1": total, "spacing1": epitch,
+                }),
+            ));
+        }
+    }
     let back_y = format!("{eback} + {box_d} - {bt}");
     // The top drawer's box reaches up to just under the top, or under the rail between the
     // drawers and the doors when there is one above them.
@@ -264,11 +314,31 @@ pub fn build(cabinet: &Cabinet) {
         t + BOX_CLEAR
     };
     let wide = lowest - lift_mm - box_t[1] >= hardware::MEMBERS[0].2;
-    for (i, (front_h, z, z_mm, sled)) in places.iter().enumerate() {
-        let (z, sled) = (z.clone(), *sled);
+    // The pitches below the drawer being made, on the runners' grid (#259).
+    let mut below = 0u32;
+    for (i, (place_front, place_z, place_z_mm, sled)) in places.iter().enumerate().take(count) {
+        let sled = *sled;
         let drawer = format!("Drawer {}", i + 1);
         // A sled has a front of its own, never the box's (it has none).
         let integrated = integrated && !sled;
+        // The front's lower edge and height, and where the slide sits: on the runners' grid
+        // (#259) the pitches below it and its own pitches, else the place the stack gives
+        // (`places`), each drawer its own front height.
+        let (z, front_h, start_mm) = match &epitch {
+            Some(epitch) => {
+                let z = match below > 0 {
+                    true => format!("{edraw} + {below}*{epitch}"),
+                    false => edraw.clone(),
+                };
+                (
+                    z,
+                    format!("({}*{epitch} - {gap_mm})", pitches[i]),
+                    drawer_z + below as f64 * runner_pitch,
+                )
+            }
+            None => (place_z.clone(), place_front.clone(), *place_z_mm),
+        };
+        below += pitches[i];
         // The distance between this front's lower edge and the next one's (#285): on strip
         // runners the next drawer's strip is a kicker above the box below, whose sides reach up
         // to it.
@@ -276,7 +346,7 @@ pub fn build(cabinet: &Cabinet) {
         // A groove or grip edge on the top edge, or the bottom one when asked (#230); a grip
         // edge's front stops the grip gap short of it, and its box with it.
         let top = cabinet.input.handle_at != "bottom";
-        let (z, front_h) = cabinet.gripped(&z, front_h, top);
+        let (z, front_h) = cabinet.gripped(&z, &front_h, top);
         let front_h = &front_h;
         // Bottom tab (#247, inset fronts): the bottom is the drawer's lowest part, at the front's
         // lower edge, and the front and the box stand on it; the box clears only above.
@@ -589,7 +659,7 @@ pub fn build(cabinet: &Cabinet) {
         // The slide (or runner): straight out of the front, as far as its type travels.
         let travel = cabinet.input.slide_type.1;
         let back_mm = if inset { t } else { -reveal };
-        let at = [0.0, -d / 2.0 + back_mm, *z_mm];
+        let at = [0.0, -d / 2.0 + back_mm, start_mm];
         if under {
             // The bottom raised for the runners, the back notched over them at each lower
             // corner (35 mm from the box's outside), the runners' rear hooks' holes in the
@@ -723,7 +793,11 @@ pub fn build(cabinet: &Cabinet) {
                 continue;
             }
             // Its groove in each side, from the front to the back, in the cabinet's component:
-            // named `<Side> runner <n>`, which the cut list notes.
+            // named `<Side> runner <n>`, which the cut list notes. The grid's grooves are cut
+            // once for the cabinet, before the drawers (#259).
+            if epitch.is_some() {
+                continue;
+            }
             // ponytail: the groove runs out at the front, unlike the strips (#261): the bottom
             // slides out of it, so a set-back there would lock the drawer in. The dado half of
             // #261 is open: it needs another design (the drawer in from the back, or a bottom

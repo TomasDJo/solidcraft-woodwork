@@ -39,6 +39,43 @@ fn lengths_out_of_bounds_are_refused_and_skipped() {
 }
 
 #[test]
+fn a_runner_pitch_under_32_mm_is_refused() {
+    // #259: 0 is off; 1 to 31 mm has no room for a groove and a box at once.
+    assert!(patch(&json!({"runner_pitch": 0}), &Value::Null).is_ok());
+    assert!(patch(&json!({"runner_pitch": 32}), &Value::Null).is_ok());
+    assert_eq!(
+        patch(&json!({"runner_pitch": 20}), &Value::Null).unwrap_err(),
+        "`runner_pitch` must be 0 (off) or 32 mm or more"
+    );
+    // the hint lands on the field: `trouble` takes it from the message's first name
+    let (field, _) = trouble(
+        &json!({"units": "mm", "slide_type": "wood", "runner_pitch": 20}),
+        &Value::Null,
+    )
+    .unwrap_or_default();
+    assert_eq!(field, "runner_pitch");
+    assert!(patch(&json!({"runner_pitch": 301}), &Value::Null).is_err());
+    // the setting reaches a new cabinet, in the design's unit, as Slide type does
+    let stored = json!({"document": {"settings": {"runner_pitch": 64}}});
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["runner_pitch"], json!(64.0));
+    let mut p = json!({"units": "in"});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["runner_pitch"], json!(2.519685));
+    // a cabinet made before takes it from Apply settings with the settings: drawers alone, on
+    // dado runners after the settings, which is the only cabinet the grid is for (`apply`)
+    let stored = json!({"document": {"settings": {"runner_pitch": 64, "slide_type": "wood"}}});
+    let made = json!({"name": "A", "units": "mm", "drawers": 3, "slide_type": "wood",
+        "runner_pitch": 0});
+    let (now, changed) = apply("cabinet", &made, &stored, false).unwrap();
+    assert!(changed.contains(&"runner_pitch".to_string()), "{changed:?}");
+    assert_eq!(now["runner_pitch"], json!(64.0));
+    // and one that has it is left as it is
+    assert!(apply("cabinet", &now, &stored, false).is_none());
+}
+
+#[test]
 fn fields_are_defaults_in_the_dialogs_unit() {
     let stored = json!({"document": {"settings": {"material": "MDF", "thickness": 19.05,
         "reveal": 3, "plinth": 100, "other": 1}}});
@@ -319,6 +356,115 @@ fn apply_brings_a_cabinet_to_the_settings_and_skips_one_that_has_them() {
     assert!(
         p.get("slide_type").is_none() && p.get("joints_inner").is_none(),
         "{p}"
+    );
+}
+
+#[test]
+fn apply_skips_an_old_box_cabinet_with_no_runner_pitch() {
+    // A box cabinet made before the runners' grid (#259) has no `runner_pitch` parameter, and
+    // none is off: the builders read it as 0 (`cabinet::input`). A stored pitch of 0 changes
+    // nothing, so the cabinet is skipped as it was before the field existed, and is not listed
+    // as changed; a stored pitch of 64 does turn its grid on.
+    let stored = json!({"document": {"settings": {"thickness": 18, "slide_type": "wood"}}});
+    let mut built = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0, "drawers": 2});
+    design("cabinet", &mut built, &stored);
+    assert_eq!(built["runner_pitch"], 0.0);
+    built.as_object_mut().unwrap().remove("runner_pitch");
+    built["_defaults"] = defaults("cabinet", &json!("mm"), &stored);
+    let none = apply("cabinet", &built, &stored, false);
+    assert!(
+        none.is_none(),
+        "a cabinet made before the pitch has none: nothing to apply, {none:?}"
+    );
+    // the same value, kept: a cabinet that has the pitch at 0 is skipped too
+    let mut made = built.clone();
+    made["runner_pitch"] = json!(0.0);
+    assert!(apply("cabinet", &made, &stored, false).is_none());
+    // the settings' pitch is a change on an old cabinet: reported, and taken
+    let pitched = json!({"document": {"settings": {"thickness": 18, "slide_type": "wood",
+        "runner_pitch": 64}}});
+    let (p, changed) = apply("cabinet", &built, &pitched, false).unwrap();
+    assert_eq!(changed, ["runner_pitch"]);
+    assert_eq!(p["runner_pitch"], 64.0);
+    // the other way: a pitched cabinet whose settings' pitch is 0 is reported too
+    let mut on = made.clone();
+    on["runner_pitch"] = json!(64.0);
+    let (off, changed) = apply("cabinet", &on, &stored, false).unwrap();
+    assert_eq!(changed, ["runner_pitch"]);
+    assert_eq!(off["runner_pitch"], 0.0);
+}
+
+#[test]
+fn apply_gives_the_runner_pitch_only_to_a_cabinet_that_can_use_it() {
+    // #259: the grid is for a cabinet with drawers alone on dado runners (`cabinet::input`).
+    // Apply settings does not write the pitch to another one: a cabinet rebuilt without drawers
+    // keeps its own 0, and writing the setting would list it as changed and build it again on
+    // every run, though the replacement cannot use it either.
+    let wood = json!({"document": {"settings": {"slide_type": "wood", "runner_pitch": 64}}});
+    let made = |p: Value, stored: &Value| {
+        let mut p = p;
+        design("cabinet", &mut p, stored);
+        p
+    };
+    // made when the pitch was off: the setting's 64 is not written to a cabinet with doors
+    let mut doors = made(
+        json!({"units": "mm", "doors": 2, "drawers": 0, "plinth": 0.0}),
+        &wood,
+    );
+    doors["runner_pitch"] = json!(0.0);
+    let none = apply("cabinet", &doors, &wood, false);
+    assert!(
+        none.is_none(),
+        "a cabinet with doors cannot use the pitch, {none:?}"
+    );
+    // nor to one whose remembered pitch is the setting's: nothing to apply, nothing to rebuild
+    let mut remembered = doors.clone();
+    remembered["runner_pitch"] = json!(64.0);
+    assert!(apply("cabinet", &remembered, &wood, false).is_none());
+    // nor to a drawer cabinet the settings leave on slides
+    let slides = json!({"document": {"settings": {"slide_type": "full", "runner_pitch": 64}}});
+    let mut on_slides = made(
+        json!({"units": "mm", "doors": 0, "drawers": 3, "height": 720.0, "plinth": 0.0}),
+        &slides,
+    );
+    on_slides["runner_pitch"] = json!(0.0);
+    let none = apply("cabinet", &on_slides, &slides, false);
+    assert!(
+        none.is_none(),
+        "a cabinet on slides cannot use the grid, {none:?}"
+    );
+    // drawers alone on dado runners: the setting's pitch reaches it
+    let mut drawers = made(
+        json!({"units": "mm", "doors": 0, "drawers": 3, "height": 706.0, "plinth": 0.0}),
+        &wood,
+    );
+    drawers["runner_pitch"] = json!(0.0);
+    let (p, changed) = apply("cabinet", &drawers, &wood, false).unwrap();
+    assert_eq!(changed, ["runner_pitch"]);
+    assert_eq!(p["runner_pitch"], 64.0);
+}
+
+#[test]
+fn a_drawer_stack_is_given_no_runner_pitch() {
+    // #259 and #393: the grid gives every drawer the same pitches, and a stack gives each of
+    // its drawers a front of its own height, so a stack is not on the grid (`cabinet::input`).
+    // Apply settings must not write the pitch to it either: writing it would list it as changed
+    // and build the cabinet again on every run.
+    let wood = json!({"document": {"settings": {"slide_type": "wood", "runner_pitch": 64}}});
+    let mut stack = json!({"units": "mm", "doors": 0, "drawers": 2, "slide_type": "wood",
+        "height": 706.0, "plinth": 0.0,
+        "drawer_stack": [{"front": 240, "kind": "box"}, {"front": 160, "kind": "sled"}]});
+    // the cabinet's own values, as it was made: the pitch was off then, and `design` gives it
+    // the default, 0. The settings have it on since.
+    design(
+        "cabinet",
+        &mut stack,
+        &json!({"document": {"settings": {"slide_type": "wood"}}}),
+    );
+    let none = apply("cabinet", &stack, &wood, false);
+    assert!(
+        none.is_none(),
+        "a drawer stack is not on the grid, {none:?}"
     );
 }
 

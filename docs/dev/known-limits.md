@@ -57,3 +57,15 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   cabinet still follows the run's shared parameter through the run handling (`kit::group`):
   only the expression capture does not keep that name alone, and an expression over it
   (`Run_A_height + 100 mm`) is the user's own and is kept.
+- A drawer cabinet's Runner pitch (#259) is allocated when the cabinet is built: how many pitches
+  each drawer gets (`Input::pitches`) and how many grooves the pattern cuts are decided then, and
+  nothing re-validates the cabinet's height or a Drawer front height after a parameter change.
+  The fronts and the grooves do follow `<Prefix>_runner_pitch`: a front's z and height are
+  expressions over it (`edraw + n*pitch`, `k*pitch - reveal`) and the pattern spaces by it, so
+  changing it moves them; but a height that is no longer whole pitches, or a front under its
+  box's pitches, is refused only at the next build (Edit or Apply settings). `Name_drawer_height`
+  no longer sets a front's height on such a cabinet: it keeps the top drawer's height for the
+  next Edit and the pitches decide. The grid starts at each cabinet's own `drawer_z`, so cabinets
+  with different plinths or board thicknesses do not line up drawer for drawer; and a grip edge
+  at the bottom raises a drawer's front and box, and its grooves with them, so the fronts there
+  are a grip gap short of their pitches' height.

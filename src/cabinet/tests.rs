@@ -1319,6 +1319,309 @@ fn drawer_boxes_take_their_board_and_bottom_thickness() {
 }
 
 #[test]
+fn the_runner_pitch_puts_the_drawers_on_a_grid() {
+    // #259's worked example: pitch 64, reveal 2, 18 mm boards, overlay, no plinth, 3 drawers.
+    // The height is 2 + 11 * 64 = 706 mm, so 11 pitches; k_min is ceil(104 / 64) = 2; Auto
+    // splits 11 into 4, 4 and 3 from the bottom, the fronts 254, 254 and 190 mm at z 2, 258
+    // and 514. 11 grooves up each side, the first at 27 (2 + 26 - 1), 8 mm high (6 + 2 mm of
+    // play), one pitch apart: 4 commands a cabinet instead of 2 a drawer.
+    let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                   "height": 706, "plinth": 0});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!(&input.pitches[..3], &[4, 4, 3], "{:?}", input.pitches);
+    assert_eq!(input.runner_pitch, 64.0);
+    assert_eq!(input.drawer_z, 2.0);
+    assert_eq!(input.front_h, 3.0 * 64.0 - 2.0);
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet_runner_pitch")["expression"],
+        "64 mm"
+    );
+    // each front: its pitches less the reveal, from the pitches below it
+    let drawer = |i: usize| named(&commands, &format!("Cabinet Drawer {i} Front")).clone();
+    let reveal = "Cabinet_reveal";
+    let pitch = "Cabinet_runner_pitch";
+    assert_eq!(drawer(1)["height"], format!("(4*{pitch} - {reveal})"));
+    assert_eq!(drawer(2)["height"], format!("(4*{pitch} - {reveal})"));
+    assert_eq!(drawer(3)["height"], format!("(3*{pitch} - {reveal})"));
+    assert_eq!(drawer(1)["corner"][2], "0 mm + 0 mm + Cabinet_reveal");
+    assert_eq!(
+        drawer(2)["corner"][2],
+        format!("0 mm + 0 mm + Cabinet_reveal + 4*{pitch}")
+    );
+    assert_eq!(
+        drawer(3)["corner"][2],
+        format!("0 mm + 0 mm + Cabinet_reveal + 8*{pitch}")
+    );
+    // one groove a side, cut once, then a pattern up the side: 11 of them, one pitch apart
+    for side in ["Side L", "Side R"] {
+        let cut = named(&commands, &format!("Cabinet {side} runner 1"));
+        assert_eq!(cut["operation"], "cut");
+        assert_eq!(
+            cut["corner"][2],
+            "0 mm + 0 mm + Cabinet_reveal + (Cabinet_thickness + 8 mm) - Cabinet_runner_play"
+        );
+        assert_eq!(
+            cut["height"],
+            "Cabinet_drawer_bottom + 2*Cabinet_runner_play"
+        );
+        let pattern = named(&commands, &format!("Cabinet {side} runners"));
+        assert_eq!(pattern["count1"], 11);
+        assert_eq!(pattern["spacing1"], pitch);
+        assert_eq!(
+            pattern["features"],
+            json!([format!("Cabinet {side} runner 1")])
+        );
+        assert_eq!(pattern["dir1"], json!([0, 0, 1]));
+        // no groove of a drawer's own: the pattern has them all
+        assert!(!has(&commands, &format!("Cabinet {side} runner 2")));
+    }
+    // the boxes still stand on their bottoms
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 3 Left")["height"],
+        format!(
+            "(((3*{pitch} - {reveal}) - 2*(Cabinet_thickness + 8 mm)) - Cabinet_drawer_bottom)"
+        )
+    );
+}
+
+#[test]
+fn a_runner_pitch_turned_off_sets_its_parameter_to_0() {
+    // #259: a cabinet built with a pitch, then built again with 0, writes the parameter to 0:
+    // Edit reads the design's parameters (`edit::SIZES`), so a stale 64 would bring the grid
+    // back and could then refuse the height the user thought was free.
+    let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 0,
+                   "_existing": {"runner_pitch": 64.0}});
+    let (commands, _) = build(&p).unwrap();
+    let zero = json!({"name": "Cabinet_runner_pitch", "expression": "0 mm"});
+    assert!(commands
+        .iter()
+        .any(|c| c.0 == "parameters.change" && c.1 == zero));
+    assert!(!commands
+        .iter()
+        .any(|c| c.0 == "parameters.add" && c.1["name"] == "Cabinet_runner_pitch"));
+    // a cabinet that never had a pitch makes no parameter at all
+    let (plain, _) = build(&json!({"drawers": 3, "slide_type": "wood"})).unwrap();
+    assert!(!plain.iter().any(|c| c.1["name"] == "Cabinet_runner_pitch"));
+}
+
+#[test]
+fn a_cabinet_built_again_without_drawers_sets_its_runner_pitch_to_0() {
+    // #259: a grid cabinet rebuilt with no drawers (doors only) makes no boxes, and the pitch
+    // reset must not go with them: Edit reads the design's parameters (`edit::SIZES`), so a
+    // stale 64 would bring the grid back when drawers are added again, and could then refuse
+    // the height the user thought was free.
+    let p = json!({"doors": 1, "slide_type": "wood", "_existing": {"runner_pitch": 64.0}});
+    let (commands, _) = build(&p).unwrap();
+    let zero = json!({"name": "Cabinet_runner_pitch", "expression": "0 mm"});
+    assert!(commands
+        .iter()
+        .any(|c| c.0 == "parameters.change" && c.1 == zero));
+    assert!(!commands
+        .iter()
+        .any(|c| c.0 == "parameters.add" && c.1["name"] == "Cabinet_runner_pitch"));
+    // a cabinet with no drawers that never had a pitch makes no parameter at all
+    let (plain, _) = build(&json!({"doors": 1, "slide_type": "wood"})).unwrap();
+    assert!(!plain.iter().any(|c| c.1["name"] == "Cabinet_runner_pitch"));
+    // and a drawer cabinet back on slides is off the grid (`input`): 0 too
+    let slides = json!({"drawers": 2, "slide_type": "full", "_existing": {"runner_pitch": 64.0}});
+    let (commands, _) = build(&slides).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.0 == "parameters.change" && c.1 == zero));
+}
+
+#[test]
+fn the_runner_pitch_grooves_stand_on_the_drawers_own_bottom() {
+    // #259: the grooves start where the first slot's bottom does, less the play, so a bottom
+    // tab (no lift under it) and a grip edge at the bottom (whose gap raises the front and its
+    // box) put them where each drawer's own groove is, one pitch apart.
+    let groove = |p: Value| {
+        let (commands, _) = build(&p).unwrap();
+        let bottom = named(&commands, "Cabinet Drawer 1 Bottom")["corner"][2]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let cut = named(&commands, "Cabinet Side L runner 1")["corner"][2]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        (bottom, cut)
+    };
+    // an ordinary overlay cabinet: the bottom the lift over the front's lower edge
+    let (bottom, cut) = groove(
+        json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                                      "height": 706, "plinth": 0}),
+    );
+    assert_eq!(
+        cut,
+        format!("{bottom} - Cabinet_runner_play"),
+        "{bottom} / {cut}"
+    );
+    // a bottom tab: the bottom is the drawer's lowest part, at the front's lower edge
+    let (bottom, cut) = groove(
+        json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                                      "height": 422, "plinth": 0, "handles": "tab"}),
+    );
+    assert_eq!(
+        cut,
+        format!("{bottom} - Cabinet_runner_play"),
+        "{bottom} / {cut}"
+    );
+    assert!(!bottom.contains("8 mm"), "{bottom}");
+    // a grip edge at the bottom: the gap raises the front and its box, the grooves with them
+    let (bottom, cut) = groove(
+        json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                                      "height": 706, "plinth": 0, "handles": "grip",
+                                      "handle_position": "bottom"}),
+    );
+    assert!(bottom.contains("Cabinet_grip_gap"), "{bottom}");
+    assert_eq!(
+        cut,
+        format!("{bottom} - Cabinet_runner_play"),
+        "{bottom} / {cut}"
+    );
+}
+
+#[test]
+fn a_height_off_the_runner_pitch_grid_is_refused() {
+    // #259: the two nearest heights that fit, below and above: 720 is 11.2 pitches.
+    let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                   "height": 720, "plinth": 0});
+    assert_eq!(
+        build(&p).unwrap_err(),
+        "with a runner pitch of 64 mm the height must fit whole pitches: make it 706 or 770 mm"
+    );
+    // the height with a plinth counts from its top, and the grid is whole pitches there too
+    let p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                   "height": 820, "plinth": 100});
+    assert!(build(&p).unwrap_err().contains("make it 806 or 870 mm"));
+    assert!(build(
+        &json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                          "height": 706, "plinth": 0})
+    )
+    .is_ok());
+}
+
+#[test]
+fn the_runner_pitch_sets_the_top_drawers_front() {
+    // #259: a Drawer front height must be a whole number of pitches less the reveal, and at
+    // least k_min pitches (2 here): 190 is 3 pitches less the reveal, 200 is off the grid.
+    let mut p = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                       "height": 706, "plinth": 0});
+    p["drawer_height"] = json!(190);
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    // it is the top drawer's: 3 pitches, the rest 8 split evenly below it
+    assert_eq!(&input.pitches[..3], &[4, 4, 3], "{:?}", input.pitches);
+    p["drawer_height"] = json!(200);
+    assert_eq!(
+        build(&p).unwrap_err(),
+        "with a runner pitch of 64 mm the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as 190 or 254 mm"
+    );
+    // a front under the box's two pitches is refused the same way
+    p["drawer_height"] = json!(126 - 64);
+    assert!(build(&p).unwrap_err().contains("such as 126 or 190 mm"));
+    // 190 needs 3 pitches and the other two 2 each: 7 is not enough
+    let mut short = json!({"drawers": 3, "slide_type": "wood", "runner_pitch": 64,
+                           "height": 450, "plinth": 0});
+    short["drawer_height"] = json!(190);
+    let input = input::read(&Kit::new(&short).unwrap(), &short).unwrap();
+    assert_eq!(&input.pitches[..3], &[2, 2, 3]);
+    short["height"] = json!(322);
+    assert_eq!(
+        build(&short).unwrap_err(),
+        "too low for that many drawers: each needs 2 pitches of 64 mm here"
+    );
+}
+
+#[test]
+fn too_many_drawers_for_the_runner_pitch() {
+    // #259: 6 drawers need at least 12 pitches; 706 mm is 11.
+    let p = json!({"drawers": 6, "slide_type": "wood", "runner_pitch": 64,
+                   "height": 706, "plinth": 0});
+    assert_eq!(
+        build(&p).unwrap_err(),
+        "too low for that many drawers: each needs 2 pitches of 64 mm here"
+    );
+    // 12 pitches of 64 and the reveal: 770 mm
+    let p = json!({"drawers": 6, "slide_type": "wood", "runner_pitch": 64,
+                   "height": 770, "plinth": 0});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!(&input.pitches[..6], &[2, 2, 2, 2, 2, 2]);
+    assert_eq!(input.runner_pitch, 64.0);
+}
+
+#[test]
+fn no_runner_pitch_builds_as_before() {
+    // #259: a pitch of 0 is off, and a pitch with slides or beside doors is not used: the
+    // cabinet is exactly as it was, with no `runner_pitch` parameter and no pattern.
+    let off = build(&json!({"drawers": 3, "slide_type": "wood", "plinth": 0}))
+        .unwrap()
+        .0;
+    let zero = build(&json!({"drawers": 3, "slide_type": "wood", "plinth": 0,
+                             "runner_pitch": 0}))
+    .unwrap()
+    .0;
+    assert_eq!(json!(off), json!(zero));
+    for p in [
+        json!({"drawers": 3, "slide_type": "full", "runner_pitch": 64, "plinth": 0}),
+        json!({"drawers": 2, "doors": 1, "slide_type": "wood", "runner_pitch": 64,
+               "height": 706, "plinth": 0}),
+    ] {
+        let plain = {
+            let mut plain = p.clone();
+            plain.as_object_mut().unwrap().remove("runner_pitch");
+            build(&plain).unwrap().0
+        };
+        let (commands, _) = build(&p).unwrap();
+        assert_eq!(json!(plain), json!(commands), "{p}");
+        assert!(!has(&commands, "Cabinet_runner_pitch"), "{p}");
+        assert!(
+            !commands.iter().any(|c| c.0 == "solid.pattern.rectangular"),
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn a_runner_pitch_under_32_mm_is_refused() {
+    // #259: a pitch of 1 to 31 mm has no room for a groove and a box at once.
+    for pitch in [1, 20, 31] {
+        let p = json!({"drawers": 2, "slide_type": "wood", "runner_pitch": pitch, "height": 400});
+        assert_eq!(
+            build(&p).unwrap_err(),
+            "the runner pitch must be 0 (off) or 32 mm or more",
+            "{pitch}"
+        );
+    }
+}
+
+#[test]
+fn a_drawer_stack_is_not_on_the_runner_pitch_grid() {
+    // #259 and #393: the grid gives every drawer the same pitches, and a stack gives each of
+    // its drawers a front of its own height. A stack is off the grid: it keeps its own
+    // heights, and the pitch it was given is written back as 0.
+    let p = json!({"drawer_stack": [{"front": 240, "kind": "box"},
+                                    {"front": 160, "kind": "sled"}],
+                   "slide_type": "wood", "runner_pitch": 64, "height": 706, "plinth": 0,
+                   "_existing": {"runner_pitch": 64.0}});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!(input.runner_pitch, 0.0);
+    assert_eq!(input.pitches, [0; 8]);
+    let (commands, _) = build(&p).unwrap();
+    // the stack's own front heights, not the grid's pitches
+    let front = |n: usize| named(&commands, &format!("Cabinet Drawer {n} Front"));
+    assert_eq!(front(1)["height"], "240 mm");
+    assert_eq!(front(2)["height"], "160 mm");
+    // no groove at every pitch, and the pitch is written back as 0
+    assert!(!has(&commands, "Cabinet Side L runners"));
+    let zero = json!({"name": "Cabinet_runner_pitch", "expression": "0 mm"});
+    assert!(commands
+        .iter()
+        .any(|c| c.0 == "parameters.change" && c.1 == zero));
+}
+
+#[test]
 fn wooden_runners_run_the_bottom_in_grooves_in_the_sides() {
     let p = json!({"drawers": 2, "slide_type": "wood"});
     let (commands, _) = build(&p).unwrap();

@@ -88,6 +88,12 @@ pub struct Input<'a> {
     /// under the bottom, which is wider than the box and slides on them. With `runner` for the
     /// play. `None` otherwise.
     pub strip: Option<[f64; 2]>,
+    /// The Runner pitch (#259) this cabinet's grooves and fronts are on, in mm: 0 when it is
+    /// not used (no pitch, another slide type, or drawers beside doors).
+    pub runner_pitch: f64,
+    /// The pitches of each drawer's front from the bottom (#259), when `runner_pitch` is on;
+    /// 0 beyond the last drawer. Their sum is the grooves' count.
+    pub pitches: [u32; 8],
     /// Dado and strip runners (#290): how far the false back stands in front of the box's back,
     /// in mm (its back face from the box's back end); 0 for none and on metal slides.
     pub false_back: f64,
@@ -121,6 +127,10 @@ pub struct Input<'a> {
 
 /// The lowest drawer front height but 0 (Auto), in mm: the smallest a drawer box fits behind.
 pub const MIN_DRAWER_FRONT: f64 = 100.0;
+
+/// The lowest Runner pitch (#259): below it the grooves and the boxes would not fit a 32 mm
+/// system's boards.
+pub const MIN_PITCH: f64 = 32.0;
 
 pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let size = |key: &str, default_mm: f64| kit.size(p, key, default_mm);
@@ -180,6 +190,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (0.0..=8.0).contains(&drawers) && drawers.fract() == 0.0,
         "drawers must be 0 to 8",
     )?;
+    // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
+    // so it is read here, before them.
+    let kind_of = p
+        .get("slide_type")
+        .and_then(Value::as_str)
+        .unwrap_or("full");
     // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
     // not used.
     let dividers = match drawers > 0.0 {
@@ -282,6 +298,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // How far inside the carcass's outside the fronts' opening is: inset fronts sit between
     // the panels.
     let o = if inset { t } else { 0.0 };
+    // Room for a box behind each front (an inset one beside doors stays clear of the rail
+    // as an overlay one does), and the width of the box between the slides.
+    let box_front = match inset && !mixed {
+        true => 2.0 * BOX_CLEAR + 50.0,
+        false => 2.0 * (t + BOX_CLEAR) + 50.0,
+    };
     // The fronts fill the opening: reveals round and between the doors and the drawer fronts.
     let (room, n) = (h - plinth - 2.0 * o, drawers);
     let drawer_h = match (mixed, drawers > 1.0) {
@@ -308,6 +330,94 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let drawer_z = match mixed && drawers_top {
         true => h - o - n * (drawer_h + g),
         false => plinth + o + g,
+    };
+    // The runners' grid (#259): a drawer cabinet on dado runners with a Runner pitch has its
+    // grooves at every pitch and its heights a whole number of pitches, so any drawer fits any
+    // slot. The fronts' room is `P * pitch + reveal` for a whole `P`; each drawer takes at
+    // least the pitches its box needs (`k_min`), Auto splitting `P` evenly with the extra
+    // pitches at the bottom, and a Drawer front height the top one's, the rest splitting what
+    // is left. The 100 mm minimum is the grid's own then (`MIN_DRAWER_FRONT`).
+    let pitch = size("runner_pitch", 0.0)?;
+    check(
+        pitch == 0.0 || pitch >= MIN_PITCH,
+        "the runner pitch must be 0 (off) or 32 mm or more",
+    )?;
+    // A drawer stack (#393) is not on the grid: it gives each of its drawers a front of its
+    // own height, and the grid would give them all the same pitches instead. It keeps its own
+    // heights, and the pitch it was given is written back as 0 (`drawers::build`).
+    let grid = stack.is_none() && drawers > 0.0 && doors == 0.0 && kind_of == "wood" && pitch > 0.0;
+    let mut pitches = [0u32; 8];
+    // ponytail: the grid is a build-time check. A `Cabinet_height` or `<Prefix>_runner_pitch`
+    // changed in Parameters afterwards leaves the fronts and the grooves where they were built,
+    // off the grid, and nothing reports it (`docs/dev/known-limits.md`).
+    if grid {
+        // The two pitches either side of the room: a height on the grid is P pitches and the
+        // reveal, from the plinth and the panels round inset fronts.
+        let whole = |count: f64| (count - count.round()).abs() < 1e-4;
+        let height = |count: f64| count * pitch + g + plinth + 2.0 * o;
+        // A number in the cabinet's unit, without the unit: the message names it once.
+        let amount = |mm_value: f64| {
+            let length = kit.length(mm_value);
+            length.split(' ').next().unwrap_or_default().to_string()
+        };
+        let exact = (room - g) / pitch;
+        if !whole(exact) || exact.round() < 1.0 {
+            let below = exact.floor().max(1.0);
+            let above = exact.ceil().max(below + 1.0);
+            return Err(format!(
+                "with a runner pitch of {} the height must fit whole pitches: make it {} or {}",
+                kit.length(pitch),
+                amount(height(below)),
+                kit.length(height(above))
+            ));
+        }
+        let count = exact.round() as u32;
+        // The pitches a drawer's box needs behind its front.
+        let k_min = ((box_front + g) / pitch - 1e-9).ceil().max(1.0) as u32;
+        let many = drawers as u32;
+        let too_low = format!(
+            "too low for that many drawers: each needs {k_min} pitches of {} here",
+            kit.length(pitch)
+        );
+        match drawer_h > 0.0 && many > 1 {
+            true => {
+                // The top drawer's own front height: a whole number of pitches less the reveal.
+                let exact = (drawer_h + g) / pitch;
+                let below = (exact.floor() as u32).max(k_min);
+                check(
+                    whole(exact) && exact.round() >= k_min as f64,
+                    &format!(
+                        "with a runner pitch of {} the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as {} or {}",
+                        kit.length(pitch),
+                        amount(below as f64 * pitch - g),
+                        kit.length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
+                    ),
+                )?;
+                let top = exact.round() as u32;
+                let rest = count.saturating_sub(top);
+                let others = many - 1;
+                check(rest >= others * k_min, &too_low)?;
+                let (each, extra) = (rest / others, rest % others);
+                for (i, slot) in pitches.iter_mut().enumerate().take(others as usize) {
+                    *slot = each + u32::from((i as u32) < extra);
+                }
+                pitches[others as usize] = top;
+            }
+            false => {
+                check(count >= many * k_min, &too_low)?;
+                let (each, extra) = (count / many, count % many);
+                for (i, slot) in pitches.iter_mut().enumerate().take(many as usize) {
+                    *slot = each + u32::from((i as u32) < extra);
+                }
+            }
+        }
+        // What the checks below and the drawer box take from the fronts.
+        let low = (0..many as usize).map(|i| pitches[i]).min().unwrap_or(0);
+        front_h = low as f64 * pitch - g;
+    }
+    let runner_pitch = match grid {
+        true => pitch,
+        false => 0.0,
     };
     // Between the bottom and top panels, or between the rail (centred behind the reveal
     // between the doors and the drawers) and the panel at the doors' other end.
@@ -361,16 +471,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // Room for a box behind each front (an inset one beside doors stays clear of the rail
     // as an overlay one does), and the width of the box between the slides.
-    let box_front = match inset && !mixed {
-        true => 2.0 * BOX_CLEAR + 50.0,
-        false => 2.0 * (t + BOX_CLEAR) + 50.0,
-    };
     // A drawer front height is 0 (Auto) or at least 100 mm, more where thick boards leave
     // no room for a box, rounded up to a whole mm or 1/8 in. The dialog's minimum stays 0.
+    // On the runners' grid the pitches decide it (#259): a front is at least its box's pitches.
     let step = if kit.unit == "in" { 25.4 / 8.0 } else { 1.0 };
     let floor = (box_front.max(MIN_DRAWER_FRONT) / step - 1e-6).ceil() * step;
     check(
-        dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
+        grid || dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
         &format!(
             "the drawer front height must be 0 (Auto) or at least {}",
             kit.length(floor)
@@ -575,10 +682,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         ),
     )?;
     // The slides' length, and so their screw holes, from the box's depth (`crate::hardware`).
-    let kind_of = p
-        .get("slide_type")
-        .and_then(Value::as_str)
-        .unwrap_or("full");
     // On runners the box runs to the back (#257), from a reveal before the carcass when overlay.
     let box_d = match matches!(kind_of, "wood" | "strips") {
         true => shelf_d + if inset { 0.0 } else { g },
@@ -841,6 +944,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         tab_w,
         runner: wood.then_some(runner),
         strip: strips.then_some(strip),
+        runner_pitch,
+        pitches,
         false_back,
         under,
         box_fingers,

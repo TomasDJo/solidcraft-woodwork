@@ -254,7 +254,9 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         }
     }
     // a drawer on wooden runners (`<Name> Side L runner <n>`) or strips (`<Name> Side L strip
-    // <n>`, a body) has no slides
+    // <n>`, a body) has no slides; with a Runner pitch (#259) one pattern up each side cuts
+    // every groove, and a drawer without a groove of its own goes by that pattern's name
+    // (`<Name> Side L runners`)
     // (split at the last ` Drawer `, as a cabinet's own name may hold one)
     let runners = |b: &String| {
         let Some((cabinet, n)) = b.trim_end_matches(" Front").rsplit_once(" Drawer ") else {
@@ -262,6 +264,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         };
         features.contains(&format!("{cabinet} Side L runner {n}"))
             || bodies.contains(&format!("{cabinet} Side L strip {n}"))
+            || features.contains(&format!("{cabinet} Side L runners"))
     };
     let drawers = |b: &&String| b.contains(" Drawer ") && b.ends_with(" Front") && !runners(b);
     let counts = [

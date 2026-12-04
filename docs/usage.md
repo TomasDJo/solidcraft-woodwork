@@ -64,7 +64,7 @@ component can hold its cabinets.
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
-| **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. In the dialog's units. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
+| **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. In the dialog's units. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. On a cabinet on the Runner pitch grid (see [Hinges and slides](#hinges-and-slides)) the pitch decides the fronts' heights instead: `Name_drawer_height` sets none of them, though a value given here is the top drawer's allocation at the next build. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
 | **Drawers at** | With doors too: Top puts the drawers at the top and the doors below them, Bottom the drawers at the bottom on the plinth and the doors above. |
 | **Plinth / toe kick** | Yes (the default) or No. See [Plinth / toe kick](#plinth--toe-kick). |
@@ -248,6 +248,40 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
+- **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off):
+  a drawer cabinet with drawers only puts its runners on a grid: cabinets of the same width and
+  depth, built with the same pitch, from the same height (the same plinth and board thickness,
+  the same grip edge at the bottom) have their grooves at the same pitches, so a drawer whose
+  front is k pitches fits any k free pitches of another one of that width and depth — its box and
+  front take their size from their own cabinet — though not a place of another height (a 4-pitch
+  drawer cannot take a 3-pitch slot, where its front would overlap the next one).
+  With a 64 mm pitch, the 2 mm reveal, no plinth and no grip edge, 706 mm is 11 pitches plus
+  the reveal (a plinth or inset fronts add their heights too: the fronts' room is whole pitches
+  and the reveal): the three drawers take 4, 4 and 3 pitches from the bottom (fronts 254, 254
+  and 190 mm high, from 2 mm up), and a groove runs at every pitch up each side, 64 mm apart,
+  the first 27 mm up (one cut and one pattern a side). A drawer front's height is a whole number
+  of pitches **minus** the reveal (three pitches at 64 with a 2 mm reveal are 190 mm before the
+  grip gap a grip edge takes off; 194 is refused), and only the top drawer's is set: the rest
+  split what is left, the extra pitches at the bottom. Each drawer needs at least the pitches
+  its box does (two at 64 mm with 18 mm boards). A height or a front height off the grid is
+  refused with the two nearest on the grid, which may still not leave room for the other drawers.
+  The 100 mm minimum front does not apply, but a pitch under 32 mm is refused. Only with
+  drawers alone and dado runners: beside doors, or left on slides or strip runners, the pitch is
+  not used. A drawer stack (see [Drawers](#drawers)) is not on the grid either: it gives each of
+  its drawers a front of its own height, and the grid would give them all the same pitches, so a
+  stack cabinet keeps no pitch. Set it and **Apply settings** with the settings writes it to every
+  drawer cabinet the settings put on dado runners — one that was on metal slides until that run is
+  rebuilt on runners, so its height must fit the grid then, and an off-grid one is refused by name.
+  A cabinet with doors, or one the settings leave on slides or strips, is given no pitch; **Edit**
+  cannot change it. While used it is the parameter `Name_runner_pitch`: change it in Parameters
+  and the grooves and the fronts follow, the top drawer's included (the pitches each drawer has,
+  and the number of grooves, stay as they were built). The grid is checked when the cabinet is
+  built: a height changed in Parameters afterwards is refused at the next build — by Edit, or by
+  Apply settings when it does rebuild the cabinet (**As made** always does); a cabinet that
+  already has the settings is skipped, not re-checked. Drawers taken away and put back: a
+  cabinet built again with none writes the parameter to 0, and one made with doors has none, so
+  drawers added later start off the grid, not on the old one — **Apply settings** is what puts a
+  cabinet on the grid.
 - **Strip runners** (Slide type Strip runners, #146): the same, for a workshop without a router
   or dado blade. Instead of a groove, a wooden strip (`Name Side L strip 1` and on, 12 mm thick
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
@@ -833,7 +867,8 @@ runners its two side edges are rabbeted from below to a tongue as thick as Drawe
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
 at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
 Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
-sled. With Runner pitch, a height is rounded up to whole pitches: that follows #383.
+sled. With Runner pitch, a height off the grid is refused, not rounded up: that follows #383.
+A drawer stack is not on the grid yet, so its fronts keep the heights it gives them.
 
 ![A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.](images/drawer-stack.png)
 
@@ -963,7 +998,13 @@ the design as it was. A job has no Preview.
 
 The reply names the cabinets `applied`, what `changed` in each, and those `skipped` and why
 (already has these settings, or not part of a cabinet). A setting that did not change is not
-reported. **Finger width** 0 means "as wide as the boards are thick", and a width of its own is
+reported. A cabinet the new settings would make unbuildable is refused by name when it is
+rebuilt — `Base 2: with a runner pitch of 64 mm the height must fit whole pitches: make it 706 or
+770 mm` — and the run is discarded whole (one run is one undo step), so no cabinet is left
+rebuilt or deleted. A cabinet that already has the settings is skipped, not re-checked: a height
+changed in Parameters that leaves it off the runners' grid is refused when **Edit** or **As made**
+builds it again.
+**Finger width** 0 means "as wide as the boards are thick", and a width of its own is
 another choice, though the same width today: Apply settings tells them apart, so changing
 between the two is a change and is applied. It reads them from the cabinet's parameter
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a

@@ -8,6 +8,32 @@ fn design() -> Value {
 }
 
 #[test]
+fn the_runner_pitch_an_edit_reads_is_the_designs() {
+    // #259: the design's `<Prefix>_runner_pitch` is the pitch the cabinet was built with, and a
+    // cabinet without one was built off the grid: 0, not the pitch its params were made with. A
+    // grid cabinet rebuilt without drawers has the parameter at 0 (`drawers::build`), so the
+    // two read alike here — otherwise converting either to drawers puts one on the grid and
+    // leaves the other off it.
+    let made = remember("cabinet", &json!({"drawers": 3, "runner_pitch": 64}), "A");
+    let (_, params) = merge(&made[KEY], &json!({"doors": 1, "drawers": 0}), &design()).unwrap();
+    assert_eq!(params["runner_pitch"], 0);
+    assert_eq!(
+        params.get("_existing").and_then(|e| e.get("runner_pitch")),
+        None
+    );
+    // a grid cabinet keeps the pitch the design has
+    let grid = json!({"params": [{"name": "A_runner_pitch", "value": 64.0}]});
+    let (_, params) = merge(&made[KEY], &json!({}), &grid).unwrap();
+    assert_eq!(
+        (
+            &params["runner_pitch"],
+            &params["_existing"]["runner_pitch"]
+        ),
+        (&json!(64.0), &json!(64.0))
+    );
+}
+
+#[test]
 fn a_cabinet_remembers_how_it_was_made() {
     let params = json!({"width": 600, "doors": 2, "place": "right", "match": "selected",
         "_match": {"prefix": "B"}, "name": "A", "line": [{"type": "edge"}], "start_at": "right",

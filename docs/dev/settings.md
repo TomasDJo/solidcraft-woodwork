@@ -154,12 +154,15 @@ puts `select::applies_to` on the field as a hint, with the prefixes from our fil
 (`storage.get`, no design read for the 10M fuel), so the dialog names the same cabinets as the
 run; a board of a cabinet made before it had a file (pre-0.5.0) by its name before its board
 word (`select::BOARD_WORDS`: `Base 1 Door 2` is `Base 1`'s). Only a body with neither, such as
-a hardware model's definition, is "not part of a cabinet". Each one's `edit::merge` with no changes (sizes from Parameters), then `settings::apply`
+a hardware model's definition, is "not part of a cabinet". Each one's `edit::merge` with no changes (sizes from Parameters, and a `runner_pitch` the design has not as 0, #259), then `settings::apply`
 (what the settings give it now: the design-wide ones stored or default, the hook's four only
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
 has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, panels,
 materials, place, links), with a `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
-long as several cabinets) that the guest's `run` turns into `control.progress`. A cabinet on a base
+long as several cabinets) that the guest's `run` turns into `control.progress`. A `rebuild` that
+refuses — a cabinet the settings would make unbuildable, such as a height off the runners' grid
+(#259) — fails the run, and the platform discards it whole: one run is one undo step
+(`plugin-platform.md`), so no cabinet is left deleted or rebuilt alone. A cabinet on a base
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type
@@ -171,7 +174,14 @@ expression (`<Prefix>_thickness` is the auto): a parameter written by hand that 
 thickness in another way is classified as a fixed width, not as the auto. Apply settings
 treats it as one: a change to the auto is reported and applied, and the parameter is given
 the thickness's expression. Until then the parameter keeps its own expression, and it follows
-the thickness as that expression says.
+the thickness as that expression says. A `runner_pitch` (#259) reaches only a cabinet that can use
+the grid — drawers alone, no doors, dado runners after the settings (`cabinet::input`'s rule;
+drawers and doors are the cabinet's own, the slide type the settings'): another one keeps its own
+pitch, and the pitch alone neither lists it as changed nor builds it again — a setting that does
+differ, such as the slide type, still does — so a cabinet rebuilt without drawers does not queue
+for a delete and rebuild on every Apply settings. A cabinet made before the pitch
+has no parameter: it reads as 0, off, so with the setting 0 it is skipped as it was before the
+field existed.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):
 material, thickness, reveal, joinery and its sizes, hardware models, hinge angle, slide type,
 slide position, fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a

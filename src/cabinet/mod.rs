@@ -471,10 +471,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         false => eshelf_d,
     };
     // A parameter only while it is used; one an edit stopped using goes to 0, so that the
-    // next edit does not take it up again.
+    // next edit does not take it up again. On the runners' grid (#259) the heights come from
+    // the pitches, so the parameter is kept (a drawer front height is still the top one's)
+    // but does not set them.
     let edh = (input.drawer_h > 0.0 || kit.has("drawer_height"))
         .then(|| parameter("drawer_height", input.drawer_h, "drawer front height"))
-        .filter(|_| input.drawer_h > 0.0);
+        .filter(|_| input.drawer_h > 0.0 && input.runner_pitch == 0.0);
     // The fronts from the plinth (or the bottom panel) up to the top (or under the top
     // panel). With doors the drawers take `stack` of that at the top or the bottom.
     let (low, high) = (
