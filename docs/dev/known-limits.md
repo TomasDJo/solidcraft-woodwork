@@ -59,8 +59,8 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   (`Run_A_height + 100 mm`) is the user's own and is kept.
 - A board whose 5 mm `model.mesh` is still over SolidCraft's plugin transfer budget stops the
   cut list and the drawing: the app discards the whole run when a plugin's app command is
-  refused (measured on 0.51.2 and 0.53.0), so their box fallback for that board (#392) cannot
-  run. A 20 mm hole is about 20 triangles at 5 mm, so more than about 810 in one board reaches
+  refused (measured on 0.51.2 and 0.53.0), so the plugin cannot carry on without that board
+  (#392). A 20 mm hole is about 20 triangles at 5 mm, so more than about 810 in one board reaches
   the 16 384 limit.
 - A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
   `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they

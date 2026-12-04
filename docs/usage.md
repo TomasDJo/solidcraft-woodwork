@@ -1414,14 +1414,9 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
 
 A board that does not fill its world box (a top full of holes, an open door, a turned cabinet) is
 measured from a 5 mm mesh: a drilled top's holes then take few triangles, and the board no
-longer stops the list. A board with so many holes that its 5 mm mesh is also over SolidCraft's
-limit for a plugin still stops the whole cut list: SolidCraft discards a run when a plugin's app
-command is refused, also in 0.53, so the list cannot carry on with that board at its box. A top
-with hundreds of holes is normally under the limit after the coarser mesh. The list keeps the box
-fallback for a host that returns the refusal instead of discarding the run: the board is then
-listed at its box (its length x width x thickness, longest first) and named in the reply, in a
-`Note` line of the CSV and in the PDF's note, as `Desk Top: too many holes to measure exactly;
-listed at its box (2440 x 1220 x 40 mm).`
+longer stops the list. A top with hundreds of holes is under SolidCraft's limit for a plugin
+after the coarser mesh; one with more than about 800 20 mm holes is still over it and stops the
+whole cut list, as SolidCraft discards a run when a plugin's command is refused.
 
 In Woodwork settings, for the whole design: **Edge banding**, the tape's thickness: none, 0.4, 1 (the default) or 2 mm. **Sizes**
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
@@ -1570,9 +1565,7 @@ Each sheet has:
 
 The board list measures a board that does not fill its world box (a top full of holes, an open
 door) from a 5 mm mesh, as the cut list does. A board whose 5 mm mesh is still over SolidCraft's
-limit for a plugin stops the drawing run on 0.51 and 0.53, as it stops the cut list: SolidCraft
-discards a refused run. On a host that returns the refusal instead, the board is listed at its
-box and the reply's message appends the cut list's note.
+limit for a plugin stops the drawing run, as it stops the cut list.
 
 The drawing is with the design's drawings; print or export it from there. A turned cabinet (a
 quarter turn) is drawn from its own front.

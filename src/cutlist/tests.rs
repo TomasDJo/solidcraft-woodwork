@@ -100,44 +100,6 @@ fn box_mesh(size: [f64; 3], degrees: f64) -> Value {
 }
 
 #[test]
-fn a_boards_box_from_the_measure_is_the_size_extents_gives() {
-    // #392: a board whose mesh is over the plugin's budget is measured by its
-    // `inspect.measure` box instead, which for a board square to the axes is the same triple
-    // `extents` reads from the mesh, in X, Y, Z order.
-    let mesh = box_mesh([397.0, 18.0, 716.0], 0.0);
-    let body = json!({"name": "Desk Top", "bbox": {"min": [10.0, 20.0, 30.0], "max": [407.0, 38.0, 746.0]}});
-    assert_eq!(box_extents(&body), Some(extents(&mesh)));
-    assert_eq!(box_extents(&json!({"name": "No box"})), None);
-    // What the cut list's message says about it, in the row's order: length, width, thickness.
-    assert_eq!(
-        boxed_note("Desk Top", [397.0, 716.0, 18.0]),
-        "Desk Top: too many holes to measure exactly; listed at its box (716 x 397 x 18 mm)."
-    );
-    assert_eq!(
-        boxed_note("A Side L", [18.0, 560.0, 720.0]),
-        "A Side L: too many holes to measure exactly; listed at its box (720 x 560 x 18 mm)."
-    );
-}
-
-#[test]
-fn the_notes_of_the_boards_measured_by_their_box_are_quoted_csv_fields() {
-    // #392: the CSV gets a `Note` line for each board measured by its box, each note one
-    // quoted field; a quotation mark inside a note is doubled, as CSV has it.
-    let notes = [
-        "Desk Top: too many holes to measure exactly; listed at its box (1000 x 1000 x 38 mm)."
-            .to_string(),
-        "Side \"L\": too many holes to measure exactly; listed at its box (720 x 560 x 18 mm)."
-            .to_string(),
-    ];
-    assert_eq!(
-        boxed_csv(&notes),
-        "Note,\"Desk Top: too many holes to measure exactly; listed at its box (1000 x 1000 x 38 mm).\"\n\
-         Note,\"Side \"\"L\"\": too many holes to measure exactly; listed at its box (720 x 560 x 18 mm).\"\n"
-    );
-    assert_eq!(boxed_csv(&[]), "");
-}
-
-#[test]
 fn a_board_turned_in_its_own_component_is_measured_by_its_smallest_box() {
     // issue 39: a 150 x 800 sketch turned 15 degrees, extruded 18 mm, was 351.9 x 811.6
     let mut size = extents(&box_mesh([150.0, 800.0, 18.0], 15.0));

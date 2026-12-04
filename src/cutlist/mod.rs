@@ -105,42 +105,6 @@ pub fn extents(mesh: &Value) -> [f64; 3] {
     }
 }
 
-/// A body's size from `inspect.measure`'s box, in X, Y, Z order: the same triple `extents`
-/// gives for a board square to the axes, and what a board whose mesh is over the plugin's
-/// budget is measured by instead (#392). None without a box.
-pub fn box_extents(body: &Value) -> Option<[f64; 3]> {
-    let side = |i: usize| {
-        body["bbox"]["max"][i]
-            .as_f64()
-            .zip(body["bbox"]["min"][i].as_f64())
-            .map(|(max, min)| max - min)
-    };
-    Some([side(0)?, side(1)?, side(2)?])
-}
-
-/// What the cut list's message, its CSV and the PDF's note say about a board measured by its
-/// box because its mesh was over the plugin's budget (#392). The box is shown as the cut list
-/// row shows a board: length, width, thickness, longest first.
-pub fn boxed_note(name: &str, size: [f64; 3]) -> String {
-    let mut size = size;
-    size.sort_by(|a, b| b.total_cmp(a));
-    let shown = |v: f64| format!("{}", (v * 10.0).round() / 10.0);
-    format!(
-        "{name}: too many holes to measure exactly; listed at its box ({} x {} x {} mm).",
-        shown(size[0]),
-        shown(size[1]),
-        shown(size[2])
-    )
-}
-
-/// The CSV's lines for the boards measured by their box (`boxed_note`), quoted as a field.
-pub fn boxed_csv(notes: &[String]) -> String {
-    notes
-        .iter()
-        .map(|note| format!("Note,\"{}\"\n", note.replace('"', "\"\"")))
-        .collect()
-}
-
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
