@@ -2997,3 +2997,18 @@ fn a_long_message_is_cut_to_what_the_apps_log_takes() {
     // one that fits is whole
     assert_eq!(log_line(&"a".repeat(1024)), "a".repeat(1024));
 }
+
+#[test]
+fn a_picked_sketch_is_found_by_its_id_or_its_name() {
+    let design = json!({"sketches": [{"id": 1, "name": "Sink"}]});
+    let bodies = Value::Null;
+    // by its id, as the app's selection gives it
+    assert!(super::there(&json!({"sketch": 1}), &design, &bodies));
+    // by its name, as a script may give it
+    assert!(super::there(&json!({"sketch": "Sink"}), &design, &bodies));
+    // a sketch that is gone, either way
+    assert!(!super::there(&json!({"sketch": 2}), &design, &bodies));
+    assert!(!super::there(&json!({"sketch": "Gone"}), &design, &bodies));
+    // a pick with neither a sketch nor a body: what it is, `along_line` says
+    assert!(super::there(&json!({"type": "face"}), &design, &bodies));
+}
