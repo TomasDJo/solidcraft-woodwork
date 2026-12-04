@@ -786,7 +786,23 @@ default keeps the cabinet's value. From then on Edit shows the cabinet's values.
 The cabinet is built again where it stands, under the same name. Its sizes stay as they are
 in Parameters, its doors keep their material, its joinery is made again, and cabinets
 matched to it still follow. Doors and drawers come back closed. Its end panels and fillers
-are made again to fit it.
+are made again to fit it, and so are the connector bolts another cabinet was bolted to it
+with: the holes and counterbores come back where the cabinet it was bolted to still has them,
+and that cabinet keeps its own. A cabinet made taller than its neighbour, or deeper so that
+the neighbour moves back with it, keeps them in line; one made smaller can leave the holes off
+its side, so the entry is dropped rather than drilled at a new place that misses the other
+cabinet's holes. The same when the cabinet's size was changed in Parameters before the Edit:
+the holes the other cabinet has stay where they were drilled, so the entry is dropped too.
+Bolts drilled before the cabinet began remembering them have no entry, so a rebuild loses
+them: run Connector bolts again to record them.
+A bolts entry whose cabinet is gone, no longer stands against it, has a side too thin for a
+counterbored bolt, or would come back with holes that miss the other cabinet's, is dropped,
+and the reply says so under `extras_dropped`; the edit still builds, and the cabinet it was
+bolted to keeps the holes it has. The same when where those holes are can no longer be worked
+out, for example after that cabinet was turned. To drill a new pattern through both, select
+that cabinet and run Apply settings with **Build again** on **As made**, or change something in
+Edit: Edit with nothing changed makes no cabinet, and Apply settings with the settings skips
+one that already has them.
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
@@ -1152,9 +1168,11 @@ again cuts nothing new. Cabinets that touch nowhere are refused, and so are side
 12 mm, which would leave no wood under the washer. The cut list counts
 `Connector bolt, M6` and two `Washer, M6` a bolt.
 
-The holes are not part of the cabinet's own recipe: an Edit of a cabinet makes its side whole
-again, so run Connector bolts again afterwards. A side needs to be at least 80 mm deep and tall
-where it touches the other.
+The holes are not part of the cabinet's own recipe: an Edit or Apply settings brings them back
+from what the cabinet remembers, where the cabinet it was bolted to still has them (see
+[Edit a cabinet](#edit-a-cabinet)). Bolts drilled before the cabinet began remembering them
+have no entry, so a rebuild loses them: run Connector bolts again to record them. A side needs
+to be at least 80 mm deep and tall where it touches the other.
 
 ## Worktop
 

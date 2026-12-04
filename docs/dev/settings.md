@@ -157,8 +157,9 @@ word (`select::BOARD_WORDS`: `Base 1 Door 2` is `Base 1`'s). Only a body with ne
 a hardware model's definition, is "not part of a cabinet". Each one's `edit::merge` with no changes (sizes from Parameters), then `settings::apply`
 (what the settings give it now: the design-wide ones stored or default, the hook's four only
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
-has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, panels,
-materials, place, links), with a `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
+has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, the extras it
+remembers — panels before it is placed, connector bolts after — materials, place, links), with a
+`_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
 long as several cabinets) that the guest's `run` turns into `control.progress`. A cabinet on a base
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
