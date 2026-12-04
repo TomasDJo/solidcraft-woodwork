@@ -283,13 +283,16 @@ pub fn checked(p: &Value) -> Result<(), String> {
 }
 
 /// A cabinet's drawers as they are (#393): each front's height in mm, bottom up, and whether it
-/// is a sled (`Input::fronts`); the space open above them, the least front a new drawer takes,
-/// and the reveal, in mm.
+/// is a sled (`Input::fronts`); the space open above them, the least front a new box drawer and
+/// a new sled take,
+/// the reveal, and its runners' pitch (#259, 0 off), in mm.
 pub struct Drawers {
     pub fronts: Vec<(f64, bool)>,
     pub open: f64,
     pub least: f64,
+    pub least_sled: f64,
     pub reveal: f64,
+    pub pitch: f64,
 }
 
 pub fn drawers_of(p: &Value) -> Result<Drawers, String> {
@@ -298,7 +301,9 @@ pub fn drawers_of(p: &Value) -> Result<Drawers, String> {
         fronts: input.fronts(),
         open: input.open(),
         least: input.least,
+        least_sled: input.least_sled,
         reveal: input.reveal,
+        pitch: input.runner_pitch,
     })
 }
 
@@ -568,14 +573,17 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
     if let Some(stack) = input.stack {
-        let fronts = input.fronts();
+        // without the room's remainder a full stack's top drawer takes on the grid (#259)
+        let fronts: Vec<(f64, bool)> = (input.fronts().iter().enumerate())
+            .map(|(i, &(_, sled))| (input.fitted[i], sled))
+            .collect();
         let kept: Vec<Value> = (fronts.iter().zip(stack))
             .map(
                 |(&(front, _), d)| json!({"front": (front * 1e6).round() / 1e6, "kind": d["kind"]}),
             )
             .collect();
         summary["drawer_stack"] = json!(kept);
-        summary["drawer_full"] = json!(input.open() < 1e-6);
+        summary["drawer_full"] = json!(input.full);
         if let Some(said) = fitted(stack, &fronts) {
             summary["drawers"] = json!(said);
         }
