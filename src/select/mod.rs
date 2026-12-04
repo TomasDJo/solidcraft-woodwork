@@ -144,8 +144,10 @@ pub fn names(measure: &Value) -> impl Iterator<Item = &str> {
 /// cabinets on neither. Under a cabinet its drawers (bottom up, the front height from its
 /// remembered `drawer_stack`, mm) and its end panels and fillers. `parts` are the components
 /// with their metadata under our key (`entry`, `params`, a base's or worktop's `cabinets`),
-/// `measure` the body names. A row's id is "<n>\t<object>": what a click selects (`bodies`),
-/// the whole object, so Cabinet, Drawers, Worktop and Base open on it.
+/// `measure` the body names. A row's id is "<n>|<object>": what a click selects (`bodies`),
+/// the whole object, so Cabinet, Drawers, Worktop and Base open on it. The app refuses a click
+/// (and the Refresh button, which sends the picked row) whose row id has a control character.
+/// ponytail: `|` splits the id; a cabinet named with a `|` selects nothing from the panel
 pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
     let is = |p: &(String, Value), kinds: &[&str]| {
         kinds.contains(&p.1["entry"].as_str().unwrap_or_default())
@@ -180,7 +182,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             name,
             kind,
             indent,
-            format!("cabinet\t{name}"),
+            format!("cabinet|{name}"),
             Value::Null,
         );
         // `<cabinet> Drawer <n> Front` (a false front) or `Box front` (the box's own)
@@ -201,7 +203,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
                 &format!("Drawer {n}"),
                 "drawer",
                 indent + 1,
-                format!("part\t{name}\t{name} Drawer {n}"),
+                format!("part|{name}|{name} Drawer {n}"),
                 height,
             );
         }
@@ -216,7 +218,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
                     &rest,
                     &kind.to_lowercase(),
                     indent + 1,
-                    format!("part\t{name}\t{b}"),
+                    format!("part|{name}|{b}"),
                     Value::Null,
                 );
             }
@@ -229,7 +231,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             &base.0,
             "base",
             0,
-            format!("base\t{}", base.0),
+            format!("base|{}", base.0),
             Value::Null,
         );
         let on = members(base);
@@ -243,7 +245,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
                 &top.0,
                 "worktop",
                 1,
-                format!("worktop\t{}", top.0),
+                format!("worktop|{}", top.0),
                 Value::Null,
             );
             for c in members(top) {
@@ -263,7 +265,7 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
             &top.0,
             "worktop",
             0,
-            format!("worktop\t{}", top.0),
+            format!("worktop|{}", top.0),
             Value::Null,
         );
         for c in members(top) {
@@ -276,11 +278,11 @@ pub fn tree(parts: &[(String, Value)], measure: &Value) -> Vec<Value> {
     rows
 }
 
-/// The bodies a Woodwork panel row's object (`tree`'s id after the `<n>\t`) has now, from the
+/// The bodies a Woodwork panel row's object (`tree`'s id after the `<n>|`) has now, from the
 /// body names `measure`: a whole cabinet, a drawer (front first, for Drawers), an end panel or
 /// filler, all of a worktop's pieces or a base's boards.
 pub fn bodies(object: &str, measure: &Value) -> Vec<String> {
-    let mut words = object.split('\t');
+    let mut words = object.split('|');
     let (kind, name) = (
         words.next().unwrap_or_default(),
         words.next().unwrap_or_default(),
@@ -307,7 +309,7 @@ pub fn bodies(object: &str, measure: &Value) -> Vec<String> {
 }
 
 fn row(rows: &mut Vec<Value>, name: &str, kind: &str, indent: usize, object: String, front: Value) {
-    let id = format!("{}\t{object}", rows.len());
+    let id = format!("{}|{object}", rows.len());
     rows.push(json!({"id": id, "name": name, "kind": kind, "indent": indent, "front": front}));
 }
 

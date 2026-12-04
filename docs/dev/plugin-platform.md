@@ -162,8 +162,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   files' names (`storage.get`) and `component.list`, then `component.metadata` of our
   components only (cabinets by `Side L`, bases and worktops by their files), and
   `select::tree` makes the rows; the `_panel` pseudo-command becomes `ui.clear-data`,
-  `ui.set-data` and `ui.show-panel`. A row's id is "<n>	<object>" (`cabinet	<name>`,
-  `part	<cabinet>	<prefix>` for a drawer or panel, `worktop	<name>`, `base	<name>`):
+  `ui.set-data` and `ui.show-panel`. A row's id is "<n>|<object>" (`cabinet|<name>`,
+  `part|<cabinet>|<prefix>` for a drawer or panel, `worktop|<name>`, `base|<name>`):
   `cabinets-pick` (the table's `on_select`) reads the body names and runs `select.set` on all
   of the object's bodies (`select::bodies`; 0.54.1's `select.set` takes no component item). A plugin run that changes only the selection
   keeps it (`accept_plugin_session` in the engine's `plugin.rs`, 0.54), and it is no design

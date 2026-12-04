@@ -256,9 +256,14 @@ fn the_woodwork_panel_shows_bases_worktops_cabinets_and_drawers_as_a_tree() {
     );
     // what a click selects: the whole object, as its bodies are now
     let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
-    assert_eq!(ids[0], "0\tbase\tRun");
-    assert_eq!(ids[3], "3\tpart\tA\tA Drawer 1");
-    let click = |n: usize| bodies(ids[n].split_once('\t').unwrap().1, &measure);
+    // the app refuses a row id with a control character (a tab did, in panel2)
+    assert!(
+        ids.iter().all(|i| !i.chars().any(char::is_control)),
+        "{ids:?}"
+    );
+    assert_eq!(ids[0], "0|base|Run");
+    assert_eq!(ids[3], "3|part|A|A Drawer 1");
+    let click = |n: usize| bodies(ids[n].split_once('|').unwrap().1, &measure);
     assert_eq!(click(0), ["Run Frame_front", "Run Frame_back"]);
     assert_eq!(click(1), ["Top", "Top 2"]); // a worktop split to fit the sheet: both pieces
     assert_eq!(

@@ -2742,12 +2742,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let message = format!("{} rows in the panel", rows.len());
             Ok(json!({"rows": rows, "message": message}))
         }
-        // A click on a row selects its whole object in the model (the row id "<n>\t<object>",
+        // A click on a row selects its whole object in the model (the row id "<n>|<object>",
         // `select::tree`, its bodies as they are now): the function's ribbon button then opens
         // on that object.
         "cabinets-pick" => {
             let row = params["row"].as_str().unwrap_or_default();
-            let object = row.split_once('\t').map_or("", |r| r.1);
+            let object = row.split_once('|').map_or("", |r| r.1);
             let bodies = match object.is_empty() {
                 true => vec![],
                 false => select::bodies(object, &body_names(run)?),

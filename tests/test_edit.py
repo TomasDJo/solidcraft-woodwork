@@ -185,12 +185,17 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
 
 def test_woodwork_panel(approval):
     # The Woodwork panel (proof of concept, SolidCraft 0.54): Refresh fills the table with the
-    # design's objects as a tree (row ids "<n>	<object>"), and a click on a row runs its entry
+    # design's objects as a tree (row ids "<n>|<object>"), and a click on a row runs its entry
     # with the panel's event, which selects the whole object in the model: all of a cabinet's
     # boards, so Cabinet's Mode Auto edits it; a drawer's boards, front first. The listener's call
     # (a read entry, reading the user storage) works, and a blank row is refused.
-    event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": "/rows",
-                                                            "value": None, **more})
+    # as the app sends a click (and the Refresh button, with the row picked): the event as the
+    # params and as `ui_event`, which the host checks (no control character in a row id)
+    def event(entry, **more):
+        step = plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": "/rows", "value": None, **more})
+        if entry == "cabinets-pick" and more.get("row", "").strip():
+            step = {"command": "plugin.run", "params": {**step["params"], "ui_event": step["params"]["params"]}}
+        return step
     cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A", "doors": 1}),
                 select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right", "drawers": 2}),
                 {"command": "select.clear", "params": {}}]
