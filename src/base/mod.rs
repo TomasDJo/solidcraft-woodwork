@@ -61,7 +61,9 @@ pub fn plans(measure: &Value, cabinets: &[String]) -> Result<(Vec<[f64; 4]>, Vec
 }
 
 /// The way the cabinet `name` faces, a unit axis in plan (#302): away from its `Back`, from the
-/// middle of its sides. -Y (the drawing convention) when it has no back to tell.
+/// middle of its sides. Back rails (#306) stand where the back board would, so a cabinet with
+/// them and no `Back` body is read from the rail. -Y (the drawing convention) when it has
+/// neither to tell.
 // ponytail: the base's set-back goes by its first cabinet; back-to-back cabinets share one front.
 pub fn front(measure: &Value, name: &str) -> [f64; 2] {
     let middle = |part: &str| {
@@ -74,8 +76,10 @@ pub fn front(measure: &Value, name: &str) -> [f64; 2] {
             (at("min", 1) + at("max", 1)) / 2.0,
         ])
     };
-    let (Some(l), Some(r), Some(back)) = (middle("Side L"), middle("Side R"), middle("Back"))
-    else {
+    let back = ["Back", "Rail back top", "Rail back bottom"]
+        .iter()
+        .find_map(|part| middle(part));
+    let (Some(l), Some(r), Some(back)) = (middle("Side L"), middle("Side R"), back) else {
         return [0.0, -1.0];
     };
     let away = [(l[0] + r[0]) / 2.0 - back[0], (l[1] + r[1]) / 2.0 - back[1]];
@@ -764,7 +768,20 @@ pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> 
 /// screws.
 pub const SCREW_D: f64 = 4.5;
 
-/// The screw holes (#198) down through each of `cabinets`' `Bottom` (and `Bottom return`) into a board of the base
+/// The boards of `cabinet` the frame screws go down through: its bottom, a split corner
+/// cabinet's second bottom board, and the bottom rails (#304) in the bottom's place when it has
+/// none. `screws` makes the holes through them and `stale_screws` finds the old ones on them.
+fn screw_boards(cabinet: &str) -> [String; 4] {
+    [
+        format!("{cabinet} Bottom"),
+        format!("{cabinet} Bottom return"),
+        format!("{cabinet} Rail bottom front"),
+        format!("{cabinet} Rail bottom back"),
+    ]
+}
+
+/// The screw holes (#198) down through each of `cabinets`' bottoms (`screw_boards`: the bottom
+/// board, a split corner cabinet's return, or the bottom rails, #304) into a board of the base
 /// `name`'s frame on which it rests: each the bottom, the board, the hole's number on that board,
 /// 1 or 2, and its box in the world through the bottom. Two on each board that runs under the
 /// bottom at least 100 mm, at a quarter and three quarters of that, on the board's middle line.
@@ -785,10 +802,7 @@ pub fn screws(
         .filter(|(n, _)| n.starts_with(&frame))
         .collect();
     let mut holes = Vec::new();
-    // a split corner cabinet's bottom is two boards
-    let bottoms = cabinets
-        .iter()
-        .flat_map(|c| [format!("{c} Bottom"), format!("{c} Bottom return")]);
+    let bottoms = cabinets.iter().flat_map(|c| screw_boards(c));
     for bottom in bottoms {
         let Some(under) = all.iter().find(|b| b["name"] == bottom.as_str()).map(boxed) else {
             continue;
@@ -897,13 +911,14 @@ pub fn screw_name(screw: &(String, String, usize, [[f64; 3]; 2])) -> String {
 }
 
 /// The frame screw features of `cabinet`'s bottoms in the timeline (`had`) that are not
-/// `wanted` now: a run again deletes them before it cuts the new ones.
+/// `wanted` now: a run again deletes them before it cuts the new ones. Its bottoms are its
+/// bottom board or, with the bottom rails (#304), the rails that take its place.
 pub fn stale_screws<'a>(had: &[&'a str], wanted: &[String], cabinet: &str) -> Vec<&'a str> {
-    let mine = format!("{cabinet} Bottom");
+    let mine = screw_boards(cabinet);
     (had.iter().copied())
         .filter(|f| {
             f.split_once(" frame screw ")
-                .is_some_and(|(b, _)| b == mine || b == format!("{mine} return"))
+                .is_some_and(|(b, _)| mine.iter().any(|m| m.as_str() == b))
         })
         .filter(|f| !wanted.iter().any(|w| w == f))
         .collect()

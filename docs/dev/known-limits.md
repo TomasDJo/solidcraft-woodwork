@@ -1,6 +1,6 @@
 # Known limits
 
-The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels.
+The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels, a design made by a newer version.
 
 - The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
 - `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
@@ -57,6 +57,11 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   cabinet still follows the run's shared parameter through the run handling (`kit::group`):
   only the expression capture does not keep that name alone, and an expression over it
   (`Run_A_height + 100 mm`) is the user's own and is kept.
+- A design made by a newer version is not migrated (no backwards compatibility, `AGENTS.md`).
+  An older version refuses to build a cabinet with **Back rails** again ("back must be none,
+  overlay, groove or rabbet": it does not know `rails`), and builds one with **Bottom rails**
+  with a full bottom board instead, `bottom` being unknown to it. Merely opening the design
+  there changes nothing: only a cabinet built again (Edit, Apply settings, Rebuild) is affected.
 - A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
   `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they
   were built (the stack's own fronts are mm constants, the pattern's count fixed) until the
