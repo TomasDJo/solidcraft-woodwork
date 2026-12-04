@@ -81,9 +81,7 @@ pub fn up_to_date(drawing: &Value, name: &str, fingerprint: &str) -> bool {
 /// Every cabinet in the design, by its `<name> Side L` body. `measure` is `inspect.measure`'s
 /// reply.
 pub fn cabinets(measure: &Value) -> Vec<String> {
-    let bodies = measure["bodies"].as_array().into_iter().flatten();
-    let names = bodies.filter_map(|b| b["name"].as_str()?.strip_suffix(" Side L"));
-    names.map(String::from).collect()
+    select::cabinet_names(measure).map(String::from).collect()
 }
 
 /// The cabinet's component id and the occurrences it is placed through, from the top, from

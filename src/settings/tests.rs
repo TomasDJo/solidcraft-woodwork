@@ -675,6 +675,19 @@ fn the_settings_inch_bounds_fit_their_dialog_fields() {
 }
 
 #[test]
+fn a_corner_cabinet_takes_pocket_screws_for_by_visibility() {
+    // A corner cabinet's ends are its run's visible ends: pocket screws (#305).
+    let stored = json!({"document": {"settings": {"joints": "visibility"}}});
+    let mut p = json!({"units": "mm"});
+    design("corner", &mut p, &stored);
+    assert_eq!(p["joints"], "pocket");
+    // a box cabinet takes By visibility as it is
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["joints"], "visibility");
+}
+
+#[test]
 fn a_runner_pitch_under_32_mm_is_refused() {
     // #259: 0 is off; 1 to 31 mm has no room for a groove and a box at once.
     assert!(patch(&json!({"runner_pitch": 0}), &Value::Null).is_ok());

@@ -138,12 +138,17 @@ fn names(measure: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|b| b.as_str().or(b["name"].as_str()))
 }
 
+/// Every cabinet in the design, by its `<name> Side L` body: the cabinet's own name,
+/// without that suffix. `measure` is `inspect.measure`'s or `document.inspect`'s reply.
+pub fn cabinet_names(measure: &Value) -> impl Iterator<Item = &str> {
+    names(measure).filter_map(|name| name.strip_suffix(" Side L"))
+}
+
 /// The cabinet a body belongs to. Every cabinet has a body called "<name> Side L"; of the
 /// names that fit, the longest wins, so "Base 2 Door"
 /// is in "Base 2", not in "Base".
 pub fn owner<'a>(measure: &'a Value, body: &str) -> Option<&'a str> {
-    names(measure)
-        .filter_map(|name| name.strip_suffix(" Side L"))
+    cabinet_names(measure)
         .filter(|cabinet| body.starts_with(&format!("{cabinet} ")))
         .max_by_key(|cabinet| cabinet.len())
 }
