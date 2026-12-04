@@ -39,6 +39,32 @@ fn a_run_that_builds_a_cabinet_frames_the_model() {
 }
 
 #[test]
+fn a_design_with_only_the_users_own_bodies_is_listed_and_names_them() {
+    // #340: a design whose bodies are none of Woodwork's own has no boards to list, but the
+    // bodies it left out are named, so that nothing disappears without notice.
+    let body =
+        |name: &str| json!({"name": name, "bbox": {"min": [0, 0, 0], "max": [300, 200, 18]}});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "inspect.measure" => {
+                json!({"bodies": [body("Table saw"), body("Fridge Front")]})
+            }
+            "document.inspect" => json!({"units": "mm"}),
+            _ => json!({}),
+        })
+    };
+    let reply = execute("cutlist", &json!({}), &mut run).unwrap();
+    // no boards, and the bodies left out are named
+    assert_eq!(reply["boards"], 0);
+    assert_eq!(reply["parts"], json!([]));
+    assert_eq!(reply["left_out"], json!(["Table saw", "Fridge Front"]));
+    assert_eq!(
+        reply["message"],
+        "2 bodies left out of the cut list: Table saw, Fridge Front"
+    );
+}
+
+#[test]
 fn drawing_fills_in_ids_and_replaces_the_old_sheet() {
     let side = |name: &str, x: f64| {
         json!({"name": name, "volume_mm3": 18.0 * 560.0 * 720.0,

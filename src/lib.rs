@@ -2434,13 +2434,24 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             let imperial = matches!(design["units"].as_str(), Some("in" | "ft"));
             let measure = run("inspect.measure", json!({}))?;
+            // The boards are Woodwork's own: a body the user added (a stand-in for a table saw)
+            // is none of ours and is not listed (#334). A cabinet's parts are ours by their
+            // names, a worktop's pieces and a base's boards by the files we wrote for them, and
+            // a body whose name starts with `Worktop` by its name (#340).
+            let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let ours = json!({"bodies": cutlist::our_bodies(&measure, &files)});
+            // The bodies the cut list leaves out are named, so that nothing disappears
+            // without notice (#340): a body the user added is not one of ours.
+            let left_out = cutlist::left_out(&measure, &files);
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
             let mut local = std::collections::BTreeMap::new();
             // A corner cabinet's L boards fill no box, so they are among these: their open
             // corners from the same mesh (`_corners`, drawn in the layouts).
             let (l_boards, mut corners) = (cutlist::l_boards(&design), serde_json::Map::new());
-            for body in cutlist::turned(&measure) {
+            for body in cutlist::turned(&ours) {
                 let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
                 if let Some(corner) =
                     cutlist::open_corner(&mesh).filter(|_| l_boards.contains(&body))
@@ -2478,10 +2489,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));
             params["_corners"] = Value::Object(corners);
+            // the bodies the list leaves out, for the reply to name (#340)
+            params["_left_out"] = json!(left_out);
             let params = &params;
-            let mut list = cutlist::cutlist(&measure, &local, imperial, params)?;
-            list["hardware"] = cutlist::hardware(&measure, &local, &design);
+            let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
+            list["hardware"] = cutlist::hardware(&ours, &local, &design);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
+            // Every body counts here, ours or not (#334): the front beside a cabinet is often the
+            // user's own panel, and that is what the door swings into.
             let clashes = cutlist::clashes(&measure, &design);
             if let Some(text) = list["csv"].as_str() {
                 list["csv"] = json!(format!("{text}{}", cutlist::clash_csv(&clashes)));
@@ -2502,7 +2517,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
                 let drilled = |name: &str| {
-                    let all = measure["bodies"].as_array().into_iter().flatten();
+                    let all = ours["bodies"].as_array().into_iter().flatten();
                     all.into_iter().any(|b| {
                         b["name"] == name && b["face_types"]["cylinder"].as_u64() > Some(0)
                     })
