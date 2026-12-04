@@ -245,7 +245,16 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   2 patterns a cabinet. The cut list notes the boards (`cutlist::fingered`, `_fingered`).
   Over a plinth board or notch (`closed_bottom` in `Joinery::new`) the bottom's joints take the
   third scope, `BOTTOM`: `none`, butted, unless `finger_bottom` is yes
-  (Woodwork settings, design-wide), as its fingers would be closed mortises. Corner cabinets
+  (Woodwork settings, design-wide), as its fingers would be closed mortises. The plinth board's
+  ends meet the sides' inner faces by the carcass's method (`CARCASS`, #402): a vertical run of
+  its height with one fastener in the middle (`Joint::single`, a toekick is about 100 mm high),
+  reaching into the sides' grooves in a dado and through them with fingers as the top does; a
+  biscuit that leaves less than a millimetre of the plinth at each end is refused (`slot_fits`),
+  and so is a finger wider than half its height, where no pair of fingers fits (`finger_fits`).
+  Both checks run when the cabinet is built: a later change of `Name_plinth` or
+  `Name_finger_width` in Parameters is not checked again until the next Edit or Apply settings
+  (`docs/dev/known-limits.md`).
+  Corner cabinets
   (`corner::Corner::fingered`, `corner`): every corner joint, the boards grown by `t` on their
   fingered edges in `carcass` and a `t x t` square cut out of the bottom and top where two
   uprights meet (`<Part> corner back left`, ...); butted (`joint_by("none")`) where it is a
@@ -579,7 +588,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   models off before all but the units on the return (`LATE`), made after the wall corner.
   Fasteners everywhere cost the kitchen about 1.2 s on its slowest run (7.4 to 8.5 s).
 - `plinth_type` (Woodwork settings and Edit; `fittings::plinth_type`, `board` when absent, so older cabinets keep theirs):
-  `board` is `<Name> Plinth` (the corner's two, or the diagonal's turned one), `plinth_setback`
+  `board` is `<Name> Plinth` (the corner's two, or the diagonal's turned one), joined to the
+  sides by the carcass's joinery on a box cabinet (#402), `plinth_setback`
   back from the front: the field (shown for board or notch, 50 mm when absent: `KICK_RECESS`)
   is the parameter `<Prefix>_plinth_setback` while a board or notch uses it, kept once made
   (`Kit::has`, as the reveal), in Edit and matched (a selected cabinet without it leaves the
