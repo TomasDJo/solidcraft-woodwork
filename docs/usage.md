@@ -966,7 +966,9 @@ the design as it was. A job has no Preview.
   design. The field's count is of parts; the note under it names the cabinets they are ("Applies
   to 3 cabinets: Base 1, Base 2, Wall 1") and any part that is no cabinet's. The dialog fills it
   with what is selected when it opens; a script passes the parts in `selection` (the design's
-  selection is not used).
+  selection is not used), or `[]` for every cabinet; leaving the field out is refused: the app
+  checks the field (its message names no field) and the plugin refuses it too, saying what to
+  do ("pick a part of each cabinet to apply the settings to, or send [] for every cabinet").
 - **Build again**: **With the settings** gives each cabinet the design-wide settings stored now,
   taking only what that cabinet uses: a corner cabinet takes no drawer or inside settings.
   Material, thickness and reveal count only when they are stored. A cabinet that already has the
@@ -1581,9 +1583,14 @@ quarter turn) is drawn from its own front.
 - **An AI agent can use every function as a tool** (SolidCraft 0.45): `woodwork.cabinet`
   (corner cabinets too, by its `shape`), `woodwork.edit` and so on, with the dialog's fields as its arguments. Every field
   with a default is required there, so the agent sends them all, the defaults with what it wants changed; a
-  field the dialog would hide is left out. From SolidCraft 0.46 the same check applies to a
-  script's `plugin.run` and `woodwork.<entry>` (except Material and Drawing): pass
-  every field the dialog would show. Cabinet is the exception (0.46,
+  field the dialog would hide is left out. Every entry's selection but Apply settings' may be left
+  out too: a new cabinet needs none, and the others say what is missing ("select a part of a
+  cabinet first"). Apply settings' selection is the exception: an empty one means every cabinet,
+  so a forgotten field is refused. A script's `plugin.run` and `woodwork.<entry>` are checked as
+  the tool is from SolidCraft 0.46, but only for the entries whose fields show only with a
+  choice: pass every field the dialog would show. The other entries take a field left out as
+  its default (the stored setting, for the ones with a dialog hook), and the plugin refuses what
+  it needs: Apply settings' selection, for one. Cabinet is the exception (0.46,
   Woodwork settings): a field left out takes the stored setting, and only then must every
   field be there. The joinery and hardware are no fields of theirs at all: set them with
   the settings' section entries (`woodwork.settings-joinery`, ...) first.

@@ -1283,6 +1283,28 @@ fn apply_settings_says_why_a_line_was_not_read_for_a_cabinet_on_a_base() {
 }
 
 #[test]
+fn apply_settings_refuses_a_call_without_a_selection() {
+    // #335: a script's `plugin.run` passes the fields through unchecked (the entry has no
+    // conditions), so a call that leaves the selection out must be refused here, not read as
+    // every cabinet: only an explicit `[]` means that.
+    let mut run = |_: &str, _: Value| -> Result<Value, String> { Err("the app was called".into()) };
+    let err = execute("rebuild", &json!({}), &mut run).unwrap_err();
+    assert_eq!(
+        err,
+        "Pick a part of each cabinet to apply the settings to, or send [] for every cabinet"
+    );
+    // an explicit `[]` means every cabinet: the run goes on, and A is built again
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": []}),
+        &mut on_bench(true, &mut called),
+    )
+    .unwrap();
+    assert_eq!(reply["applied"], json!(["A"]), "{reply}");
+}
+
+#[test]
 fn connector_bolt_cuts_keep_their_names_skip_what_is_there_and_bore_across_the_side() {
     // #260: one bolt between A Side R and B Side L, as base::bolts gives it
     let hole = [[582.0, 135.5, 345.5], [618.0, 144.5, 354.5]];

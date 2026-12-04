@@ -149,8 +149,10 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
 **Apply settings** (entry `rebuild`, `"job": true`, SolidCraft 0.48): a long job (10 min, about a million
 host calls, no Preview, Cancel leaves the design as it was). `lib.rs` `apply(params, stored, all,
 settings)`: the cabinets of the bodies in its `selection` field (Cabinets, any part of each), or every
-cabinet's `Side L` when it is empty (not the design's selection, which tests and scripts leave
-behind), by `select::cabinets_of` (cabinet name prefixes; a hinge or slide model's copy, which
+cabinet's `Side L` when it is empty (not the design's selection: the field is required, and a call
+that leaves it out is refused — the app checks it, for the dialog and for a script's call, and the
+plugin refuses it too, with a message that says what to do), by `select::cabinets_of` (cabinet name
+prefixes; a hinge or slide model's copy, which
 measures hide, the first name of its `(A:1/...)` path); box and corner only. Its dialog hook
 puts `select::applies_to` on the field as a hint, with the prefixes from our files' names
 (`storage.get`, no design read for the 10M fuel), so the dialog names the same cabinets as the

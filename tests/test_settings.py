@@ -161,6 +161,16 @@ def test_apply_settings_to_picked(approval):
     assert "applied" not in results[10]["result"] and boxes(results[11])["B Side L"] == before["B Side L"], results[10]
 
 
+def test_apply_settings_refuses_a_script_without_a_selection(approval):
+    # #335: a script's call that leaves the selection out must not rebuild every cabinet: the
+    # app refuses it (its message names no field) and the plugin refuses it too, with a message
+    # that says what to do. A is in the design, so without a refusal the call would rebuild it
+    # and the script would not fail.
+    error = refused([plugin(approval, "cabinet", {"name": "A"}),
+                     without(plugin(approval, "rebuild", {}), "selection")])
+    assert "is required" in error or "send [] for every cabinet" in error, error
+
+
 def test_apply_settings_keeps_what_is_per_cabinet(approval):
     # W, a wall cabinet on a French cleat without a plinth, and B, a base cabinet with one whose
     # door handles were set to pulls by Edit (handles come from Woodwork settings; Edit chooses
