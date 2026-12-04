@@ -29,11 +29,12 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
     assert message == "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above.", message
     box = boxes(results[10])
     assert fronts(box) == [[2, 242], [244, 404], [406, 546], [548, 688]], fronts(box)
-    # the sled: no box, its 18 mm bottom across into the grooves (13 mm in from the outside),
+    # the sled: no box, its 18 mm bottom 5 mm over its front's lower edge, across into its
+    # grooves (13 mm in from the outside),
     # its edges rabbeted from below to a 6 mm tongue 6 mm wide, in a 9 mm dado in the front
     assert "Cabinet Drawer 2 Left" not in box and "Cabinet Drawer 1 Left" in box, sorted(box)
     bottom = box["Cabinet Drawer 2 Bottom"]
-    assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 270, 287, 288], bottom
+    assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 249, 287, 267], bottom
     deep = bottom[4] - bottom[1]
     assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - deep * (574 * 18 - 2 * 6 * 12)) < 1, deep
     assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
@@ -62,6 +63,35 @@ def test_drawers_on_metal_slides_and_on_a_cabinet_made_with_drawers(approval):
     assert fronts(boxes(three[4])) == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts(boxes(three[4]))
     why = refused([plugin(approval, "cabinet", {"drawers": 3}), *run("Cabinet Side L", action="top", front=140)])
     assert "Front height: 140 mm doesn't fit; 0 mm is left" in why, why
+
+
+def test_drawers_on_the_runner_pitch(approval):
+    # #259 with the stack: the worked example (pitch 64, 706 mm: fronts 254, 254, 190), drawer 2
+    # removed (the 190 down a slot of 4 pitches), a 130 added on top rounded up to 3 pitches
+    # (190), then changed to a 126 sled whose tongue runs in the grid's grooves: still 11 a side.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    timeline = {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}
+    results = designed(approval, {"slide_type": "wood", "runner_pitch": 64}, [
+        plugin(approval, "cabinet", {"drawers": 3, "height": 706, "plinth": "no", "shelves": 0}), MEASURE,
+        *run("Cabinet Drawer 2 Front", action="remove"), MEASURE,
+        *run("Cabinet Side L", action="top", front=130), MEASURE,
+        *run("Cabinet Drawer 3 Front", action="change", front=126, kind="sled"), MEASURE, timeline,
+        faces("Cabinet Side L")])
+    assert fronts(boxes(results[1])) == [[2, 256], [258, 512], [514, 704]], fronts(boxes(results[1]))
+    assert fronts(boxes(results[4])) == [[2, 256], [258, 448]], fronts(boxes(results[4]))
+    message = results[6]["result"]["message"]
+    assert message.endswith("; 64 mm open above. Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal."), message
+    assert fronts(boxes(results[7])) == [[2, 256], [258, 448], [450, 640]], fronts(boxes(results[7]))
+    box = boxes(results[10])
+    assert fronts(box) == [[2, 256], [258, 448], [450, 576]], fronts(box)
+    # the sled's bottom 12 mm lower than a box drawer's (18 less 6): its tongue's top at the
+    # top of a box bottom in slot 8, so in the grid's groove (450 + 26 + 6 = 482)
+    bottom = box["Cabinet Drawer 3 Bottom"]
+    assert [bottom[2], bottom[5]] == [464, 482], bottom
+    names = [f["name"] for f in results[11]["timeline"]]
+    assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
+    grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    assert len(grooves) == 11, [f["centroid"] for f in grooves]
 
 
 def no_overlaps(box):
@@ -105,3 +135,48 @@ def test_a_stack_is_fitted_when_its_room_shrinks(approval):
     spans = no_overlaps(boxes(measures[1]))
     assert spans == [[20, 260], [262, 402], [404, 700]], spans
     assert no_overlaps(boxes(measures[2])) == [[2, 242], [244, 384], [386, 718]]
+
+
+def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(approval):
+    # The user's case (#259): a 720 mm cabinet on dado runners, no drawers yet, then Runner
+    # pitch 40 and Apply settings. 720 is not whole pitches of 40: 17 of them from the bottom,
+    # the rest open at the top, not refused; the 17 grooves are there before any drawer. Then
+    # Add on top 140 rounds up to 4 pitches (158).
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    results = cli([setting(approval, {"slide_type": "wood"}),
+                   plugin(approval, "cabinet", {"shelves": 0}),
+                   setting(approval, {"slide_type": "wood", "runner_pitch": 40}),
+                   plugin(approval, "rebuild", {"with": "settings"}),
+                   faces("Cabinet Side L"),
+                   *run("Cabinet Side L", action="top", front=140), MEASURE,
+                   *run("Cabinet Side L", action="top", front=20, kind="sled"), MEASURE])
+    replies = [r for r in results if isinstance(r, dict)]
+    # a 1-pitch sled on top (38 mm): its tongue (188 to 194) in slot 5's groove (187 to 195)
+    box = boxes(replies[-1])
+    assert fronts(box) == [[2, 160], [162, 200]], fronts(box)
+    bottom = box["Cabinet Drawer 2 Bottom"]
+    assert [bottom[2], bottom[5]] == [176, 194], bottom
+    side = next(r for r in replies if "faces" in r)
+    grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01)
+    assert [round(z - 4, 3) for z in grooves] == [27 + 40 * i for i in range(17)], grooves
+    message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
+    assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message
+    first = next(r for r in replies if "bodies" in r)
+    assert fronts(boxes(first)) == [[2, 160]], fronts(boxes(first))
+
+
+def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):
+    # The user's design (#259): 720 mm on a 100 mm plinth, the cabinet's pitch 50 (built so),
+    # 198 and 248 from Drawers (4 and 5 pitches), 168 mm open. 151 and its reveal round up to 4
+    # pitches (198), more than is left: 3 that fit (148), filling the stack, its top drawer
+    # taking the 18 mm over the whole pitches; not refused.
+    run = lambda pick, **p: drawers(approval, pick, **p)
+    results = cli([setting(approval, {"slide_type": "wood", "runner_pitch": 50}),
+                   plugin(approval, "cabinet", {"shelves": 0, "plinth": 100}),
+                   *run("Cabinet Side L", action="top", front=198), *run("Cabinet Side L", action="top", front=248),
+                   *run("Cabinet Drawer 2 Front", action="above", front=151), MEASURE])
+    replies = [r for r in results if isinstance(r, dict)]
+    message = replies[-2]["result"]["message"]
+    assert message.endswith("Front height: 151 mm rounded down to fit to 3 pitches, 148 + 2 mm reveal."), message
+    spans = no_overlaps(boxes(replies[-1]))
+    assert spans == [[102, 300], [302, 550], [552, 718]], spans
