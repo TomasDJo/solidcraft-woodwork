@@ -1884,7 +1884,7 @@ fn the_woodwork_panel_fills_its_tree_and_a_click_selects_a_row() {
     assert_eq!(panel.borrow()["rows"], reply["rows"]);
     // a click selects the row's body in the model; a blank row selects nothing
     calls.borrow_mut().clear();
-    let click = |row: &str| json!({"panel": "cabinets", "event": "select", "row": row});
+    let click = |row: &str| json!({"panel": "woodwork", "event": "select", "row": row});
     // (the whole cabinet: all its boards)
     execute("cabinets-pick", &click("1|cabinet|A"), &mut run).unwrap();
     assert_eq!(

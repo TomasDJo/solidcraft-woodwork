@@ -6,7 +6,7 @@
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1", "ui@0.1", "user-storage@0.1", "design@0.1"],
   "updates": {"github": "TomasDJo/solidcraft-woodwork"},
   "runtime": {
-    "ui": {"ui_version": 1, "panels": [{"id": "cabinets", "title": "Woodwork", "zones": ["right"], "layout": {"file": "layouts/cabinets.json"}}], "workspaces": []},
+    "ui": {"ui_version": 1, "panels": [{"id": "woodwork", "title": "Woodwork", "zones": ["right"], "layout": {"file": "layouts/cabinets.json"}}], "workspaces": []},
     "listeners": [{"entry": "cabinets-changed", "on": ["design.changed"]}],
     "module": "woodwork.wasm",
     "data_format": 1,

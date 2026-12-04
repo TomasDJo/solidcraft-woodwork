@@ -2724,7 +2724,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .collect();
             run(
                 "_panel",
-                json!({"panel": "cabinets", "rows": rows, "listener": true}),
+                json!({"panel": PANEL, "rows": rows, "listener": true}),
             )?;
             Ok(json!({ "cabinets": 0 }))
         }
@@ -2770,6 +2770,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
 /// (`select::tree`) through the `_panel` pseudo-command (`ui.clear-data` and `ui.set-data` in the
 /// guest), and gives the rows. Only our components' metadata is read: the cabinets (their
 /// `Side L`), the bases and the worktops (our files' names), a command each.
+/// The Woodwork panel's id. Not `cabinets` any more: the app keeps a panel's picked row (by
+/// plugin and panel id) for the session, and sends it with a Refresh press, so a row id from
+/// 0.7.0-panel2 (with a tab, which the app refuses) failed every Refresh after an update
+/// until the app restarted. A new id starts with no pick.
+pub const PANEL: &str = "woodwork";
+
 fn cabinets_panel(run: Run) -> Result<Vec<Value>, String> {
     let names = body_names(run)?;
     let stored = run("storage.get", json!({}))?;
@@ -2793,7 +2799,7 @@ fn cabinets_panel(run: Run) -> Result<Vec<Value>, String> {
         }
     }
     let rows = select::tree(&parts, &names);
-    run("_panel", json!({"panel": "cabinets", "rows": rows}))?;
+    run("_panel", json!({"panel": PANEL, "rows": rows}))?;
     Ok(rows)
 }
 
@@ -3352,7 +3358,7 @@ mod guest {
             Declarations {
                 ui_version: 1,
                 panels: vec![PanelSpec {
-                    id: "cabinets".into(),
+                    id: crate::PANEL.into(),
                     title: "Woodwork".into(),
                     zones: vec![DockZone::Right],
                     layout: Layout { root: 0, nodes },

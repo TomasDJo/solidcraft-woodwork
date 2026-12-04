@@ -150,7 +150,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
 - **The Woodwork panel (proof of concept, 0.54; `ui@0.1`, `user-storage@0.1`, `design@0.1`).**
-  Built on the Cabinets panel (0.53). `runtime.ui` declares one docked panel, `cabinets`, whose
+  Built on the Cabinets panel (0.53). `runtime.ui` declares one docked panel, `woodwork` (`PANEL`; the app keeps a panel's picked row by its id
+  for the session and sends it with every toolbar press, so a new id drops a stale pick), whose
   layout is the file `layouts/cabinets.json` (read and checked with the manifest, outside its
   64 KiB). The guest's `ui-provider.describe` builds its answer from the same file
   (`include_str!`); the app refuses the plugin on any difference. A Refresh toolbar button, a
