@@ -426,6 +426,43 @@ fn an_integrated_drawer_front_is_banded_as_a_front() {
 }
 
 #[test]
+fn the_bottom_rails_are_banded_by_where_they_are() {
+    // #304: the bottom rail at the front is banded on its front edge, as the top rail is; the
+    // one at the back is hidden behind the drawers, and the upright back rails (#306) are banded
+    // nowhere.
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Oak", "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("A Side L", [18.0, 560.0, 400.0]),
+        body("A Side R", [18.0, 560.0, 400.0]),
+        body("A Rail bottom front", [564.0, 100.0, 18.0]),
+        body("A Rail bottom back", [564.0, 100.0, 18.0]),
+        body("A Rail back top", [564.0, 18.0, 100.0]),
+        body("A Rail back bottom", [564.0, 18.0, 100.0]),
+    ]});
+    let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    // the row a part is in: equal boards are listed together, so it may hold others too
+    let row_of = |part: &str| {
+        list["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["parts"].as_array().unwrap().contains(&json!(part)))
+            .unwrap()
+    };
+    let band = |l: u64, w: u64| json!({"length": l, "width": w});
+    // the front rail: its front edge, which runs along its length (the cabinet's width)
+    assert_eq!(row_of("A Rail bottom front")["banding"], band(1, 0));
+    // the back rails: no band. The rule is what to assert: the fallback for a part we do not
+    // know bands nothing either, so the banding alone would pass with or without the rule.
+    // The rule keeps their grain along the cabinet's width; the fallback does not.
+    for part in ["Rail bottom back", "Rail back top", "Rail back bottom"] {
+        let (edges, grain) = role(part, 0);
+        assert!(matches!(edges, Edges::None), "{part}");
+        assert_eq!(grain, Some(0), "{part}");
+    }
+}
+
+#[test]
 fn cut_size_takes_off_the_banding() {
     let options = json!({"banding": "2", "size": "cut"});
     let list = cutlist(&cabinet(false), &BTreeMap::new(), false, &options).unwrap();

@@ -225,6 +225,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the top of a cross divider).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
+  a `bottom: rails` cabinet's bottom rails one fastener each (`BOTTOM`), and a `back: rails`
+  cabinet's back rails one fastener each over their height (butted with finger joints),
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
   away from `Joint::out`, the housing cut first: the shank into it is about a third cheaper than the other way round, #173; `<Prefix>_cam_d`, `_cam_bolt`), `pocket` (a 9.5 mm pocket and a pilot,
   cylinders on an axis at 15 degrees, a fixed angle: plugin runs take a non-axis `axis`; the
@@ -421,6 +423,47 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   rail (the front one over `RAIL_D - ein`). The sink base (`kind`, a false front, half-depth
   boxes, no shelves) was removed for it; a stored `kind` is ignored. No oven housing, by
   decision.
+- A box cabinet's `bottom` (#304; Cabinet and Edit, per cabinet only, no Settings default as
+  `top`): `full` (the default, and what a cabinet made before has) or `rails`, shown only with
+  drawers and no doors (`x-solidcraft-visible-when`); a stale `rails` on a cabinet with doors
+  or without drawers is taken as `full`, as for the other hidden fields (`input::read`, and
+  `edit::assumed` gives `full`). Rails: no `Bottom` body but `<Name> Rail bottom front` and
+  `<Name> Rail bottom back` (`RAIL_D` 100 mm deep, a panel high, their lower faces at z = 0,
+  the back one ending where the shelves' depth ends, as the top rails); the drawers are as
+  they are with a bottom board. A plinth is refused (the cabinet stands on its sides and
+  rails); a depth that leaves less than two rails' depth is refused, as for the top rails. The
+  sides' joinery goes into the rails, one fastener each, down through the rail into the side
+  (the `BOTTOM` scope); `base::screws` goes through the rails as through a bottom: the base's
+  front board runs under the front rail, so two screws go down through it. The back rail ends
+  where the shelves' depth ends (542 mm from the front of a 560 deep cabinet with a back in a
+  groove), at the front face of the base's back board, so the board's middle line — where
+  `base::screws` puts the screw — is past the rail's end and none is made there: with the
+  default 18 mm frame the cabinet on a base gets two frame screws, not four. **What decides it
+  is the frame's thickness against the rail's end**, not a fixed number: the back board's
+  middle line is at `d - t/2` from the front and the rail ends `d` less the space the back
+  takes (12 mm of groove and the back's 6 mm), so the frame must be over `2 × (the space the
+  back takes) + 9 mm` — 45 mm with the default boards and back. A frame's thickness is its own
+  (a board frame's 3 to 50 mm, 18 by default; a timber frame's 20 to 150 mm, 48 by default): a
+  timber frame reaches the back rail as it is, and the cabinet is screwed down at the back as
+  well; a board frame must be made thicker than usual to get there. The back's
+  groove or rabbet is not cut into a bottom the cabinet does not have.
+- A box cabinet's `back` takes a fourth kind, `rails` (#306; Cabinet and Edit, and Woodwork
+  settings' General as a default for new cabinets): `Back rails`, no back board at all but two
+  upright rails, `<Name> Rail back top` and `<Name> Rail back bottom` (`BACK_RAIL_H` 100 mm
+  high, a panel deep, as wide as the inside (`eiw`), plus the dado's depth at each end in a
+  dado, as the top rails have), their rear faces flush with the sides' back edges
+  (y = `d - t` to `d`). The shelves, pins, dividers and drawers stand in front of them
+  (`shelf_d` = `d - t`, a panel less behind inset fronts). The top one stands under the top
+  (its top face at `h - t`), or with top rails at `h`, flush with the sides' tops, and then
+  the flat `Rail back` is not made: the upright one is the top back rail. The bottom one
+  stands on the bottom board (its lower face at `plinth + t`), or, with the bottom rails
+  (#304), at the sides' lower edges in place of the flat bottom back rail. The sides' joinery
+  goes into each rail, one fastener each, over its height and out of its rear face
+  (`CARCASS`); with finger joints the rails are butted (no extension and no joint at all), as
+  a finger joint in the middle of a side would be a closed mortise. A cabinet less than 200 mm
+  high between its bottom and top is refused (the two rails would overlap), and so is one with
+  a wall mount board (which needs a back in a groove or none). The back's thickness is not
+  used, as without a back.
 - `cabinet::build` refuses a cabinet of more than 230 commands (the run itself takes the rest
   of the app's 256; with hardware models on it first builds again with them off, and refuses only
   if that also exceeds it), counting the shared hardware parameters it may have to make: a wide tall

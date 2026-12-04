@@ -94,6 +94,8 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Inset doors and drawer fronts on the box cabinet, and a reveal (the gap round the fronts) as a parameter on both cabinets
 - [x] Hinges that follow a resize: a door opens about its own edge after the cabinet changed size
 - [x] Top: Full or Top rails (two rails for a cabinet under a worktop; Auto: top rails on a floor cabinet), replacing the sink base (#282)
+- [x] Back rails: two 100 mm rails upright across the back instead of a back panel, at the top and the bottom, screwed to the wall (#306)
+- [x] Bottom rails: two 100 mm rails at the bottom, front and back, instead of a bottom board, on a cabinet with only drawers (#304)
 - [x] Integrated drawer fronts: the box's own front board is the front, a Woodwork setting (#163)
 - [x] Bottom tab: a tab of the bottom's stock under each drawer front to pull by, the front scooped above it (#181)
 - [x] Cut list saved as a CSV file, in a folder approved at install (SolidCraft 0.43)
