@@ -1,3 +1,4 @@
+use super::sketch::arc;
 use super::*;
 
 fn body(name: &str, min: [f64; 3], max: [f64; 3]) -> Value {
@@ -1260,17 +1261,626 @@ fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
     assert_eq!(file("Bench top"), file("Bench-top"));
     let params = json!({"name": "Bench top", "left_overhang": 25, "selection": [1], "material": "Oak",
         "thickness": 38, "stock_length": 3000, "stock_depth": 610, "_sheet": [1, 2]});
-    let kept = kept(&params);
+    let saved = kept(&params);
     // the material, thickness and stock are its dialog's since #397
     assert_eq!(
-        kept,
+        saved,
         json!({"name": "Bench top", "left_overhang": 25, "material": "Oak", "thickness": 38,
                "stock_length": 3000, "stock_depth": 610})
     );
-    let reply = fields(&kept);
+    let reply = fields(&saved);
     assert_eq!(reply["left_overhang"]["default"], 25);
     assert_eq!(reply["name"]["default"], "Bench top");
     assert_eq!(reply["name"]["hint"], "Editing Bench top");
+    // the cut-out's sketch is remembered with the rest, and the dialog starts with it (#328)
+    let pick = json!([{"type": "sketch_curve", "sketch": 7, "id": "l1"}]);
+    let params = json!({"name": "Worktop", "cutout": "sketch", "cutout_sketch": pick});
+    let saved = kept(&params);
+    assert_eq!(saved["cutout_sketch"], pick);
+    assert_eq!(fields(&saved)["cutout_sketch"]["default"], pick);
+}
+
+/// `sketch.inspect`'s reply for a rectangle with rounded corners: `w` by `d` at `z`, from
+/// `x0, y0`, its corners `r` round. The loop, its points and its arcs, as the app sends them:
+/// the points' `at` is in the sketch's plane, the world from its origin, and the curves come in
+/// the order the app made them (the construction curve among them), the profile in loop order.
+fn sketch_reply(w: f64, d: f64, r: f64, z: f64, x0: f64, y0: f64) -> Value {
+    let at = |x: f64, y: f64| [x, y];
+    let (a, b, c) = (at(r, 0.0), at(w - r, 0.0), at(w, r));
+    let (e, f, g) = (at(w - r, d), at(r, d), at(0.0, d - r));
+    let h = at(0.0, r);
+    let point =
+        |id: &str, q: [f64; 2]| json!({"id": id, "at": q, "world": [x0 + q[0], y0 + q[1], z]});
+    let points = vec![
+        point("p1", a),
+        point("p2", b),
+        point("p3", c),
+        point("p4", at(w, d - r)),
+        point("p5", e),
+        point("p6", f),
+        point("p7", g),
+        point("p8", h),
+        point("a1.c", at(r, r)),
+        point("a2.c", at(w - r, r)),
+        point("a3.c", at(w - r, d - r)),
+        point("a4.c", at(r, d - r)),
+    ];
+    let curves = vec![
+        line_curve("l1", "p1", "p2", a, b),
+        line_curve("l2", "p3", "p4", c, at(w, d - r)),
+        line_curve("l3", "p5", "p6", e, f),
+        line_curve("l4", "p7", "p8", g, h),
+        arc_curve("a1", "p8", "p1", at(r, r), r, h, a),
+        arc_curve("a2", "p2", "p3", at(w - r, r), r, b, c),
+        arc_curve("a3", "p4", "p5", at(w - r, d - r), r, at(w, d - r), e),
+        arc_curve("a4", "p6", "p7", at(r, d - r), r, f, g),
+        // the app's construction line across the rectangle, which is not part of the profile
+        json!({"id": "l5", "type": "line", "construction": true, "start": "p9", "end": "p10",
+               "start_at": at(r, r), "end_at": at(w - r, d - r)}),
+    ];
+    json!({
+        "id": 7,
+        "name": "Sink",
+        "plane": {"origin": [x0, y0, z], "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, 1.0, 0.0]},
+        "world_plane": {"origin": [x0, y0, z], "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, 1.0, 0.0]},
+        "curves": curves,
+        "points": points,
+        "profiles": [{
+            "index": 0,
+            "area_mm2": w * d - (4.0 - std::f64::consts::PI) * r * r,
+            "centroid_sketch": [x0 + w / 2.0, y0 + d / 2.0],
+            "curves": ["l1", "a2", "l2", "a3", "l3", "a4", "l4", "a1"],
+            "holes": [],
+        }],
+    })
+}
+
+/// A line curve, from `a` to `b` in the sketch's plane.
+fn line_curve(id: &str, s: &str, e: &str, a: V, b: V) -> Value {
+    json!({"id": id, "type": "line", "start": s, "end": e, "start_at": a, "end_at": b})
+}
+
+/// An arc curve, from `a` to `b` about `centre`, of `radius`.
+fn arc_curve(id: &str, s: &str, e: &str, centre: V, radius: f64, a: V, b: V) -> Value {
+    json!({"id": id, "type": "arc", "center": format!("{id}.c"), "center_at": centre,
+           "radius": radius, "start": s, "end": e, "start_at": a, "end_at": b})
+}
+
+/// `sketch.inspect`'s reply for the given curves, on a level plane at `z`: the profile's loop
+/// as the app sends it (in loop order), the curves as it made them.
+fn reply(z: f64, curves: Vec<Value>, loop_of: &[&str]) -> Value {
+    json!({
+        "id": 7,
+        "name": "Sink",
+        "plane": {"origin": [0.0, 0.0, z], "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, 1.0, 0.0]},
+        "world_plane": {"origin": [0.0, 0.0, z], "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, 1.0, 0.0]},
+        "curves": curves,
+        "profiles": [{
+            "index": 0,
+            "area_mm2": 0.0,
+            "centroid_sketch": [0.0, 0.0],
+            "curves": loop_of,
+            "holes": [],
+        }],
+    })
+}
+
+/// Whether two boxes are the same to a hair.
+fn close(a: [f64; 4], b: [f64; 4]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 1e-6)
+}
+
+/// Whether two boxes are the same within the chord rule: an arc is sampled, so its box is the
+/// true one to within half a millimetre.
+fn within(a: [f64; 4], b: [f64; 4]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() <= 0.5)
+}
+
+/// The worktop's dialog with a cut-out from a sketch, and the sketch's reply.
+fn cut_out(pick: &str, w: f64, d: f64, r: f64, z: f64, x0: f64, y0: f64) -> (Value, Value) {
+    let params = json!({
+        "cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": pick}],
+    });
+    (params, sketch_reply(w, d, r, z, x0, y0))
+}
+
+/// The island over the bench, split in two by the stock's depth, with a cut-out from a sketch
+/// over the joint between the pieces.
+fn island_sketch() -> Value {
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 400.0, -200.0);
+    json!({
+        "layout": "island", "back_overhang": 40, "stock_depth": 610,
+        "cutout": p["cutout"], "cutout_sketch": p["cutout_sketch"], "_sketch": reply,
+    })
+}
+
+#[test]
+fn the_islands_joints_keep_clear_of_a_cut_out_from_a_sketch() {
+    let p = island_sketch();
+    let (commands, _) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    // the joint at the back-to-back line (y = 0) is inside the outline (y -200 to 200):
+    // it moves to the outline's edge, 50 mm clear of it, and another joint follows
+    let tops: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "solid.box" && c.1["body_name"].is_string())
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(
+        tops.len(),
+        3,
+        "the joint moves, so the top is in three pieces"
+    );
+    // the cut is in the piece the outline is in
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["targets"], json!(["Worktop 2"]));
+}
+
+#[test]
+fn a_sketchs_outline_is_its_own_box_with_its_arcs_chorded() {
+    let reply = sketch_reply(500.0, 400.0, 30.0, 758.0, 100.0, -200.0);
+    let found = sketch(&reply, "l1").unwrap();
+    assert_eq!(found.id, 7);
+    assert_eq!(found.z, 758.0);
+    assert!(!found.down);
+    // the box is the rectangle's: the corner arcs are inside it, and are chorded finely
+    // enough that the box is the rectangle's to a hair
+    assert!(
+        close(found.bounds, [100.0, -200.0, 600.0, 200.0]),
+        "{:?}",
+        found.bounds
+    );
+    // a sketch drawn the other way up (its plane's other side) is cut forwards
+    let mut flipped = sketch_reply(500.0, 400.0, 30.0, 758.0, 100.0, -200.0);
+    flipped["world_plane"]["y_dir"] = json!([0.0, -1.0, 0.0]);
+    flipped["plane"]["y_dir"] = json!([0.0, -1.0, 0.0]);
+    let found = sketch(&flipped, "l1").unwrap();
+    assert!(found.down);
+    // its points are mirrored, so its box is the rectangle's the other way round
+    assert!(
+        close(found.bounds, [100.0, -600.0, 600.0, -200.0]),
+        "{:?}",
+        found.bounds
+    );
+}
+
+#[test]
+fn the_arcs_are_chorded_within_half_a_millimetre_of_the_arc() {
+    // an arc of radius 30 over a quarter turn, and one of radius 300: every chord's deviation
+    // from the arc, the distance from the arc's middle to the chord's middle
+    for radius in [30.0, 300.0] {
+        let points = arc([0.0, 0.0], radius, [radius, 0.0], [0.0, radius], true);
+        assert!(points.len() > 2, "the arc is one chord: {points:?}");
+        let angle = |p: V| p[1].atan2(p[0]);
+        for w in points.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let middle = (angle(a) + angle(b)) / 2.0;
+            let on_arc = [radius * middle.cos(), radius * middle.sin()];
+            let on_chord = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let off =
+                ((on_arc[0] - on_chord[0]).powi(2) + (on_arc[1] - on_chord[1]).powi(2)).sqrt();
+            // the spec's rule: no chord more than 0.5 mm off the arc
+            assert!(off <= 0.5, "a chord of r {radius} is {off} mm off the arc");
+        }
+    }
+}
+
+#[test]
+fn the_arcs_way_round_is_worked_out_from_the_loops_area() {
+    // a square with one corner a quarter circle that does not run on into the sides: the
+    // curve before it comes in at a right angle, so it says nothing, and the loop's area
+    // says which way the arc goes. The curves come as the app made them (the lines first),
+    // the profile in loop order.
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [0.0, 0.0], [100.0, 0.0]),
+        line_curve("l2", "l2.s", "l2.e", [0.0, 100.0], [0.0, 0.0]),
+        arc_curve(
+            "a1",
+            "a1.s",
+            "a1.e",
+            [0.0, 0.0],
+            100.0,
+            [100.0, 0.0],
+            [0.0, 100.0],
+        ),
+    ];
+    let found = sketch(&reply(758.0, curves, &["l1", "a1", "l2"]), "l1").unwrap();
+    // the quarter circle, not the three quarters the other way
+    assert!(
+        close(found.bounds, [0.0, 0.0, 100.0, 100.0]),
+        "{:?}",
+        found.bounds
+    );
+}
+
+#[test]
+fn an_arc_the_curve_before_comes_back_along_is_sampled_both_ways() {
+    // CodeRabbit's example on PR #368: a square's top and right edges, then a quarter arc
+    // about the origin back to the start. The line comes back along the arc's own tangent —
+    // a cusp — so it says nothing about the way the arc goes, and neither does the loop's
+    // way round: here the arc runs against it, its bulge on the loop's inside. Its true sweep
+    // is +90°: the outline must hold the quarter the user drew.
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [0.0, 1000.0], [1000.0, 1000.0]),
+        line_curve("l2", "l2.s", "l2.e", [1000.0, 1000.0], [1000.0, 0.0]),
+        arc_curve(
+            "a1",
+            "a1.s",
+            "a1.e",
+            [0.0, 0.0],
+            1000.0,
+            [1000.0, 0.0],
+            [0.0, 1000.0],
+        ),
+    ];
+    let found = sketch(&reply(758.0, curves, &["l1", "l2", "a1"]), "l1").unwrap();
+    // a point of the quarter, a thousand from the centre and in the first quadrant: the three
+    // quarters the other way go round the origin's other side and never come near it
+    let quarter = found.points.iter().any(|p| {
+        p[0] > 1.0 && p[1] > 1.0 && ((p[0] * p[0] + p[1] * p[1]).sqrt() - 1000.0).abs() < 0.5
+    });
+    assert!(
+        quarter,
+        "the outline is not the quarter: {:?}",
+        found.points
+    );
+    // and so the piece the quarter is in is cut: the three-quarter circle is outside the square
+    let piece = |x0: f64, x1: f64| Piece {
+        right: [1.0, 0.0],
+        back: [0.0, 1.0],
+        wall: x1,
+        depth: x1 - x0,
+        left: (x0, x0),
+        right_end: (x1, x1),
+    };
+    assert!(
+        found.crosses(&piece(650.0, 750.0)),
+        "the piece the quarter crosses is not cut"
+    );
+    // and a piece under the three quarters the other way is still crossed: both runs stay in
+    // the outline as candidate edges — only the join between them is not an edge
+    assert!(
+        found.crosses(&box_piece(-800.0, -800.0, -600.0, -600.0)),
+        "the piece the three quarters cross is not cut"
+    );
+}
+
+/// The cusp's reply: a square's top and right edges, then the quarter arc about the sketch's
+/// origin back to the start — the curve before it comes back along the arc's own tangent, so
+/// the arc is sampled both ways. The plane's origin is at `x0, y0`.
+fn cusp_reply(z: f64, x0: f64, y0: f64) -> Value {
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [0.0, 1000.0], [1000.0, 1000.0]),
+        line_curve("l2", "l2.s", "l2.e", [1000.0, 1000.0], [1000.0, 0.0]),
+        arc_curve(
+            "a1",
+            "a1.s",
+            "a1.e",
+            [0.0, 0.0],
+            1000.0,
+            [1000.0, 0.0],
+            [0.0, 1000.0],
+        ),
+    ];
+    let mut r = reply(z, curves, &["l1", "l2", "a1"]);
+    let origin = json!([x0, y0, z]);
+    r["plane"]["origin"] = origin.clone();
+    r["world_plane"]["origin"] = origin;
+    r
+}
+
+/// A piece whose box in the world is `x0, y0` to `x1, y1`: against the back wall, square to it.
+fn box_piece(x0: f64, y0: f64, x1: f64, y1: f64) -> Piece {
+    Piece {
+        right: [1.0, 0.0],
+        back: [0.0, 1.0],
+        wall: y1,
+        depth: y1 - y0,
+        left: (x0, x0),
+        right_end: (x1, x1),
+    }
+}
+
+#[test]
+fn a_piece_only_the_joins_chord_reaches_is_not_crossed() {
+    // CodeRabbit's Major on PR #368: the two runs of an unknown-direction arc are joined end
+    // to start, and the pair between them is a chord the outline does not have. A piece the
+    // chord reaches but neither run does is not counted as crossed. The cusp's square with its
+    // plane at (500, -800): both runs are the circle of radius 1000 about there, which stays
+    // clear of the piece's box by 57 mm; the chord runs from the arc's end (500, 200) back to
+    // its start (1500, -800), through the piece.
+    let found = sketch(&cusp_reply(758.0, 500.0, -800.0), "l1").unwrap();
+    assert!(
+        !found.crosses(&box_piece(800.0, -200.0, 900.0, 0.0)),
+        "the piece only the join's chord reaches is cut"
+    );
+}
+
+#[test]
+fn a_sketch_whose_only_crossing_is_the_joins_chord_is_not_over_the_worktop() {
+    // the same cusp over a worktop whose piece only the join's chord reaches: the build
+    // refuses the sketch as not over the worktop, it does not cut (CodeRabbit's Major on
+    // PR #368)
+    let mut p = json!({"cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": "l1"}]});
+    p["_sketch"] = cusp_reply(758.0, 500.0, -800.0);
+    let err = refused(p, &["A"], &measure(vec![base("A", 0.0, 1000.0, 720.0)]));
+    assert!(err.contains("not over the worktop"), "{err}");
+}
+
+#[test]
+fn a_circle_and_an_ellipse_are_read() {
+    // a circle: the whole of it (its box to within the chord rule)
+    let curves = vec![json!({"id": "c1", "type": "circle", "center": "c1.c",
+        "center_at": [100.0, 100.0], "radius": 30.0})];
+    let found = sketch(&reply(758.0, curves, &["c1"]), "c1").unwrap();
+    assert!(
+        within(found.bounds, [70.0, 70.0, 130.0, 130.0]),
+        "{:?}",
+        found.bounds
+    );
+    // an ellipse: its major and minor axes
+    let curves = vec![json!({"id": "e1", "type": "ellipse", "center": "e1.c",
+        "center_at": [0.0, 0.0], "major": "e1.m", "major_at": [100.0, 0.0],
+        "minor_radius": 40.0})];
+    let found = sketch(&reply(758.0, curves, &["e1"]), "e1").unwrap();
+    assert!(
+        close(found.bounds, [-100.0, -40.0, 100.0, 40.0]),
+        "{:?}",
+        found.bounds
+    );
+}
+
+#[test]
+fn a_cut_out_from_a_sketch_with_a_spline_is_refused() {
+    // A spline in the picked profile: the app does not hand over the curve sampled, so the
+    // outline would be its control polygon, which is bigger than the curve and can miss a
+    // piece the curve crosses: refused instead (#328).
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [100.0, -300.0], [300.0, -300.0]),
+        json!({"id": "s1", "type": "spline", "degree": 3, "periodic": false,
+        "points": ["p1", "p2", "p3"],
+        "points_at": [[300.0, -300.0], [400.0, -250.0], [300.0, -200.0]]}),
+    ];
+    let mut p = json!({"cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": "l1"}]});
+    p["_sketch"] = reply(758.0, curves, &["l1", "s1"]);
+    let why = refused(p, &["A"], &measure(vec![base("A", 0.0, 1000.0, 720.0)]));
+    assert_eq!(
+        why,
+        "Cut-out: the sketch has a spline; draw the outline with lines and arcs"
+    );
+}
+
+#[test]
+fn a_spline_in_another_profile_is_not_refused() {
+    // Only the picked profile is cut, so a spline in another one does not matter (#328).
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [100.0, -300.0], [300.0, -300.0]),
+        line_curve("l2", "l2.s", "l2.e", [300.0, -300.0], [300.0, -200.0]),
+        json!({"id": "s1", "type": "spline", "degree": 3, "periodic": false,
+        "points": ["p1", "p2", "p3"],
+        "points_at": [[400.0, -150.0], [500.0, -100.0], [600.0, -150.0]]}),
+    ];
+    let mut reply = reply(758.0, curves, &["l1", "l2"]);
+    reply["profiles"] = json!([
+        {"index": 0, "area_mm2": 20000.0, "centroid_sketch": [200.0, -250.0],
+         "curves": ["l1", "l2"], "holes": []},
+        {"index": 1, "area_mm2": 5000.0, "centroid_sketch": [500.0, -125.0],
+         "curves": ["s1"], "holes": []},
+    ]);
+    let mut p = json!({"cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": "l1"}]});
+    p["_sketch"] = reply;
+    let (commands, _) = build(
+        &p,
+        &names(&["A"]),
+        &measure(vec![base("A", 0.0, 1000.0, 720.0)]),
+    )
+    .unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["profiles"], 0, "{cut}");
+}
+
+#[test]
+fn the_outline_is_the_picked_curve() {
+    // the picked curve is in no profile: its own points are the outline, not the whole
+    // sketch's (a second line far away is not part of it)
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [0.0, 0.0], [100.0, 0.0]),
+        line_curve("l2", "l2.s", "l2.e", [5000.0, 5000.0], [5100.0, 5000.0]),
+    ];
+    let found = sketch(&reply(758.0, curves, &[]), "l1").unwrap();
+    assert!(
+        close(found.bounds, [0.0, 0.0, 100.0, 0.0]),
+        "{:?}",
+        found.bounds
+    );
+}
+
+#[test]
+fn a_curve_in_no_profile_is_cut_on_its_own() {
+    // the pick is in no profile: no profile is sent, so the curve alone is what is cut (and
+    // the app answers whether the sketch is closed)
+    let curves = vec![line_curve(
+        "l1",
+        "l1.s",
+        "l1.e",
+        [100.0, -200.0],
+        [600.0, -200.0],
+    )];
+    let mut p = json!({"cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": "l1"}]});
+    p["_sketch"] = reply(758.0, curves, &[]);
+    let (commands, _) = build(
+        &p,
+        &names(&["A"]),
+        &measure(vec![base("A", 0.0, 1000.0, 720.0)]),
+    )
+    .unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert!(cut["profiles"].is_null(), "{cut}");
+}
+
+#[test]
+fn a_sketch_with_two_profiles_cuts_only_the_picked_ones() {
+    // two separate closed profiles (CodeRabbit's finding on PR #368): the app extrudes every
+    // profile of the sketch by default, so the cut names the one the picked curve is in —
+    // otherwise the other profile is cut too
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [100.0, -300.0], [300.0, -300.0]),
+        line_curve("l2", "l2.s", "l2.e", [300.0, -300.0], [300.0, -200.0]),
+        line_curve("l3", "l3.s", "l3.e", [300.0, -200.0], [100.0, -200.0]),
+        line_curve("l4", "l4.s", "l4.e", [100.0, -200.0], [100.0, -300.0]),
+        line_curve("l5", "l5.s", "l5.e", [400.0, -150.0], [500.0, -150.0]),
+        line_curve("l6", "l6.s", "l6.e", [500.0, -150.0], [500.0, -100.0]),
+        line_curve("l7", "l7.s", "l7.e", [500.0, -100.0], [400.0, -100.0]),
+        line_curve("l8", "l8.s", "l8.e", [400.0, -100.0], [400.0, -150.0]),
+    ];
+    let mut reply = reply(758.0, curves, &["l1", "l2", "l3", "l4"]);
+    reply["profiles"] = json!([
+        {"index": 0, "area_mm2": 20000.0, "centroid_sketch": [200.0, -250.0],
+         "curves": ["l1", "l2", "l3", "l4"], "holes": []},
+        {"index": 1, "area_mm2": 5000.0, "centroid_sketch": [450.0, -125.0],
+         "curves": ["l5", "l6", "l7", "l8"], "holes": []},
+    ]);
+    let mut p = json!({"cutout": "sketch",
+        "cutout_sketch": [{"type": "sketch_curve", "sketch": 7, "id": "l6"}]});
+    p["_sketch"] = reply;
+    let (commands, _) = build(
+        &p,
+        &names(&["A"]),
+        &measure(vec![base("A", 0.0, 1000.0, 720.0)]),
+    )
+    .unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    // the profile's own number, as the reply gives it, and its outline is the picked one
+    assert_eq!(cut["profiles"], 1, "{cut}");
+    assert_eq!(cut["targets"], json!(["Worktop"]), "{cut}");
+}
+
+#[test]
+fn the_pieces_are_chosen_by_the_outline_not_by_its_box() {
+    // a "C": its box reaches over a piece, but the outline does not go into it
+    let curves = vec![
+        line_curve("l1", "l1.s", "l1.e", [0.0, 0.0], [100.0, 0.0]),
+        line_curve("l2", "l2.s", "l2.e", [100.0, 0.0], [100.0, 20.0]),
+        line_curve("l3", "l3.s", "l3.e", [100.0, 20.0], [30.0, 20.0]),
+        line_curve("l4", "l4.s", "l4.e", [30.0, 20.0], [30.0, 80.0]),
+        line_curve("l5", "l5.s", "l5.e", [30.0, 80.0], [0.0, 80.0]),
+        line_curve("l6", "l6.s", "l6.e", [0.0, 80.0], [0.0, 0.0]),
+    ];
+    let found = sketch(
+        &reply(758.0, curves, &["l1", "l2", "l3", "l4", "l5", "l6"]),
+        "l1",
+    )
+    .unwrap();
+    let piece = |left: f64, front: f64, right: f64, back: f64| Piece {
+        right: [1.0, 0.0],
+        back: [0.0, 1.0],
+        wall: back,
+        depth: back - front,
+        left: (left, left),
+        right_end: (right, right),
+    };
+    // the piece the outline is in
+    assert!(found.crosses(&piece(0.0, 0.0, 100.0, 100.0)));
+    // the piece under the bite: its box is in the outline's box, the outline is not in it
+    assert!(!found.crosses(&piece(40.0, 30.0, 90.0, 70.0)));
+}
+
+#[test]
+fn a_cut_out_from_a_sketch_cuts_the_pieces_its_outline_crosses() {
+    // the kitchen's L: two pieces meeting at the corner (y = -600), the outline over it
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 50.0, -800.0);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let (commands, _) = build(&p, &names(&["K", "A", "B", "C"]), &kitchen()).unwrap();
+    // one cut of the sketch's own profile, down through the top from the plane it is on
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["sketch"], 7);
+    assert_eq!(cut["operation"], "cut");
+    assert_eq!(cut["distance"], "39 mm");
+    assert_eq!(cut["direction"], "negative");
+    // every piece the outline crosses is cut
+    assert_eq!(cut["targets"], json!(["Worktop 1", "Worktop 2"]));
+}
+
+#[test]
+fn the_pick_is_read_in_either_spelling() {
+    // the app's selection item is a `sketch_curve`, the cabinet's line field an
+    // `external_sketch_curve`: the code reads the sketch and the curve, not the spelling
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -200.0);
+    let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
+    for kind in ["sketch_curve", "external_sketch_curve"] {
+        let mut p = p.clone();
+        p["_sketch"] = reply.clone();
+        p["cutout_sketch"][0]["type"] = json!(kind);
+        let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+        let cut = named(&commands, "Worktop cut-out");
+        assert_eq!(cut["sketch"], 7, "{kind}");
+        assert_eq!(cut["targets"], json!(["Worktop"]), "{kind}");
+    }
+}
+
+#[test]
+fn a_cut_out_from_a_sketch_that_is_gone_makes_the_top_without_it() {
+    let (p, _reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 400.0, -200.0);
+    let (commands, summary) = build(
+        &p,
+        &names(&["A"]),
+        &measure(vec![base("A", 0.0, 1000.0, 720.0)]),
+    )
+    .unwrap();
+    assert!(!commands.iter().any(|c| c.1["name"] == "Worktop cut-out"));
+    assert_eq!(
+        summary["sketch_gone"],
+        "the cut-out's sketch is gone: made without the cut-out"
+    );
+}
+
+#[test]
+fn what_a_cut_out_from_a_sketch_refuses() {
+    let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
+    // nothing picked
+    let why = refused(json!({"cutout": "sketch"}), &["A"], &m);
+    assert_eq!(why, "pick a line of the cut-out's sketch");
+    // a pick that names no sketch (it names a curve)
+    let why = refused(
+        json!({"cutout": "sketch", "cutout_sketch": [{"type": "sketch_curve", "id": "l1"}]}),
+        &["A"],
+        &m,
+    );
+    assert_eq!(why, "pick a line of the cut-out's sketch");
+    // a pick that names a sketch but no curve
+    let why = refused(
+        json!({"cutout": "sketch", "cutout_sketch": [{"type": "sketch_curve", "sketch": 7}]}),
+        &["A"],
+        &m,
+    );
+    assert_eq!(why, "pick a line of the cut-out's sketch");
+    // not level
+    let (p, mut reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -200.0);
+    reply["world_plane"]["x_dir"] = json!([0.0, 0.0, 1.0]);
+    reply["plane"]["x_dir"] = json!([0.0, 0.0, 1.0]);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let why = refused(p, &["A"], &m);
+    assert_eq!(why, "the cut-out's sketch must be drawn on a level plane");
+    // below the top face (720 + 38)
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 700.0, 100.0, -200.0);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let why = refused(p, &["A"], &m);
+    assert_eq!(
+        why,
+        "the cut-out's sketch is below the worktop's top face (758 mm): draw it on or above the top"
+    );
+    // not over the worktop
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 5000.0, 5000.0);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let why = refused(p, &["A"], &m);
+    assert_eq!(why, "the cut-out's sketch is not over the worktop");
 }
 
 /// One cabinet 2420 wide against the wall: with a 640 front overhang the top is 2420 x 1200,

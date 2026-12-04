@@ -430,6 +430,150 @@ def test_two_worktops_may_not_share_their_saved_values(approval):
     assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
 
 
+def sketch(name, z, x0, y0, w, d, radius, flip=False):
+    """A closed sketch with rounded corners, on a level plane at `z`, `w` by `d` from `x0, y0`.
+
+    The sketch is made before the cabinets, so that its feature id (the pick's `sketch`) is 1:
+    the app's feature numbers are global, and the cabinets would take the first ones."""
+    return [{"command": "sketch.create", "params": {"name": name, "flip": flip,
+                "plane": {"origin": [x0, y0, z], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+            {"command": "sketch.rectangle.rounded", "params": {"sketch": name, "p0": [0, 0],
+                "p1": [w, d], "radius": radius}},
+            {"command": "sketch.finish", "params": {}}]
+
+
+def test_a_worktop_made_again_without_its_sketch_says_so(approval):
+    # the sketch is gone: the top is made again without the cut-out, and says so
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = sketch("Sink", 758, -250, -300, 500, 400, 30)
+    results = cli([*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}),
+                   MEASURE,
+                   {"command": "timeline.delete", "params": {"feature": 1}},
+                   plugin(approval, "worktop", {"name": "Worktop"}), MEASURE,
+                   # a base makes the top again: it says so there too
+                   pick("A Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+                   # and Apply settings, which makes the base (and the top) again
+                   plugin(approval, "rebuild", {"with": "made"})])
+    gone = "the cut-out's sketch is gone: made without the cut-out"
+    assert volume(results[-8], "Worktop") < 600 * 600 * 38, volume(results[-8], "Worktop")
+    made = results[-6]["result"]
+    assert made["sketch_gone"] == gone, made
+    assert volume(results[-5], "Worktop") == 600 * 600 * 38, volume(results[-5], "Worktop")
+    # the base's reply carries the sentence as well
+    assert results[-3]["result"]["worktops"] == [{"name": "Worktop", "sketch_gone": gone}], results[-3]
+    # and Apply settings', which makes the base (and the top) again
+    assert results[-1]["result"]["worktops"] == [{"name": "Worktop", "sketch_gone": gone}], results[-1]
+
+
+def test_a_sketch_drawn_the_other_way_round_is_cut_down(approval):
+    # the sketch's plane the other way round (its normal points down): the cut still goes down
+    # through the top, and the volume is the outline's own
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = sketch("Sink", 758, -250, 100, 500, 400, 30, flip=True)
+    results = cli([*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}),
+                   MEASURE])
+    area = 500 * 400 - (4 - math.pi) * 30 ** 2
+    cut = volume(results[-1], "Worktop")
+    assert abs((600 * 600 * 38 - cut) - area * 38) < 100, cut
+
+
+def test_a_sketch_with_two_profiles_cuts_only_the_picked_one(approval):
+    # Two separate closed profiles in one sketch: the app extrudes every profile of the sketch
+    # by default, so the cut names the one the picked curve is in — the other stays whole.
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l6"}
+    sink = [{"command": "sketch.create", "params": {"name": "Sink",
+                "plane": {"origin": [-250, -300, 758], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+            {"command": "sketch.rectangle.two_point", "params": {"sketch": "Sink", "p0": [0, 0], "p1": [400, 300]}},
+            {"command": "sketch.rectangle.two_point", "params": {"sketch": "Sink", "p0": [0, 400], "p1": [200, 500]}},
+            {"command": "sketch.finish", "params": {}}]
+    results = cli([*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}),
+                   MEASURE])
+    cut = volume(results[-1], "Worktop")
+    # the second profile only, 200 by 100 (the first is 400 by 300)
+    assert abs((600 * 600 * 38 - cut) - 200 * 100 * 38) < 100, cut
+
+
+def test_a_cut_out_from_a_sketch_cuts_the_top_and_follows_its_edits(approval):
+    # The kitchen's L: two pieces meeting at the corner (y = -150), a sink outline over it, 500
+    # by 400 with 30 mm rounded corners, drawn on the top's face (758).
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = sketch("Sink", 758, -440, -300, 400, 300, 30)
+    results = cli([*sink, *corner_kitchen(approval),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}),
+                   MEASURE,
+                   # the sketch made 20 % longer: the cut follows it
+                   {"command": "sketch.edit", "params": {"sketch": "Sink"}},
+                   {"command": "sketch.scale", "params": {"sketch": "Sink", "factor": 1.2, "base": [0, 0],
+                    "entities": ["l1", "l2", "l3", "l4", "a1", "a2", "a3", "a4"]}},
+                   {"command": "sketch.finish", "params": {}},
+                   plugin(approval, "worktop", {"name": "Worktop"}), MEASURE])
+    made, measure = results[-7]["result"], results[-6]
+    assert made["bodies"] == ["Worktop 1", "Worktop 2"], made
+    # the outline's area, its corners rounded
+    area = 400 * 300 - (4 - math.pi) * 30 ** 2
+    # the two pieces lose the part of the outline in each of them
+    one, two = volume(measure, "Worktop 1"), volume(measure, "Worktop 2")
+    whole = 2700 * 600 * 38 + 600 * 900 * 38
+    assert abs((whole - one - two) - area * 38) < 100, (whole, one, two)
+    assert one < 2700 * 600 * 38 and two < 600 * 900 * 38, (one, two)
+    # the sketch made longer: the cut follows it
+    longer = 480 * 360 - (4 - math.pi) * 36 ** 2
+    one, two = volume(results[-1], "Worktop 1"), volume(results[-1], "Worktop 2")
+    assert abs((whole - one - two) - longer * 38) < 200, (whole, one, two)
+
+
+def test_a_cut_out_from_a_sketch_needs_a_line(approval):
+    # nothing picked, or a pick that names a sketch but no curve: the plugin's own refusal,
+    # not the app's answer about a null sketch
+    for field in ([], [{"type": "sketch_curve", "sketch": 1}]):
+        steps = [plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                 plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": field})]
+        script = ROOT / "dist" / "refused-sketch.json"
+        script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+        done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+        assert done.returncode and "pick a line of the cut-out's sketch" in done.stderr, done.stderr
+
+
+def test_a_cut_out_from_a_sketch_with_a_spline_is_refused(approval):
+    # A closed outline with a spline in it: the picked profile holds the spline, so the
+    # cut-out is refused. The app's own reply types that curve "spline", which is the
+    # word the refusal reads (#368).
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = [{"command": "sketch.create", "params": {"name": "Sink",
+                "plane": {"origin": [-250, -300, 758], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+            {"command": "sketch.spline.control_point", "params": {"points": [[0, 0], [100, 50], [200, 0]]}},
+            {"command": "sketch.line", "params": {"points": [[200, 0], [200, 100]], "closed": False}},
+            {"command": "sketch.line", "params": {"points": [[200, 100], [0, 100]], "closed": False}},
+            {"command": "sketch.line", "params": {"points": [[0, 100], [0, 0]], "closed": False}},
+            {"command": "sketch.finish", "params": {}}]
+    steps = [*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+             plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]})]
+    script = ROOT / "dist" / "refused-spline.json"
+    script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+    done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+    assert done.returncode and "Cut-out: the sketch has a spline; draw the outline with lines and arcs" in done.stderr, done.stderr
+
+
+def test_a_base_makes_the_worktop_again_with_the_cut_out_from_its_sketch(approval):
+    # A with a sink outline over it, on a base: the base makes the top again, and the cut is
+    # still there, cut from the sketch as it is now.
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = sketch("Sink", 758, -250, -300, 500, 400, 30)
+    results = cli([*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Side L"),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}),
+                   MEASURE,
+                   # the base makes the top again (the cabinets keep their height, so the top
+                   # stays where the sketch is)
+                   pick("A Side L"), plugin(approval, "base", {"name": "Bench", "keep_height": "yes"}), MEASURE])
+    area = 500 * 400 - (4 - math.pi) * 30 ** 2
+    cut = volume(results[-4], "Worktop")
+    assert abs((600 * 600 * 38 - cut) - area * 38) < 100, cut
+    assert volume(results[-1], "Worktop") == cut, volume(results[-1], "Worktop")
+
+
 # A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380) of 18 mm birch
 # plywood, the Worktop dialog's Material (#397).
 TORSION = {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610, "right_overhang": 610,
