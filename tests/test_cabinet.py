@@ -83,7 +83,7 @@ def test_the_copy_of_a_component_one_works_in_stays_active(approval):
 def test_plinth_setback(approval):
     # A on a board 80 back, B notched 80 deep beside it, C in inches notched 3 in deep and D on
     # a board 3 in back; then an Edit that brings A's board to 30.
-    results = cli([plugin(approval, "cabinet", {"name": "A", "plinth": 100, "plinth_setback": 80}),
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "A", "plinth": 100, "plinth_setback": 80}),
                    select("A Side R"),
                    plugin(approval, "cabinet", {"name": "B", "plinth": 100, "plinth_type": "notch",
                                                 "plinth_setback": 80, "place": "right"}),
@@ -142,7 +142,7 @@ def test_casters(approval):
 def test_plinth_types(approval):
     # A on a set-back board, B with notched sides beside it, C on legs (1000 wide: six) beside
     # that; the cut list, a drawing of B, and an Edit that puts A on legs.
-    results = cli([plugin(approval, "cabinet", {"name": "A", "plinth": 100}),
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "A", "plinth": 100}),
                    select("A Side R"),
                    plugin(approval, "cabinet", {"name": "B", "plinth": 100, "plinth_type": "notch", "place": "right"}),
                    select("B Side R"),
@@ -184,6 +184,27 @@ def test_plinth_types(approval):
     box = boxes(results[13])
     assert sorted(n for n in box if n.startswith("A Leg ")) == [f"A Leg {n}" for n in range(1, 5)], sorted(box)
     assert "A Plinth" not in box and box["A Side L"][2] == 100 and box["A Side L"][0] == boxes(results[7])["A Side L"][0], box["A Side L"]
+
+
+def test_the_plinth_board_is_joined_to_the_sides(approval):
+    # #402: biscuit joinery with dominos holds the toekick too: one slot in the middle of its
+    # height at each end, half in the side and half in the board.
+    results = designed(approval, {"joints": "biscuit", "biscuit": "domino"}, [
+        plugin(approval, "cabinet", {"name": "A", "plinth": 100}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": True}},
+        plugin(approval, "cutlist")])
+    box = boxes(results[1])
+    # the board is where it was, its ends inside the sides' inner faces
+    assert box["A Plinth"][0] == box["A Side L"][0] + 18, box["A Plinth"]
+    # 564 x 18 x 100 less a 15 x 5 x 21 slot at each end
+    assert volume(results[1], "A Plinth") == 564 * 18 * 100 - 2 * 15 * 5 * 21, volume(results[1], "A Plinth")
+    names = [f["name"] for f in results[2]["timeline"]]
+    for side in "LR":
+        assert f"A joint Side {side} Plinth biscuit" in names, names
+    # 3 a carcass joint (to the bottom and the top) and one at each end of the plinth
+    listed = {h["item"]: h["qty"] for h in results[3]["result"]["hardware"]}
+    assert listed["Domino, 5 x 30 mm"] == 14, listed
 
 
 def test_back_in_a_rabbet(approval):

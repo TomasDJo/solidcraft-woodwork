@@ -134,8 +134,9 @@ def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
 def test_apply_settings_to_picked(approval):
     # A, B and W made with the defaults; Settings with 19 mm boards and biscuits, then Apply
     # settings with A and W picked: they are built again with them, in place, B is not. W, a
-    # wall unit without a plinth, keeps none though the settings have one. Run again: nothing
-    # left to do. Settings alone only stores them.
+    # wall unit without a plinth, keeps none though the settings have one. A's board plinth is
+    # joined by the same biscuits too: one at each end. Run again: nothing left to do. Settings
+    # alone only stores them.
     def pick(*names):
         return [{"type": "body", "name": n} for n in names]
     new = {"thickness": 19, "joints": "biscuit", "plinth": 120}
@@ -156,7 +157,8 @@ def test_apply_settings_to_picked(approval):
     assert after["A Bottom"][2] == 120 and after["W Bottom"][2] == 0, (after["A Bottom"], after["W Bottom"])
     assert after["B Side L"] == before["B Side L"] and after["A Side L"][0] == before["A Side L"][0]
     hardware = {h["item"]: h["qty"] for h in results[8]["result"]["hardware"]}
-    assert hardware["Biscuit, #20"] == 16 and "Dowel, 8 x 35 mm" in hardware, hardware
+    # A's and W's carcasses (16) and the two at A's plinth's ends
+    assert hardware["Biscuit, #20"] == 18 and "Dowel, 8 x 35 mm" in hardware, hardware
     assert results[9]["result"]["applied"] == [], results[9]
     assert "applied" not in results[10]["result"] and boxes(results[11])["B Side L"] == before["B Side L"], results[10]
 
