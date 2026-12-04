@@ -88,6 +88,15 @@ pub struct Input<'a> {
     /// under the bottom, which is wider than the box and slides on them. With `runner` for the
     /// play. `None` otherwise.
     pub strip: Option<[f64; 2]>,
+    /// The Runner pitch (#259) this cabinet's drawers are on, in mm: a cabinet without doors on
+    /// dado runners takes it, its drawers or none; 0 when it does not (no pitch, another slide
+    /// type, doors).
+    pub runner_pitch: f64,
+    /// On the runners' grid (`runner_pitch` and drawers): the pitches of the fronts' room, the
+    /// grooves' count, and each drawer's pitches from the bottom when Drawers and Drawer front
+    /// height give them (0 past the last drawer, and with a remembered stack).
+    pub slots: u32,
+    pub pitches: [u32; 8],
     /// Dado and strip runners (#290): how far the false back stands in front of the box's back,
     /// in mm (its back face from the box's back end); 0 for none and on metal slides.
     pub false_back: f64,
@@ -102,10 +111,16 @@ pub struct Input<'a> {
     pub stack: Option<&'a [Value]>,
     /// A sled's bottom (`sled_bottom`, #393), in mm.
     pub sled_bottom: f64,
-    /// The least front height a new drawer takes, in mm (Drawer front height's, #393).
+    /// The least front height a new drawer takes, in mm (Drawer front height's, #393), and a
+    /// new sled not at the bottom.
     pub least: f64,
+    pub least_sled: f64,
     /// A stack's fronts fitted to the room (`fit`), in mm, bottom up, `drawers` of them.
     pub fitted: [f64; 8],
+    /// The drawers fill the room (less than a pitch left on the runners' grid), and what the
+    /// top drawer takes past its pitches then (#259, the room's remainder), in mm.
+    pub full: bool,
+    pub topup: f64,
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -121,6 +136,10 @@ pub struct Input<'a> {
 
 /// The lowest drawer front height but 0 (Auto), in mm: the smallest a drawer box fits behind.
 pub const MIN_DRAWER_FRONT: f64 = 100.0;
+
+/// The lowest Runner pitch (#259): below it the grooves and the boxes would not fit a 32 mm
+/// system's boards.
+pub const MIN_PITCH: f64 = 32.0;
 
 pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let size = |key: &str, default_mm: f64| kit.size(p, key, default_mm);
@@ -172,6 +191,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         .filter_map(|d| d["front"].as_f64())
         .collect();
     let sleds = stack.is_some_and(|s| s.iter().any(|d| d["kind"] == "sled"));
+    let mut sled: Vec<bool> = (stack.into_iter().flatten())
+        .map(|d| d["kind"] == "sled")
+        .collect();
+    // the box drawers' lowest front, which every check of a front's height takes (a sled's
+    // own least is below, `least_of`)
+    let box_low = |fronts: &[f64], sled: &[bool]| {
+        (fronts.iter().zip(sled))
+            .filter(|(_, s)| !**s)
+            .map(|(f, _)| *f)
+            .fold(f64::MAX, f64::min)
+    };
     let drawers = match stack {
         Some(s) => s.len() as f64,
         None => num(p, "drawers", 0.0)?,
@@ -180,6 +210,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (0.0..=8.0).contains(&drawers) && drawers.fract() == 0.0,
         "drawers must be 0 to 8",
     )?;
+    // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
+    // so it is read here, before them.
+    let kind_of = p
+        .get("slide_type")
+        .and_then(Value::as_str)
+        .unwrap_or("full");
     // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
     // not used.
     let dividers = match drawers > 0.0 {
@@ -282,6 +318,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // How far inside the carcass's outside the fronts' opening is: inset fronts sit between
     // the panels.
     let o = if inset { t } else { 0.0 };
+    // Room for a box behind each front (an inset one beside doors stays clear of the rail
+    // as an overlay one does), and the width of the box between the slides.
+    let box_front = match inset && !mixed {
+        true => 2.0 * BOX_CLEAR + 50.0,
+        false => 2.0 * (t + BOX_CLEAR) + 50.0,
+    };
     // The fronts fill the opening: reveals round and between the doors and the drawer fronts.
     let (room, n) = (h - plinth - 2.0 * o, drawers);
     let drawer_h = match (mixed, drawers > 1.0) {
@@ -290,11 +332,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => 0.0,
     };
     let (mut front_h, door_h) = if stack.is_some() {
-        // the lowest front, which every check of a front's height then takes
-        (
-            fronts.iter().copied().fold(f64::MAX, f64::min).min(room),
-            room - 2.0 * g,
-        )
+        (box_low(&fronts, &sled).min(room), room - 2.0 * g)
     } else if mixed {
         (drawer_h, room - n * drawer_h - (n + 2.0) * g)
     } else if drawer_h > 0.0 {
@@ -309,6 +347,100 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => h - o - n * (drawer_h + g),
         false => plinth + o + g,
     };
+    // The runners' grid (#259): a cabinet without doors on dado runners with a Runner pitch has
+    // its grooves at every pitch and, with drawers, its height a whole number of pitches, so any
+    // drawer fits any slot. The fronts' room is `P * pitch + reveal` for a whole `P`; each front
+    // is a whole number of pitches less the reveal, at least the pitches its box needs (`k_min`).
+    // Drawers and Drawer front height split `P` (Auto evenly, the extra pitches at the bottom; a
+    // Drawer front height the top one's, the rest splitting what is left); a remembered stack's
+    // fronts are on it already (`edit::stack` rounds a new one). The 100 mm minimum is the
+    // grid's own then (`MIN_DRAWER_FRONT`).
+    let pitch = size("runner_pitch", 0.0)?;
+    check(
+        pitch == 0.0 || pitch >= MIN_PITCH,
+        "the runner pitch must be 0 (off) or 32 mm or more",
+    )?;
+    let runner_pitch = match doors == 0.0 && kind_of == "wood" && pitch > 0.0 {
+        true => pitch,
+        false => 0.0,
+    };
+    let grid = runner_pitch > 0.0 && drawers > 0.0;
+    // the grooves: with drawers, or in an empty carcass waiting for them (no shelves)
+    let grooved = runner_pitch > 0.0 && (drawers > 0.0 || shelves == 0.0);
+    let k_min = ((box_front + g) / pitch.max(1.0) - 1e-9).ceil().max(1.0) as u32;
+    let mut pitches = [0u32; 8];
+    let mut slots = 0;
+    // ponytail: the grid is a build-time check. A `Cabinet_height` or `<Prefix>_runner_pitch`
+    // changed in Parameters afterwards leaves the fronts and the grooves where they were built,
+    // off the grid, and nothing reports it (`docs/dev/known-limits.md`).
+    if grooved {
+        // Whole pitches from the bottom up the fronts' room, the rest open at the top (or the
+        // top drawer's, when the drawers fill the room): any height works with any pitch.
+        slots = ((room - g) / pitch + 1e-6).floor().max(0.0) as u32;
+    }
+    if grid {
+        let whole = |count: f64| (count - count.round()).abs() < 1e-4;
+        // A number in the cabinet's unit, without the unit: the message names it once.
+        let amount = |mm_value: f64| {
+            let length = kit.length(mm_value);
+            length.split(' ').next().unwrap_or_default().to_string()
+        };
+        let many = drawers as u32;
+        let too_low = format!(
+            "too low for that many drawers: each needs {k_min} pitches of {} here",
+            kit.length(pitch)
+        );
+        match (stack, drawer_h > 0.0 && many > 1) {
+            // a remembered stack: each front a whole number of pitches less the reveal
+            // A remembered stack: each front snapped to whole pitches less the reveal, as
+            // `edit::stack` rounds a new one (up, at least `k_min`), and fitted below (`fit`).
+            (Some(_), _) => {
+                for (front, sled) in fronts.iter_mut().zip(&sled) {
+                    let least = if *sled { 1.0 } else { k_min as f64 };
+                    // a whole pitch count read back from a front saved to 1e-6 (an inch
+                    // design's pitch is not exact in mm) stays that count
+                    let k = ((*front + g) / pitch - 1e-4).ceil().max(least);
+                    *front = k * pitch - g;
+                }
+                front_h = box_low(&fronts, &sled).min(room);
+            }
+            (None, true) => {
+                // The top drawer's own front height: a whole number of pitches less the reveal.
+                let exact = (drawer_h + g) / pitch;
+                let below = (exact.floor() as u32).max(k_min);
+                check(
+                    whole(exact) && exact.round() >= k_min as f64,
+                    &format!(
+                        "with a runner pitch of {} the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as {} or {}",
+                        kit.length(pitch),
+                        amount(below as f64 * pitch - g),
+                        kit.length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
+                    ),
+                )?;
+                let top = exact.round() as u32;
+                let rest = slots.saturating_sub(top);
+                let others = many - 1;
+                check(rest >= others * k_min, &too_low)?;
+                let (each, extra) = (rest / others, rest % others);
+                for (i, slot) in pitches.iter_mut().enumerate().take(others as usize) {
+                    *slot = each + u32::from((i as u32) < extra);
+                }
+                pitches[others as usize] = top;
+            }
+            (None, false) => {
+                check(slots >= many * k_min, &too_low)?;
+                let (each, extra) = (slots / many, slots % many);
+                for (i, slot) in pitches.iter_mut().enumerate().take(many as usize) {
+                    *slot = each + u32::from((i as u32) < extra);
+                }
+            }
+        }
+        // What the checks below and the drawer box take from the fronts.
+        if stack.is_none() {
+            let low = (0..many as usize).map(|i| pitches[i]).min().unwrap_or(0);
+            front_h = low as f64 * pitch - g;
+        }
+    }
     // Between the bottom and top panels, or between the rail (centred behind the reveal
     // between the doors and the drawers) and the panel at the doors' other end.
     let clear_h = match mixed {
@@ -359,18 +491,47 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             dividers + 1.0
         ),
     )?;
-    // Room for a box behind each front (an inset one beside doors stays clear of the rail
-    // as an overlay one does), and the width of the box between the slides.
-    let box_front = match inset && !mixed {
-        true => 2.0 * BOX_CLEAR + 50.0,
-        false => 2.0 * (t + BOX_CLEAR) + 50.0,
-    };
     // A drawer front height is 0 (Auto) or at least 100 mm, more where thick boards leave
     // no room for a box, rounded up to a whole mm or 1/8 in. The dialog's minimum stays 0.
     let step = if kit.unit == "in" { 25.4 / 8.0 } else { 1.0 };
-    let floor = (box_front.max(MIN_DRAWER_FRONT) / step - 1e-6).ceil() * step;
+    let floor = match grid {
+        // on the runners' grid (#259): the pitches a box needs
+        true => k_min as f64 * runner_pitch - g,
+        false => (box_front.max(MIN_DRAWER_FRONT) / step - 1e-6).ceil() * step,
+    };
+    // A sled's least front (#393): its bottom with 5 mm of front under and over it, the lowest
+    // over an overlay cabinet's bottom panel; on strips on the lift and the strip; on the
+    // runners' grid its tongue in its slot's groove (the lift and a box drawer's bottom) and the
+    // lip over it, in whole pitches, one at least.
+    let sled_bottom = size("sled_bottom", 18.0)?;
+    let lift_mm = if inset && !mixed {
+        BOX_CLEAR
+    } else {
+        t + BOX_CLEAR
+    };
+    let strip_h = size("strip_height", 18.0)?;
+    let sled_least = |lowest: bool| {
+        let lip = 5.0;
+        let least = match (grid, kind_of == "strips") {
+            (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
+            (_, true) => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom,
+            _ => match lowest && !inset {
+                true => (t + 1.0 - g).max(lip) + sled_bottom + lip,
+                false => sled_bottom + 2.0 * lip,
+            },
+        };
+        match grid {
+            true => ((least + g) / runner_pitch - 1e-9).ceil().max(1.0) * runner_pitch - g,
+            false => least,
+        }
+    };
+    let least_of = |sled: &[bool]| -> Vec<f64> {
+        (sled.iter().enumerate())
+            .map(|(i, s)| if *s { sled_least(i == 0) } else { floor })
+            .collect()
+    };
     check(
-        dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
+        grid || dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
         &format!(
             "the drawer front height must be 0 (Auto) or at least {}",
             kit.length(floor)
@@ -380,30 +541,39 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // least a box's room, below); and the fronts with a reveal under each and one over the top
     // fit, the space above them open.
     let added = p["_add"].as_u64().map(|i| i as usize);
-    if let Some(front) = added.and_then(|i| fronts.get(i)) {
+    if let Some((i, front)) = added.and_then(|i| Some((i, fronts.get(i)?))) {
+        let least = least_of(&sled)[i];
         check(
-            *front >= floor - 1e-6,
-            &format!("Front height: at least {}", kit.length(floor)),
+            *front >= least - 1e-6,
+            &format!("Front height: at least {}", kit.length(least)),
         )?;
     }
     let open = open_above(room, g, &fronts);
     if let (true, Some(i)) = (open < -1e-6, added) {
         let front = fronts.get(i).copied().unwrap_or(0.0);
+        // on the runners' grid (#259) what is left in whole pitches less the reveal
+        let left = match grid {
+            true => ((open + front + g) / runner_pitch + 1e-9).floor() * runner_pitch - g,
+            false => open + front,
+        };
         return Err(format!(
             "Front height: {} doesn't fit; {} is left",
             kit.length(front),
-            kit.length((open + front).max(0.0))
+            kit.length(left.max(0.0))
         ));
     }
     // A remembered stack that no longer fits, or that filled the room before it grew, is fitted
     // to it (`fit`): the build uses the fitted stack, and `make` remembers it.
     if stack.is_some() && added.is_none() {
         let full = p["drawer_full"] == true;
-        fronts = fit(&fronts, room, g, floor, full).ok_or(format!(
+        let step = if grid { runner_pitch } else { 0.0 };
+        let leasts = least_of(&sled);
+        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
             "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            kit.length(floor)
+            kit.length(leasts[0])
         ))?;
-        front_h = fronts.iter().copied().fold(f64::MAX, f64::min).min(room);
+        sled.truncate(fronts.len());
+        front_h = box_low(&fronts, &sled).min(room);
     }
     let drawers = match stack {
         Some(_) => fronts.len() as f64,
@@ -411,6 +581,22 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let mut fitted = [0.0; 8];
     fitted[..fronts.len()].copy_from_slice(&fronts);
+    // On the runners' grid (#259) the room is whole pitches and a remainder at the top: the
+    // drawers fill it when less than a pitch is left, the top drawer then taking the rest.
+    let open = match (stack, grid) {
+        (Some(_), _) => open_above(room, g, &fronts),
+        (None, true) => room - g - slots as f64 * runner_pitch,
+        (None, false) => 0.0,
+    };
+    let full = drawers > 0.0
+        && match grid {
+            true => open < runner_pitch - 1e-6,
+            false => open < 1e-6,
+        };
+    let topup = match grid && full {
+        true => open.max(0.0),
+        false => 0.0,
+    };
     check(
         stack.is_none() || doors == 0.0,
         "a drawer stack takes no doors: set Doors to 0",
@@ -575,10 +761,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         ),
     )?;
     // The slides' length, and so their screw holes, from the box's depth (`crate::hardware`).
-    let kind_of = p
-        .get("slide_type")
-        .and_then(Value::as_str)
-        .unwrap_or("full");
     // On runners the box runs to the back (#257), from a reveal before the carcass when overlay.
     let box_d = match matches!(kind_of, "wood" | "strips") {
         true => shelf_d + if inset { 0.0 } else { g },
@@ -676,7 +858,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let wood = grooved || strips;
     let runner = [size("runner_depth", 6.0)?, size("runner_play", 1.0)?];
     check(
-        !grooved || drawers == 0.0 || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
+        !grooved || (drawers == 0.0 && slots == 0) || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
         "the runner groove must be 3 mm deep up to the panel thickness less 6 mm, with less play than its depth",
     )?;
     // A sled (#393): a bottom and a front, on runners; on dado runners its bottom's edges are
@@ -685,7 +867,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !sleds || wood,
         "a sled has no sides for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)",
     )?;
-    let sled_bottom = size("sled_bottom", 18.0)?;
     check(
         !sleds || (6.0..=40.0).contains(&sled_bottom),
         "the sled bottom must be 6 to 40 mm",
@@ -694,22 +875,30 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !sleds || !grooved || sled_bottom > box_t[1],
         "on dado runners the sled bottom must be thicker than the drawer bottom, its tongue",
     )?;
-    // its bottom within its front: on the lift above the front's lower edge, raised on strips
-    let sled_low = (stack.into_iter().flatten())
-        .filter(|d| d["kind"] == "sled")
-        .filter_map(|d| d["front"].as_f64())
-        .fold(f64::MAX, f64::min);
-    let sled_needs = lift + if strips { rise } else { 0.0 } + sled_bottom;
-    check(
-        sled_low >= sled_needs - 1e-6,
-        &format!(
-            "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
-            kit.length(sled_needs)
-        ),
-    )?;
+    // its bottom within its front (`sled_least`)
+    let leasts = least_of(&sled);
+    for ((front, sled), least) in fronts.iter().zip(&sled).zip(&leasts) {
+        check(
+            !sled || *front >= least - 1e-6,
+            &format!(
+                "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
+                kit.length(*least)
+            ),
+        )?;
+    }
     check(
         !sleds || !tabbed,
         "a sled takes no bottom tab: choose other drawer handles",
+    )?;
+    // On the runners' grid (#259) a sled's tongue runs in the box drawers' grooves: its bottom
+    // reaches `sled_bottom - drawer_bottom` below a box drawer's, within the lift under it.
+    check(
+        !(grid && sleds) || lift >= sled_bottom - box_t[1] - 1e-6,
+        &format!(
+            "on the runner grid a sled's bottom stands {} lower than a box drawer's, more than the {} under it: use a thinner sled bottom or overlay fronts",
+            kit.length(sled_bottom - box_t[1]),
+            kit.length(lift)
+        ),
     )?;
     // Undermount (Blum's rule): the box 42 mm narrower inside than the opening, which leaves
     // room for sides of 16 mm at most; the box as long as the slide, which fits the inside.
@@ -841,6 +1030,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         tab_w,
         runner: wood.then_some(runner),
         strip: strips.then_some(strip),
+        runner_pitch,
+        slots,
+        pitches,
         false_back,
         under,
         box_fingers,
@@ -848,7 +1040,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         stack,
         sled_bottom,
         least: floor,
+        least_sled: sled_least(false),
         fitted,
+        full,
+        topup,
         drawers_top,
         door_h,
         drawer_z,
@@ -862,23 +1057,47 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
 /// space goes first, then the fronts from the top down shrink, each to `least` at most, and if
 /// that is not enough the top drawer goes and the one below grows to fill the room again, as
 /// often as needed. The room grown, and the stack filled it before (`full`): the top drawer
-/// grows so it still does. `None` when a single drawer at its least does not fit.
-pub fn fit(fronts: &[f64], room: f64, reveal: f64, least: f64, full: bool) -> Option<Vec<f64>> {
+/// grows so it still does. `None` when a single drawer at its least does not fit. On the
+/// runners' grid (#259) in whole pitches (`step`; 0 off): a front shrinks by whole pitches.
+pub fn fit(
+    fronts: &[f64],
+    room: f64,
+    reveal: f64,
+    least: &[f64],
+    full: bool,
+    step: f64,
+) -> Option<Vec<f64>> {
+    // a length in whole steps, down
+    let whole = |v: f64| match step > 0.0 {
+        true => (v / step + 1e-9).floor() * step,
+        false => v,
+    };
+    // what a front can give (down to its own least), in whole steps
+    let give = |front: f64, least: f64| {
+        let spare = (front - least).max(0.0);
+        match step > 0.0 {
+            true => (spare / step + 1e-9).floor() * step,
+            false => spare,
+        }
+    };
     let mut fronts = fronts.to_vec();
     loop {
         let open = open_above(room, reveal, &fronts);
         if open >= -1e-6 {
-            // a full stack in more room: the top one fills it
+            // a full stack in more room: the top one fills it (by whole steps)
             if let (true, Some(top)) = (full && open > 1e-6, fronts.last_mut()) {
-                *top += open;
+                *top += whole(open);
             }
             return Some(fronts);
         }
-        let spare: f64 = fronts.iter().map(|f| (f - least).max(0.0)).sum();
+        let spare: f64 = fronts.iter().zip(least).map(|(&f, &l)| give(f, l)).sum();
         if spare >= -open - 1e-6 {
-            let mut need = -open;
-            for front in fronts.iter_mut().rev() {
-                let take = need.min((*front - least).max(0.0));
+            let mut need = match step > 0.0 {
+                true => (-open / step - 1e-9).ceil() * step,
+                false => -open,
+            };
+            for (front, &l) in fronts.iter_mut().zip(least).rev() {
+                let take = need.min(give(*front, l));
                 *front -= take;
                 need -= take;
             }
@@ -892,7 +1111,7 @@ pub fn fit(fronts: &[f64], room: f64, reveal: f64, least: f64, full: bool) -> Op
         let open = open_above(room, reveal, &fronts);
         if open >= -1e-6 {
             if let Some(top) = fronts.last_mut() {
-                *top += open;
+                *top += whole(open);
             }
             return Some(fronts);
         }
@@ -907,15 +1126,23 @@ pub fn open_above(room: f64, reveal: f64, fronts: &[f64]) -> f64 {
 
 impl Input<'_> {
     /// Each drawer's front height in mm, bottom up, and whether it is a sled: the stack's
-    /// (#393), else the drawers alike, the top one `drawer_h` when that is set.
+    /// (#393), else on the runners' grid its pitches (#259), else the drawers alike, the top one
+    /// `drawer_h` when that is set.
     pub fn fronts(&self) -> Vec<(f64, bool)> {
+        let n = self.drawers as usize;
+        // the top drawer of a full stack on the runners' grid takes the room's remainder (#259)
+        let top = |i: usize| if i + 1 == n { self.topup } else { 0.0 };
         if let Some(stack) = self.stack {
-            let n = self.drawers as usize;
             return (stack.iter().take(n).enumerate())
-                .map(|(i, d)| (self.fitted[i], d["kind"] == "sled"))
+                .map(|(i, d)| (self.fitted[i] + top(i), d["kind"] == "sled"))
                 .collect();
         }
-        let n = self.drawers as usize;
+        // on the runners' grid (#259): each its pitches less the reveal
+        if self.slots > 0 && self.pitches[0] > 0 {
+            let front =
+                |i: usize| self.pitches[i] as f64 * self.runner_pitch - self.reveal + top(i);
+            return (0..n).map(|i| (front(i), false)).collect();
+        }
         let top = |i: usize| i + 1 == n && self.drawer_h > 0.0;
         (0..n)
             .map(|i| (if top(i) { self.drawer_h } else { self.front_h }, false))
