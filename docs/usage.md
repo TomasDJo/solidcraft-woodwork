@@ -1247,7 +1247,9 @@ walls, or facing each other, are two worktops: make each with its own name.
 
 A name with `Worktop` in it is bought to length in the cut list, unless it is in a sheet material
 (birch plywood, MDF, white melamine): then it is laid out on the sheets like any other board, and
-priced with them. Named otherwise, such as `Bench top`, it is always a board.
+priced with them. A worktop the plugin made is a board of the cut list, whatever its name (such as
+`Bench top`), as long as the plugin's file for it is still there; one you drew yourself is a
+board when its name starts with `Worktop`, the rule the [cut list](#cut-list) gives.
 
 ### Tool station
 
@@ -1381,13 +1383,18 @@ settings. A worktop made before this version is Solid.
 
 ## Cut list
 
-Returns every board as length x width x thickness with quantities, and as CSV. In a design
-set to inches or feet it lists inches as fractions to 1/32. It also:
+Returns every board Woodwork made as length x width x thickness with quantities, and as CSV. A
+body you added yourself (a plain box for a stand-in for a table saw) is not one of ours, so it is
+not listed: the reply names the bodies it left out (`left_out`), so that nothing disappears
+without notice. A design with none of Woodwork's own boards has no boards to list: the reply is
+empty and names the bodies it left out all the same. In a design set to inches or feet it lists
+inches as fractions to 1/32. It also:
 
 - lays the parts out on sheets per material and thickness, and counts the sheets to buy from
   those layouts (see [Cutting layouts](#cutting-layouts));
 - counts the hardware: hinges, drawer slides, shelf pins, screws or dowels, adjustable legs, casters, handles,
-  steel wall rails (to length) and cabinet hangers;
+  steel wall rails (to length) and cabinet hangers; the hardware of Woodwork's own parts only, so a body
+  you added yourself is not counted as a leg either;
 - gives a notched side (Plinth type Notched sides) its size over the notch, on a line of its own
   marked `notched for the toe kick; size over the notch` (in the PDF too, and `notched` on its
   label); the cutting layouts and DXF give it as that rectangle, so saw the notch yourself;
@@ -1406,8 +1413,10 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in
   front of the next cabinet, so a door or drawer front (an integrated one too) right beside its hinge edge meets it
-  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". Hinge the door on
-  its other side, or put a filler between. Box cabinets standing in quarter turns, with their
+  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". The door is one of
+  Woodwork's own, but the front it meets is only told by its name, so a panel you drew yourself,
+  standing beside the cabinet, is checked too. Hinge the door on its other side, or put a
+  filler between. Box cabinets standing in quarter turns, with their
   doors and fronts shut in the design. Each door already turns about its front edge on the
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
@@ -1468,10 +1477,15 @@ reply lists it under `oversize` with the reason, and the PDF names it under the 
 Sheet sizes, kerf and trim are metric mm: a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick
 2440 x 1220 and leave the trim on.
 
-A board whose name contains `Worktop` (made by Worktop, or drawn yourself) in oak or another
+Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
 is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Worktops,
 bought to length" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
+A body whose name starts with `Worktop` (the bought-to-length rule above asks for `Worktop`
+anywhere in the name) is one of Woodwork's boards, whether a worktop was made
+for it or not: the worktops made under v0.6.0 or earlier (the plugin wrote no file for them) are
+in the list again when they carry the default name, and a worktop you drew yourself is in it too,
+when you name it `Worktop ...`.
 The worktop stock to buy is the pieces (a side wing too) fitted, longest first, into lengths of the worktop's
 **Stock length**, each the way it fits its **Stock depth** (the first worktop's, by name, when
 the design has several) (a piece no deeper than
@@ -1535,6 +1549,9 @@ sheet's length from its corner; when saving DXF also `holes`, each `[x, y, diame
 null, back]` on the sheet), `oversize` (`part`, `material`, `thickness`, `length`, `width`
 in mm and `reason`) and `worktops` (`part`, `material`, `thickness`, `length`, `width` as the
 list shows them). Layouts are always in mm (`layout_units`), also in a design in inches.
+`left_out` holds the names of the bodies the list left out (none of ours), and `message` says
+how many there were. A design with none of Woodwork's own boards replies with no boards and the
+same names, instead of refusing.
 
 ## Drawing
 
