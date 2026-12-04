@@ -272,3 +272,83 @@ def test_fastener_models_sit_in_their_holes(approval):
     assert not made({"hardware_models": "off", "fastener_models": "on"})[0]
     cams = made({"fastener_models": "on"}, "cam")[0]
     assert len(cams) == 2 * 12 and "D joint Side L Bottom cam housing fastener (2)" in cams, sorted(cams)
+
+
+def test_joinery_by_visibility(approval):
+    # A, B, C in a row, By visibility: a side a neighbour hides is screwed through, a side
+    # that shows is pocket screwed. B is placed right of A and C right of B, so their left
+    # sides are hidden at once; A's right and B's right follow at the next Apply settings,
+    # which works the hidden sides out again.
+    results = designed(approval, {"joints": "visibility"},
+                       [plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+                        select("A Side R"),
+                        plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"}),
+                        select("B Side R"),
+                        plugin(approval, "cabinet", {"name": "C", "shelves": 0, "place": "right"}),
+                        plugin(approval, "rebuild", {"with": "settings"}),
+                        plugin(approval, "rebuild", {"with": "settings"}),
+                        MEASURE, plugin(approval, "cutlist"),
+                        faces("A Side L"), faces("A Side R"), faces("C Side R")])
+    # A's right and B's right changed: they are built again, and the change is reported
+    changed = results[5]["result"]["changed"]
+    assert "hidden" in changed["A"] and "hidden" in changed["B"], changed
+    # the sides it was built with are remembered, so the next Apply settings finds nothing
+    # to change and builds nothing again
+    assert results[6]["result"]["applied"] == [], results[6]["result"]
+    measure = results[7]
+    # every side has six holes: a row of three a joint, two joints a side
+    for side in ("A Side L", "A Side R", "B Side L", "B Side R", "C Side L", "C Side R"):
+        assert cylinders(measure, side) == 6, (side, cylinders(measure, side))
+    # a shown side is pocket screwed (a 3.5 mm pilot in it), a hidden one screwed through
+    # (a 4.5 mm hole in it)
+    assert len(holes(results[9], 1.75)) == 6, holes(results[9], 1.75)
+    assert len(holes(results[10], 2.25)) == 6, holes(results[10], 2.25)
+    assert len(holes(results[11], 1.75)) == 6, holes(results[11], 1.75)
+    # A's left and C's right show, so 12 pocket screws; the rest are screwed through
+    assert hardware(results[8]) == {"Pocket screw, 32 mm": 12, "Screw, 4 x 50 mm": 24}, hardware(results[8])
+
+
+def test_joinery_by_visibility_between_turned_cabinets(approval):
+    # A and C both turned a quarter turn, C 0.5 mm from A's right side: a turned cabinet's side
+    # has its thickness along Y and its depth along X, and it still hides the side (#305, #361).
+    results = designed(approval, {"joints": "visibility"}, [
+        plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+        plugin(approval, "cabinet", {"name": "C", "shelves": 0, "place": "origin"}),
+        {"command": "occurrence.move", "params": {"occurrence": "A:1", "axis": [0, 0, 1],
+                                                  "angle": "90 deg", "move_grounded": True}},
+        {"command": "occurrence.move", "params": {"occurrence": "C:1", "axis": [0, 0, 1],
+                                                  "angle": "90 deg", "move_grounded": True}},
+        {"command": "occurrence.move", "params": {"occurrence": "C:1", "space": "world",
+                                                  "translate": [0, 600.5, 0], "move_grounded": True}},
+        plugin(approval, "rebuild", {"with": "settings"}),
+        MEASURE, faces("A Side R"), faces("C Side L"), plugin(approval, "cutlist")])
+    # the sides the neighbour hides changed: both cabinets are built again
+    changed = results[5]["result"]["changed"]
+    assert "hidden" in changed["A"] and "hidden" in changed["C"], changed
+    measure = results[6]
+    assert cylinders(measure, "A Side R") == 6 and cylinders(measure, "C Side L") == 6
+    # 4.5 mm through both touching sides; the two end sides stay pocket screwed
+    assert len(holes(results[7], 2.25)) == 6, holes(results[7], 2.25)
+    assert len(holes(results[8], 2.25)) == 6, holes(results[8], 2.25)
+    assert hardware(results[9]) == {"Screw, 4 x 50 mm": 12, "Pocket screw, 32 mm": 12}, hardware(results[9])
+
+
+def test_joinery_by_visibility_follows_an_edit_that_resizes_a_cabinet(approval):
+    # A 600 wide, an unlinked C 0.5 mm from its right side: Apply settings screws that side
+    # through. Edit A to 400 wide: its side is now 100 mm away from C and shows, so Edit must
+    # pocket screw it, reading the size it is built with and not the measured one (#361).
+    results = designed(approval, {"joints": "visibility"}, [
+        plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+        plugin(approval, "cabinet", {"name": "C", "shelves": 0, "place": "origin"}),
+        {"command": "occurrence.move", "params": {"occurrence": "C:1", "space": "world",
+                                                  "translate": [600.5, 0, 0], "move_grounded": True}},
+        plugin(approval, "rebuild", {"with": "settings"}),
+        MEASURE, faces("A Side R"),
+        select("A Side R"), plugin(approval, "edit", {"width": 400}),
+        MEASURE, faces("A Side R")])
+    # against C before the edit: 4.5 mm through the side
+    assert len(holes(results[5], 2.25)) == 6, holes(results[5], 2.25)
+    assert results[7]["result"]["changed"] == ["width"], results[7]
+    assert boxes(results[8])["A Side R"][3] == 200, boxes(results[8])["A Side R"]
+    # it shows now: 3.5 mm pilots, not the through-holes the old box asked for
+    assert len(holes(results[9], 1.75)) == 6, holes(results[9], 1.75)

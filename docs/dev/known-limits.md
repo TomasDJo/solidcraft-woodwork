@@ -4,7 +4,20 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
 
 - The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
 - `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
-  a cabinet that is rotated off the axes.
+  a cabinet that is rotated off the axes. Joinery by visibility counts a cabinet turned a
+  quarter turn (a board's thinnest way is its thickness whichever way it is turned) and a
+  turn off the axes counts for none: a board then measures fat and hides no side.
+- A cabinet made with By visibility is built at its component's origin and placed afterwards
+  (along its line, against the cabinet it was placed against). Its boards and joints are cut
+  in that build, so a cabinet made At the origin or Along a line that lands within 1 mm of
+  another, unlinked cabinet's board is pocket screwed on that side until its next Edit or
+  Apply settings. Building it again in the same run would need a second build, and a cabinet's
+  own build may already use 230 of the run's 256 commands.
+- A cabinet built again by Edit or Apply settings works its hidden sides out at the sizes it is
+  about to be built with (`sides_as_built`) but at the place it was measured at. A cabinet the
+  rebuild moves — Along a line, whose place is set after the build, or one lifted onto a base —
+  is judged where it stood, so a line moved under it or a base made under it counts at its next
+  Edit or Apply settings.
 - A cabinet with doors or drawers cannot be made inside a component that has been moved:
   the hinge cup holes fail with "not on a face of a body" (the shift described above).
 - A drawer's slide is `joint.as_built` at a fixed point from creation time. That is harmless
