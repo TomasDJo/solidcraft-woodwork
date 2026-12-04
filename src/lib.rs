@@ -2692,8 +2692,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         // is empty (not the design's selection, which a script may have left), built again with
         // the settings or as each was made, with progress per cabinet and no 30 s limit.
         "rebuild" => {
+            // The host checks this entry, as it has a dialog hook: a call that leaves the
+            // selection out is refused there ("Woodwork: is required"), as the hook cannot
+            // fill it in. The check here is a second line of defence: such a call must not
+            // be read as every cabinet (#335). Only an explicit `[]` means every cabinet.
+            let picked = params["selection"].as_array().ok_or(
+                "Pick a part of each cabinet to apply the settings to, or send [] for every cabinet",
+            )?;
             let stored = run("storage.get", json!({}))?;
-            let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
+            let all = picked.is_empty();
             apply(params, &stored, all, params["with"] != "made", run)
         }
         _ => Err(format!("unknown entry `{entry}`")),
