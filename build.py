@@ -284,6 +284,7 @@ def build():
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)
     shutil.copytree(ROOT / "icons", PKG / "icons", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "layouts", PKG / "layouts", dirs_exist_ok=True)
     # SolidCraft's own plugin test reads the cases, and the design they run on, from the
     # package's tests folder (tests/cases/*.json and tests/fixtures/*.sc). They stay out of the
     # zip: users get the plugin, not its tests. An old case must not linger in the folder.
@@ -298,7 +299,8 @@ def build():
     archive = ROOT / "dist" / f"woodwork-{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         icons = sorted(f"icons/{icon.name}" for icon in (ROOT / "icons").glob("*.svg"))
-        for name in ("plugin.json", "woodwork.wasm", "LICENSE", *icons):
+        layouts = sorted(f"layouts/{layout.name}" for layout in (ROOT / "layouts").glob("*.json"))
+        for name in ("plugin.json", "woodwork.wasm", "LICENSE", *icons, *layouts):
             z.write(PKG / name, f"woodwork/{name}")
     # What Install would refuse: an error stops the build, a warning is only printed.
     sh(CLI, "plugin", "check", str(archive))

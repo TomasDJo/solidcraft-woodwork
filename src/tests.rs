@@ -30,6 +30,7 @@ fn a_run_that_builds_a_cabinet_frames_the_model() {
         Ok(json!({"document": {"settings": {"camera": "leave"}}}))
     };
     let _ = execute("cabinet", &json!({}), &mut run);
+    called.retain(|c| !c.starts_with('_'));
     // read once, first: it also holds the design-wide joinery and hardware
     assert_eq!(called[0], "storage.get");
     assert_eq!(called.last().unwrap(), "select.clear");
@@ -288,6 +289,7 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
         Ok(json!({"document": {"settings": {"material": "MDF"}}}))
     };
     let reply = dialog("cabinet", &json!({}), &mut run).unwrap();
+    asked.retain(|a| !a[0].as_str().unwrap_or_default().starts_with('_'));
     // our data, then the body names for Match selected: two reads
     assert_eq!(asked[0], json!(["storage.get", {"plugin": "woodwork"}]));
     assert_eq!(asked[1][0], "document.inspect");
@@ -1824,4 +1826,74 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     let bodies = whole("Bench box Side L", "MDF", &mut run).unwrap();
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
+}
+
+#[test]
+fn the_woodwork_panel_fills_its_tree_and_a_click_selects_a_row() {
+    let token = json!({"document_id": "d", "revision": "r:1"});
+    let calls = std::cell::RefCell::new(Vec::new());
+    let panel = std::cell::RefCell::new(Value::Null);
+    let mut run = |command: &str, args: Value| {
+        calls.borrow_mut().push((command.to_string(), args.clone()));
+        if command == "_panel" {
+            *panel.borrow_mut() = args.clone();
+        }
+        Ok(match command {
+            "_token" => token.clone(),
+            "_user_get" => json!({"d": 2}),
+            "inspect.measure" => json!({"bodies": [{"name": "A Side L"}, {"name": "A Door"},
+                {"name": "B Side L"}, {"name": "Top"}]}),
+            "storage.get" => {
+                json!({"blobs": [{"name": "worktop/Top.json"}, {"name": "edit/A.json"}]})
+            }
+            "component.list" => json!({"components": [{"name": "A"}, {"name": "A Door"},
+                {"name": "B"}, {"name": "Top"}, {"name": "Woodwork hardware"}]}),
+            "component.metadata" => match args["component"].as_str() {
+                Some("Top") => {
+                    json!({"metadata": {(edit::KEY): {"entry": "worktop", "cabinets": ["A"]}}})
+                }
+                _ => json!({"metadata": {(edit::KEY): {"entry": "cabinet", "params": {}}}}),
+            },
+            _ => json!({}),
+        })
+    };
+    // the listener reads nothing of the design: it blanks the two rows Refresh made in it
+    let changed = json!({"design": {"document_id": "d", "revision": "r:2"}});
+    execute("cabinets-changed", &changed, &mut run).unwrap();
+    let blank = panel.borrow().clone();
+    assert_eq!(
+        (&blank["listener"], blank["rows"].as_array().map(Vec::len)),
+        (&json!(true), Some(2))
+    );
+    assert_eq!(
+        blank["rows"][0]["name"],
+        "The design changed: press Refresh"
+    );
+    // Refresh: the metadata of our components only (not a door's, not the hardware's)
+    calls.borrow_mut().clear();
+    let reply = execute("cabinets", &json!({}), &mut run).unwrap();
+    let read: Vec<String> = (calls.borrow().iter())
+        .filter(|c| c.0 == "component.metadata")
+        .map(|c| c.1["component"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(read, ["A", "B", "Top"]);
+    let ids: Vec<&str> = (reply["rows"].as_array().unwrap().iter())
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["0|worktop|Top", "1|cabinet|A", "2|cabinet|B"]);
+    assert_eq!(panel.borrow()["rows"], reply["rows"]);
+    // a click selects the row's body in the model; a blank row selects nothing
+    calls.borrow_mut().clear();
+    let click = |row: &str| json!({"panel": "woodwork", "event": "select", "row": row});
+    // (the whole cabinet: all its boards)
+    execute("cabinets-pick", &click("1|cabinet|A"), &mut run).unwrap();
+    assert_eq!(
+        calls.borrow().last().unwrap(),
+        &(
+            "select.set".to_string(),
+            json!({"items": [{"type": "body", "name": "A Side L"}, {"type": "body", "name": "A Door"}]})
+        )
+    );
+    let err = execute("cabinets-pick", &click("0"), &mut run).unwrap_err();
+    assert_eq!(err, "nothing to select in this row: press Refresh");
 }

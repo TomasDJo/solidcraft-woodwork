@@ -1,0 +1,9 @@
+{"root": 0, "nodes": [
+  {"widget": {"group": [1, 2, 3]}},
+  {"widget": {"toolbar": [{"label": "Refresh", "icon": null, "entry": "cabinets"}]}},
+  {"widget": {"text": "Click a row to select it in the model, then its button (Cabinet, Drawers, Worktop or Base) to edit it. A change to the design blanks the list."}},
+  {"widget": {"table": {"bind": "/rows", "row_id": "id", "columns": [
+    {"key": "name", "label": "Name", "unit": null},
+    {"key": "kind", "label": "Kind", "unit": null},
+    {"key": "front", "label": "Front", "unit": "mm"}],
+    "select": "single", "on_select": "cabinets-pick", "on_edit": null}}}]}

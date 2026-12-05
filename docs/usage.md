@@ -14,6 +14,7 @@ guide (SolidCraft 0.50).
 - [Changing sizes](#changing-sizes)
 - [Edit a cabinet](#edit-a-cabinet)
 - [Material](#material)
+- [Woodwork panel](#woodwork-panel)
 - [Woodwork settings](#woodwork-settings)
 - [Apply settings](#apply-settings)
 - [Panel](#panel)
@@ -880,6 +881,23 @@ remembers it: Base, Apply settings and running Worktop again keep it, and the Wo
 opened on it starts at it. **Selected parts** changes only those boards; a worktop's board
 changed that way keeps its material when the worktop is made again, as a cabinet's does on
 Edit and Apply settings.
+
+## Woodwork panel
+
+A proof of concept (SolidCraft 0.54 or later): a panel docked on the right with the design's
+Woodwork objects as a tree. A base, under it the worktop over its cabinets, under that the
+cabinets, under each cabinet its drawers (with their front heights) and its end panels or
+fillers. A cabinet on no base and under no worktop stands at the top.
+
+- **Refresh** fills the table. **Plugins > Woodwork > Woodwork panel** opens the panel again
+  after you closed it, and fills it.
+- **Click a row** to select that whole object in the model, then press its button on the ribbon:
+  - a cabinet: all its boards, so **Cabinet** (Mode Auto) opens it as Edit;
+  - a drawer: its front and box, so **Drawers** opens on that drawer;
+  - an end panel or filler: its boards;
+  - a worktop or a base: all its pieces or boards, so **Worktop** or **Base** opens with its values.
+- Any change to the design blanks the table ("The design changed: press Refresh" in its
+  first row): press Refresh.
 
 ## Woodwork settings
 
