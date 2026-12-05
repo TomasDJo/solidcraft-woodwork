@@ -49,6 +49,9 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
 - **Apply settings**: builds the picked cabinets, or all of them, again with the Woodwork
   settings, keeping each cabinet's own sizes and choices. It runs as a long job with progress
   per cabinet and a Cancel button.
+- **Remove**: a Remove choice in Cabinet, Panel, Worktop and Base takes away a picked drawer,
+  door, shelf, divider or end panel, or the whole cabinet, worktop or base, and updates what
+  referred to it.
 - **Joinery** (in Woodwork settings): dowels, finger joints, confirmat screws, plain screws,
   pocket screws, cam locks, biscuits or a dado, drilled as the cabinet is made and counted in
   the cut list. Finger joints also for the drawer boxes.

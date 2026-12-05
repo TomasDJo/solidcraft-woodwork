@@ -995,6 +995,39 @@ between the two is a change and is applied. It reads them from the cabinet's par
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
 number, so one written by hand in another way is read as a fixed width.
 
+## Remove
+
+Takes away a Woodwork object you don't want after all, and updates what referred to it so the
+rest of the design still builds. There is no Remove button: each dialog has a **Remove** choice
+for its own kind, which shows only the pick. Pick one board and run:
+
+- **Cabinet, Mode Remove**:
+  - **a drawer** (its front, a side or the bottom): that drawer goes, as Drawers' Remove; the
+    ones above move down;
+  - **a door**: the cabinet's doors go (Doors 0, or None on a corner cabinet);
+  - **a shelf** or **a divider**: one fewer; the rest are spaced again;
+  - **an end panel** or **a filler**: that panel goes, as Panel's Remove;
+  - **any other board** (a side, the top, bottom, back, a rail, the plinth): the whole cabinet
+    goes with its panels, doors and drawers. Its neighbours lose their connector bolt holes into
+    it, a cabinet held to it stays where it is (held to the base the removed one stood on, else
+    grounded), and its parameters go when nothing
+    else uses them (a matched run another cabinet follows stays). The worktops and bases it stood
+    under forget it but keep their shape for now, as Cabinet has no room to build them again:
+    the message says to run **Worktop** with a piece of the worktop picked, and **Apply settings**,
+    which builds a base again under its cabinets.
+- **Panel, Kind Remove**: the picked end panel or filler goes, and Edit does not make it again.
+- **Worktop, Layout Remove**: the picked worktop (a torsion box's board too) goes, with its tool
+  opening in the cabinet's top. A base that keeps the overall height gives its cabinets the
+  worktop's thickness back on the next Apply settings (the message says so).
+- **Base, Under the frame Remove**: the picked base goes with its screws; its cabinets go down
+  to the floor with their own height back, and their worktops are built again. A picked kick
+  board removes only the kick boards (the base is built again with Kick No).
+
+Refused, with nothing changed: a worktop or base that stands on that cabinet alone ("`Top` stands
+only on `A`: remove the worktop first"), and a board that is not of the dialog's kind ("`A Side L`
+is not an end panel or filler: pick an end panel or filler to remove"). A drawing's sheet of a
+removed cabinet stays, also when Drawing runs again: delete it by hand.
+
 ## Panel
 
 ![Panel: an end panel on the right, a filler with its return on the left.](images/panel.png)

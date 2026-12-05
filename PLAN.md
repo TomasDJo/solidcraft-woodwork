@@ -134,6 +134,7 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Mobile base of timber (#219): any section, 48 x 98 by default, bought in running metres per section in the cut list
 - [x] Mobile base edited like a cabinet (#239): a picked board opens its values, picked cabinets are added; a long job, so many cabinets fit
 - [x] Mobile base leftovers (#198): the frame follows a cabinet that changes size on Apply settings (a tool cabinet's height from the worktop dropped)
+- [x] Remove (#406): a Remove choice in Cabinet, Panel, Worktop and Base takes a picked part, or the whole cabinet, worktop or base, and updates what referred to it
 - [x] Connector bolts without a mobile base, counterbored for M6 heads and washers (#260): entry Connector bolts on the picked cabinets, washers in the cut list
 - [x] Mobile base on feet, or a riser on the floor (#263): Under the frame Casters, Feet or None, with the frame height as given (a height of one drawer pitch once #259 is in)
 - [x] One Base function (#302): Mobile base renamed Base; a front and end set-back for a toe recess, and a kick board in the fronts' material
