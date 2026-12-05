@@ -22,7 +22,8 @@ Shop drawings (`drawing::sheet`).
   a run; each redrawn cabinet's old sheet is deleted right after its new one, so a stopped run
   leaves one sheet a cabinet. The reply has `sheets` (drawn), `remaining` and `message`; the
   app's status line only says Done, so the message is also logged (`log`). `drawing::budget`
-  refuses only when turned boards leave no room for one sheet. Measured on the sample kitchen
+  refuses only when turned boards leave no room for one sheet. A turned board is meshed at 5 mm
+  (`cutlist::extents`), as the cut list does (#392). Measured on the sample kitchen
   here: `drawing.open` (it answers with `drawing.inspect`, every title block's text) of the
   existing drawing took 6.5 s with 11 sheets: a sheet whose title block has a cell reading the
   component's `material` or `mass` weighs it each time (`title_block_text::with_values`

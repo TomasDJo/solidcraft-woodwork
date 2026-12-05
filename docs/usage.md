@@ -1412,6 +1412,12 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
 
+A board that does not fill its world box (a top full of holes, an open door, a turned cabinet) is
+measured from a 5 mm mesh: a drilled top's holes then take few triangles, and the board no
+longer stops the list. A top with hundreds of holes is under SolidCraft's limit for a plugin
+after the coarser mesh; one with more than about 800 20 mm holes is still over it and stops the
+whole cut list, as SolidCraft discards a run when a plugin's command is refused.
+
 In Woodwork settings, for the whole design: **Edge banding**, the tape's thickness: none, 0.4, 1 (the default) or 2 mm. **Sizes**
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
 size less the tape on each banded edge. The list says which it shows.
@@ -1556,6 +1562,10 @@ Each sheet has:
   that sends you to the cut list;
 - the cabinet's name in the title block (not its material and mass: working them out made
   opening the drawing slow; the board list names each board's material).
+
+The board list measures a board that does not fill its world box (a top full of holes, an open
+door) from a 5 mm mesh, as the cut list does. A board whose 5 mm mesh is still over SolidCraft's
+limit for a plugin stops the drawing run, as it stops the cut list.
 
 The drawing is with the design's drawings; print or export it from there. A turned cabinet (a
 quarter turn) is drawn from its own front.
