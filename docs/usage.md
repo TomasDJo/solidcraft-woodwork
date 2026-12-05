@@ -812,7 +812,11 @@ are made again to fit it.
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
-it no method of its own; until then the cut list still counts its old holes.
+it no method of its own; until then the cut list still counts its old holes. A cabinet made
+by an older release is brought up to date first, so its values are read as the release that
+wrote them meant them: a cabinet made before the door handles and the drawer handles were two
+fields keeps the pull its doors had. A cabinet made by a newer Woodwork than the one running
+is refused, and the message says so: update Woodwork to edit it.
 
 ## Drawers
 
@@ -994,6 +998,11 @@ another choice, though the same width today: Apply settings tells them apart, so
 between the two is a change and is applied. It reads them from the cabinet's parameter
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
 number, so one written by hand in another way is read as a fixed width.
+
+Nothing has to be done after an upgrade: an older cabinet is read as the release that wrote it
+meant it, whether or not it is built again. A cabinet that is built again is written in the
+current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
+cabinets whose settings differ and leaves the others as they are).
 
 ## Panel
 

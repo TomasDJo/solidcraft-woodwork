@@ -183,6 +183,47 @@ def test_apply_settings_keeps_what_is_per_cabinet(approval):
     assert box["B Bottom"][2] == 120, box["B Bottom"]
 
 
+def test_apply_settings_to_a_cabinet_of_0_5_0(approval):
+    # A and B, cabinets of 0.5.0: one `handles` for every front and no `door_handles` beside
+    # it. A took the old default, B chose a pull of its own. The Doors setting with a pull,
+    # then Apply settings: A's doors follow the setting, B keeps its pull (#298).
+    key = "io.github.tomasdjo.woodwork"
+    saved = ROOT / "dist" / "old-cabinets.sc"
+    made = cli([plugin(approval, "cabinet", {"name": "A", "doors": 2, "plinth": "no", "shelves": 0}),
+                select("A Side R"),
+                plugin(approval, "cabinet", {"name": "B", "doors": 2, "plinth": "no", "shelves": 0,
+                                             "handles": "pull", "place": "right"}),
+                {"command": "component.metadata", "params": {"component": "A"}},
+                {"command": "component.metadata", "params": {"component": "B"}}],
+               "--save", str(saved))
+    old = []
+    for took, chose in (("none", "none"), ("pull", "none")):
+        blob = made[len(old) + 3]["metadata"][key]
+        # the shape 0.5.0 wrote: one `handles` for every front, and no `door_handles` beside it
+        blob.pop("spec", None)
+        blob["version"] = "0.5.0"
+        blob["params"].pop("door_handles", None)
+        blob["params"]["_defaults"].pop("door_handles", None)
+        blob["params"]["handles"] = took
+        blob["params"]["_defaults"]["handles"] = chose
+        old.append(blob)
+    results = cli([{"command": "component.metadata.set",
+                    "params": {"component": "A", "values": {key: old[0]}}},
+                   {"command": "component.metadata.set",
+                    "params": {"component": "B", "values": {key: old[1]}}},
+                   entry_step(approval, "settings-doors", {"door_handles": "pull"}),
+                   plugin(approval, "rebuild", {}),
+                   MEASURE],
+                  "--in", str(saved))
+    reply = results[3]["result"]
+    assert reply["applied"] == ["A"], reply
+    assert "door_handles" in reply["changed"]["A"], reply["changed"]
+    # the pull: two holes in the door beside the two hinge cups
+    assert cylinders(results[4], "A Door L") == 4, cylinders(results[4], "A Door L")
+    # B chose its pull: it keeps it, and Apply settings has nothing to do
+    assert cylinders(results[4], "B Door L") == 4, cylinders(results[4], "B Door L")
+
+
 def test_apply_settings_keeps_an_edit_to_no_plinth(approval):
     # A made with a plinth, then edited to none. Settings with confirmat and a 120 plinth, then
     # Apply settings to all: A gets confirmat and still has no plinth. Its plinth parameter used

@@ -40,8 +40,14 @@ takes `develop` at a release, and release tags are on `main`.
   message naming the fix: review, CodeRabbit.
 - No new dependencies (only `serde_json` and `wit-bindgen`); no abstractions for one use. A
   deliberate shortcut gets a `ponytail:` comment naming its limit: review.
-- No backwards compatibility yet: older designs may need rebuilding, no migration code unless
-  the issue asks for it.
+- Old cabinets keep working: a change that gives a remembered key another meaning, or splits or
+  renames one, adds one `edit::migrate` step with a fixture of a cabinet from the last release; the
+  chain's length is `edit::SPEC`, so the two cannot drift apart. A step drops a key the new
+  release removed, and for a key whose default changed it keeps the old value and the old default
+  (`_defaults`), so a cabinet that took the old default still follows the settings. An absent new
+  key keeps meaning the old behaviour. Scripts may still need changes between releases.
+- Other remembered state (worktops, bases, panels): no migration unless its issue asks; a design
+  may need that part made again.
 - Versions and releases are the maintainer's: never bump a version in a PR.
 - No local paths, personal names or emails in code, docs, tests, commits or posts (the one exception: a
   GitHub noreply address in a `Co-authored-by` trailer): review.

@@ -1,0 +1,201 @@
+{
+  "release": "0.5.0",
+  "metadata": {
+    "io.github.tomasdjo.woodwork": {
+      "entry": "cabinet",
+      "params": {
+        "_defaults": {
+          "back": "groove",
+          "fronts": "overlay",
+          "handle_position": "auto",
+          "handles": "none",
+          "labels": false,
+          "plinth": 100.0,
+          "plinth_type": "board"
+        },
+        "back": "groove",
+        "back_thickness": 6.0,
+        "biscuit": "20",
+        "cam_bolt": 35.0,
+        "cam_d": 15.0,
+        "cleat_height": 90.0,
+        "cleat_thickness": 18.0,
+        "dado_depth": 6.0,
+        "depth": 560,
+        "doors": 2,
+        "dowel_d": 8.0,
+        "dowel_length": 35.0,
+        "drawer_bottom": 6.0,
+        "drawer_height": 0,
+        "drawer_joints": "none",
+        "drawer_thickness": 12.0,
+        "drawers": 2,
+        "drawers_at": "top",
+        "fastener_models": "off",
+        "finger_bottom": false,
+        "finger_width": 0.0,
+        "fronts": "overlay",
+        "handle_position": "auto",
+        "handles": "pull",
+        "hardware_models": "on",
+        "height": 720,
+        "hinge_angle": "110",
+        "joint_edge": 50.0,
+        "joint_spacing": 250.0,
+        "joints": "dowels",
+        "joints_inner": "dowels",
+        "kind": "standard",
+        "labels": false,
+        "material": "Birch plywood",
+        "name": "A",
+        "plinth": 100.0,
+        "plinth_setback": 50.0,
+        "plinth_type": "board",
+        "pocket_face": "outside",
+        "reveal": 2,
+        "shape": "box",
+        "shelf_pins": false,
+        "shelves": 1,
+        "sizing": "outside",
+        "slide_type": "full",
+        "thickness": 18,
+        "units": "mm",
+        "wall_mount": "none",
+        "width": 600
+      },
+      "version": "0.5.0"
+    }
+  },
+  "params": [
+    {
+      "name": "HW_cup_d",
+      "value": 35.0,
+      "expression": "35 mm"
+    },
+    {
+      "name": "HW_cup_depth",
+      "value": 13.0,
+      "expression": "13 mm"
+    },
+    {
+      "name": "HW_cup_inset",
+      "value": 22.5,
+      "expression": "22.5 mm"
+    },
+    {
+      "name": "HW_screw_d",
+      "value": 5.0,
+      "expression": "5 mm"
+    },
+    {
+      "name": "HW_screw_depth",
+      "value": 10.0,
+      "expression": "10 mm"
+    },
+    {
+      "name": "HW_setback",
+      "value": 37.0,
+      "expression": "37 mm"
+    },
+    {
+      "name": "HW_pitch",
+      "value": 32.0,
+      "expression": "32 mm"
+    },
+    {
+      "name": "HW_slide_t",
+      "value": 12.7,
+      "expression": "12.7 mm"
+    },
+    {
+      "name": "HW_box_screw_d",
+      "value": 3.0,
+      "expression": "3 mm"
+    },
+    {
+      "name": "HW_box_screw_depth",
+      "value": 8.0,
+      "expression": "8 mm"
+    },
+    {
+      "name": "A_width",
+      "value": 600.0,
+      "expression": "600 mm"
+    },
+    {
+      "name": "A_height",
+      "value": 720.0,
+      "expression": "720 mm"
+    },
+    {
+      "name": "A_depth",
+      "value": 560.0,
+      "expression": "560 mm"
+    },
+    {
+      "name": "A_thickness",
+      "value": 18.0,
+      "expression": "18 mm"
+    },
+    {
+      "name": "A_joint_spacing",
+      "value": 250.0,
+      "expression": "250 mm"
+    },
+    {
+      "name": "A_joint_edge",
+      "value": 50.0,
+      "expression": "50 mm"
+    },
+    {
+      "name": "A_dowel_d",
+      "value": 8.0,
+      "expression": "8 mm"
+    },
+    {
+      "name": "A_dowel_length",
+      "value": 35.0,
+      "expression": "35 mm"
+    },
+    {
+      "name": "A_back_thickness",
+      "value": 6.0,
+      "expression": "6 mm"
+    },
+    {
+      "name": "A_plinth",
+      "value": 100.0,
+      "expression": "100 mm"
+    },
+    {
+      "name": "A_reveal",
+      "value": 2.0,
+      "expression": "2 mm"
+    },
+    {
+      "name": "A_drawer_height",
+      "value": 150.0,
+      "expression": "150 mm"
+    },
+    {
+      "name": "A_plinth_setback",
+      "value": 50.0,
+      "expression": "50 mm"
+    },
+    {
+      "name": "A_drawer_thickness",
+      "value": 12.0,
+      "expression": "12 mm"
+    },
+    {
+      "name": "A_drawer_bottom",
+      "value": 6.0,
+      "expression": "6 mm"
+    },
+    {
+      "name": "A_dowels",
+      "value": 24.0,
+      "expression": "max(2, ceil((A_depth - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil((A_depth - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil((A_depth - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil((A_depth - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil(((A_depth - 12 mm - A_back_thickness) - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil(((A_depth - 12 mm - A_back_thickness) - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil(((A_depth - 12 mm - A_back_thickness) - 2*A_joint_edge) / A_joint_spacing) + 1) + max(2, ceil(((A_depth - 12 mm - A_back_thickness) - 2*A_joint_edge) / A_joint_spacing) + 1)"
+    }
+  ]
+}
