@@ -358,8 +358,13 @@ pub fn stack_message(p: &Value) -> Result<String, String> {
     let input = input::read(&kit, p)?;
     // in the design's unit, which the open space names once
     let number = |mm: f64| kit.length(mm).trim_end_matches(kit.unit).trim().to_string();
-    let drawers: Vec<String> = (input.fronts().iter())
-        .map(|&(front, sled)| format!("{} {}", number(front), if sled { "sled" } else { "box" }))
+    let kind = |i: usize, sled: bool| match input.stack.and_then(|s| s.get(i)) {
+        Some(d) if d["kind"] == "hung" => "sled, front below",
+        _ if sled => "sled",
+        _ => "box",
+    };
+    let drawers: Vec<String> = (input.fronts().iter().enumerate())
+        .map(|(i, &(front, sled))| format!("{} {}", number(front), kind(i, sled)))
         .collect();
     let drawers = match drawers.is_empty() {
         true => "none".to_string(),
