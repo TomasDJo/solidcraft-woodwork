@@ -672,3 +672,25 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   own materials, and the joinery made again. A new dialog field must survive this round
   trip; a field Edit should offer goes into `edit::merge` and the `edit` schema, where an
   empty number or `keep` means unchanged.
+- **What other entries made on it is one list, `extras`** (`edit::extras`, beside the
+  remembered values): `{"entry": <entry>, "params": {...}}` each. Only entries go in it: an end
+  panel or filler (`panel`, one per side) and the connector bolts the Connector bolts entry
+  drilled (`bolts`, the cabinets it bolted in name order, written on every one of them). `rebuild`
+  replays them through `replay`: a panel while its board is still there, before the cabinet is
+  placed; the bolts at the end, in the world, skipping the cuts the timeline already has. A
+  bolt's holes go at a quarter and three quarters of where the sides touch now, while the
+  cabinets that were bolted keep theirs where they were drilled: those holes are read from the
+  other cabinet's board (`model.faces`) and compared with the pattern along the boards
+  (`meets_their_holes`), so a neighbour that moved takes its holes with it, and a cabinet
+  whose size was changed before the Edit (in Parameters) is caught as well: its holes are
+  where they were drilled, and the pattern of the overlap now would miss them. A pattern that
+  no longer meets those holes is not cut: the entry leaves the list with the reason, and so is
+  one whose holes cannot be located (the neighbour was turned since: a box only moves as a
+  whole while it is square to the axes), which says `bolts with <name>: the old holes cannot
+  be located`. Only the rebuilt cabinet's own pairs count: a pattern between the others does
+  not keep its entry. A bolts entry whose cabinets are gone, or none of which touches the
+  rebuilt cabinet any more, leaves the list too, and the reply says so under `extras_dropped`
+  (an Edit still builds); a side too thin for a counterbored bolt is such a reason (from
+  `base::bolts`). A cabinet made before the list holds `panels` instead: `edit::extras`
+  reads it as `panel` extras and the next panel, bolts or rebuild writes `extras`. The tool
+  station cut and the frame screws stay out: Worktop and Base remake them.

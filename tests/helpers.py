@@ -97,6 +97,12 @@ def faces(body):
     return {"command": "model.faces", "params": {"body": body}}
 
 
+def boltholes(faces):
+    """The centres of a side's 9 mm connector bolt holes, from `model.faces`, lowest first."""
+    holes = [f for f in faces["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 4.5) < 0.01]
+    return sorted(tuple(round(v, 2) for v in f["centroid"]) for f in holes)
+
+
 def handle_heights(faces):
     """The heights of the 5 mm screw holes in a door, from `model.faces`: lowest first."""
     holes = [f for f in faces["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 2.5) < 0.01]
