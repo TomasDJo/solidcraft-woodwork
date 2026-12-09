@@ -818,7 +818,23 @@ default keeps the cabinet's value. From then on Edit shows the cabinet's values.
 The cabinet is built again where it stands, under the same name. Its sizes stay as they are
 in Parameters, its doors keep their material, its joinery is made again, and cabinets
 matched to it still follow. Doors and drawers come back closed. Its end panels and fillers
-are made again to fit it.
+are made again to fit it, and so are the connector bolts another cabinet was bolted to it
+with: the holes and counterbores come back where the cabinet it was bolted to still has them,
+and that cabinet keeps its own. A cabinet made taller than its neighbour, or deeper so that
+the neighbour moves back with it, keeps them in line; one made smaller can leave the holes off
+its side, so the entry is dropped rather than drilled at a new place that misses the other
+cabinet's holes. The same when the cabinet's size was changed in Parameters before the Edit:
+the holes the other cabinet has stay where they were drilled, so the entry is dropped too.
+Bolts drilled before the cabinet began remembering them have no entry, so a rebuild loses
+them: run Connector bolts again to record them.
+A bolts entry whose cabinet is gone, no longer stands against it, has a side too thin for a
+counterbored bolt, or would come back with holes that miss the other cabinet's, is dropped,
+and the reply says so under `extras_dropped`; the edit still builds, and the cabinet it was
+bolted to keeps the holes it has. The same when where those holes are can no longer be worked
+out, for example after that cabinet was turned. To drill a new pattern through both, select
+that cabinet and run Apply settings with **Build again** on **As made**, or change something in
+Edit: Edit with nothing changed makes no cabinet, and Apply settings with the settings skips
+one that already has them.
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
@@ -1188,9 +1204,11 @@ again cuts nothing new. Cabinets that touch nowhere are refused, and so are side
 12 mm, which would leave no wood under the washer. The cut list counts
 `Connector bolt, M6` and two `Washer, M6` a bolt.
 
-The holes are not part of the cabinet's own recipe: an Edit of a cabinet makes its side whole
-again, so run Connector bolts again afterwards. A side needs to be at least 80 mm deep and tall
-where it touches the other.
+The holes are not part of the cabinet's own recipe: an Edit or Apply settings brings them back
+from what the cabinet remembers, where the cabinet it was bolted to still has them (see
+[Edit a cabinet](#edit-a-cabinet)). Bolts drilled before the cabinet began remembering them
+have no entry, so a rebuild loses them: run Connector bolts again to record them. A side needs
+to be at least 80 mm deep and tall where it touches the other.
 
 ## Worktop
 
@@ -1422,6 +1440,12 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
 
+A board that does not fill its world box (a top full of holes, an open door, a turned cabinet) is
+measured from a 5 mm mesh: a drilled top's holes then take few triangles, and the board no
+longer stops the list. A top with hundreds of holes is under SolidCraft's limit for a plugin
+after the coarser mesh; one with more than about 800 20 mm holes is still over it and stops the
+whole cut list, as SolidCraft discards a run when a plugin's command is refused.
+
 In Woodwork settings, for the whole design: **Edge banding**, the tape's thickness: none, 0.4, 1 (the default) or 2 mm. **Sizes**
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
 size less the tape on each banded edge. The list says which it shows.
@@ -1566,6 +1590,10 @@ Each sheet has:
   that sends you to the cut list;
 - the cabinet's name in the title block (not its material and mass: working them out made
   opening the drawing slow; the board list names each board's material).
+
+The board list measures a board that does not fill its world box (a top full of holes, an open
+door) from a 5 mm mesh, as the cut list does. A board whose 5 mm mesh is still over SolidCraft's
+limit for a plugin stops the drawing run, as it stops the cut list.
 
 The drawing is with the design's drawings; print or export it from there. A turned cabinet (a
 quarter turn) is drawn from its own front.
