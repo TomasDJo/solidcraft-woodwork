@@ -1020,6 +1020,15 @@ impl Cabinet<'_> {
                 ];
                 let size = [size[0].as_str(), &size[1], &size[2]];
                 panel("Back groove", corner, size, true);
+                // In the sides the groove runs through, top to bottom (#419): one setup on
+                // the saw, no stopped cut. The bottom and top already have it end to end.
+                let sides = [format!("{name} Side L"), format!("{name} Side R")];
+                kit.panel(
+                    "Back groove through",
+                    [corner[0], corner[1], &side_z],
+                    [size[0], size[1], &side_h],
+                    Some(&sides),
+                );
                 panel("Back", corner, size, false);
             }
             "rabbet" => {

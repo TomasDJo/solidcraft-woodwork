@@ -11,8 +11,8 @@ fn default_cabinet() {
     assert_eq!(count(&commands, "parameters.add"), 5);
     assert_eq!(commands[0].1["name"], "Cabinet_width");
     assert_eq!(commands[0].1["expression"], "600 mm");
-    // 2 sides, bottom, top, 1 shelf, groove cut, back
-    assert_eq!(count(&commands, "solid.box"), 7);
+    // 2 sides, bottom, top, 1 shelf, groove cut, its through cut in the sides, back
+    assert_eq!(count(&commands, "solid.box"), 8);
     assert_eq!(summary["bodies"].as_array().unwrap().len(), 6);
     assert_eq!(summary["inner"]["width"], 564.0);
     // every size is an expression over the parameters
@@ -21,7 +21,7 @@ fn default_cabinet() {
     assert_eq!(side["corner"][0], "0 mm - Cabinet_width/2");
     // the history folder holds every feature
     let group = &commands.last().unwrap().1;
-    assert_eq!(group["features"].as_array().unwrap().len(), 9);
+    assert_eq!(group["features"].as_array().unwrap().len(), 10);
     // the two seats, where a neighbour stands: the back corners, by the parameters
     let seats: Vec<&Value> = (commands.iter())
         .filter(|c| c.0 == "construct.axis.two_planes")
@@ -663,6 +663,28 @@ fn inset_drawers() {
 
 fn has(commands: &[(&str, Value)], n: &str) -> bool {
     commands.iter().any(|c| c.1["name"] == n)
+}
+
+#[test]
+fn a_grooved_back_runs_through_the_sides_top_to_bottom() {
+    for p in [json!({}), json!({"plinth": 100, "plinth_type": "legs"})] {
+        let (commands, _) = build(&p).unwrap();
+        let side = named(&commands, "Cabinet Side L");
+        let groove = named(&commands, "Cabinet Back groove");
+        let through = named(&commands, "Cabinet Back groove through");
+        assert_eq!(
+            through["targets"],
+            json!(["Cabinet Side L", "Cabinet Side R"])
+        );
+        assert_eq!(through["corner"][2], side["corner"][2]);
+        assert_eq!(through["height"], side["height"]);
+        assert_eq!(through["corner"][1], groove["corner"][1]);
+        assert_eq!(through["width"], groove["width"]);
+    }
+    assert!(!has(
+        &build(&json!({"back": "overlay"})).unwrap().0,
+        "Cabinet Back groove through"
+    ));
 }
 
 #[test]

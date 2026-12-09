@@ -29,6 +29,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   and bottom stay full depth. With one door per compartment each door fills its own
   compartment. A drawer box's clearance is `BOX_CLEAR` alone when inset (beside doors it is
   a panel more, as overlay, to clear the rail).
+  **Back in a groove** (`back: groove`, the default): `Back groove`, the back's own volume cut from the carcass boards (stopped where the bottom and top meet the sides), and `Back groove through` (#419), the same groove cut from the sides alone over their whole height, so each side's groove runs through, one saw setup.
   **Back in a rabbet** (`back: rabbet`, #288; box only): `Back rabbet`, the back's own volume (as the groove's, depth `min(t/2, 10 mm)`, `ebt` wide) at the rear edge, a millimetre past it, cut from the carcass boards (no Top with rails, where the back runs up to the sides' tops: height `ech + g + t`, else `ech + 2g`), and `Back` the same box without the extra; sides keep the full depth, `shelf_d` is `d - bt` as overlay; refused with a cleat or hanging rail (`mount_t > 0`).
   Corner (`corner::doors`, `corner::diagonal`): the L's pair is the overlay pair a panel back
   (back faces at `depth - t` and `return - depth + t`, the fold at the carcass's inner front
