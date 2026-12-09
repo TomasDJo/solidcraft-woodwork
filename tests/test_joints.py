@@ -129,9 +129,10 @@ def test_dado(approval):
     box = boxes(results[1])
     assert box["G Bottom"][0] == -288 and box["G Bottom"][3] == 288, box["G Bottom"]
     assert box["G Divider 1"][2] == 12 and box["G Divider 1"][5] == 708, box["G Divider 1"]
-    # the side lost the two grooves, 6 x 18 x 560 each, and the back's 9 x 6 x 690
+    # the side lost the two grooves, 6 x 18 x 560 each, and the back's 9 x 6 through its 720
+    # (#419), less where the grooves already took 6 of its 9 mm
     side = volume(results[1], "G Side L")
-    assert abs(side - (18 * 560 * 720 - 2 * 6 * 18 * 560 - 9 * 6 * 690)) < 100, side
+    assert abs(side - (18 * 560 * 720 - 2 * 6 * 18 * 560 - 9 * 6 * 720 + 2 * 6 * 6 * 18)) < 100, side
     assert cylinders(results[1], "G Side L") == 0
     assert "576" in results[2]["result"]["csv"], results[2]["result"]["csv"][:400]
     assert hardware(results[2]) == {}, hardware(results[2])
@@ -149,8 +150,8 @@ def test_finger_joints(approval):
     assert box["F Bottom"][0] == -300 and box["F Bottom"][3] == 300, box["F Bottom"]
     w = 560 / 31
     side, bottom = volume(results[1], "F Side L"), volume(results[1], "F Bottom")
-    # less the back's groove: 9 x 6 along the side's inside (702) and the bottom's (564)
-    assert abs(side - (18 * 560 * 720 - 2 * 15 * w * 18 * 18 - 9 * 6 * 702)) < 100, side
+    # less the back's groove: 9 x 6 through the side (720, #419) and along the bottom (564)
+    assert abs(side - (18 * 560 * 720 - 2 * 15 * w * 18 * 18 - 9 * 6 * 720)) < 100, side
     assert abs(bottom - (600 * 560 * 18 - 2 * 16 * w * 18 * 18 - 9 * 6 * 564)) < 100, bottom
     notes = [p.get("note", "") for p in results[2]["result"]["parts"]]
     assert any("finger jointed" in n for n in notes), results[2]["result"]["parts"]
