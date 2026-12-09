@@ -25,7 +25,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   leave out, which also puts a ` *` after each label, except a field that may be left empty
   (Edit's numbers, the cut list's Save as, a selection), as a required field cannot be.
   `build.py` packs the manifest without white space: the app
-  refuses one over 64 KiB. A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
+  refuses one over 128 KiB (0.59; 64 KiB before). A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
   bare values, and 0.42 cannot draw `oneOf`). `tests/test_manifest.py` checks all of this.
   **A selection a call may leave out (#335).** Every entry's selection but Apply settings' may be
   left out: a new cabinet needs none, and the other entries' plugins say what is missing ("select

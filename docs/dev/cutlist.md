@@ -9,7 +9,12 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   thickness across its largest flat faces (`cutlist::extents`). A worktop's torsion box's board
   (`worktop::box_board`, #380) stands square, turned by quarter turns, so it goes by its box
   whatever its dog holes or slots take out (its top skin's mesh is over the app's 16384
-  triangles).
+  triangles). The mesh is asked at a chord tolerance of 5 mm: `extents` and `open_corner` read
+  only the board's outer corners, exact at any tolerance on flat faces, and a drilled board's
+  holes then take few triangles. A mesh still
+  over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
+  the whole run (measured on 0.51.2 and 0.53.0), so no fallback in the plugin can rescue it: a
+  board denser than about 810 20 mm holes still stops the cut list (#392).
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within
