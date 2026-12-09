@@ -249,6 +249,78 @@ fn the_plinth_set_back_is_a_parameter() {
 }
 
 #[test]
+fn the_plinth_board_is_joined_to_the_sides() {
+    // #402: the toekick board's ends meet the sides' inner faces. A domino goes in the middle
+    // of its height, half in each board, centred on its thickness.
+    let p = json!({"plinth": 100, "joints": "biscuit", "biscuit": "domino"});
+    let (commands, _) = build(&p).unwrap();
+    let left = named(&commands, "Cabinet joint Side L Plinth biscuit");
+    assert_eq!(left["operation"], "cut");
+    assert_eq!(left["targets"], json!(["Cabinet Side L", "Cabinet Plinth"]));
+    // 2 x 15 mm across the joint, 5 mm thick and 21 mm along the height
+    assert_eq!(left["length"], "30 mm");
+    assert_eq!(left["width"], "5 mm");
+    assert_eq!(left["height"], "21 mm");
+    // from the side's inner face, centred on the plinth's thickness and 100 mm height
+    assert_eq!(
+        left["corner"][0],
+        "Cabinet_thickness - 15 mm - Cabinet_width/2"
+    );
+    assert_eq!(
+        left["corner"][1],
+        "Cabinet_plinth_setback + Cabinet_thickness/2 - 2.5 mm - Cabinet_depth/2"
+    );
+    assert_eq!(left["corner"][2], "0 mm + (Cabinet_plinth / 2) - 10.5 mm");
+    named(&commands, "Cabinet joint Side R Plinth biscuit");
+
+    // Every method joins it, one fastener in the middle where a row has no room (a toekick is
+    // about 100 mm high): a dowel blind in the side.
+    let (commands, _) = build(&json!({"plinth": 100, "joints": "dowels"})).unwrap();
+    let dowel = named(&commands, "Cabinet joint Side L Plinth dowels");
+    assert_eq!(
+        dowel["base"][0],
+        "Cabinet_thickness - (min(Cabinet_thickness - 5 mm, (Cabinet_dowel_length + 2 mm) / 2)) - Cabinet_width/2"
+    );
+    assert_eq!(dowel["base"][2], "0 mm + (Cabinet_plinth / 2)");
+    assert_eq!(dowel["height"], "Cabinet_dowel_length + 2 mm");
+
+    // A dado grooves the sides and the board grows into them, as the bottom does.
+    let (commands, _) = build(&json!({"plinth": 100, "joints": "dado"})).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Plinth")["length"],
+        "(Cabinet_width - 2*Cabinet_thickness) + 2*Cabinet_dado_depth"
+    );
+    let dado = named(&commands, "Cabinet joint Side L Plinth dado");
+    assert_eq!(dado["operation"], "cut");
+
+    // A biscuit longer than the toekick is refused rather than cut out through its edges.
+    let short = json!({"plinth": 40, "joints": "biscuit"}); // a #20 biscuit is 62 mm
+    assert!(build(&short)
+        .unwrap_err()
+        .starts_with("that biscuit is too long for the plinth board"));
+    // A slot as long as the plinth is open at both its edges too: a millimetre stays clear at
+    // each end (a 62 mm plinth takes no #20; 64 mm leaves one at each end).
+    let exact = json!({"plinth": 62, "joints": "biscuit", "biscuit": "20"});
+    assert!(build(&exact)
+        .unwrap_err()
+        .starts_with("that biscuit is too long for the plinth board"));
+    assert!(build(&json!({"plinth": 64, "joints": "biscuit", "biscuit": "20"})).is_ok());
+
+    // A finger wider than half the toekick leaves no finger pair to interleave: refused, with
+    // the width that would fit, rather than cut with a zero count (a #402 regression).
+    let wide = json!({"plinth": 100, "joints": "finger", "finger_width": 60});
+    let err = build(&wide).unwrap_err();
+    assert!(
+        err.starts_with("`finger_width` 60 mm leaves no finger pair on the plinth board"),
+        "{err}"
+    );
+    // 18 mm fingers (the auto width) fit a 100 mm toekick: two cuts and a shared row.
+    let (commands, _) = build(&json!({"plinth": 100, "joints": "finger"})).unwrap();
+    named(&commands, "Cabinet Side L finger Plinth");
+    named(&commands, "Cabinet Plinth finger Side L");
+}
+
+#[test]
 fn drawers_replace_shelves() {
     let (commands, summary) = build(&json!({"drawers": 3, "shelves": 2, "plinth": 100})).unwrap();
     let named = |n: &str| {
@@ -708,7 +780,7 @@ fn a_biscuit_longer_than_a_top_rail_over_a_divider_is_refused() {
                "joints_inner": "biscuit", "biscuit": biscuit})
     };
     let e = build(&p(50.0, "20")).unwrap_err();
-    assert!(e.contains("longer than a top rail"), "{e}");
+    assert!(e.contains("too long for a top rail"), "{e}");
     assert!(build(&p(50.0, "domino")).is_ok());
     assert!(build(&p(18.0, "20")).is_ok());
 }

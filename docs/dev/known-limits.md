@@ -1,6 +1,6 @@
 # Known limits
 
-The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels.
+The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels, a mesh over the plugin budget.
 
 - The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
 - `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
@@ -70,9 +70,20 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   cabinet still follows the run's shared parameter through the run handling (`kit::group`):
   only the expression capture does not keep that name alone, and an expression over it
   (`Run_A_height + 100 mm`) is the user's own and is kept.
+- A board whose 5 mm `model.mesh` is still over SolidCraft's plugin transfer budget stops the
+  cut list and the drawing: the app discards the whole run when a plugin's app command is
+  refused (measured on 0.51.2 and 0.53.0), so the plugin cannot carry on without that board
+  (#392). A 20 mm hole is about 20 triangles at 5 mm, so more than about 810 in one board reaches
+  the 16 384 limit.
 - A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
   `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they
   were built (the stack's own fronts are mm constants, the pattern's count fixed) until the
   next Edit or Apply settings builds it again. The grid starts at
   each cabinet's own `drawer_z`, so cabinets with different plinths or board thicknesses do not
   line up drawer for drawer.
+- The plinth board's joinery (#402) is checked when the cabinet is built: a `Name_plinth` or
+  `Name_finger_width` changed in Parameters afterwards is not checked again until the next Edit
+  or Apply settings. The biscuit slot is centred on the live height parameter, so a plinth
+  shortened below the biscuit's length plus 2 mm no longer leaves a millimetre at each end; and
+  a plinth below twice the finger width leaves the side pattern with no copy, so nothing
+  interlocks with the board's own finger.
