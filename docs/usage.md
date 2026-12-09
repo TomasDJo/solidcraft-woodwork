@@ -979,7 +979,7 @@ General settings ends with **About**, the installed Woodwork version (Woodwork 0
 its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
 When a newer stable release is out, SolidCraft offers it on Woodwork's card in **Preferences >
-Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.7.1. Pre-releases
+Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.8.0. Pre-releases
 are not offered.
 
 The defaults new cabinets start with in this design: panel thickness, reveal, handle holes,
