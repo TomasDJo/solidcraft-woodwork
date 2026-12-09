@@ -279,6 +279,8 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
             Def::Choice(default) => {
                 let v = match settings[key].as_str() {
                     Some("dado") if entry == "corner" => default,
+                    // A corner cabinet's ends are its run's visible ends: pocket screws (#305).
+                    Some("visibility") if entry == "corner" => "pocket",
                     Some(v) => v,
                     None => default,
                 };

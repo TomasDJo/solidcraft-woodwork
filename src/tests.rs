@@ -2334,3 +2334,439 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+#[test]
+fn a_side_is_hidden_by_a_cabinet_against_it_an_end_panel_or_a_board_standing_against_it() {
+    // A run of three: B is placed right of A, C right of B.
+    let tree = json!({"components": [
+        {"id": 0, "occurrences": []},
+        {"id": 1, "name": "A", "occurrences": [{"id": 11, "parent": 0}]},
+        {"id": 2, "name": "B", "occurrences": [{"id": 22, "parent": 0}]},
+        {"id": 3, "name": "C", "occurrences": [{"id": 33, "parent": 0}]}]});
+    let joints = json!({"joints": [
+        {"name": "B link", "a": 11, "b": 22},
+        {"name": "C link", "a": 22, "b": 33}]});
+    let mut run = |command: &str, args: Value| {
+        Ok::<Value, String>(match command {
+            // each cabinet's own link note: the place it was placed at
+            "component.metadata" => match args["component"].as_str().unwrap_or_default() {
+                "B" => json!({"metadata": {edit::KEY: {"link": {"to": "A", "place": "right"}}}}),
+                "C" => json!({"metadata": {edit::KEY: {"link": {"to": "B", "place": "right"}}}}),
+                _ => json!({"metadata": {edit::KEY: {}}}),
+            },
+            _ => json!({}),
+        })
+    };
+    // The box of a side: 18 mm thick, 560 deep, 720 high, its inner face at `x`.
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
+    // A cabinet's own metadata: B was placed right of A, C right of B.
+    let alone = json!({"metadata": {edit::KEY: {}}});
+    let linked = json!({"metadata": {edit::KEY: {"link": {"to": "A", "place": "right"}}}});
+    // The run of three: each cabinet's own sides measured, so only the links can hide them.
+    let own = |name: &str, x: f64| {
+        json!({"bodies": [
+            side(&format!("{name} Side L"), x),
+            side(&format!("{name} Side R"), x + 582.0)]})
+    };
+    // the inner sides of the run are hidden, the outer ones show
+    assert_eq!(
+        hidden(
+            "A",
+            &alone,
+            &tree,
+            &joints,
+            &own("A", -300.0),
+            None,
+            &mut run
+        )
+        .unwrap(),
+        json!({"left": false, "right": true})
+    );
+    assert_eq!(
+        hidden(
+            "B",
+            &linked,
+            &tree,
+            &joints,
+            &own("B", 300.0),
+            None,
+            &mut run
+        )
+        .unwrap(),
+        json!({"left": true, "right": true})
+    );
+    assert_eq!(
+        hidden(
+            "C",
+            &linked,
+            &tree,
+            &joints,
+            &own("C", 900.0),
+            None,
+            &mut run
+        )
+        .unwrap(),
+        json!({"left": true, "right": false})
+    );
+    // an end panel over the left side hides it, while its board is there; a filler does not
+    let panel = json!({"metadata": {edit::KEY: {"panels": [{"kind": "end", "side": "left"}]}}});
+    let panelled = json!({"bodies": [
+        side("A Side L", -300.0), side("A Side R", 282.0), side("A End panel L", -318.0)]});
+    assert_eq!(
+        hidden("A", &panel, &tree, &joints, &panelled, None, &mut run).unwrap()["left"],
+        json!(true)
+    );
+    let filler = json!({"metadata": {edit::KEY: {"panels": [{"kind": "filler", "side": "left"}]}}});
+    assert_eq!(
+        hidden(
+            "A",
+            &filler,
+            &tree,
+            &joints,
+            &own("A", -300.0),
+            None,
+            &mut run
+        )
+        .unwrap()["left"],
+        json!(false)
+    );
+    // a board of another cabinet standing against the side: within 1 mm it hides it, 2 mm
+    // away it does not
+    let apart = json!({"bodies": [
+        side("D Side L", -300.0), side("D Side R", 282.0),
+        side("E Side L", 302.0), side("E Side R", 584.0)]});
+    let no_joints = json!({"joints": []});
+    assert_eq!(
+        hidden("D", &alone, &tree, &no_joints, &apart, None, &mut run).unwrap(),
+        json!({"left": false, "right": false})
+    );
+    let close = json!({"bodies": [
+        side("D Side L", -300.0), side("D Side R", 282.0),
+        side("E Side L", 300.5), side("E Side R", 582.5)]});
+    assert_eq!(
+        hidden("D", &alone, &tree, &no_joints, &close, None, &mut run).unwrap(),
+        json!({"left": false, "right": true})
+    );
+    // Both cabinet and neighbour turned a quarter turn: a side's thickness is along Y now and
+    // its depth along X, so its box is 560 wide across X (#361). The 0.5 mm board still hides
+    // the right side.
+    let turned = |name: &str, y: f64| json!({"name": name, "bbox": {"min": [-280.0, y, 0.0], "max": [280.0, y + 18.0, 720.0]}});
+    let rotated = json!({"bodies": [
+        turned("D Side L", -300.0), turned("D Side R", 282.0),
+        turned("E Side L", 300.5), turned("E Side R", 882.5)]});
+    assert_eq!(
+        hidden("D", &alone, &tree, &no_joints, &rotated, None, &mut run).unwrap(),
+        json!({"left": false, "right": true})
+    );
+    // A cabinet turned off the axes measures its side fat: no board is square to it, even one
+    // 0.5 mm from the fat box (the limit, `docs/dev/known-limits.md`).
+    let askew = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -200.0, 0.0], "max": [x + 400.0, 200.0, 720.0]}});
+    let turned_off = json!({"bodies": [
+        askew("D Side L", -400.0), askew("D Side R", 0.0),
+        side("E Side L", 400.5), side("E Side R", 982.5)]});
+    assert_eq!(
+        hidden("D", &alone, &tree, &no_joints, &turned_off, None, &mut run).unwrap(),
+        json!({"left": false, "right": false})
+    );
+    // a board of the user's own, no cabinet's, hides no side
+    let mine = json!({"bodies": [
+        side("D Side L", -300.0), side("D Side R", 282.0),
+        side("Table top", 300.5)]});
+    assert_eq!(
+        hidden("D", &alone, &tree, &no_joints, &mine, None, &mut run).unwrap(),
+        json!({"left": false, "right": false})
+    );
+    // The boxes are measured once for the whole run, so a cabinet rebuilt earlier in it is
+    // measured as it was: they may be out of date. The links do not read the boxes, so the
+    // sides of a run are still hidden.
+    let stale = json!({"bodies": [
+        side("B Side L", 300.0), side("B Side R", 582.0),
+        side("A Side R", 280.0), side("C Side L", 602.0)]});
+    assert_eq!(
+        hidden("B", &linked, &tree, &joints, &stale, None, &mut run).unwrap(),
+        json!({"left": true, "right": true})
+    );
+}
+
+#[test]
+fn an_end_panel_that_is_gone_hides_no_side() {
+    // The end panel hides the side it is on while its board is there; when the board is gone
+    // the side shows again (#305). A filler covers no side at all.
+    let tree = json!({"components": []});
+    let joints = json!({"joints": []});
+    let mut run = |_: &str, _: Value| Ok::<Value, String>(json!({}));
+    let end = json!({"metadata": {edit::KEY: {"panels": [{"kind": "end", "side": "left"}]}}});
+    let filler = json!({"metadata": {edit::KEY: {"panels": [{"kind": "filler", "side": "left"}]}}});
+    // The box of a side: 18 mm thick, 560 deep, 720 high, its inner face at `x`.
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
+    // The cabinet's own sides, and its end panel.
+    let with = json!({"bodies": [
+        side("A Side L", -300.0), side("A Side R", 282.0), side("A End panel L", -318.0)]});
+    // The end panel is there: the left side is hidden.
+    assert_eq!(
+        hidden("A", &end, &tree, &joints, &with, None, &mut run).unwrap()["left"],
+        json!(true)
+    );
+    // Its board is gone: the left side shows again.
+    let without = json!({"bodies": [side("A Side L", -300.0), side("A Side R", 282.0)]});
+    assert_eq!(
+        hidden("A", &end, &tree, &joints, &without, None, &mut run).unwrap()["left"],
+        json!(false)
+    );
+    // A filler covers no side, board or no board.
+    assert_eq!(
+        hidden("A", &filler, &tree, &joints, &with, None, &mut run).unwrap()["left"],
+        json!(false)
+    );
+}
+
+#[test]
+fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
+    // A 600 x 560 x 720 cabinet, its 18 mm sides at the outer faces. Built again 400 wide, 600
+    // deep and 800 high (Edit), the sides move inward with the width and grow with the depth
+    // and the height, so a board 0.5 mm beyond the old face no longer touches it (#361).
+    let side = |name: &str, min: Value, max: Value| json!({"name": name, "bbox": {"min": min, "max": max}});
+    let measure = json!({"bodies": [
+        side("A Side L", json!([-300.0, -280.0, 0.0]), json!([-282.0, 280.0, 720.0])),
+        side("A Side R", json!([282.0, -280.0, 0.0]), json!([300.0, 280.0, 720.0]))]});
+    let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+    let (left, right) = sides_as_built(
+        &measure,
+        "A",
+        &square,
+        &json!({"width": 400, "depth": 600, "height": 800, "units": "mm"}),
+    )
+    .unwrap();
+    assert_eq!(
+        left,
+        [-200.0, -300.0, 0.0, -182.0, 300.0, 800.0],
+        "{left:?}"
+    );
+    assert_eq!(
+        right,
+        [182.0, -300.0, 0.0, 200.0, 300.0, 800.0],
+        "{right:?}"
+    );
+    // Wider, deeper, lower: the faces move out and down.
+    let (left, right) = sides_as_built(
+        &measure,
+        "A",
+        &square,
+        &json!({"width": 700, "depth": 500, "height": 600, "units": "mm"}),
+    )
+    .unwrap();
+    assert_eq!(
+        left,
+        [-350.0, -250.0, 0.0, -332.0, 250.0, 600.0],
+        "{left:?}"
+    );
+    assert_eq!(
+        right,
+        [332.0, -250.0, 0.0, 350.0, 250.0, 600.0],
+        "{right:?}"
+    );
+    // The sizes it has: the boxes as measured, to the millimetre.
+    let (left, right) = sides_as_built(
+        &measure,
+        "A",
+        &square,
+        &json!({"width": 600, "depth": 560, "height": 720, "units": "mm"}),
+    )
+    .unwrap();
+    assert_eq!(
+        left,
+        [-300.0, -280.0, 0.0, -282.0, 280.0, 720.0],
+        "{left:?}"
+    );
+    assert_eq!(
+        right,
+        [282.0, -280.0, 0.0, 300.0, 280.0, 720.0],
+        "{right:?}"
+    );
+    // Turned a quarter turn: the width moves along world Y, the depth along world X.
+    let turned = json!({"bodies": [
+        side("A Side L", json!([-280.0, -300.0, 0.0]), json!([280.0, -282.0, 720.0])),
+        side("A Side R", json!([-280.0, 282.0, 0.0]), json!([280.0, 300.0, 720.0]))]});
+    let turn = json!([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+    let (left, right) = sides_as_built(
+        &turned,
+        "A",
+        &turn,
+        &json!({"width": 400, "depth": 560, "height": 720, "units": "mm"}),
+    )
+    .unwrap();
+    assert_eq!(
+        left,
+        [-280.0, -200.0, 0.0, 280.0, -182.0, 720.0],
+        "{left:?}"
+    );
+    assert_eq!(
+        right,
+        [-280.0, 182.0, 0.0, 280.0, 200.0, 720.0],
+        "{right:?}"
+    );
+    // A size that is not a number (a line's) leaves the measured boxes: no correction.
+    assert!(sides_as_built(
+        &measure,
+        "A",
+        &square,
+        &json!({"width": "A_width", "depth": 560, "height": 720, "units": "mm"}),
+    )
+    .is_none());
+}
+
+#[test]
+fn a_cabinet_remembers_its_hidden_sides_only_when_the_method_needs_them() {
+    // The hidden sides it was built with are in its metadata, so Apply settings knows what it
+    // built (#305). A cabinet with another joinery remembers none.
+    let remembered = |stored: Value| {
+        let mut called: Vec<(String, Value)> = Vec::new();
+        let mut run = |command: &str, args: Value| {
+            called.push((command.to_string(), args));
+            Ok(match command {
+                "storage.get" => stored.clone(),
+                _ => json!({}),
+            })
+        };
+        execute("cabinet", &json!({"name": "A"}), &mut run).unwrap();
+        let set = (called.iter())
+            .find(|c| c.0 == "component.metadata.set")
+            .unwrap();
+        set.1["values"][edit::KEY]["params"].clone()
+    };
+    // the default joinery: no hidden sides
+    let params = remembered(json!({}));
+    assert!(params.get("_hidden").is_none(), "{params}");
+    // By visibility: the sides it was built with
+    let params = remembered(json!({"document": {"settings": {"joints": "visibility"}}}));
+    assert_eq!(params["_hidden"], json!({"left": false, "right": false}));
+}
+
+#[test]
+fn apply_settings_as_made_does_not_work_the_hidden_sides_out_first() {
+    // As they were made, every cabinet is built again anyway: the hidden sides are not worked
+    // out to decide whether it is (#305), so the neighbour's metadata is not read before the
+    // cabinet is built (it is read after, to make the link again).
+    let mut called: Vec<(String, Value)> = Vec::new();
+    let mut run = |command: &str, args: Value| {
+        called.push((command.to_string(), args));
+        Ok(match command {
+            "document.inspect" => json!({"params": []}),
+            "inspect.measure" => json!({"bodies": [{"name": "A Side L"}]}),
+            "component.list" => json!({"components": [
+                {"id": 0, "occurrences": []},
+                {"id": 1, "name": "A", "occurrences": [{"id": 11, "parent": 0}]},
+                {"id": 2, "name": "B", "occurrences": [{"id": 22, "parent": 0}]}]}),
+            // B is held to A: it stands against A's right side
+            "joint.list" => json!({"joints": [{"name": "B link", "a": 11, "b": 22}]}),
+            "component.metadata" => json!({"metadata": {edit::KEY: {
+                "entry": "cabinet",
+                "params": {"name": "A", "joints": "visibility"}}}}),
+            _ => json!({}),
+        })
+    };
+    let _ = execute(
+        "rebuild",
+        &json!({"with": "made", "selection": ["A Side L"]}),
+        &mut run,
+    );
+    // the rebuild itself reads the neighbour's metadata, to make the link again: what must
+    // not happen is a read before the run starts rebuilding
+    let started = called
+        .iter()
+        .position(|(c, _)| c == "_progress")
+        .expect("the run reported no progress: it failed before it started");
+    let before = called[..started].iter();
+    assert_eq!(
+        before
+            .filter(|(c, a)| c == "component.metadata" && a["component"] == "B")
+            .count(),
+        0,
+        "{called:?}"
+    );
+}
+
+#[test]
+fn edit_works_the_hidden_sides_out_even_when_nothing_changed() {
+    // The neighbour that hid A's right side has gone. An Edit with every field as it is shown
+    // still builds A again: the sides changed, so its right side goes back to pocket screws
+    // (#305, #361).
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 0], "max": [x + 18.0, 280, 720]}});
+    // A's own sides: no board of another cabinet anywhere now
+    let measure = json!({"bodies": [side("A Side L", -300.0), side("A Side R", 282.0)]});
+    let mut called: Vec<String> = Vec::new();
+    let mut run = |command: &str, _: Value| {
+        called.push(command.to_string());
+        Ok(match command {
+            "document.inspect" => json!({"selection": [{"name": "A Side L"}], "params": []}),
+            "inspect.measure" => measure.clone(),
+            "component.metadata" => json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                "params": {"name": "A", "doors": 0, "shelves": 0, "drawers": 0, "width": 600,
+                    "height": 720, "depth": 560, "shelf_pins": false,
+                    "fronts": "overlay", "handles": "none",
+                    "joints": "visibility", "_hidden": {"left": false, "right": true}}}}}),
+            "component.list" => json!({"components": [
+                {"id": 0, "occurrences": []},
+                {"id": 1, "name": "A", "occurrences": [{"id": 2, "parent": 0,
+                    "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]}]}]}),
+            "joint.list" => json!({"joints": []}),
+            _ => json!({}),
+        })
+    };
+    // the dialog as its hook opens it: A's values, nothing changed
+    let dialog = json!({"doors": 0, "shelves": 0, "drawers": 0, "width": 600, "height": 720,
+        "depth": 560, "shelf_pins": false, "fronts": "overlay", "handles": "none"});
+    let reply = execute("edit", &dialog, &mut run).unwrap();
+    assert_eq!(reply["edited"], true, "{reply}");
+    assert_eq!(reply["changed"], json!(["hidden"]), "{reply}");
+}
+
+#[test]
+fn apply_settings_measures_every_cabinets_boards_when_by_visibility_is_in_use() {
+    // The touching rule reads the world's boxes, so the measure covers every cabinet when a
+    // cabinet is built with By visibility: with the settings the stored joinery says (it is
+    // design-wide), as they were made each cabinet's own method does (#305).
+    let measured_with = |stored: Value, with: &str| -> Vec<Value> {
+        let mut asked: Vec<Value> = Vec::new();
+        let mut run = |command: &str, args: Value| {
+            Ok(match command {
+                "storage.get" => stored.clone(),
+                "document.inspect" => json!({"params": []}),
+                "inspect.measure" => match args.get("names_only") {
+                    Some(_) => json!({"bodies": [{"name": "A Side L"}, {"name": "B Side L"}]}),
+                    None => {
+                        // the first measure of the run: the later ones are the rebuild's own
+                        if asked.is_empty() {
+                            asked = args["bodies"].as_array().cloned().unwrap_or_default();
+                        }
+                        json!({"bodies": []})
+                    }
+                },
+                "component.list" => json!({"components": [
+                    {"id": 0, "occurrences": []},
+                    {"id": 1, "name": "A", "occurrences": [{"id": 11, "parent": 0}]},
+                    {"id": 2, "name": "B", "occurrences": [{"id": 22, "parent": 0}]}]}),
+                "joint.list" => json!({"joints": []}),
+                "component.metadata" => json!({"metadata": {edit::KEY: {
+                    "entry": "cabinet",
+                    "params": {"name": "A", "joints": "visibility"}}}}),
+                _ => json!({}),
+            })
+        };
+        let _ = execute(
+            "rebuild",
+            &json!({"with": with, "selection": ["A Side L"]}),
+            &mut run,
+        );
+        asked
+    };
+    // as they were made: A keeps By visibility, so every cabinet's boards are measured
+    assert_eq!(
+        measured_with(json!({}), "made"),
+        vec![json!("A Side L"), json!("B Side L")]
+    );
+    // with the settings: the stored joinery is design-wide, and it is not By visibility, so
+    // only the cabinet built again is measured
+    let stored = json!({"document": {"settings": {"joints": "dowels"}}});
+    assert_eq!(measured_with(stored, "settings"), vec![json!("A Side L")]);
+}

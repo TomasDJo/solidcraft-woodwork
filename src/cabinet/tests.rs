@@ -3211,6 +3211,41 @@ fn a_boards_holes_are_cut_together_at_the_end() {
     assert!(knob.get("body_name").is_none());
 }
 
+#[test]
+fn by_visibility_screws_a_hidden_side_and_pocket_screws_a_shown_one() {
+    // The sides' joints: a side a neighbour hides is screwed through, a side that shows is
+    // pocket screwed, so no screw head shows outside (#305).
+    let p = json!({"name": "K", "joints": "visibility", "_hidden": {"left": false, "right": true}});
+    let (commands, _) = build(&p).unwrap();
+    // the left side shows: a pocket in the bottom's face
+    assert_eq!(
+        named(&commands, "K joint Side L Bottom pocket")["targets"],
+        json!(["K Bottom"])
+    );
+    // the right side is hidden: a screw through it, from outside
+    let clear = named(&commands, "K joint Side R Bottom screws");
+    assert_eq!(clear["targets"], json!(["K Side R"]));
+    assert_eq!(clear["diameter"], "4.5 mm");
+    // both kinds are counted for the cut list
+    let added = |name: &str| {
+        (commands.iter())
+            .find(|c| c.0 == "parameters.add" && c.1["name"] == name)
+            .map(|c| c.1["expression"].as_str().unwrap_or_default().to_string())
+    };
+    assert!(added("K_pocket_screws").is_some());
+    assert!(added("K_screws").is_some());
+    // the sizes the two methods take are made, once
+    assert!(added("K_joint_spacing").is_some());
+    assert!(added("K_joint_edge").is_some());
+    // no `_hidden`: both sides show, so both are pocket screwed
+    let (commands, _) = build(&json!({"name": "K", "joints": "visibility"})).unwrap();
+    named(&commands, "K joint Side L Bottom pocket");
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+}
+
 fn stacked(stack: Value, more: Value) -> Value {
     let mut p = json!({"shelves": 0, "slide_type": "wood", "drawer_stack": stack});
     p.as_object_mut()

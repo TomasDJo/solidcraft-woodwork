@@ -777,3 +777,22 @@ def test_a_deleted_base_does_not_fail_edit(approval):
     box = boxes(results[7])
     assert box["A Side L"][2] == 170 and box["A Side L"][5] == 1070, box["A Side L"]
     assert "A Shelf 1" in box, sorted(box)
+
+
+def test_a_base_keeps_the_hidden_side_of_a_cabinet_beside_its_own(approval):
+    # A stands on a base; C is not on it, 0.5 mm from A's right side. Making the base builds A
+    # again (up it goes, its plinth goes): By visibility must still see C, or the side that was
+    # screwed through comes back pocket screwed (#305, #361).
+    results = designed(approval, {"joints": "visibility"}, [
+        plugin(approval, "cabinet", {"name": "A", "shelves": 0, "plinth": 100, "place": "origin"}),
+        plugin(approval, "cabinet", {"name": "C", "shelves": 0, "plinth": 100, "place": "origin"}),
+        {"command": "occurrence.move", "params": {"occurrence": "C:1", "space": "world",
+                                                  "translate": [600.5, 0, 0], "move_grounded": True}},
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench"}),
+        MEASURE, faces("A Side R")])
+    assert results[4]["result"]["cabinets"] == ["A"], results[4]["result"]
+    radii = sorted({round((f.get("cylinder") or {}).get("radius", 0), 2)
+                    for f in results[6]["faces"] if f.get("cylinder")})
+    # a 4.5 mm hole through it: C's board still covers the side
+    assert radii == [2.25], radii

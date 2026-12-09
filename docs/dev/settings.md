@@ -48,7 +48,8 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default, lengths in its `units`; only keys absent, as
   the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
-  and takes dowels for a stored dado), so `make` remembers them and Edit rebuilds from those,
+  and takes dowels for a stored dado and pocket screws for a stored `visibility`, #305), so
+  `make` remembers them and Edit rebuilds from those,
   not from the settings.
   Over `plugin.run` and the tools they cannot be passed (undeclared, refused on an entry with
   conditions): a script runs the settings' section entries first. The Settings dialog's choices keep `keep` (the
@@ -175,6 +176,15 @@ thickness in another way is classified as a fixed width, not as the auto. Apply 
 treats it as one: a change to the auto is reported and applied, and the parameter is given
 the thickness's expression. Until then the parameter keeps its own expression, and it follows
 the thickness as that expression says.
+With By visibility (#305) the sides a neighbour hides are worked out again (`lib.rs` `hidden`)
+before the cabinet is built, and a cabinet whose hidden sides changed is built again and
+reports `hidden` in what changed, though no setting did. An Edit that changes no field works
+them out too, and builds the cabinet again when they moved. The touching rule reads the world's
+boxes, so the measure then covers every cabinet, not only the ones built again: with the
+settings the joinery is design-wide, so the stored setting says whether it is in use; as they
+were made, each cabinet's own method does. A Base builds the cabinets on it again too, and its
+measure covers every cabinet when one of them is By visibility: a cabinet standing beside one
+and on no base still hides its side.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):
 material, thickness, reveal, joinery and its sizes, hardware models, hinge angle, slide type,
 slide position, fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a

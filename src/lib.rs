@@ -319,35 +319,63 @@ fn apply(
     // (A:1/A Door:1/HW hinge:2)`, which measures do not show: the first name on its path).
     let bodies = match all {
         // every cabinet: its Side L
-        true => (names_only["bodies"].as_array().into_iter().flatten())
-            .filter_map(|b| b["name"].as_str().filter(|n| n.ends_with(" Side L")))
-            .map(String::from)
+        true => select::cabinet_names(&names_only)
+            .map(|c| format!("{c} Side L"))
             .collect(),
         false => select::picked(params, &design),
     };
     // as the dialog hook says it (`select::applies_to`)
-    let cabinets: Vec<String> = (names_only["bodies"].as_array().into_iter().flatten())
-        .filter_map(|b| b["name"].as_str()?.strip_suffix(" Side L"))
+    let cabinets: Vec<String> = select::cabinet_names(&names_only)
         .map(kit::prefix)
         .collect();
     let (names, skipped) = select::cabinets_of(&cabinets, &bodies, false);
     let mut skipped: Vec<Value> = (skipped.into_iter())
         .map(|body| json!({"picked": body, "why": "not part of a cabinet"}))
         .collect();
+    // Each cabinet's own metadata, read once: what it will be built with says whether the
+    // measure has to cover every cabinet (#305).
+    let mut abouts: Vec<(String, Value)> = Vec::new();
+    for name in &names {
+        abouts.push((
+            name.clone(),
+            run("component.metadata", json!({"component": name}))?,
+        ));
+    }
+    // By visibility needs every cabinet's boards measured, to see what stands against a side
+    // (#305). With the settings the joinery is design-wide, so the stored setting says which
+    // it is; as they were made, each cabinet keeps its own.
+    let visibility = match settings {
+        true => {
+            stored["document"]["settings"]["joints"] == "visibility"
+                && abouts
+                    .iter()
+                    .any(|(_, about)| about["metadata"][edit::KEY]["entry"] == "cabinet")
+        }
+        false => abouts
+            .iter()
+            .any(|(_, about)| about["metadata"][edit::KEY]["params"]["joints"] == "visibility"),
+    };
+    let every: Vec<String> = select::cabinet_names(&names_only)
+        .map(String::from)
+        .collect();
+    let wanted: &[String] = match visibility {
+        true => &every,
+        false => &names,
+    };
     // Measured only what is built again: its boards' materials, and its panels.
-    let measure = measured(names_only, &names, run)?;
+    let measure = measured(names_only, wanted, run)?;
     let mut todo = Vec::new();
     // The bases these cabinets stand on: each made again at the end (#198), so its frame
     // follows a cabinet that changed size, whether or not the settings change the cabinet.
     let tree = run("component.list", json!({}))?;
+    let joints = run("joint.list", json!({}))?;
     let mut rebased: Vec<String> = Vec::new();
     // the worktops whose torsion box (#380) is among them: each made again at the end
     let mut retopped: Vec<String> = Vec::new();
     let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
         .filter_map(|c| c["name"].as_str())
         .collect();
-    for name in names {
-        let about = run("component.metadata", json!({"component": name}))?;
+    for (name, about) in abouts {
         // on a base (#281): Apply settings gives it no plinth
         let on_base = reached_base(&about, &tree, run);
         if let Some(base) = on_base.clone().filter(|b| !rebased.contains(b)) {
@@ -389,13 +417,41 @@ fn apply(
         let left = on_base.is_none() && base::fitted(&mut base, 0.0, false);
         match settings {
             false => todo.push((name, about, entry, base, vec![])),
-            true => match settings::apply(&entry, &base, stored, on_base.is_some()) {
-                Some((params, changed)) => todo.push((name, about, entry, params, changed)),
-                // along a line: built again all the same, to read the line again
-                None if along(&base) => todo.push((name, about, entry, base, vec!["line".into()])),
-                None if left => todo.push((name, about, entry, base, vec!["height".into()])),
-                None => skipped.push(json!({"cabinet": name, "why": "already has these settings"})),
-            },
+            true => {
+                let applied = settings::apply(&entry, &base, stored, on_base.is_some());
+                // By visibility: the sides a neighbour hides are worked out again, and the
+                // cabinet is built again when that changed, though no setting did (#305).
+                let method = match &applied {
+                    Some((params, _)) => params["joints"].clone(),
+                    None => base["joints"].clone(),
+                };
+                let sides = match method == "visibility" {
+                    true => hidden(&name, &about, &tree, &joints, &measure, None, run)?,
+                    false => Value::Null,
+                };
+                let moved = method == "visibility"
+                    && !(edit::same(&sides["left"], &base["_hidden"]["left"])
+                        && edit::same(&sides["right"], &base["_hidden"]["right"]));
+                match applied {
+                    Some((params, changed)) => {
+                        let changed = match moved {
+                            true => [changed, vec!["hidden".to_string()]].concat(),
+                            false => changed,
+                        };
+                        todo.push((name, about, entry, params, changed));
+                    }
+                    // the sides a neighbour hides changed: built again all the same
+                    None if moved => todo.push((name, about, entry, base, vec!["hidden".into()])),
+                    // along a line: built again all the same, to read the line again
+                    None if along(&base) => {
+                        todo.push((name, about, entry, base, vec!["line".into()]))
+                    }
+                    None if left => todo.push((name, about, entry, base, vec!["height".into()])),
+                    None => {
+                        skipped.push(json!({"cabinet": name, "why": "already has these settings"}))
+                    }
+                }
+            }
         }
     }
     // one along an edge or face of another body (another cabinet's) goes after the rest, so it
@@ -496,6 +552,81 @@ fn apply(
         json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
         "extras_dropped": extras_dropped, "message": message}),
     )
+}
+
+/// The box of a body: x0, y0, z0, x1, y1, z1.
+fn bounds(body: &Value) -> Option<[f64; 6]> {
+    let min = body["bbox"]["min"].as_array()?;
+    let max = body["bbox"]["max"].as_array()?;
+    Some([
+        min.first()?.as_f64()?,
+        min.get(1)?.as_f64()?,
+        min.get(2)?.as_f64()?,
+        max.first()?.as_f64()?,
+        max.get(1)?.as_f64()?,
+        max.get(2)?.as_f64()?,
+    ])
+}
+
+/// The boxes of the cabinet `name`'s two sides as it is about to be built with `params`, from
+/// the `measure` it was last measured at and the occurrence's `placed` matrix (#361): a side is
+/// a full-depth, full-height board of the thickness it has, its outer face at half the cabinet's
+/// width, and the cabinet is centred on its component's origin and stands on Z = 0. A dimension
+/// that did not change keeps its box, so the result is the measured one when nothing changed.
+/// None when a size is not a number (a line's, say) or the occurrence is turned off the axes.
+fn sides_as_built(
+    measure: &Value,
+    name: &str,
+    placed: &Value,
+    params: &Value,
+) -> Option<([f64; 6], [f64; 6])> {
+    let side = |which: &str| -> Option<[f64; 6]> {
+        let wanted = format!("{name} {which}");
+        let body = (measure["bodies"].as_array()?.iter()).find(|b| b["name"] == wanted.as_str())?;
+        bounds(body)
+    };
+    let (mut left, mut right) = (side("Side L")?, side("Side R")?);
+    // The cabinet's own axes in the world: its occurrence is a square turn, so each is one world
+    // axis, with a sign.
+    let axis = |k: usize| -> Option<(usize, f64)> {
+        let v = [0, 1, 2].map(|r| placed[r][k].as_f64().unwrap_or(0.0));
+        let i = (0..3).max_by(|a, b| v[*a].abs().total_cmp(&v[*b].abs()))?;
+        (v[i].abs() > 0.999).then_some((i, v[i].signum()))
+    };
+    let (kx, sx) = axis(0)?;
+    let (jy, _) = axis(1)?;
+    let (iz, sz) = axis(2)?;
+    let scale = match params["units"] == "in" {
+        true => 25.4,
+        false => 1.0,
+    };
+    let size = |key: &str| params[key].as_f64().map(|v| v * scale).filter(|v| *v > 0.0);
+    // The sizes now, from the sides: the width is the distance between their outer faces, the
+    // depth and the height the side's own extents.
+    let outer = |b: [f64; 6], mine: f64| match mine * sx > 0.0 {
+        true => b[kx + 3],
+        false => b[kx],
+    };
+    let width = (outer(right, 1.0) - outer(left, -1.0)) * sx;
+    let depth = right[jy + 3] - right[jy];
+    let height = right[iz + 3] - right[iz];
+    let (w, d, h) = (size("width")?, size("depth")?, size("height")?);
+    for (b, mine) in [(&mut left, -1.0), (&mut right, 1.0)] {
+        // the width: the side's whole box moves in or out with the outer face
+        let shift = mine * (w - width) / 2.0 * sx;
+        b[kx] += shift;
+        b[kx + 3] += shift;
+        // the depth: the side grows about the cabinet's middle
+        b[jy] -= (d - depth) / 2.0;
+        b[jy + 3] += (d - depth) / 2.0;
+        // the height: the top moves, the foot stands
+        let top = match sz > 0.0 {
+            true => iz + 3,
+            false => iz,
+        };
+        b[top] += (h - height) * sz;
+    }
+    Some((left, right))
 }
 
 /// Where `rebuild` replays a remembered extra: an end panel or filler is made in the cabinet's
@@ -658,6 +789,13 @@ fn rebuild(
     let (base, rebase) = on_base_or_line(base, follow_line, read);
     // (a line that could not be read is kept: the reply says why, the base still holds it)
     let found = found.filter(|f| base.is_none() || f.is_err());
+    // The sides a neighbour hides, worked out again as they are now (#305), and as they will be
+    // built: a cabinet resized in this run moves its own outer faces, and the boards it stands
+    // against are read as they are (#361).
+    if params["joints"] == "visibility" {
+        let built = sides_as_built(measure, &name, &matrix, &params);
+        params["_hidden"] = hidden(&name, about, &tree, &joints, measure, built, run)?;
+    }
     let params = &params;
     run("component.activate", json!({"component": parent}))?;
     let gone = run("component.delete", json!({"component": name}))?;
@@ -1011,6 +1149,139 @@ fn noted(other: &select::Cabinet, place: &str, name: &str, run: Run) -> Result<b
         )?;
     }
     Ok(true)
+}
+
+/// Which of a box cabinet's sides are hidden (#305): a cabinet against them, an end panel over
+/// them (while its board is there), or a board of another cabinet standing against them.
+/// `{"left": bool, "right": bool}`.
+/// `about` is the cabinet's `component.metadata`, `tree` and `joints` the app's replies, and
+/// `measure` `inspect.measure`'s, with the boxes of the cabinets' boards.
+fn hidden(
+    name: &str,
+    about: &Value,
+    tree: &Value,
+    joints: &Value,
+    measure: &Value,
+    built: Option<([f64; 6], [f64; 6])>,
+    run: Run,
+) -> Result<Value, String> {
+    // The left and the right.
+    let mut sides = [false, false];
+    // Linked: the cabinet it was placed against, and the cabinets placed against it.
+    let held = edit::links(tree, joints, name).iter().any(|l| l.1);
+    let place = about["metadata"][edit::KEY]["link"]["place"].as_str();
+    match place.filter(|_| held) {
+        Some("right") => sides[0] = true,
+        Some("left") => sides[1] = true,
+        _ => {}
+    }
+    for other in edit::hanging(tree, joints, name) {
+        let other = run("component.metadata", json!({"component": other}))?;
+        match other["metadata"][edit::KEY]["link"]["place"].as_str() {
+            Some("right") => sides[1] = true,
+            Some("left") => sides[0] = true,
+            _ => {}
+        }
+    }
+    // An end panel over the side: a filler does not cover it, and a panel whose board is gone
+    // does not either (the board is still one of the cabinet's parts).
+    let parts = select::parts(measure, name);
+    let panels = about["metadata"][edit::KEY]["panels"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for p in panels {
+        if p["kind"] != "end" {
+            continue;
+        }
+        if !parts.contains(&panel::body(name, &p)) {
+            continue;
+        }
+        match p["side"].as_str() {
+            Some("left") => sides[0] = true,
+            Some("right") => sides[1] = true,
+            _ => {}
+        }
+    }
+    // A board of another cabinet standing against the side.
+    let (left, right) = touching(measure, name, built);
+    sides[0] = sides[0] || left;
+    sides[1] = sides[1] || right;
+    Ok(json!({"left": sides[0], "right": sides[1]}))
+}
+
+/// The sides of the cabinet `name` a board of another cabinet stands against (#305): a board
+/// within 1 mm of the side's outer face that covers more than half of its area. The boxes are
+/// the world's, and a cabinet is often turned a quarter turn: a board's thinnest way is its
+/// thickness whichever way it is turned, and a board counts only when its own thinnest way is
+/// along the same axis as the side's. A cabinet turned off the axes measures every board fat,
+/// so none of its boards counts (a limit, see `docs/dev/known-limits.md`).
+/// `sides` are the two sides' boxes when the cabinet is about to be built with other sizes than
+/// the measure has (#361); absent, its measured sides are used.
+fn touching(measure: &Value, name: &str, sides: Option<([f64; 6], [f64; 6])>) -> (bool, bool) {
+    // The axis a box is thinnest along, and its three extents: a board's thickness, whichever
+    // way the cabinet it is in is turned.
+    let thin = |b: [f64; 6]| -> (usize, [f64; 3]) {
+        let extents = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
+        let k = (0..3)
+            .min_by(|a, c| extents[*a].total_cmp(&extents[*c]))
+            .unwrap_or(0);
+        (k, extents)
+    };
+    let bodies: Vec<(String, [f64; 6])> = (measure["bodies"].as_array().into_iter().flatten())
+        .filter_map(|body| Some((body["name"].as_str()?.to_string(), bounds(body)?)))
+        .collect();
+    let side = |which: &str| {
+        let wanted = format!("{name} {which}");
+        bodies.iter().find(|(n, _)| *n == wanted).map(|(_, b)| *b)
+    };
+    let (left, right) = match sides {
+        Some(sides) => sides,
+        None => match (side("Side L"), side("Side R")) {
+            (Some(left), Some(right)) => (left, right),
+            _ => return (false, false),
+        },
+    };
+    /// No thicker than the thickest board the plugin cuts, so a board square to the face.
+    const THICK: f64 = 50.0;
+    // Whether a board of another cabinet covers one of the side's outer faces, whichever way
+    // the cabinet is turned: the board is as thin along the side's own thin axis, within 1 mm
+    // of one of the side's faces and outside it, and over more than half of the face.
+    let covers = |side: [f64; 6]| -> bool {
+        let (k, e) = thin(side);
+        // a cabinet turned off the axes measures its side fat: no board is square to that face
+        if e[k] > THICK {
+            return false;
+        }
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let area = e[i] * e[j];
+        if area <= 0.0 {
+            return false;
+        }
+        bodies.iter().any(|(n, b)| {
+            // a board of another cabinet, not ours and not the user's own. A cabinet is what
+            // `select::owner` says: the longest name that owns a ` Side L` body.
+            match select::owner(measure, n) {
+                Some(owner) if owner != name => {}
+                _ => return false,
+            }
+            let (m, f) = thin(*b);
+            // square to the face: as thin along the same axis, and thin
+            if m != k || f[m] > THICK {
+                return false;
+            }
+            // within 1 mm of one of the side's faces, and outside it
+            let gap = [b[k] - side[k + 3], side[k] - b[k + 3]];
+            if !gap.iter().any(|g| (0.0..=1.0).contains(g)) {
+                return false;
+            }
+            // it covers more than half of the face
+            let over = ((side[i + 3].min(b[i + 3]) - side[i].max(b[i])).max(0.0))
+                * ((side[j + 3].min(b[j + 3]) - side[j].max(b[j])).max(0.0));
+            over > area / 2.0
+        })
+    };
+    (covers(left), covers(right))
 }
 
 /// A cut at world coordinates (#198): its feature's name, the board it goes into, its box in the
@@ -1812,6 +2083,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             if entry == "cabinet" {
                 cabinet::from_drawers(&mut params)?;
+                // By visibility: the side the cabinet is placed against is hidden by that
+                // neighbour; the other side shows. A panel on that side puts the cabinet
+                // beyond it, not against it. Only written when the method needs it (#305).
+                if params["joints"] == "visibility" {
+                    params["_hidden"] = json!({
+                        "left": place == "right" && !beyond,
+                        "right": place == "left" && !beyond,
+                    });
+                }
             }
             let (mut summary, made) = make(entry, &params, &design, run)?;
             let mut held = false;
@@ -1873,6 +2153,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let about = run("component.metadata", json!({"component": name}))?;
             let ours = &about["metadata"][edit::KEY];
             let entry = ours["entry"].as_str().unwrap_or_default();
+            // By visibility needs every cabinet's boards measured, to see what stands against a
+            // side (#305).
+            let measure = match ours["params"]["joints"] == "visibility" {
+                true => {
+                    let names = body_names(run)?;
+                    let every: Vec<String> =
+                        select::cabinet_names(&names).map(String::from).collect();
+                    measured(names, &every, run)?
+                }
+                false => measure,
+            };
             // A cabinet made before Edit's file: the dialog could not show its values, so a
             // field still at the dialog's default is taken as unchanged (`edit::unshown`), and
             // the file is written now, for the next time.
@@ -1924,7 +2215,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The dialog shows the cabinet as it is: left as shown, nothing to build.
             let (_, base) = edit::merge(ours, &json!({}), &design)?;
             let before = base.clone();
-            let changed = edit::changed(&params, &base);
+            let mut changed = edit::changed(&params, &base);
+            // By visibility: the sides are worked out again too, or a neighbour or an end panel
+            // that came or went is not seen and Edit keeps the wrong joints (#305).
+            if changed.is_empty() && base["joints"] == "visibility" {
+                let tree = run("component.list", json!({}))?;
+                let joints = run("joint.list", json!({}))?;
+                let sides = hidden(&name, &about, &tree, &joints, &measure, None, run)?;
+                let same_sides = edit::same(&sides["left"], &base["_hidden"]["left"])
+                    && edit::same(&sides["right"], &base["_hidden"]["right"]);
+                if !same_sides {
+                    changed = vec!["hidden".to_string()];
+                }
+            }
             if changed.is_empty() {
                 let message = format!("{name}: nothing changed");
                 return Ok(json!({"name": name, "edited": false, "message": message}));
@@ -2188,9 +2491,31 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     cabinets = kept.iter().cloned().chain(new).collect();
                 }
             }
-            let measure = measured(names, &cabinets, run)?;
-            // a cabinet deleted since the base remembered it is left out
-            cabinets.retain(|c| select::named(&measure, c).is_ok());
+            // a cabinet deleted since the base remembered it is left out first, so its metadata
+            // is not read
+            cabinets.retain(|c| {
+                let parts = select::parts(&names, c);
+                let has = |side: &str| parts.iter().any(|b| b == &format!("{c} {side}"));
+                has("Side L") && has("Side R")
+            });
+            // By visibility reads every cabinet's boards (#305): a cabinet standing against one
+            // of these may be on no base, and it still hides the side.
+            let abouts: Vec<(String, Value)> = (cabinets.iter())
+                .map(|c| {
+                    Ok((
+                        c.clone(),
+                        run("component.metadata", json!({"component": c}))?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let visibility = abouts
+                .iter()
+                .any(|(_, about)| about["metadata"][edit::KEY]["params"]["joints"] == "visibility");
+            let every: Vec<String> = select::cabinet_names(&names).map(String::from).collect();
+            let measure = match visibility {
+                true => measured(names, &every, run)?,
+                false => measured(names, &cabinets, run)?,
+            };
             // On the frame, not on a plinth (#281): a cabinet made with one (board, notch, legs
             // or casters) is built again with Plinth No first, as Edit would, so its bottom
             // rests on the frame and gets the screws. Remembered, so Apply settings keeps it so.

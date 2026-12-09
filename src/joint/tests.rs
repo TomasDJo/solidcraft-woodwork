@@ -841,6 +841,23 @@ fn a_corner_cabinet_is_finger_jointed_where_its_corners_are_open() {
 }
 
 #[test]
+fn by_visibility_is_for_the_sides_only() {
+    // The boards inside have no side to hide: a script cannot give them By visibility (#305).
+    let error = crate::cabinet::build(&json!({"joints_inner": "visibility"})).unwrap_err();
+    assert!(error.contains("By visibility is for the sides"), "{error}");
+    // and a corner cabinet takes pocket screws for it, which `settings::design` gives it
+    let error = crate::corner::build(&json!({"joints": "visibility"})).unwrap_err();
+    assert!(
+        error.contains("By visibility is for box cabinets"),
+        "{error}"
+    );
+    // boards of 40 mm or more are too thick for the screws it uses
+    let error =
+        crate::cabinet::build(&json!({"joints": "visibility", "thickness": 40})).unwrap_err();
+    assert!(error.contains("50 mm screws"), "{error}");
+}
+
+#[test]
 fn a_long_count_counts_alike_rows_once() {
     // under the app's 4096 characters: each row, as before
     assert_eq!(summed(&["a", "b", "a"]), "a + b + a");
