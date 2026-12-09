@@ -789,7 +789,7 @@ fn the_drawers_function_refuses_what_it_cannot_do() {
     );
     assert_eq!(
         refused(drawer("top", 0, 100.0, "drawer")),
-        "Kind must be box or sled"
+        "Kind must be box, sled or hung"
     );
     // too tall and too low are the build's: the new or changed drawer named
     let (_, p) = merge(&made[KEY], &drawer("top", 0, 300.0, "box"), &json!({})).unwrap();

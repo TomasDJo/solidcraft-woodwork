@@ -183,17 +183,21 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     for d in stack.into_iter().flatten() {
         check(
-            d["front"].as_f64().is_some() && matches!(d["kind"].as_str(), Some("box" | "sled")),
+            d["front"].as_f64().is_some()
+                && matches!(d["kind"].as_str(), Some("box" | "sled" | "hung")),
             "drawer_stack: each drawer needs a front height and a kind, box or sled",
         )?;
     }
     let mut fronts: Vec<f64> = (stack.into_iter().flatten())
         .filter_map(|d| d["front"].as_f64())
         .collect();
-    let sleds = stack.is_some_and(|s| s.iter().any(|d| d["kind"] == "sled"));
-    let mut sled: Vec<bool> = (stack.into_iter().flatten())
-        .map(|d| d["kind"] == "sled")
+    // a sled, or one with its front below its bottom (`hung`, #411)
+    let is_sled = |d: &Value| d["kind"] == "sled" || d["kind"] == "hung";
+    let sleds = stack.is_some_and(|s| s.iter().any(is_sled));
+    let hung: Vec<bool> = (stack.into_iter().flatten())
+        .map(|d| d["kind"] == "hung")
         .collect();
+    let mut sled: Vec<bool> = (stack.into_iter().flatten()).map(is_sled).collect();
     // the box drawers' lowest front, which every check of a front's height takes (a sled's
     // own least is below, `least_of`)
     let box_low = |fronts: &[f64], sled: &[bool]| {
@@ -510,11 +514,16 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         t + BOX_CLEAR
     };
     let strip_h = size("strip_height", 18.0)?;
-    let sled_least = |lowest: bool| {
+    // One with its front below its bottom (#411) has the bottom at the front's top, 5 mm under
+    // it: off the grid on dado runners just the bottom and the lips; on strips the strip and the
+    // bottom over the lift; on the grid as a sled's (its tongue in its slot's top groove).
+    let sled_least = |lowest: bool, hung: bool| {
         let lip = 5.0;
         let least = match (grid, kind_of == "strips") {
             (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
+            (_, true) if hung => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom + lip,
             (_, true) => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom,
+            _ if hung => sled_bottom + 2.0 * lip,
             _ => match lowest && !inset {
                 true => (t + 1.0 - g).max(lip) + sled_bottom + lip,
                 false => sled_bottom + 2.0 * lip,
@@ -527,7 +536,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let least_of = |sled: &[bool]| -> Vec<f64> {
         (sled.iter().enumerate())
-            .map(|(i, s)| if *s { sled_least(i == 0) } else { floor })
+            .map(|(i, s)| match s {
+                true => sled_least(i == 0, hung.get(i) == Some(&true)),
+                false => floor,
+            })
             .collect()
     };
     check(
@@ -1040,7 +1052,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         stack,
         sled_bottom,
         least: floor,
-        least_sled: sled_least(false),
+        least_sled: sled_least(false, false),
         fitted,
         full,
         topup,
@@ -1134,7 +1146,7 @@ impl Input<'_> {
         let top = |i: usize| if i + 1 == n { self.topup } else { 0.0 };
         if let Some(stack) = self.stack {
             return (stack.iter().take(n).enumerate())
-                .map(|(i, d)| (self.fitted[i] + top(i), d["kind"] == "sled"))
+                .map(|(i, d)| (self.fitted[i] + top(i), d["kind"] != "box"))
                 .collect();
         }
         // on the runners' grid (#259): each its pitches less the reveal

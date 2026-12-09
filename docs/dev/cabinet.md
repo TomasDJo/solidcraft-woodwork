@@ -90,7 +90,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   bottom stands 5 mm over the front's lower edge, the lowest over an overlay cabinet's bottom
   panel; a sled's least front, `input`'s `sled_least`, is its bottom and 5 mm under and over it,
   on the grid its tongue in its slot's groove in whole pitches, one at least; `fit` and
-  `edit::stack` take each drawer's own least): `Joinery::dado`, the same cut as a
+  `edit::stack` take each drawer's own least; kind `hung`, Sled front below, #411: the
+  bottom's top 5 mm under the front's top, `{front_top} - 5 mm - sled_bottom`, on the grid its
+  tongue in the slot's top groove, `z + (k - 1)*pitch`, its strips under it on strip runners, its
+  least `sled_least(_, true)`; a sled everywhere else, `Input::fronts`' flag too): `Joinery::dado`, the same cut as a
   `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
   T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
   dado. **Runner pitch** (`runner_pitch`, #259, built on #383's

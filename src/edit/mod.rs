@@ -762,8 +762,8 @@ fn stack(
         "remove" => drop(stack.remove(at)),
         "change" | "above" | "below" | "top" => {
             let kind = match op["kind"].as_str().unwrap_or("box") {
-                k @ ("box" | "sled") => k,
-                _ => return Err("Kind must be box or sled".into()),
+                k @ ("box" | "sled" | "hung") => k,
+                _ => return Err("Kind must be box, sled or hung".into()),
             };
             let mut front = op["front"].as_f64().unwrap_or(0.0) * scale;
             kit::check(front > 0.0, "Front height: give the drawer's front height")?;
@@ -772,7 +772,7 @@ fn stack(
             // a box needs, and the run says so: the drawer snaps, it is not refused.
             if pitch > 0.0 {
                 let least = match kind {
-                    "sled" => now.least_sled,
+                    "sled" | "hung" => now.least_sled,
                     _ => now.least,
                 };
                 let least = ((least + reveal) / pitch).round();

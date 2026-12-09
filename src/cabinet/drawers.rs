@@ -722,7 +722,20 @@ pub fn build(cabinet: &Cabinet) {
             // Off the grid on dado runners a sled's bottom stands 5 mm over its front's lower
             // edge, its own groove round its tongue, so a low front holds it (`input`'s
             // `sled_least`); the lowest one over an overlay cabinet's bottom panel.
+            // With its front below it (#411) the bottom stands as high as the slot allows: 5 mm
+            // under the front's top, or on the grid its tongue in the slot's top groove.
+            let hung = remembered
+                .and_then(|s| s.get(i))
+                .is_some_and(|d| d["kind"] == "hung");
+            let pitches =
+                (cabinet.input.fronts()[i].0 + reveal) / cabinet.input.runner_pitch.max(1.0);
             let sz = match (grid, &sb, &strip) {
+                (true, Some(sb), _) if hung => format!(
+                    "{z} + {}*{} - ({sb} - {bb})",
+                    (pitches + 1e-4).floor().max(1.0) - 1.0,
+                    epitch.as_deref().unwrap_or("0 mm")
+                ),
+                (false, Some(sb), _) if hung => format!("{front_top} - 5 mm - {sb}"),
                 (true, Some(sb), _) => format!("{z} - ({sb} - {bb})"),
                 (false, Some(_), None) if i == 0 && !inset => {
                     format!("max({edge} + 5 mm, {} + {et} + 1 mm)", cabinet.epl)
@@ -800,7 +813,9 @@ pub fn build(cabinet: &Cabinet) {
                 ];
                 for (side, sx) in sides {
                     let part = format!("{side} strip {}", i + 1);
-                    let sz = format!("{z} - {sh}");
+                    // under the bottom: a sled's raised one (#411) or the box's
+                    let base = if sled { &sz } else { &z };
+                    let sz = format!("{base} - {sh}");
                     panel(&part, [&sx, &stop, &sz], [st, &deep, sh]);
                 }
                 continue;
