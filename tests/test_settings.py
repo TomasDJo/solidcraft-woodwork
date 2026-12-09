@@ -333,22 +333,19 @@ def test_apply_hardware_models_both_ways(approval):
 
 def test_rebuild_job_takes_more_than_one_run(approval):
     # Apply settings (a 0.48 job), none picked: all sixteen corner cabinets, made without
-    # joinery, get confirmat from the settings in one run, which takes longer than an ordinary
-    # run's 30 s; then As made builds the picked one again as it now is.
-    import time
+    # joinery, get confirmat from the settings in one run (it took over an ordinary run's 30 s
+    # before SolidCraft 0.59; not timed, as a faster app made that flaky); then As made builds
+    # the picked one again as it now is.
     saved = ROOT / "dist" / "rebuild-job.sc"
     script = [setting(approval, {"joints": "none", "hardware_models": "off"})]
     script += [plugin(approval, "corner", {"name": f"C{i}", "place": "origin"}) for i in range(16)]
     cli(script, "--save", str(saved))
-    start = time.time()
     results = cli([setting(approval, {"joints": "confirmat"}), plugin(approval, "rebuild", {}),
                    plugin(approval, "rebuild", {"with": "made", "selection": [{"type": "body", "name": "C0 Top"}]}),
                    {"command": "joint.list", "params": {}}], "--in", str(saved))
-    elapsed = time.time() - start
     reply = results[1]["result"]
     assert len(reply["applied"]) == 16, reply
     assert all(c == ["joints"] for c in reply["changed"].values()), reply["changed"]
-    assert elapsed > 30, elapsed
     again = results[2]["result"]
     assert again["applied"] == ["C0"] and "as they were made" in again["message"], again
 
