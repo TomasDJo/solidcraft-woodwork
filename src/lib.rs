@@ -2218,6 +2218,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     }
                 }
             }
+            // A cabinet made by a newer Woodwork is refused before any of them is built again
+            // (#298): the refusal is known from its metadata, so a run that stopped after the
+            // first cabinets would leave the design part-changed for nothing.
+            for cabinet in &cabinets {
+                let about = run("component.metadata", json!({"component": cabinet}))?;
+                let ours = &about["metadata"][edit::KEY];
+                if ours["entry"]
+                    .as_str()
+                    .is_some_and(|e| matches!(e, "cabinet" | "corner"))
+                {
+                    edit::refuse_newer(ours)?;
+                }
+            }
             let mut dropped = false;
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
@@ -2697,6 +2710,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             let imperial = matches!(design["units"].as_str(), Some("in" | "ft"));
             let measure = run("inspect.measure", json!({}))?;
+            // The boards are Woodwork's own: a body the user added (a stand-in for a table saw)
+            // is none of ours and is not listed (#334). A cabinet's parts are ours by their
+            // names, a worktop's pieces and a base's boards by the files we wrote for them, and
+            // a body whose name starts with `Worktop` by its name (#340).
+            let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let ours = json!({"bodies": cutlist::our_bodies(&measure, &files)});
+            // The bodies the cut list leaves out are named, so that nothing disappears
+            // without notice (#340): a body the user added is not one of ours.
+            let left_out = cutlist::left_out(&measure, &files);
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
             let mut local = std::collections::BTreeMap::new();
@@ -2706,7 +2730,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A 5 mm mesh: only a board's outer corners are read, exact at any tolerance on flat
             // faces, and a top drilled with hundreds of holes stays under the app's 16384
             // triangles for a plugin (#392).
-            for body in cutlist::turned(&measure) {
+            for body in cutlist::turned(&ours) {
                 let mesh = run("model.mesh", json!({"body": body, "tolerance": 5.0}))?;
                 if let Some(corner) =
                     cutlist::open_corner(&mesh).filter(|_| l_boards.contains(&body))
@@ -2744,10 +2768,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));
             params["_corners"] = Value::Object(corners);
+            // the bodies the list leaves out, for the reply to name (#340)
+            params["_left_out"] = json!(left_out);
             let params = &params;
-            let mut list = cutlist::cutlist(&measure, &local, imperial, params)?;
-            list["hardware"] = cutlist::hardware(&measure, &local, &design);
+            let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
+            list["hardware"] = cutlist::hardware(&ours, &local, &design);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
+            // Every body counts here, ours or not (#334): the front beside a cabinet is often the
+            // user's own panel, and that is what the door swings into.
             let clashes = cutlist::clashes(&measure, &design);
             if let Some(text) = list["csv"].as_str() {
                 list["csv"] = json!(format!("{text}{}", cutlist::clash_csv(&clashes)));
@@ -2768,7 +2796,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
                 let drilled = |name: &str| {
-                    let all = measure["bodies"].as_array().into_iter().flatten();
+                    let all = ours["bodies"].as_array().into_iter().flatten();
                     all.into_iter().any(|b| {
                         b["name"] == name && b["face_types"]["cylinder"].as_u64() > Some(0)
                     })
@@ -2952,8 +2980,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         // is empty (not the design's selection, which a script may have left), built again with
         // the settings or as each was made, with progress per cabinet and no 30 s limit.
         "rebuild" => {
+            // The host checks this entry, as it has a dialog hook: a call that leaves the
+            // selection out is refused there ("Woodwork: is required"), as the hook cannot
+            // fill it in. The check here is a second line of defence: such a call must not
+            // be read as every cabinet (#335). Only an explicit `[]` means every cabinet.
+            let picked = params["selection"].as_array().ok_or(
+                "Pick a part of each cabinet to apply the settings to, or send [] for every cabinet",
+            )?;
             let stored = run("storage.get", json!({}))?;
-            let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
+            let all = picked.is_empty();
             apply(params, &stored, all, params["with"] != "made", run)
         }
         _ => Err(format!("unknown entry `{entry}`")),
@@ -3133,7 +3168,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                         sizes.insert(key.to_string(), json!((mm / scale * 1e4).round() / 1e4));
                     }
                 }
-                let mut reply = edit::fields(entry, shown, &sizes);
+                let mut reply = edit::fields(entry, shown, &sizes, edit::spec(&ours));
                 // A change the build would refuse, said on its field (as for a new cabinet);
                 // only when the cabinet as it is passes, so a field the change does not touch is
                 // never blamed.
@@ -3141,7 +3176,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 now.extend(sizes);
                 now.insert("name".into(), json!(f));
                 now.insert("units".into(), ours["units"].clone());
-                let remembered = json!({"entry": entry, "params": now});
+                let remembered = json!({"entry": entry, "spec": edit::spec(&ours), "params": now});
                 let checked = |changes: &Value| {
                     let (entry, p) = edit::merge(&remembered, changes, &json!({}))?;
                     match entry.as_str() {

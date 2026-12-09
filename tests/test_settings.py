@@ -163,6 +163,16 @@ def test_apply_settings_to_picked(approval):
     assert "applied" not in results[10]["result"] and boxes(results[11])["B Side L"] == before["B Side L"], results[10]
 
 
+def test_apply_settings_refuses_a_script_without_a_selection(approval):
+    # #335: a script's call that leaves the selection out must not rebuild every cabinet: the
+    # app refuses it (its message names no field) and the plugin refuses it too, with a message
+    # that says what to do. A is in the design, so without a refusal the call would rebuild it
+    # and the script would not fail.
+    error = refused([plugin(approval, "cabinet", {"name": "A"}),
+                     without(plugin(approval, "rebuild", {}), "selection")])
+    assert "is required" in error or "send [] for every cabinet" in error, error
+
+
 def test_apply_settings_keeps_what_is_per_cabinet(approval):
     # W, a wall cabinet on a French cleat without a plinth, and B, a base cabinet with one whose
     # door handles were set to pulls by Edit (handles come from Woodwork settings; Edit chooses
@@ -183,6 +193,47 @@ def test_apply_settings_keeps_what_is_per_cabinet(approval):
     box = boxes(results[6])
     assert box["W Bottom"][2] == 0 and "W Cleat" in box and "W Wall cleat" in box, box["W Bottom"]
     assert box["B Bottom"][2] == 120, box["B Bottom"]
+
+
+def test_apply_settings_to_a_cabinet_of_0_5_0(approval):
+    # A and B, cabinets of 0.5.0: one `handles` for every front and no `door_handles` beside
+    # it. A took the old default, B chose a pull of its own. The Doors setting with a pull,
+    # then Apply settings: A's doors follow the setting, B keeps its pull (#298).
+    key = "io.github.tomasdjo.woodwork"
+    saved = ROOT / "dist" / "old-cabinets.sc"
+    made = cli([plugin(approval, "cabinet", {"name": "A", "doors": 2, "plinth": "no", "shelves": 0}),
+                select("A Side R"),
+                plugin(approval, "cabinet", {"name": "B", "doors": 2, "plinth": "no", "shelves": 0,
+                                             "handles": "pull", "place": "right"}),
+                {"command": "component.metadata", "params": {"component": "A"}},
+                {"command": "component.metadata", "params": {"component": "B"}}],
+               "--save", str(saved))
+    old = []
+    for took, chose in (("none", "none"), ("pull", "none")):
+        blob = made[len(old) + 3]["metadata"][key]
+        # the shape 0.5.0 wrote: one `handles` for every front, and no `door_handles` beside it
+        blob.pop("spec", None)
+        blob["version"] = "0.5.0"
+        blob["params"].pop("door_handles", None)
+        blob["params"]["_defaults"].pop("door_handles", None)
+        blob["params"]["handles"] = took
+        blob["params"]["_defaults"]["handles"] = chose
+        old.append(blob)
+    results = cli([{"command": "component.metadata.set",
+                    "params": {"component": "A", "values": {key: old[0]}}},
+                   {"command": "component.metadata.set",
+                    "params": {"component": "B", "values": {key: old[1]}}},
+                   entry_step(approval, "settings-doors", {"door_handles": "pull"}),
+                   plugin(approval, "rebuild", {}),
+                   MEASURE],
+                  "--in", str(saved))
+    reply = results[3]["result"]
+    assert reply["applied"] == ["A"], reply
+    assert "door_handles" in reply["changed"]["A"], reply["changed"]
+    # the pull: two holes in the door beside the two hinge cups
+    assert cylinders(results[4], "A Door L") == 4, cylinders(results[4], "A Door L")
+    # B chose its pull: it keeps it, and Apply settings has nothing to do
+    assert cylinders(results[4], "B Door L") == 4, cylinders(results[4], "B Door L")
 
 
 def test_apply_settings_keeps_an_edit_to_no_plinth(approval):

@@ -15,8 +15,8 @@
         "dialog_hook": true,
         "slots": [{ "kind": "menu", "name": "Cabinet" }, { "kind": "ribbon", "name": "Cabinet" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/cabinet.svg",
-          "required": ["mode", "shape", "corner", "boards", "units", "width", "return", "depth", "height", "thickness", "doors", "door_hinge", "corner_doors", "drawers", "drawer_height", "drawers_at", "sizing", "drawer_width", "drawer_depth", "dividers", "shelves", "shelf_pins", "shelf_support", "reveal", "handles", "door_handles", "handle_position", "fronts", "front_style", "wall_mount", "top", "bottom", "back", "labels", "plinth", "plinth_type", "material", "selection", "place", "line", "start_at", "offset", "faces", "width_from_line", "height_line", "depth_line", "match", "name"],
+          "type": "object", "x-solidcraft-icon": "icons/cabinet.svg", "x-solidcraft-field-order": "declared",
+          "required": ["mode", "shape", "corner", "boards", "units", "width", "return", "depth", "height", "thickness", "doors", "door_hinge", "corner_doors", "drawers", "drawer_height", "drawers_at", "sizing", "drawer_width", "drawer_depth", "dividers", "shelves", "shelf_pins", "shelf_support", "reveal", "handles", "door_handles", "handle_position", "fronts", "front_style", "wall_mount", "top", "bottom", "back", "labels", "plinth", "plinth_type", "material", "place", "line", "start_at", "offset", "faces", "width_from_line", "height_line", "depth_line", "match", "name"],
           "properties": {
             "mode": {"type": "string", "title": "Mode", "description": "Auto: a picked door, front, shelf, divider or drawer changes that cabinet; anything else makes a new one. The hint says which.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "new", "title": "New cabinet"}, {"const": "edit", "title": "Edit picked"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#edit-a-cabinet"},
             "shape": {"type": "string", "title": "Shape", "description": "A box, or a cabinet for a corner of the room.", "default": "box", "oneOf": [{"const": "box", "title": "Box"}, {"const": "L-shaped", "title": "Corner, L-shaped", "description": "Two fronts round the corner, folding doors."}, {"const": "diagonal", "title": "Corner, diagonal", "description": "One front across the corner, one door."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#corner-cabinets"},
@@ -74,8 +74,8 @@
         "effect": "edit", "dialog_hook": true,
         "slots": [{ "kind": "menu", "name": "Drawers" }, { "kind": "ribbon", "name": "Drawers" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/drawers.svg",
-          "required": ["selection", "action", "front", "kind"],
+          "type": "object", "x-solidcraft-icon": "icons/drawers.svg", "x-solidcraft-field-order": "declared",
+          "required": ["action", "front", "kind"],
           "properties": {
             "selection": {"type": "array", "title": "Drawer", "description": "A drawer, or a cabinet.", "maxItems": 1},
             "action": {"type": "string", "title": "Action", "description": "On the picked drawer.", "default": "top", "oneOf": [{"const": "change", "title": "Change"}, {"const": "above", "title": "Add above"}, {"const": "below", "title": "Add below"}, {"const": "remove", "title": "Remove"}, {"const": "top", "title": "Add on top"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#drawers"},
@@ -89,8 +89,8 @@
         "effect": "edit",
         "slots": [{ "kind": "menu", "name": "Material" }, { "kind": "ribbon", "name": "Material" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/material.svg",
-          "required": ["selection", "material", "scope"],
+          "type": "object", "x-solidcraft-icon": "icons/material.svg", "x-solidcraft-field-order": "declared",
+          "required": ["material", "scope"],
           "properties": {
             "selection": { "type": "array", "title": "Selected", "description": "One board, or the parts to change." },
             "material": { "type": "string", "title": "Material", "description": "What the boards are made of; the cut list groups by it.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}] },
@@ -103,8 +103,8 @@
         "effect": "edit",
         "slots": [{ "kind": "menu", "name": "Panel" }, { "kind": "ribbon", "name": "Panel" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/panel.svg",
-          "required": ["selection", "kind", "width", "side", "units", "thickness"],
+          "type": "object", "x-solidcraft-icon": "icons/panel.svg", "x-solidcraft-field-order": "declared",
+          "required": ["kind", "width", "side", "units", "thickness"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinet", "description": "The side of the box cabinet that gets the panel.", "maxItems": 1 },
             "kind": { "type": "string", "title": "Kind", "description": "A finishing board on the cabinet's end.", "default": "end", "oneOf": [{"const": "end", "title": "End panel", "description": "Over the side, floor to top, back to the fronts."}, {"const": "filler", "title": "Filler", "description": "A strip beside the fronts closing a gap to a wall."}] },
@@ -120,8 +120,8 @@
         "effect": "edit", "job": true, "dialog_hook": true,
         "slots": [{ "kind": "menu", "name": "Base" }, { "kind": "ribbon", "name": "Base" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/base.svg",
-          "required": ["selection", "under", "caster_height", "keep_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
+          "type": "object", "x-solidcraft-icon": "icons/base.svg", "x-solidcraft-field-order": "declared",
+          "required": ["under", "caster_height", "keep_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet on it; none: those under this base." },
             "under": { "type": "string", "title": "Under the frame", "description": "What the frame stands on.", "default": "casters", "oneOf": [{"const": "casters", "title": "Casters"}, {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places."}, {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor."}] },
@@ -148,8 +148,8 @@
         "effect": "edit",
         "slots": [{ "kind": "menu", "name": "Connector bolts" }, { "kind": "ribbon", "name": "Connector bolts" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/bolts.svg",
-          "required": ["selection"],
+          "type": "object", "x-solidcraft-icon": "icons/bolts.svg", "x-solidcraft-field-order": "declared",
+          "required": [],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet: M6 bolts through touching sides." }
           }
@@ -160,8 +160,8 @@
         "effect": "edit", "dialog_hook": true,
         "slots": [{ "kind": "menu", "name": "Worktop" }, { "kind": "ribbon", "name": "Worktop" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/worktop.svg",
-          "required": ["selection", "units", "layout", "joint", "construction", "box_height", "compartments", "compartments_y", "openings", "opening_margin", "front_overhang", "back_overhang", "left_overhang", "right_overhang", "dog_holes", "dog_d", "dog_spacing", "zone_x", "zone_y", "zone_length", "zone_width", "cutout", "cutout_length", "cutout_width", "cutout_x", "cutout_y", "rebate_width", "rebate_depth", "tool", "tool_width", "tool_depth", "tool_height", "tool_x", "tool_y", "tool_clearance", "bolt_x", "bolt_y", "wing", "wing_length", "wing_support", "material", "thickness", "stock_depth", "stock_length", "name"],
+          "type": "object", "x-solidcraft-icon": "icons/worktop.svg", "x-solidcraft-field-order": "declared",
+          "required": ["units", "layout", "joint", "construction", "box_height", "compartments", "compartments_y", "openings", "opening_margin", "front_overhang", "back_overhang", "left_overhang", "right_overhang", "dog_holes", "dog_d", "dog_spacing", "zone_x", "zone_y", "zone_length", "zone_width", "cutout", "cutout_length", "cutout_width", "cutout_x", "cutout_y", "rebate_width", "rebate_depth", "tool", "tool_width", "tool_depth", "tool_height", "tool_x", "tool_y", "tool_clearance", "bolt_x", "bolt_y", "wing", "wing_length", "wing_support", "material", "thickness", "stock_depth", "stock_length", "name"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet under it, or a worktop to redo." },
             "units": { "type": "string", "title": "Units", "description": "Inches fills the unchanged fields.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
@@ -230,8 +230,8 @@
         "effect": "edit",
         "slots": [{ "kind": "menu", "name": "Drawing" }, { "kind": "ribbon", "name": "Drawing" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/drawing.svg",
-          "required": ["selection", "scope"],
+          "type": "object", "x-solidcraft-icon": "icons/drawing.svg", "x-solidcraft-field-order": "declared",
+          "required": ["scope"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinet", "description": "Any board of the cabinet to draw.", "maxItems": 1 },
             "scope": { "type": "string", "title": "Draw", "description": "A sheet per cabinet in the drawing Woodwork.", "default": "selected", "oneOf": [{"const": "selected", "title": "Selected cabinet"}, {"const": "all", "title": "Every cabinet"}] }
@@ -245,7 +245,7 @@
           "required": ["with", "selection"],
           "properties": {
             "with": { "type": "string", "title": "Build again", "description": "Each cabinet built again where it stands.", "default": "settings", "oneOf": [{"const": "settings", "title": "With the settings", "description": "The settings stored now, where a cabinet's differ."}, {"const": "made", "title": "As made", "description": "Each with its own values: after a Woodwork update."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#apply-settings" },
-            "selection": { "type": "array", "title": "Cabinets", "description": "Any part of each cabinet; empty: all of them." }
+            "selection": { "type": "array", "title": "Cabinets", "description": "Any part of each cabinet; empty: all of them; leaving it out is refused." }
           }}
         },
       {
@@ -262,7 +262,7 @@
             "back": { "type": "string", "title": "Back", "description": "New cabinets' back: in a groove, overlaid, rails or none.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom."}, {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges, top and bottom."}, {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges."}, {"const": "rails", "title": "Back rails", "description": "No back board: two 100 mm rails, top and bottom, screwed to the wall."}, {"const": "none", "title": "None"}] },
             "back_thickness": { "type": "number", "title": "Back thickness", "description": "Usually thinner than the rest, such as 6 mm.", "default": 6, "minimum": 0.125, "maximum": 50, "x-solidcraft-visible-when": {"field": "back", "in": ["groove", "rabbet", "overlay"]} },
             "labels": { "type": "string", "title": "Labels", "description": "Writes each board's cut list name on it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] },
-            "about": {"type": "string", "title": "Version", "description": "The installed Woodwork; the link opens its GitHub page.", "default": "woodwork", "oneOf": [{"const": "woodwork", "title": "Woodwork"}], "x-solidcraft-section": "About", "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"}
+            "about": {"type": "string", "title": "Version", "description": "The installed Woodwork.", "default": "woodwork", "oneOf": [{"const": "woodwork", "title": "Woodwork"}], "x-solidcraft-section": "About", "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"}
           }
         }
       },

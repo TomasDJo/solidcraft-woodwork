@@ -9,6 +9,13 @@ DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLe
          "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
+# The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
+# call the tool without it. Every other entry's selection may be left out too, except Apply
+# settings': an empty one there means every cabinet. Every other field is required, as the
+# dialog's order needs.
+MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
+                ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
+                ("drawing", "selection"), ("drawers", "selection")}
 
 
 def conditions(condition):
@@ -42,10 +49,12 @@ def test_choices_have_titles(approval):
         # The dialog shows the fields in the order `required` names them, and the rest by name:
         # so every field is listed, in the order it is written here. A required field cannot be
         # left empty, so a field that may be empty (it has no default, or an empty one) is not.
-        # The selection field is listed: with nothing in it, it sends an empty list.
+        # A selection a call may leave out is not listed: the Cabinet's and six other entries'
+        # (#335). The other selections are listed: with nothing in them, they send an empty list.
         schema = entry["input_schema"]
         filled = [name for name, field in schema["properties"].items()
-                  if field.get("default", "") != "" or field["type"] == "array"]
+                  if (field.get("default", "") != "" or field["type"] == "array")
+                  and (entry["name"], name) not in MAY_BE_EMPTY]
         assert schema.get("required", []) == filled, entry["name"]
         for name, field in schema["properties"].items():
             at = (entry["name"], name)
@@ -138,6 +147,42 @@ def test_choices_have_titles(approval):
     # The plugin still gets the value, not the title.
     results = cli([plugin(approval, "corner", {"shape": "diagonal", "doors": "hinged right"}), MEASURE])
     assert "Cabinet Door" in boxes(results[1]), boxes(results[1])
+
+
+def test_the_cabinet_needs_no_selection(approval):
+    """#335: an AI tool may call the Cabinet entry without a selection: a new cabinet needs
+    none. The app checks the fields after the dialog hook has filled in what is missing, and a
+    selection field has no default to fill it with (the app refuses one on a pick field), so the
+    Cabinet's selection is not required. The dialog then draws the fields in the order they are
+    declared, so the pick control stays where it is."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    schema = next(e["input_schema"] for e in manifest["runtime"]["entries"] if e["name"] == "cabinet")
+    assert "selection" not in schema["required"], schema["required"]
+    assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
+    # the pick control stays between Material and Place, as the dialog draws it
+    fields = list(schema["properties"])
+    assert fields.index("selection") == fields.index("material") + 1, fields
+    assert fields.index("place") == fields.index("selection") + 1, fields
+    # only Apply settings' selection is still required: an empty one there means every cabinet
+    for entry in manifest["runtime"]["entries"]:
+        if "selection" in entry["input_schema"]["properties"]:
+            required = entry["input_schema"].get("required", [])
+            assert ("selection" in required) == (entry["name"] == "rebuild"), entry["name"]
+
+
+def test_the_other_entries_need_no_selection(approval):
+    """#335: an AI tool may call the other entries without a selection too: each says what is
+    missing instead of the host refusing the call with "Woodwork: is required" (a message with
+    no field name, as the app writes it). Their selection is the first field they declare, so
+    their schemas ask for the order the fields are declared in: the pick control stays first in
+    the dialog."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
+    for name in ("material", "panel", "base", "bolts", "worktop", "drawing", "drawers"):
+        schema = entries[name]
+        assert "selection" not in schema.get("required", []), name
+        assert list(schema["properties"])[0] == "selection", name
+        assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
 
 
 def anchors(markdown):

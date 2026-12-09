@@ -52,6 +52,26 @@ fn finds_the_cabinet_of_a_selected_part() {
 }
 
 #[test]
+fn the_cabinets_of_a_design_are_its_side_l_bodies() {
+    // the cabinets by their "<name> Side L" bodies, the longest first, and the cabinet a body
+    // belongs to: the longest name that fits it
+    let body = |name: &str| json!({"name": name});
+    let measure = json!({"bodies": [
+        body("Base Side L"), body("Base Door"), body("Base 2 Side L"), body("Worktop"),
+    ]});
+    let cabinets = cabinet_names(&measure);
+    assert_eq!(cabinets, ["Base 2", "Base"]);
+    assert_eq!(owner_of(&cabinets, "Base 2 Door"), Some("Base 2"));
+    assert_eq!(owner_of(&cabinets, "Base Door"), Some("Base"));
+    // a body named like a cabinet is the shorter cabinet's: the rule is the name it starts with
+    assert_eq!(owner_of(&cabinets, "Base 2"), Some("Base"));
+    assert_eq!(owner_of(&cabinets, "Worktop"), None);
+    // the same, read from the design
+    assert_eq!(owner(&measure, "Base 2 Door"), Some("Base 2"));
+    assert_eq!(owner(&measure, "Wall 1 Door"), None);
+}
+
+#[test]
 fn a_cabinet_on_legs_stands_on_the_floor_under_them() {
     let body = |name: &str, z: f64| json!({"name": name, "bbox": {"min": [0, 0, z], "max": [18, 560, 720]}});
     let measure = json!({"bodies": [
