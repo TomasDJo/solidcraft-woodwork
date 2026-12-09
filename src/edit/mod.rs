@@ -67,8 +67,9 @@ const SIZES: [&str; 37] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 11] = [
+const BOX_ONLY: [&str; 12] = [
     "top",
+    "bottom",
     "sizing",
     "drawer_width",
     "drawer_depth",
@@ -170,6 +171,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "wall_mount",
         "back",
         "top",
+        "bottom",
         "shape",
         "sizing",
         "shelf_support",
@@ -358,6 +360,7 @@ pub fn fields(
 fn assumed(key: &str) -> Option<Value> {
     Some(match key {
         "top" => json!("full"),
+        "bottom" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
         "corner_doors" | "handles" | "wall_mount" => json!("none"),

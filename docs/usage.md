@@ -58,9 +58,10 @@ component can hold its cabinets.
 | **Mode** | **Auto** (the default) goes by what is picked: a door, drawer front, shelf, divider or drawer part of a cabinet changes that cabinet, as Edit picked (see [Edit a cabinet](#edit-a-cabinet)); a side, top, bottom or back makes a new cabinet next to it (with Match selected and Place as usual); nothing picked, a new cabinet. Mode's hint says which ("Auto: editing Cabinet 2 (a door is picked)"); pick another part to switch. **New cabinet** and **Edit picked** do that whatever is picked. |
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
-| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, or none. |
+| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, in back rails (two upright rails across the back, one at the top and one at the bottom: see [Back rails](#back-rails)), or none. Back rails have no back board, so the back thickness is not used with them. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
-| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
+| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top-and-bottom-rails). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
+| **Bottom** | A full bottom board, or bottom rails on a cabinet with only drawers: see [Bottom](#top-and-bottom-rails). The field shows only then, and bottom rails need Plinth No. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
@@ -374,7 +375,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 - The screw holes in the sides go `HW_screw_depth` deep, but never closer than 3 mm to the
   outside: in a thin panel they stop short.
 
-### Top
+### Top and bottom rails
 
 ![A drawer cabinet with top rails instead of a full top.](images/rails.png)
 
@@ -391,6 +392,20 @@ fastener, and an inset door stops under the front rail as under a top. The joine
 sides to the bottom and to each rail, one fastener in the middle of a rail. Place works as on
 any cabinet; pick a side to place against it. A depth that leaves less than two rails' depth
 is refused.
+
+**Bottom**: **Full** is a bottom board between the sides. **Bottom rails** is two flat rails
+instead, each 100 mm deep and a panel thick, in the places the top rails have:
+`Name Rail bottom front`, flush with the front, and `Name Rail bottom back`, where the
+shelves' depth ends. It is for a cabinet with only drawers, and the field is shown only then:
+the drawers hang on their slides or runners in the sides and carry what is in them, so the box
+needs no floor, and each cabinet saves a board. The lowest drawer front keeps its place.
+Bottom rails need **Plinth No**: the cabinet stands on its sides and rails, on the floor or on
+a base. On a base the frame screws go down through the front rail, into the frame's front
+board. The back rail stops at the frame's back board, so no board lies under it and it gets no
+screw — unless the frame is thick enough to reach it: with the default boards that means a
+frame over 45 mm, so a timber frame (48 mm by default) screws the cabinet down at the back as
+well, and a board frame (18 mm by default) does not unless you make it thicker. A cabinet with
+doors, or without drawers, keeps its bottom board.
 
 There is no oven housing: size a tall cabinet for your oven yourself.
 
@@ -497,7 +512,7 @@ Along each joint the first and last are **Joint edge distance** (50 mm) from the
 back edges, and the rest are spread evenly, at most **Joint spacing** (250 mm, 10 in) apart: a
 560 mm deep cabinet gets 3 a joint, 230 mm apart. Each hole costs time when the cabinet is
 made (about a tenth of a second here, more in a big design), so a closer spacing makes slower
-runs. Top rails ([Top](#top)) get one each, in their
+runs. Top rails ([Top](#top-and-bottom-rails)) get one each, in their
 middle. The sizes are the cabinet's design parameters (`Name_joint_spacing`,
 `Name_joint_edge`, `Name_dowel_d`, `Name_dowel_length`): change one in Parameters, or change
 the depth, and the holes follow, their number too. The cut list counts what to buy from the
@@ -556,6 +571,23 @@ A back in a rabbet would stand where the board is, so it is refused with them to
 ![A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.](images/back-rabbet.png)
 
 *A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.*
+
+### Back rails
+
+**Back** **Back rails** is no back board at all: two rails stand upright across the back, one at
+the top and one at the bottom, each 100 mm high and a panel thick, as wide as the inside of
+the cabinet. Their rear faces are flush with the sides' rear edges, and the shelves, pins,
+dividers and drawers stand in front of them. The cabinet is screwed to the wall through the
+rails, which saves a back panel and leaves the wall behind reachable for pipes and sockets.
+
+The top rail stands under the top; with **Top rails** it reaches the sides' tops instead, and
+is then the top back rail, so the flat back rail is not made. The bottom rail stands on the
+bottom board; with **Bottom rails** it stands at the sides' lower edges in place of the flat
+bottom back rail. The joinery fixes the sides to each rail with one fastener, over the rail's
+height and out of its rear face. A cabinet less than 200 mm high between its bottom and top is
+refused: the two rails would overlap, and so is one with a wall mount board, which needs a
+back in a groove or none. The choice is per cabinet, and Woodwork settings' General has it as
+the default for new cabinets.
 
 ## Corner cabinets
 
@@ -796,11 +828,12 @@ drawer of the cabinet picked. Select any part of the cabinet: the fields show th
 only the fields that apply show (no doors: no hinge side; no drawers: no drawer height or
 Drawers at; no plinth: no plinth type). Change what should change; with nothing changed the
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
-corner's return), the top (full or top rails) or a corner's shape, doors and the side the
-first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
-shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
-back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
-settings; No takes it away), plinth type, wall mount and labels; a drawer at a time is [Drawers](#drawers). What is the
+corner's return), the top (full or top rails) and the bottom (full or bottom rails) or a
+corner's shape, doors and the side the first door is hinged on, drawers, drawer front height
+and where the drawers go beside doors, shelves, shelf pin holes, dividers, fronts (overlay or
+inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
+one the height of Woodwork settings; No takes it away), plinth type, wall mount and labels; a
+drawer at a time is [Drawers](#drawers). What is the
 same for the
 whole design (joinery, hardware models, hinge opening, slide type, board thickness, reveal,
 the plinth's height and set-back) is changed in [Woodwork settings](#woodwork-settings), then

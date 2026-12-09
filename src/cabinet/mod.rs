@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 const GROOVE_INSET: f64 = 12.0; // back groove, from the rear edge
 const RAIL_D: f64 = 100.0; // the rails instead of a top (`top` rails), front to back
+const BACK_RAIL_H: f64 = 100.0; // the back rails' height (`back` rails, #306)
 const PLAY: f64 = 0.5; // an egg-crate notch's play round the rib it takes, mm
 
 /// What the steps of a build share: the checked input, and the sizes as expressions.
@@ -416,6 +417,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             joinery.slot_fits(INNER, RAIL_D - o, 0.0, "a top rail over a divider")?;
         }
     }
+    // a bottom rail's single joints: the sides' over its depth
+    if input.bottom_rails {
+        joinery.slot_fits(BOTTOM, RAIL_D, 0.0, "a bottom rail")?;
+    }
     // the plinth board's ends into the sides: a biscuit runs up its height, a millimetre clear
     // of each edge; fingers need room for one pair along it (#402)
     if input.plinth > 0.0 && input.plinth_type == "board" {
@@ -429,7 +434,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         "`dado_depth`: fixed shelves on both sides of a divider would groove it through; at most (thickness - 3 mm) / 2",
     )?;
     let ebt = match back {
-        "none" => mm(0.0),
+        "none" | "rails" => mm(0.0),
         // a board of the carcass, a panel thick (#380)
         "frame" => et.clone(),
         _ => parameter("back_thickness", input.bt, "back panel thickness"),
@@ -454,6 +459,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         // a back in a rabbet (#288) is flush with the sides' rear edges: they run the full depth
         ("rabbet" | "frame", _) => (ed.clone(), format!("({ed} - {ebt})")),
         ("groove", _) => (ed.clone(), format!("({ed} - {inset} - {ebt})")),
+        // the back rails (#306) stand at the back, a panel thick: the shelves stop in front
+        ("rails", _) => (ed.clone(), format!("({ed} - {et})")),
         (_, Some([tm, _])) => (ed.clone(), format!("({ed} - {tm})")),
         _ => (ed.clone(), ed.clone()),
     };
@@ -612,7 +619,6 @@ impl Cabinet<'_> {
             et,
             ebt,
             epl,
-            eiw,
             ech,
             eside_d,
             eshelf_d,
@@ -633,9 +639,13 @@ impl Cabinet<'_> {
 
         // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
         let rails = input.rails;
+        // Rails at the bottom instead of a bottom board (`bottom` rails, #304).
+        let bottom_rails = input.bottom_rails;
+        // Two upright rails at the back instead of a back panel (`back` rails, #306).
+        let back_rails = input.back == "rails";
         let carcass: Vec<String> = ["Side L", "Side R", "Bottom", "Top"]
             .iter()
-            .filter(|part| !(rails && **part == "Top"))
+            .filter(|part| !(rails && **part == "Top") && !(bottom_rails && **part == "Bottom"))
             .map(|part| format!("{name} {part}"))
             .collect();
         // A panel, or with `cut` its volume taken out of the carcass panels.
@@ -662,11 +672,11 @@ impl Cabinet<'_> {
         for (side, x) in [("Side L", &zero), ("Side R", &right_x)] {
             panel(side, [x, &zero, &side_z], [et, eside_d, &side_h], false);
         }
-        // In a dado the bottom and top (or the rails) reach into the sides.
-        let (end_x, end_w) = match self.joinery.extension(CARCASS) {
-            Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
-            None => (et.clone(), eiw.clone()),
-        };
+        // In a dado the bottom and top (or the rails) reach into the sides: the end boards are
+        // longer by the dado's depth at each end. `end_x` and `end_w` are their place and their
+        // width; the inside's own width is `self.eiw` (the two are not the same, and a name for
+        // both is how the back rails came to be 12 mm too wide).
+        let (end_x, end_w) = self.span();
         let (bottom_x, bottom_w) = match self.joinery.extension(BOTTOM) {
             Some(g) => (format!("{et} - {g}"), format!("{} + 2*{g}", self.eiw)),
             None => (et.clone(), self.eiw.clone()),
@@ -677,15 +687,35 @@ impl Cabinet<'_> {
             false => (end_x.clone(), end_w.clone(), bottom_x, bottom_w),
         };
         let (et_, eiw) = (&end_x, &end_w);
-        panel(
-            "Bottom",
-            [&bottom_x, &zero, epl],
-            [&bottom_w, eside_d, et],
-            false,
-        );
-        let top_z = format!("{eh} - {et}");
         let rail_d = mm(RAIL_D);
         let rail_y = format!("{ein} + {eshelf_d} - {rail_d}");
+        if bottom_rails {
+            // The bottom rails (#304): front and back, like the top rails, their lower faces
+            // flush with the sides' lower edges. With the back rails (#306) the upright back
+            // rail stands at the sides' lower edges in the back one's place.
+            panel(
+                "Rail bottom front",
+                [&bottom_x, &zero, &zero],
+                [&bottom_w, &rail_d, et],
+                false,
+            );
+            if !back_rails {
+                panel(
+                    "Rail bottom back",
+                    [&bottom_x, &rail_y, &zero],
+                    [&bottom_w, &rail_d, et],
+                    false,
+                );
+            }
+        } else {
+            panel(
+                "Bottom",
+                [&bottom_x, &zero, epl],
+                [&bottom_w, eside_d, et],
+                false,
+            );
+        }
+        let top_z = format!("{eh} - {et}");
         match rails {
             // In front of the back: the shelves' depth ends there, also behind inset fronts.
             true => {
@@ -695,16 +725,47 @@ impl Cabinet<'_> {
                     [eiw, &rail_d, et],
                     false,
                 );
-                panel(
-                    "Rail back",
-                    [et_, &rail_y, &top_z],
-                    [eiw, &rail_d, et],
-                    false,
-                );
+                // With the back rails (#306) the upright one is the top back rail: no flat one.
+                if !back_rails {
+                    panel(
+                        "Rail back",
+                        [et_, &rail_y, &top_z],
+                        [eiw, &rail_d, et],
+                        false,
+                    );
+                }
             }
             false => panel("Top", [et_, &zero, &top_z], [eiw, eside_d, et], false),
         }
-        let eiw = &self.eiw;
+        // The back rails (#306): two upright rails at the back, their rear faces flush with the
+        // sides' back edges. They reach into the sides in a dado; with finger joints they are
+        // butted, as a finger joint in the middle of a side would be a closed mortise.
+        if back_rails {
+            let rail_h = mm(BACK_RAIL_H);
+            // The rail is as wide as the inside, plus the dado's depth at each end, as the top
+            // rails have: the extension is counted once, and with finger joints (butted rails)
+            // not at all.
+            let (x, w) = match self.joinery.method(CARCASS) {
+                "finger" => (self.et.clone(), self.eiw.clone()),
+                _ => self.span(),
+            };
+            // the rear face flush with the sides' back edges
+            let y = format!("{ed} - {et}");
+            // the rails' lower faces: under the top, and on the bottom
+            let (rail_top_z, rail_low_z) = self.back_rail_z();
+            panel(
+                "Rail back top",
+                [&x, &y, &rail_top_z],
+                [&w, et, &rail_h],
+                false,
+            );
+            panel(
+                "Rail back bottom",
+                [&x, &y, &rail_low_z],
+                [&w, et, &rail_h],
+                false,
+            );
+        }
         self.carcass_joints();
         if self.inside.front {
             self.frame_board("Front", &zero, -1);
@@ -715,7 +776,7 @@ impl Cabinet<'_> {
             let y = format!("{ed} - {tm}");
             let z = format!("{top_z} - {mh}");
             let board = |part: &str, at: [&str; 3], size: [&str; 3]| panel(part, at, size, false);
-            let at = [[et.as_str(), &y, &z], [eiw.as_str(), tm, mh]];
+            let at = [[et.as_str(), &y, &z], [self.eiw.as_str(), tm, mh]];
             fittings::mount_board(kit, input.wall_mount, tm, board, at, "", [9, 3]);
         }
         // The dividers' boards. They stand between bottom and top, as deep as the shelves.
@@ -739,22 +800,27 @@ impl Cabinet<'_> {
                 1,
             )];
             match rails {
-                true => ends.extend([
-                    (
+                true => {
+                    ends.push((
                         "Rail front",
                         top_z.clone(),
                         ein.clone(),
                         format!("({rail_d} - {ein})"),
                         -1,
-                    ),
-                    (
-                        "Rail back",
-                        top_z.clone(),
-                        rail_y.clone(),
-                        rail_d.clone(),
-                        -1,
-                    ),
-                ]),
+                    ));
+                    // With the back rails (#306) the upright one is the top back rail: there
+                    // is no flat Rail back for the divider to be joined to, and it stands in
+                    // front of the upright one anyway.
+                    if !back_rails {
+                        ends.push((
+                            "Rail back",
+                            top_z.clone(),
+                            rail_y.clone(),
+                            rail_d.clone(),
+                            -1,
+                        ));
+                    }
+                }
                 false => ends.push(("Top", top_z.clone(), ein.clone(), eshelf_d.clone(), -1)),
             }
             for (face, z, y, run, up) in ends {
@@ -862,8 +928,8 @@ impl Cabinet<'_> {
         }
         if let Some(rail) = erail {
             let (x0, wide) = match self.joinery.extension(INNER) {
-                Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
-                None => (et.clone(), eiw.clone()),
+                Some(g) => (format!("{et} - {g}"), format!("{} + 2*{g}", self.eiw)),
+                None => (et.clone(), self.eiw.clone()),
             };
             panel("Rail", [&x0, ein, rail], [&wide, eshelf_d, et], false);
             for (side, x, into) in [("Side L", et, 1), ("Side R", &right_x, -1)] {
@@ -891,8 +957,8 @@ impl Cabinet<'_> {
             "board" => {
                 // Its ends into the sides, in a dado into their grooves as the bottom's are.
                 let (x0, wide) = match self.joinery.extension(CARCASS) {
-                    Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
-                    None => (et.clone(), eiw.clone()),
+                    Some(g) => (format!("{et} - {g}"), format!("{} + 2*{g}", self.eiw)),
+                    None => (et.clone(), self.eiw.clone()),
                 };
                 panel("Plinth", [&x0, &kick, &zero], [&wide, et, epl], false);
                 self.plinth_joints(&kick);
@@ -948,7 +1014,7 @@ impl Cabinet<'_> {
                 ];
                 let corner = [corner[0].as_str(), &corner[1], &corner[2]];
                 let size = [
-                    format!("{eiw} + 2*{g}"),
+                    format!("{} + 2*{g}", self.eiw),
                     ebt.clone(),
                     format!("{ech} + 2*{g}"),
                 ];
@@ -972,7 +1038,7 @@ impl Cabinet<'_> {
                     format!("{bottom_top} - {g}"),
                 ];
                 let corner = [corner[0].as_str(), &corner[1], &corner[2]];
-                let wide = format!("{eiw} + 2*{g}");
+                let wide = format!("{} + 2*{g}", self.eiw);
                 panel(
                     "Back rabbet",
                     corner,
@@ -992,12 +1058,33 @@ impl Cabinet<'_> {
         }
     }
 
+    /// The back rails' lower faces: the top one's (under the top, or flush with the sides' tops
+    /// with top rails) and the bottom one's (on the bottom board, or at the sides' lower edges
+    /// without one). The panels and their joints are made at these places, so both come from
+    /// here.
+    fn back_rail_z(&self) -> (String, String) {
+        let Cabinet {
+            input, eh, et, epl, ..
+        } = self;
+        let rail_h = mm(BACK_RAIL_H);
+        let top_z = match input.rails {
+            true => format!("{eh} - {rail_h}"),
+            false => format!("{eh} - {et} - {rail_h}"),
+        };
+        let low_z = match input.bottom_rails {
+            true => mm(0.0),
+            false => format!("{epl} + {et}"),
+        };
+        (top_z, low_z)
+    }
+
     /// The sides to the bottom and the top, or its rails.
     fn carcass_joints(&self) {
         let Cabinet {
             input,
             ew,
             eh,
+            ed,
             et,
             epl,
             ein,
@@ -1007,14 +1094,21 @@ impl Cabinet<'_> {
         } = self;
         let zero = mm(0.0);
         let rail_y = format!("{ein} + {eshelf_d} - {}", mm(RAIL_D));
-        let mut ends = vec![("Bottom", format!("{epl} + {et}/2"), zero.clone())];
+        let mut ends: Vec<(&str, String, String)> = Vec::new();
+        // The bottom rails (#304) stand in the bottom's place: no bottom panel.
+        if !input.bottom_rails {
+            ends.push(("Bottom", format!("{epl} + {et}/2"), zero.clone()));
+        }
         let top = format!("{eh} - {et}/2");
         match input.rails {
-            true => ends.extend([
-                ("Rail front", top.clone(), zero),
-                ("Rail back", top, rail_y),
-            ]),
-            false => ends.push(("Top", top, zero)),
+            true => {
+                ends.push(("Rail front", top.clone(), zero.clone()));
+                // With the back rails (#306) the upright one is the top back rail: no flat one.
+                if input.back != "rails" {
+                    ends.push(("Rail back", top, rail_y.clone()));
+                }
+            }
+            false => ends.push(("Top", top, zero.clone())),
         }
         let right = format!("{ew} - {et}");
         if self.inside.skins {
@@ -1068,6 +1162,67 @@ impl Cabinet<'_> {
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
                 self.joinery.joint(scope, &joint);
+            }
+        }
+        // The bottom rails (#304): the sides into each, one fastener each, down through the
+        // rail into the side (the bottom's own scope). With the back rails (#306) the flat
+        // bottom back rail is not made, so it is not joined either.
+        if input.bottom_rails {
+            let mut rails = vec![("Rail bottom front", zero.clone())];
+            if input.back != "rails" {
+                rails.push(("Rail bottom back", rail_y.clone()));
+            }
+            for (end, y) in rails {
+                for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                    let joint = Joint {
+                        face: side.into(),
+                        end: end.into(),
+                        at: [x.clone(), y.clone(), format!("{et}/2")],
+                        into: [into, 0, 0],
+                        out: [0, 0, -1],
+                        along: [0, 1, 0],
+                        run: mm(RAIL_D),
+                        single: true,
+                        between: false,
+                        fixed: None,
+                    };
+                    self.joinery.joint(BOTTOM, &joint);
+                }
+            }
+        }
+        // The back rails (#306): the sides into each, one fastener each, over the rail's
+        // height, out of its rear face.
+        if input.back == "rails" {
+            let rail_h = mm(BACK_RAIL_H);
+            // the rail's middle, a panel deep, at the back
+            let y = format!("{ed} - {et}/2");
+            // the rails' lower faces, as the panels are made
+            let (rail_top_z, rail_low_z) = self.back_rail_z();
+            // With finger joints the rails are butted: a finger joint in the middle of a
+            // side would be a closed mortise.
+            let method = match self.joinery.method(CARCASS) {
+                "finger" => "none",
+                m => m,
+            };
+            for (end, z) in [
+                ("Rail back top", rail_top_z),
+                ("Rail back bottom", rail_low_z),
+            ] {
+                for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                    let joint = Joint {
+                        face: side.into(),
+                        end: end.into(),
+                        at: [x.clone(), y.clone(), z.clone()],
+                        into: [into, 0, 0],
+                        out: [0, 1, 0],
+                        along: [0, 0, 1],
+                        run: rail_h.clone(),
+                        single: true,
+                        between: false,
+                        fixed: None,
+                    };
+                    self.joinery.joint_by(method, &joint);
+                }
             }
         }
     }
@@ -1334,6 +1489,18 @@ impl Cabinet<'_> {
                     format!("{ech} + {low} + {high}"),
                 )
             }
+        }
+    }
+
+    /// A board's place across the carcass and its width: as wide as the inside, plus the
+    /// joinery's extension at each end (counted once), as the end boards have.
+    fn span(&self) -> (String, String) {
+        match self.joinery.extension(CARCASS) {
+            Some(g) => (
+                format!("{} - {g}", self.et),
+                format!("{} + 2*{g}", self.eiw),
+            ),
+            None => (self.et.clone(), self.eiw.clone()),
         }
     }
 
