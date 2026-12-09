@@ -937,6 +937,46 @@ fn apply_settings_says_why_a_cabinet_stayed_off_its_line() {
     );
 }
 
+/// A base asks every cabinet it stands under about its spec before it builds any of them again
+/// (#298): one made by a newer Woodwork is refused with nothing changed, not after the earlier
+/// cabinets have lost their plinth.
+#[test]
+fn a_base_refuses_a_newer_cabinet_before_it_builds_any() {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 0], "max": [x + 18.0, 280, 720]}});
+    let at = |x: f64| json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, 0, 0, 1]]);
+    let mut called: Vec<(String, Value)> = Vec::new();
+    let mut run = |command: &str, args: Value| {
+        called.push((command.to_string(), args.clone()));
+        Ok(match command {
+            "document.inspect" => json!({"params": [], "bodies": [
+                {"name": "A Side L"}, {"name": "A Side R"},
+                {"name": "B Side L"}, {"name": "B Side R"}]}),
+            "inspect.measure" => json!({"bodies": [
+                side("A Side L", 0.0), side("A Side R", 582.0),
+                side("B Side L", 700.0), side("B Side R", 1282.0)]}),
+            "component.list" => json!({"components": [
+                {"name": "A", "occurrences": [
+                    {"id": 7, "parent": 0, "transform": at(0.0), "grounded": true}]},
+                {"name": "B", "occurrences": [
+                    {"id": 8, "parent": 0, "transform": at(700.0), "grounded": true}]}]}),
+            "component.metadata" if args["component"] == "A" => json!({"metadata": {edit::KEY: {
+                "entry": "cabinet", "params": {"name": "A", "doors": 1, "plinth": 100}}}}),
+            "component.metadata" if args["component"] == "B" => json!({"metadata": {edit::KEY: {
+                "entry": "cabinet", "spec": edit::SPEC + 1,
+                "params": {"name": "B", "doors": 1, "plinth": 100}}}}),
+            _ => json!({}),
+        })
+    };
+    let params = json!({"name": "Bench", "selection": ["A Side L", "B Side L"]});
+    let err = execute("base", &params, &mut run).unwrap_err();
+    assert!(err.contains("`B` was made by a newer Woodwork"), "{err}");
+    // A, which the run would have rebuilt first with plinth 0, is untouched
+    assert!(
+        !called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+}
+
 #[test]
 fn a_base_refuses_a_cabinet_that_would_not_stand_on_it() {
     // B is held to a cabinet that is not picked (not grounded): it does not move, so the run is

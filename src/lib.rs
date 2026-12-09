@@ -2218,6 +2218,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     }
                 }
             }
+            // A cabinet made by a newer Woodwork is refused before any of them is built again
+            // (#298): the refusal is known from its metadata, so a run that stopped after the
+            // first cabinets would leave the design part-changed for nothing.
+            for cabinet in &cabinets {
+                let about = run("component.metadata", json!({"component": cabinet}))?;
+                let ours = &about["metadata"][edit::KEY];
+                if ours["entry"]
+                    .as_str()
+                    .is_some_and(|e| matches!(e, "cabinet" | "corner"))
+                {
+                    edit::refuse_newer(ours)?;
+                }
+            }
             let mut dropped = false;
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
@@ -3133,7 +3146,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                         sizes.insert(key.to_string(), json!((mm / scale * 1e4).round() / 1e4));
                     }
                 }
-                let mut reply = edit::fields(entry, shown, &sizes);
+                let mut reply = edit::fields(entry, shown, &sizes, edit::spec(&ours));
                 // A change the build would refuse, said on its field (as for a new cabinet);
                 // only when the cabinet as it is passes, so a field the change does not touch is
                 // never blamed.
@@ -3141,7 +3154,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 now.extend(sizes);
                 now.insert("name".into(), json!(f));
                 now.insert("units".into(), ours["units"].clone());
-                let remembered = json!({"entry": entry, "params": now});
+                let remembered = json!({"entry": entry, "spec": edit::spec(&ours), "params": now});
                 let checked = |changes: &Value| {
                     let (entry, p) = edit::merge(&remembered, changes, &json!({}))?;
                     match entry.as_str() {
