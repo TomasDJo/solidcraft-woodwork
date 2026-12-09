@@ -118,7 +118,7 @@ pub const NEW_ONLY: [&str; 8] = [
     "match",
     "name",
 ];
-pub const EDIT_ONLY: [&str; 8] = [
+pub const EDIT_ONLY: [&str; 9] = [
     "handles",
     "door_handles",
     "fronts",
@@ -127,6 +127,7 @@ pub const EDIT_ONLY: [&str; 8] = [
     "back",
     "plinth_type",
     "labels",
+    "rebuild_anyway",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
 pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
@@ -462,6 +463,22 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     keys.into_iter().filter(differs).cloned().collect()
 }
 
+/// What a rebuild of a cabinet would not make again: the features and bodies it has (`have`)
+/// less those its builder makes (`made`, the names in the commands of `build(entry, params)`).
+///
+/// It is a plain difference: `lib.rs`'s `lost` has already left out what Woodwork made under the
+/// cabinet's own name (`<cabinet> Side L`, `<cabinet> End panel L`, `<cabinet> Side R connector
+/// bolt 1 to B Side L`, ...), and only the user's own features and bodies, which the app names
+/// (`Fillet 1`, `Body 7`, or a name the user gave them), are left to compare. A rule over a
+/// generic part of a name here cannot tell such a name from Woodwork's (a user body named
+/// `Spare axis` would be exempted), so there is none: the prefix is the whole test.
+pub fn lost(made: &[String], have: &[String]) -> Vec<String> {
+    (have.iter())
+        .filter(|name| !made.contains(name))
+        .cloned()
+        .collect()
+}
+
 /// The add-ons other entries made on a cabinet, from what its component remembers (`ours`): the
 /// `extras` list, `{"entry": <entry>, "params": {...}}` each, or an older cabinet's `panels` as
 /// `panel` extras, one per record. Only entries that are entries go in it: an end panel or a
@@ -493,6 +510,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_stacked",
         "mode",
         "_line",
+        "rebuild_anyway",
     ] {
         params.remove(key);
     }
@@ -674,9 +692,10 @@ pub fn merge(
     // what the cabinet is before this edit, for a drawer stack made from its drawers (#393)
     let before = Value::Object(params.clone());
     for (key, value) in changes.as_object().into_iter().flatten() {
-        // `selection` is the dialog's field: which cabinet, not a change to it; the Drawers
-        // function's change is to the stack, below
-        if value.is_null() || value == "keep" || key == "selection" {
+        // `selection` is the dialog's field: which cabinet, not a change to it; Rebuild
+        // anyway is the run's, not the cabinet's; the Drawers function's change is to the stack,
+        // below
+        if value.is_null() || value == "keep" || key == "selection" || key == "rebuild_anyway" {
             continue;
         }
         // the entries a field is for, and how a message calls them

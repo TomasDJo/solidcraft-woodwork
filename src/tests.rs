@@ -535,6 +535,365 @@ fn a_cabinet_without_a_file_never_takes_another_cabinets() {
 }
 
 #[test]
+fn an_edit_that_would_lose_what_the_user_added_is_refused_until_rebuild_anyway() {
+    // the cabinet as the dialog shows it, built again with one more door; the user's fillet is
+    // in its timeline, which a rebuild would take with the component
+    let kept = edit::remember("cabinet", &json!({"name": "A", "doors": 1}), "A");
+    let dialog = json!({"doors": 2, "width": 600, "drawers": 0, "handles": "none",
+        "plinth": "yes", "shelf_pins": false, "labels": "no", "fronts": "overlay"});
+    let changes = edit::taken("cabinet", &dialog);
+    let changes = settings::edit_plinth(
+        &changes,
+        &kept[edit::KEY],
+        &json!({"params": []}),
+        &json!({}),
+    );
+    let (_, params) = edit::merge(&kept[edit::KEY], &changes, &json!({"params": []})).unwrap();
+    let (commands, summary) = build("cabinet", &params).unwrap();
+    let mut features: Vec<String> = (commands.iter())
+        .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+        .collect();
+    let bodies: Vec<String> = (summary["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| b.as_str().map(String::from))
+        .collect();
+    features.push("Fillet 1".into());
+    // a connector bolt the Connector bolts entry drilled is Woodwork's own, under the cabinet's
+    // name: not listed, and #299 replays it
+    features.push("A Side R connector bolt 1 to B Side L".into());
+    let mut called = Vec::new();
+    let reply = execute(
+        "edit",
+        &dialog,
+        &mut built_app(
+            &[("A".to_string(), features.clone(), bodies.clone())],
+            &[],
+            &kept,
+            &mut called,
+        ),
+    );
+    // refused with the exact sentence, and its component is not deleted
+    let err = reply.unwrap_err();
+    assert_eq!(
+        err,
+        "`A` would lose what Woodwork did not make: features `Fillet 1`. Tick Rebuild anyway to build it again without them, or move them out of the cabinet first."
+    );
+    assert!(
+        !called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+    // ticked: built again, and the reply says what that lost
+    let mut called = Vec::new();
+    let mut dialog = dialog.clone();
+    dialog["rebuild_anyway"] = json!(true);
+    let reply = execute(
+        "edit",
+        &dialog,
+        &mut built_app(
+            &[("A".to_string(), features.clone(), bodies.clone())],
+            &[],
+            &kept,
+            &mut called,
+        ),
+    )
+    .unwrap();
+    assert_eq!(reply["edited"], true, "{reply}");
+    assert_eq!(
+        reply["lost"],
+        json!({"A": {"features": ["Fillet 1"], "bodies": []}}),
+        "{reply}"
+    );
+    let said = reply["message"].as_str().unwrap_or_default();
+    assert!(said.contains("lost 1 feature you added"), "{said}");
+    assert!(
+        called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+}
+
+#[test]
+fn an_edit_off_a_base_builds_at_the_height_the_rebuild_gives_it() {
+    // A stood on a base that took 170 mm off its height; the base is gone, and A still
+    // remembers 550 mm of its 720. Six drawers fit its own height and not the draft, so a check
+    // that builds the draft would refuse an Edit the rebuild itself accepts (#297).
+    let kept = edit::remember(
+        "cabinet",
+        &json!({"name": "A", "doors": 0, "drawers": 5, "height": 550, "base_lift": 170,
+            "width": 600, "plinth": "no"}),
+        "A",
+    );
+    let dialog = json!({"doors": 0, "drawers": 6, "width": 600, "height": 550,
+        "handles": "none", "plinth": "no", "shelf_pins": false, "labels": "no",
+        "fronts": "overlay"});
+    let changes = edit::taken("cabinet", &dialog);
+    let changes = settings::edit_plinth(
+        &changes,
+        &kept[edit::KEY],
+        &json!({"params": []}),
+        &json!({}),
+    );
+    let (_, mut final_params) =
+        edit::merge(&kept[edit::KEY], &changes, &json!({"params": []})).unwrap();
+    // what the rebuild builds: off the base, its own height back (base::fitted)
+    final_params["height"] = json!(720);
+    let (commands, summary) = build("cabinet", &final_params).unwrap();
+    let features: Vec<String> = (commands.iter())
+        .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+        .collect();
+    let bodies: Vec<String> = (summary["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| b.as_str().map(String::from))
+        .collect();
+    assert!(
+        build(
+            "cabinet",
+            &edit::merge(&kept[edit::KEY], &changes, &json!({"params": []}))
+                .unwrap()
+                .1
+        )
+        .is_err(),
+        "the draft 550 mm is the one that does not fit six drawers"
+    );
+    let mut called = Vec::new();
+    let reply = execute(
+        "edit",
+        &dialog,
+        &mut built_app(
+            &[("A".to_string(), features, bodies)],
+            &[],
+            &kept,
+            &mut called,
+        ),
+    )
+    .expect("an Edit off a base must not be refused on the draft height");
+    assert_eq!(reply["edited"], true, "{reply}");
+    assert!(
+        called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+}
+
+#[test]
+fn a_cabinet_that_cannot_be_built_is_not_deleted() {
+    // #297: the check lists, it does not validate. The rebuild is what refuses a cabinet it
+    // cannot build, and it builds before it deletes the component, so the cabinet stays.
+    let kept = edit::remember(
+        "cabinet",
+        &json!({"name": "A", "doors": 0, "drawers": 5, "height": 550, "width": 600,
+            "plinth": "no"}),
+        "A",
+    );
+    let dialog = json!({"doors": 0, "drawers": 6, "width": 600, "height": 550,
+        "handles": "none", "plinth": "no", "shelf_pins": false, "labels": "no",
+        "fronts": "overlay"});
+    let mut called = Vec::new();
+    let err = execute(
+        "edit",
+        &dialog,
+        &mut built_app(
+            &[("A".to_string(), vec![], vec![])],
+            &[],
+            &kept,
+            &mut called,
+        ),
+    )
+    .unwrap_err();
+    assert!(err.contains("too low for that many drawers"), "{err}");
+    assert!(
+        !called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+}
+
+#[test]
+fn apply_settings_checks_every_cabinet_before_it_builds_any() {
+    // A has only what Woodwork made; B has a body the user added in its component
+    let a = edit::remember("cabinet", &json!({"name": "A"}), "A");
+    let (a_commands, a_summary) = build("cabinet", &json!({"name": "A"})).unwrap();
+    let (b_commands, b_summary) = build("cabinet", &json!({"name": "B"})).unwrap();
+    let names = |commands: &Commands| -> Vec<String> {
+        (commands.iter())
+            .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+            .collect()
+    };
+    let bodies = |summary: &Value| -> Vec<String> {
+        (summary["bodies"].as_array().into_iter().flatten())
+            .filter_map(|b| b.as_str().map(String::from))
+            .collect()
+    };
+    let (mut a_features, a_bodies) = (names(&a_commands), bodies(&a_summary));
+    let (mut b_features, mut b_bodies) = (names(&b_commands), bodies(&b_summary));
+    a_features.sort();
+    b_features.sort();
+    b_bodies.push("Body 7".into());
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": [], "with": "made"}),
+        &mut built_app(
+            &[
+                ("A".to_string(), a_features.clone(), a_bodies.clone()),
+                ("B".to_string(), b_features.clone(), b_bodies.clone()),
+            ],
+            &[],
+            &a,
+            &mut called,
+        ),
+    );
+    // every cabinet checked first: B's body would be lost, and A is not deleted either
+    let err = reply.unwrap_err();
+    assert_eq!(
+        err,
+        "Apply settings would lose what Woodwork did not make: `B`: bodies `Body 7`. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
+    );
+    assert!(
+        !called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+    // ticked: both built again, and the reply says what B lost
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": [], "with": "made", "rebuild_anyway": true}),
+        &mut built_app(
+            &[
+                ("A".to_string(), a_features.clone(), a_bodies.clone()),
+                ("B".to_string(), b_features.clone(), b_bodies.clone()),
+            ],
+            &[],
+            &a,
+            &mut called,
+        ),
+    )
+    .unwrap();
+    assert_eq!(reply["applied"], json!(["A", "B"]), "{reply}");
+    assert_eq!(
+        reply["lost"],
+        json!({"B": {"features": [], "bodies": ["Body 7"]}}),
+        "{reply}"
+    );
+    let said = reply["message"].as_str().unwrap_or_default();
+    assert!(said.contains("lost 1 body you added"), "{said}");
+}
+
+#[test]
+fn a_base_made_again_checks_the_cabinets_it_rebuilds() {
+    // #297: a base made again at the end of Apply settings rebuilds the cabinets that stand on
+    // it, to drop their plinth, and those are checked too: B holds a fillet the user added, so
+    // the run is refused with B's name, before the base rebuilds it.
+    let mut kit = edit::remember(
+        "cabinet",
+        &json!({"name": "A", "doors": 1, "plinth": 100}),
+        "A",
+    );
+    // A stands on the base
+    kit[edit::KEY]["link"] = json!({"to": "Bench", "place": "base"});
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": ["A Side L"], "with": "made"}),
+        &mut built_app(
+            &[
+                ("A".to_string(), vec![], vec![]),
+                ("B".to_string(), vec!["Fillet 1".to_string()], vec![]),
+            ],
+            &[("Bench".to_string(), vec!["A".to_string(), "B".to_string()])],
+            &kit,
+            &mut called,
+        ),
+    );
+    let err = reply.unwrap_err();
+    assert_eq!(
+        err,
+        "Apply settings would lose what Woodwork did not make: `B`: features `Fillet 1`. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
+    );
+    assert!(
+        !called
+            .iter()
+            .any(|(c, a)| c == "component.delete" && a["component"] == "B"),
+        "{called:?}"
+    );
+}
+
+/// An app for a rebuild: the cabinets `(name, its features, its bodies)`, each a component with
+/// A's remembered values (`kit`) and its own `component.metadata`, the bases `(name, the
+/// cabinets they hold)`, and the timeline their features. Every command is kept in `called`.
+fn built_app<'a>(
+    cabinets: &[(String, Vec<String>, Vec<String>)],
+    bases: &[(String, Vec<String>)],
+    kit: &Value,
+    called: &'a mut Vec<(String, Value)>,
+) -> impl FnMut(&str, Value) -> Result<Value, String> + 'a {
+    let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+    let mut components = vec![json!({"id": 0, "name": "Untitled", "parent": null,
+        "features": [], "sketches": [], "construction": [], "bodies": [], "occurrences": []})];
+    let mut known: Vec<(String, Value)> = Vec::new();
+    for (i, (name, features, bodies)) in cabinets.iter().enumerate() {
+        let id = i as u64 * 10 + 1;
+        components.push(
+            json!({"id": id, "name": name, "parent": 0, "features": features,
+            "sketches": [], "construction": [], "bodies": bodies,
+            "occurrences": [{"id": id + 1, "parent": 0, "transform": square, "grounded": true}]}),
+        );
+        let mut kept = kit.clone();
+        kept[edit::KEY]["params"]["name"] = json!(name);
+        known.push((name.to_string(), json!({"metadata": kept})));
+    }
+    // the bases: a component each, and the cabinets they hold
+    for (i, (name, holds)) in bases.iter().enumerate() {
+        let id = (cabinets.len() + i) as u64 * 10 + 1;
+        components.push(json!({"id": id, "name": name, "parent": 0, "features": [],
+            "sketches": [], "construction": [], "bodies": [],
+            "occurrences": [{"id": id + 1, "parent": 0, "transform": square, "grounded": true}]}));
+        known.push((
+            name.to_string(),
+            json!({"metadata": {edit::KEY: {"entry": "base", "params": {"name": name},
+            "cabinets": holds}}}),
+        ));
+    }
+    let tree = json!({"active": 0, "active_path": [], "components": components});
+    let timeline: Vec<Value> = cabinets
+        .iter()
+        .flat_map(|(_, features, _)| features.iter().map(|name| json!({"name": name})))
+        .collect();
+    let side = |name: &str| json!({"name": name, "bbox": {"min": [0.0, -280.0, 0.0], "max": [18.0, 280.0, 720.0]}});
+    let measured: Vec<Value> = cabinets
+        .iter()
+        .flat_map(|(name, _, bodies)| {
+            let mut all = vec![
+                side(&format!("{name} Side L")),
+                side(&format!("{name} Side R")),
+            ];
+            all.extend(bodies.iter().map(|body| json!({"name": body})));
+            all
+        })
+        .collect();
+    // what is picked: the app forgets it when the selection is cleared
+    let mut picked = vec!["A Side L".to_string()];
+    move |command: &str, args: Value| {
+        called.push((command.to_string(), args.clone()));
+        Ok(match command {
+            "document.inspect" => {
+                json!({"selection": picked.iter().map(|name| json!({"name": name})).collect::<Vec<Value>>(),
+                "params": [], "timeline": timeline, "bodies": []})
+            }
+            "select.clear" => {
+                picked.clear();
+                json!({})
+            }
+            "inspect.measure" => json!({"bodies": measured}),
+            "component.metadata" => known
+                .iter()
+                .find(|(name, _)| name == args["component"].as_str().unwrap_or_default())
+                .map(|(_, about)| about.clone())
+                .unwrap_or_else(|| json!({})),
+            "component.list" => tree.clone(),
+            "joint.list" => json!({"joints": []}),
+            "_get_blob" => json!({"shown": {}}),
+            _ => json!({}),
+        })
+    }
+}
+
+#[test]
 fn edit_changes_one_cabinet_and_first_writes_the_file_of_one_made_before() {
     let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 0], "max": [x + 18.0, 280, 720]}});
     let edit = |picks: Value, file: Value| {
@@ -1621,7 +1980,7 @@ fn rebuilt_after_drilled(
         let measure = json!({"bodies": before});
         let params = json!({"name": "A", "shelves": 0, "doors": 0});
         reply = rebuild(
-            "A", &about, "cabinet", &params, &design, &measure, false, &mut run,
+            "A", &about, "cabinet", &params, None, &design, &measure, false, &mut run,
         )
         .unwrap();
     }

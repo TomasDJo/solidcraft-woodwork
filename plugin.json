@@ -16,7 +16,7 @@
         "slots": [{ "kind": "menu", "name": "Cabinet" }, { "kind": "ribbon", "name": "Cabinet" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/cabinet.svg", "x-solidcraft-field-order": "declared",
-          "required": ["mode", "shape", "corner", "boards", "units", "width", "return", "depth", "height", "thickness", "doors", "door_hinge", "corner_doors", "drawers", "drawer_height", "drawers_at", "sizing", "drawer_width", "drawer_depth", "dividers", "shelves", "shelf_pins", "shelf_support", "reveal", "handles", "door_handles", "handle_position", "fronts", "front_style", "wall_mount", "top", "bottom", "back", "labels", "plinth", "plinth_type", "material", "place", "line", "start_at", "offset", "faces", "width_from_line", "height_line", "depth_line", "match", "name"],
+          "required": ["mode", "shape", "corner", "boards", "units", "width", "return", "depth", "height", "thickness", "doors", "door_hinge", "corner_doors", "drawers", "drawer_height", "drawers_at", "sizing", "drawer_width", "drawer_depth", "dividers", "shelves", "shelf_pins", "shelf_support", "reveal", "handles", "door_handles", "handle_position", "fronts", "front_style", "wall_mount", "top", "bottom", "back", "labels", "plinth", "plinth_type", "material", "place", "line", "start_at", "offset", "faces", "width_from_line", "height_line", "depth_line", "match", "name", "rebuild_anyway"],
           "properties": {
             "mode": {"type": "string", "title": "Mode", "description": "Auto: a picked door, front, shelf, divider or drawer changes that cabinet; anything else makes a new one. The hint says which.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "new", "title": "New cabinet"}, {"const": "edit", "title": "Edit picked"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#edit-a-cabinet"},
             "shape": {"type": "string", "title": "Shape", "description": "A box, or a cabinet for a corner of the room.", "default": "box", "oneOf": [{"const": "box", "title": "Box"}, {"const": "L-shaped", "title": "Corner, L-shaped", "description": "Two fronts round the corner, folding doors."}, {"const": "diagonal", "title": "Corner, diagonal", "description": "One front across the corner, one door."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#corner-cabinets"},
@@ -65,7 +65,8 @@
             "height_line": {"type": "array", "title": "Height from line", "description": "Optional: as tall as this line or edge (up to a window); follows its length.", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["sketch_curve", "edge"]}, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
             "depth_line": {"type": "array", "title": "Depth from line", "description": "Optional: as deep as this line or edge; follows its length.", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["sketch_curve", "edge"]}, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
             "match": {"type": "string", "title": "Match selected", "description": "Take height, depth, thickness and plinth from the selected cabinet.", "default": "no", "oneOf": [{"const": "no", "title": "No"}, {"const": "selected", "title": "Selected cabinet"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
-            "name": {"type": "string", "title": "Name", "description": "A taken name gets the next free number.", "default": "Cabinet", "minLength": 1, "maxLength": 40, "x-solidcraft-defaults": [{"when": {"not": {"field": "shape", "eq": "box"}}, "value": "Corner"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}}
+            "name": {"type": "string", "title": "Name", "description": "A taken name gets the next free number.", "default": "Cabinet", "minLength": 1, "maxLength": 40, "x-solidcraft-defaults": [{"when": {"not": {"field": "shape", "eq": "box"}}, "value": "Corner"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "rebuild_anyway": {"type": "boolean", "title": "Rebuild anyway", "description": "Build again even if that loses what you added to the cabinet; without it, the run stops and lists it.", "default": false, "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "edit"]}}
           }
         }
       },
@@ -242,9 +243,10 @@
           "name": "rebuild", "effect": "edit", "job": true, "dialog_hook": true,
           "slots": [{"kind": "menu", "name": "Apply settings"}, {"kind": "ribbon", "name": "Apply settings"}],
           "input_schema": {"type": "object", "x-solidcraft-icon": "icons/rebuild.svg",
-          "required": ["with", "selection"],
+          "required": ["with", "rebuild_anyway", "selection"],
           "properties": {
             "with": { "type": "string", "title": "Build again", "description": "Each cabinet built again where it stands.", "default": "settings", "oneOf": [{"const": "settings", "title": "With the settings", "description": "The settings stored now, where a cabinet's differ."}, {"const": "made", "title": "As made", "description": "Each with its own values: after a Woodwork update."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#apply-settings" },
+            "rebuild_anyway": { "type": "boolean", "title": "Rebuild anyway", "description": "Build again even if that loses what you added to the cabinet; without it, the run stops and lists it.", "default": false },
             "selection": { "type": "array", "title": "Cabinets", "description": "Any part of each cabinet; empty: all of them; leaving it out is refused." }
           }}
         },

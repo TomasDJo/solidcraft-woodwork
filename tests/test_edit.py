@@ -182,3 +182,90 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     tops = [c["name"] for c in results[5]["components"] if c["name"] in ("A", "B", "Cabinet")]
     assert sorted(tops) == ["A", "B"], tops
 
+
+def test_a_rebuild_says_what_it_would_lose_and_waits_for_rebuild_anyway(approval):
+    # #297: a fillet the user put on a door's edge is in the cabinet's component, which Edit
+    # deletes and builds again, so it would be lost without a word.
+    timeline = {"command": "document.inspect", "params": {"bodies": False, "timeline": "summary"}}
+    gave = [
+        plugin(approval, "cabinet", {"name": "A", "doors": 2}),
+        {"command": "component.activate", "params": {"component": "A"}},
+        {"command": "solid.fillet", "params": {"body": "A Door L", "radius": "5 mm", "name": "Fillet 1",
+                                               "edges": [{"body": "A Door L", "index": 1}]}},
+        {"command": "component.activate", "params": {"component": "Untitled"}},
+        timeline,
+    ]
+    names = lambda result: [f["name"] for f in result["timeline"]]
+    assert "Fillet 1" in names(cli([*gave])[4])
+    # no tick: refused with the exact sentence (Doors 2 to 1, as the issue's example), so
+    # nothing was built; a failed step stops the script, the step before it shows the design
+    error = refused([*gave, select("A Door L"), plugin(approval, "edit", {"doors": 1})])
+    assert error.removeprefix("Woodwork: ") == (
+        "`A` would lose what Woodwork did not make: features `Fillet 1`. Tick Rebuild "
+        "anyway to build it again without them, or move them out of the cabinet first."), error
+    # ticked: built, the fillet gone, and the reply says what that lost
+    results = cli([*gave, select("A Door L"), plugin(approval, "edit", {"doors": 1, "rebuild_anyway": True}), timeline])
+    reply = results[6]["result"]
+    assert reply["edited"] is True, reply
+    assert reply["lost"] == {"A": {"features": ["Fillet 1"], "bodies": []}}, reply
+    assert "lost 1 feature you added" in reply["message"], reply
+    assert "Fillet 1" not in names(results[7])
+    # only Woodwork's own parts: built again with no tick (an end panel is remade by Panel)
+    results = cli([plugin(approval, "cabinet", {"name": "A", "doors": 2}), select("A Side R"),
+                   plugin(approval, "panel", {"kind": "end"}), select("A Door L"),
+                   plugin(approval, "edit", {"doors": 1})])
+    assert results[4]["result"]["edited"] is True, results[4]
+
+
+def test_an_edit_builds_at_the_height_a_line_now_gives_it(approval):
+    # #297: the loss check builds the cabinet the rebuild will. A height read from an edge (no
+    # sketch dimension to follow) is stored as the number it was read at; when the edge grows,
+    # the check must read it before its draft, or six drawers that fit only at 720 mm are
+    # refused at the stored 550 mm.
+    wall = lambda h: {"command": "solid.box", "params": {"name": "Wall", "body_name": "Wall",
+                       "corner": [0, 500, 0], "length": 1000, "width": 100, "height": h}}
+    edges = cli([wall(550), {"command": "model.edges", "params": {"body": "Wall"}}])[1]["edges"]
+    # the body's upright edge at its left back corner, (0, 500, 0) to (0, 500, 550)
+    edge = next(e for e in edges if e["start"][:2] == [0, 500] and e["end"][:2] == [0, 500]
+                and e["end"][2] == 550)
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    height = [{"type": "edge", "body": "Wall", "index": edge["index"], "point": edge["mid"]}]
+    results = cli([
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[0, 500], [1200, 500]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1200 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        wall(550),
+        plugin(approval, "cabinet", {"name": "A", "place": "line", "line": line,
+                                     "width_from_line": True, "height_line": height,
+                                     "doors": 0, "drawers": 5, "depth": 400}),
+        MEASURE,
+        {"command": "timeline.delete", "params": {"features": ["Wall"]}},
+        wall(720),
+        select("A Side L"),
+        plugin(approval, "edit", {"drawers": 6}),
+        MEASURE])
+    before, after = boxes(results[6]), boxes(results[11])
+    assert results[10]["result"]["edited"] is True, results[10]
+    assert before["A Side L"][5] - before["A Side L"][2] == 550, before["A Side L"]
+    assert after["A Side L"][5] - after["A Side L"][2] == 720, after["A Side L"]
+    assert "A Drawer 6 Front" in after, sorted(after)
+
+
+def test_an_edit_off_a_base_builds_at_the_cabinets_own_height(approval):
+    # #297: the check builds the replacement it is given. A cabinet that has left its base
+    # remembers 550 of its 720 mm (the base's 170 lift), and six drawers fit its own height and
+    # not the draft: it has to get its height back before the check, or the Edit is refused.
+    results = cli([plugin(approval, "cabinet", {"name": "A", "doors": 0, "drawers": 5, "width": 600}),
+                   select("A Side L"),
+                   plugin(approval, "base", {"name": "Bench", "under": "feet"}),
+                   {"command": "component.delete", "params": {"component": "Bench"}},
+                   select("A Side L"),
+                   plugin(approval, "edit", {"drawers": 6}),
+                   MEASURE, {"command": "component.list", "params": {"compact": True}}])
+    assert results[5]["result"]["edited"] is True, results[5]
+    side = boxes(results[6])["A Side L"]
+    # its own 720 mm again, standing where the base left it
+    assert side[5] - side[2] == 720, side
+    assert "A Drawer 6" in [c["name"] for c in results[7]["components"]], results[7]
+

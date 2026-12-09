@@ -25,6 +25,72 @@ fn design() -> Value {
 }
 
 #[test]
+fn a_rebuild_lists_what_the_builder_does_not_make_again() {
+    // the names `lib.rs`'s `lost` gives it: Woodwork's own, which carry the cabinet's name, are
+    // left out there; what is left is the user's
+    let made = ["A Side L".to_string(), "A Door".to_string()];
+    let have = [
+        "A Side L".to_string(),
+        "A Door".to_string(),
+        "Fillet 1".to_string(),
+        "Hole 2".to_string(),
+        "Body 7".to_string(),
+    ];
+    assert_eq!(
+        lost(&made, &have),
+        ["Fillet 1", "Hole 2", "Body 7"],
+        "a rebuild would drop what the builder does not make, and only that"
+    );
+    assert!(lost(&made, &made).is_empty());
+    assert!(lost(&[], &[]).is_empty());
+}
+
+#[test]
+fn a_user_name_that_looks_like_one_of_woodworks_is_not_exempted() {
+    // #297: a name rule over a part of a name cannot tell Woodwork's own from a user's, and a
+    // user body or feature called `Spare axis` (or any of these) would be dropped without a
+    // word. Woodwork's own are recognised by the cabinet's prefix alone, in `lib.rs`.
+    for name in [
+        "Spare axis",
+        "Spare seat 2",
+        "Spare link",
+        "HW thing",
+        "Spare End panel L",
+        "Spare Filler R",
+        "Spare frame screw 1",
+        "Spare Tool bolt hole 1",
+        "Spare hinge cup 1",
+    ] {
+        assert_eq!(
+            lost(&[], &[name.to_string()]),
+            [name],
+            "`{name}` is the user's, not Woodwork's"
+        );
+    }
+}
+
+#[test]
+fn rebuild_anyway_is_the_runs_not_the_cabinets() {
+    // per run: not remembered, so the next dialog starts unticked
+    let params = json!({"name": "A", "doors": 1, "rebuild_anyway": true});
+    let kept = remember("cabinet", &params, "A");
+    assert_eq!(
+        kept[KEY]["params"],
+        json!({"name": "A", "doors": 1}),
+        "{kept}"
+    );
+    // and a merge skips it like the selection: it is no change to the cabinet
+    let (_, merged) = merge(
+        &kept[KEY],
+        &json!({"rebuild_anyway": true, "doors": 2}),
+        &json!({}),
+    )
+    .unwrap();
+    assert_eq!(merged["doors"], 2);
+    assert_eq!(merged["rebuild_anyway"], json!(null), "{merged}");
+}
+
+#[test]
 fn a_cabinet_remembers_how_it_was_made() {
     let params = json!({"width": 600, "doors": 2, "place": "right", "match": "selected",
         "_match": {"prefix": "B"}, "name": "A", "line": [{"type": "edge"}], "start_at": "right",
