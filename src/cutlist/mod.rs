@@ -210,8 +210,56 @@ fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     hull
 }
 
+/// The bodies Woodwork made: a cabinet's parts (by the `<Cabinet> Side L` body that makes it a
+/// cabinet), a worktop's pieces and a base's boards (by the files the plugin wrote for them),
+/// and a body whose name starts with `Worktop` (a worktop made under v0.6.0 or earlier, and
+/// one the user drew). A body that is none of these (a plain box the user added, a stand-in
+/// for a table saw) is not a board and stays out of the cut list (#334). The list is
+/// the board list's: the door-clash check (`clashes`) takes the whole design's bodies, so a front
+/// of the user's own beside a cabinet is checked for a clash too.
+// ponytail: the plugin's files are the mark for made by Woodwork (#301 asks the app for a
+// better one), and a name that starts with `Worktop` is a mark of its own: a design whose
+// files are gone loses its base's boards, the base's frame-joint hardware (counted from the
+// base's `Frame front` body) and the pieces of a worktop not named `Worktop ...` (the reply
+// names them in `left_out`).
+pub fn our_bodies<'a>(measure: &'a Value, files: &[&str]) -> Vec<&'a Value> {
+    let cabinets = crate::select::cabinet_names(measure);
+    let bodies = measure["bodies"].as_array().into_iter().flatten();
+    bodies
+        .filter(|body| {
+            let name = body["name"].as_str().unwrap_or_default();
+            ours(&cabinets, name, files)
+        })
+        .collect()
+}
+
+/// Whether a body is one of Woodwork's: a cabinet's part (by its name), a worktop's piece or a
+/// base's board (by the files the plugin wrote for them), or a body whose name starts with
+/// `Worktop`. The plugin writes a file for a worktop (a worktop made under v0.6.0 or earlier
+/// has none), so the old ones under the default name are ours by their name, and so is a
+/// worktop the user drew (name it `Worktop ...`).
+fn ours(cabinets: &[&str], name: &str, files: &[&str]) -> bool {
+    crate::select::owner_of(cabinets, name).is_some()
+        || crate::worktop::file_owner(name, files).is_some()
+        || crate::base::owner(name, files).is_some()
+        || name.starts_with("Worktop")
+}
+
+/// The bodies the cut list leaves out: the ones that are not Woodwork's own (a body the user
+/// added), by name, so that nothing disappears without notice (#340).
+pub fn left_out<'a>(measure: &'a Value, files: &[&str]) -> Vec<&'a str> {
+    let cabinets = crate::select::cabinet_names(measure);
+    let bodies = measure["bodies"].as_array().into_iter().flatten();
+    bodies
+        .filter_map(|body| body["name"].as_str())
+        .filter(|name| !ours(&cabinets, name, files))
+        .collect()
+}
+
 /// The hardware to buy, counted from what the plugin made: feature names in `timeline`
-/// (`document.inspect`'s reply) and bodies in `measure`.
+/// (`document.inspect`'s reply) and bodies in `measure`, which is the cut list's own bodies
+/// (`our_bodies`' reply): a body the user added is not among them, so a feature named under it
+/// is not counted either, with or without a cabinet in the design.
 pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Value) -> Value {
     let named = |list: &Value| -> Vec<String> {
         let items = list.as_array().into_iter().flatten();
@@ -220,6 +268,25 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
             .collect()
     };
     let (features, bodies) = (named(&design["timeline"]), named(&measure["bodies"]));
+    // #334: the hardware is Woodwork's, so a feature or a body the user made is not counted.
+    // The ownership is the cut list's rule: a `<Cabinet> Side L` body names the cabinet, and a
+    // feature or a board under a name (`<Cabinet> Door handle 2`) is its own; a worktop's piece
+    // and a base's board are ours by name too. A feature under no such name belongs to a body
+    // the user added, so it is dropped, with or without a cabinet in the design: a design of a
+    // worktop alone with the user's own body beside it still counts no handle of that body.
+    // The names a feature can be under: the design's cabinets and Woodwork's own bodies.
+    // `select::owner_of` is the cut list's own rule for who owns a name, so the ownership
+    // lives in one place. A name that is one of them is ours as well.
+    let cabinets = crate::select::cabinet_names(measure);
+    let prefixes: Vec<&str> = cabinets
+        .iter()
+        .copied()
+        .chain(bodies.iter().map(String::as_str))
+        .collect();
+    let owned = |name: &str| -> bool {
+        crate::select::owner_of(&prefixes, name).is_some() || prefixes.contains(&name)
+    };
+    let features: Vec<String> = features.into_iter().filter(|f| owned(f)).collect();
     let ending = |end: &str| features.iter().filter(|f| f.ends_with(end)).count();
     // Cabinets with a feature of this name, such as `<Cabinet> Side L pins`.
     let cabinets = |end: &'static str| features.iter().filter_map(move |f| f.strip_suffix(end));
@@ -489,6 +556,9 @@ pub fn clash_csv(clashes: &[String]) -> String {
 /// cabinet, and meets a door or a drawer front standing right beside its hinge edge when that
 /// is open too. One line per pair: "<door> (open) meets <front> (open)". Fronts are told by
 /// their names (` Door`, ` Front`) and must be shut: a board thin across the front.
+/// The bodies are the whole design's, not only Woodwork's own (#334): the door is ours (only a
+/// Woodwork cabinet has the `hinge plate` feature that names it), but the front it meets may be
+/// the user's own.
 /// ponytail: box cabinets in quarter turns only, and doors already open in the design (not
 /// thin) are skipped; a door hinged on a divider never reaches past its cabinet.
 pub fn clashes(measure: &Value, design: &Value) -> Vec<String> {
@@ -753,6 +823,9 @@ pub const SHEETS: [(&str, [f64; 2]); 4] = [
 /// (`finished`, or `cut`: less the tape on each banded edge), and for the cutting layouts
 /// `sheet` (one of `SHEETS`), `kerf` and `trim` in mm, and `diagrams` (`yes` or `no`, read by
 /// the PDF); and `_notched`, the boards `notched` found. Legs are hardware, not boards.
+/// `_left_out` holds the names of the bodies the list leaves out (the ones that are not
+/// Woodwork's own, #340): the reply names them, and a design with none of Woodwork's own
+/// bodies has no boards to list, so the reply is empty rather than a refusal.
 pub fn cutlist(
     measure: &Value,
     local: &BTreeMap<String, [f64; 3]>,
@@ -806,7 +879,14 @@ pub fn cutlist(
         let notes: Vec<&str> = notes.iter().filter(|n| n.0).map(|n| n.1).collect();
         notes.join("; ")
     };
-    if bodies.is_empty() {
+    // The bodies the list leaves out: the ones that are not Woodwork's own (#340). A design
+    // with none of Woodwork's own bodies has no boards to list, but the bodies it left out
+    // are named, so the reply is empty rather than a refusal. A design with no bodies at all
+    // is refused.
+    let others: Vec<&str> = (params["_left_out"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str())
+        .collect();
+    if bodies.is_empty() && others.is_empty() {
         return Err("the design has no boards to list".into());
     }
     let size = |body: &Value| -> Result<[f64; 3], String> {
@@ -1147,6 +1227,17 @@ Worktop stock,Thickness (mm),Length (mm),Count
     });
     if imperial {
         list["area_ft2"] = json!(round(area_m2 * 10.7639));
+    }
+    // The bodies the list left out are named, so that nothing disappears without notice
+    // (#340): a body the user added is not one of ours.
+    list["left_out"] = json!(others);
+    if !others.is_empty() {
+        let n = others.len();
+        list["message"] = json!(format!(
+            "{n} {} left out of the cut list: {}",
+            if n == 1 { "body" } else { "bodies" },
+            others.join(", ")
+        ));
     }
     Ok(list)
 }
