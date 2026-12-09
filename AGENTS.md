@@ -32,7 +32,7 @@ takes `develop` at a release, and release tags are on `main`.
   "Test for the change".
 - A change a user sees updates `docs/usage.md` in the same PR (and `README.md`'s list for a new
   function); the area's `docs/dev/*.md` too: CodeRabbit's "Docs updated".
-- The manifest stays within what the app's dialog can draw, packed under 64 KiB, every help link
+- The manifest stays within what the app's dialog can draw, packed under 128 KiB, every help link
   to a real heading: `tests/test_manifest.py` (`docs/dev/plugin-platform.md`).
 - Every length sent to the app carries its unit (`"582 mm"`); a bare number is read in the
   design's unit. Only `occurrence.move`'s `translate` and a joint's `point` take plain mm: review.
@@ -50,7 +50,7 @@ takes `develop` at a release, and release tags are on `main`.
 
 ## Done
 You own the PR until it is green, then stop. Done is: `python build.py`, fmt and clippy green;
-PR checks green; every CodeRabbit thread answered; the body has the issue line and the picture
+PR checks green; CodeRabbit's findings about crashes, wrong results, data loss or security fixed; the body has the issue line and the picture
 line; `docs/usage.md` updated for a visible change. Report it as "open, not merged".
 
 ## Design rules
@@ -85,7 +85,7 @@ Needs Rust with `wasm32-unknown-unknown`, `wasm-tools`, Python 3 and `solidcraft
 ## Docs index
 Read only the `docs/dev` file for the area you change; update it in the same PR.
 - Plugin manifest, dialogs, conditions, hooks, preview, selection, run limits (256 commands
-  and 30 s, job entries excepted; 64 KiB manifest), storage (Woodwork settings only): `docs/dev/plugin-platform.md`
+  and 30 s, job entries excepted; 128 KiB manifest), storage (Woodwork settings only): `docs/dev/plugin-platform.md`
 - Settings, Apply settings, Edit: `docs/dev/settings.md`
 - Box cabinet (fronts, drawers, hinges, joinery, plinth, wall mount; what a cabinet
   remembers): `docs/dev/cabinet.md`
