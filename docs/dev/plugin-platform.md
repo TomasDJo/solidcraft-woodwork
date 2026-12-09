@@ -23,7 +23,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   order, and the rest by key: so every schema lists all its fields in `required`, which also
   puts a ` *` after each label, except a field that may be left empty (Edit's numbers, the cut
   list's Save as), as a required field cannot be. `build.py` packs the manifest without white space: the app
-  refuses one over 64 KiB. A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
+  refuses one over 128 KiB (0.59; 64 KiB before). A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
   bare values, and 0.42 cannot draw `oneOf`). `tests/test_manifest.py` checks all of this.
   **Conditional fields (0.46).** `x-solidcraft-visible-when` hides a field that does not apply
   (`{field, eq}`, `{field, in}`, `all`, `any`, `not`; the controller is a sibling scalar field,
