@@ -756,6 +756,24 @@ fn the_height_keeps_the_expression_the_user_wrote() {
     assert_eq!(params.get("_own"), None);
 }
 
+#[test]
+fn a_panels_list_made_before_is_read_as_panel_extras() {
+    // #299: the add-ons a cabinet remembers are one list, `extras`; an older cabinet's `panels`
+    // are its `panel` extras, one per record
+    let panel = json!({"kind": "end", "side": "left", "units": "mm", "width": 50});
+    let old = json!({"entry": "cabinet", "params": {"name": "A"}, "panels": [panel.clone()]});
+    assert_eq!(
+        extras(&old),
+        [json!({"entry": "panel", "params": panel.clone()})]
+    );
+    // the list itself is taken as it is, panels in it or not
+    let bolts = json!({"entry": "bolts", "params": {"cabinets": ["A", "B"]}});
+    let new = json!({"entry": "cabinet", "params": {"name": "A"}, "extras": [bolts.clone()]});
+    assert_eq!(extras(&new), [bolts]);
+    // neither: nothing remembered
+    assert!(extras(&json!({"entry": "cabinet", "params": {"name": "A"}})).is_empty());
+}
+
 /// The Drawers function's change (#393): `action` on drawer `n` of cabinet B (0: B's side).
 fn drawer(action: &str, n: usize, front: f64, kind: &str) -> Value {
     let pick = match n {

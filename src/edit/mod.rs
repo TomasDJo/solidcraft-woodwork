@@ -455,6 +455,19 @@ pub fn lost(made: &[String], have: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The add-ons other entries made on a cabinet, from what its component remembers (`ours`): the
+/// `extras` list, `{"entry": <entry>, "params": {...}}` each, or an older cabinet's `panels` as
+/// `panel` extras, one per record. Only entries that are entries go in it: an end panel or a
+/// filler (`panel`) and connector bolts (`bolts`).
+pub fn extras(ours: &Value) -> Vec<Value> {
+    match ours["extras"].as_array() {
+        Some(all) => all.clone(),
+        None => (ours["panels"].as_array().into_iter().flatten())
+            .map(|p| json!({"entry": "panel", "params": p}))
+            .collect(),
+    }
+}
+
 /// What a cabinet's component remembers, as `component.metadata.set` takes it: the entry that
 /// made it and the values it was made with. Where it was placed and what it was matched to
 /// are not part of that.

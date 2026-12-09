@@ -410,11 +410,17 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     )?;
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
-        joinery.slot_fits(CARCASS, RAIL_D, "a top rail")?;
+        joinery.slot_fits(CARCASS, RAIL_D, 0.0, "a top rail")?;
         let o = if input.inset { input.t } else { 0.0 };
         if input.dividers > 0.0 {
-            joinery.slot_fits(INNER, RAIL_D - o, "a top rail over a divider")?;
+            joinery.slot_fits(INNER, RAIL_D - o, 0.0, "a top rail over a divider")?;
         }
+    }
+    // the plinth board's ends into the sides: a biscuit runs up its height, a millimetre clear
+    // of each edge; fingers need room for one pair along it (#402)
+    if input.plinth > 0.0 && input.plinth_type == "board" {
+        joinery.slot_fits(CARCASS, input.plinth, 1.0, "the plinth board")?;
+        joinery.finger_fits(CARCASS, input.plinth, "the plinth board")?;
     }
     // a divider between fixed shelves in dados is grooved from both sides at the same height
     let both = input.fixed && input.shelves > 0.0 && input.dividers > 0.0 && !input.double;
@@ -882,7 +888,15 @@ impl Cabinet<'_> {
             false => mm(input.plinth_setback),
         };
         match plinth {
-            "board" => panel("Plinth", [et, &kick, &zero], [eiw, et, epl], false),
+            "board" => {
+                // Its ends into the sides, in a dado into their grooves as the bottom's are.
+                let (x0, wide) = match self.joinery.extension(CARCASS) {
+                    Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
+                    None => (et.clone(), eiw.clone()),
+                };
+                panel("Plinth", [&x0, &kick, &zero], [&wide, et, epl], false);
+                self.plinth_joints(&kick);
+            }
             // The toe kick cut out of each side's front bottom corner: a board across a whole
             // run goes there later. Named `<Side> notch`, which the cut list notes.
             "notch" => {
@@ -1055,6 +1069,31 @@ impl Cabinet<'_> {
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
                 self.joinery.joint(scope, &joint);
             }
+        }
+    }
+
+    /// The plinth board's ends into the sides, by the carcass's method (#402): a vertical run
+    /// of the plinth's height, one fastener in the middle (a toekick is about 100 mm high, no
+    /// room for a row with `joint_edge`). Its outside face is the front, so a pocket goes
+    /// there and a cam's housing on the inside.
+    fn plinth_joints(&self, kick: &str) {
+        let (et, epl) = (&self.et, &self.epl);
+        let right = format!("{} - {et}", self.ew);
+        let mid = format!("{kick} + {et}/2");
+        for (side, x, into) in [("Side L", et.clone(), 1), ("Side R", right, -1)] {
+            let joint = Joint {
+                face: side.into(),
+                end: "Plinth".into(),
+                at: [x, mid.clone(), mm(0.0)],
+                into: [into, 0, 0],
+                out: [0, -1, 0],
+                along: [0, 0, 1],
+                run: epl.clone(),
+                single: true,
+                between: false,
+                fixed: None,
+            };
+            self.joinery.joint(CARCASS, &joint);
         }
     }
 
