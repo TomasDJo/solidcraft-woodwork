@@ -68,3 +68,9 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   next Edit or Apply settings builds it again. The grid starts at
   each cabinet's own `drawer_z`, so cabinets with different plinths or board thicknesses do not
   line up drawer for drawer.
+- The plinth board's joinery (#402) is checked when the cabinet is built: a `Name_plinth` or
+  `Name_finger_width` changed in Parameters afterwards is not checked again until the next Edit
+  or Apply settings. The biscuit slot is centred on the live height parameter, so a plinth
+  shortened below the biscuit's length plus 2 mm no longer leaves a millimetre at each end; and
+  a plinth below twice the finger width leaves the side pattern with no copy, so nothing
+  interlocks with the board's own finger.
