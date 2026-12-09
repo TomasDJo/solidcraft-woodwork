@@ -146,6 +146,33 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `document.inspect {bodies: "names"}`), and the run writes the file and takes a field at the
   dialog's default as unchanged (`edit::unshown`; a change to exactly the default is lost that once). A failed read answers `{}`.
 
+**Remove** (#406) is a `remove` choice on one field of each entry that makes or holds the
+object (`lib.rs` `remove_field`: Cabinet's Mode, Panel's Kind, Worktop's Layout, Base's Under the
+frame; Drawers has its own Remove action). `execute` sends such a run to `remove(entry, ..)`; the
+dialog hook hides every field it is sent but the pick and that choice (Panel got a hook for it:
+a visible-when on each field would cost about 60 manifest bytes a field). `remove` finds the one
+picked board's owner, a box or corner cabinet first, else a worktop's piece (`worktop::owners`, a
+torsion box's boards read as a cabinet's), else a base's (`base::owner`), and refuses a board of
+another kind than the entry's. A part (`remove::part`): a drawer through the Drawers path, doors,
+a shelf or a divider through an Edit of that count, a panel (`remove_panel`) by deleting its
+features and its record in `panels`. A whole cabinet (`remove_cabinet`): refused when a worktop
+or base would be left on no cabinet (`remove::left_empty`, before anything changes); else the
+neighbours' connector bolt features into it (`remove::bolts_to`), the cabinets held to it
+(`edit::hanging`, read before the delete takes the joints), its component and unused parameters
+(`delete_component`: `remove::unused` over `parameters.list`, then `parameters.delete`, which the
+app refuses while a parameter is used), those cabinets held to the base the removed one reached (`reached_base`, `on_base`, so Apply settings still finds it) or else grounded with their note cleared, and the
+cabinet taken out of each worktop's and base's `cabinets`. Cabinet is no job (256 commands; a
+worktop alone may take 230), so they are not built again in the run: the message says to run
+Worktop and Apply settings, whose base run reads the list. `holders` finds worktops and bases by
+their saved dialog files (`storage.get`), so only they are read. A base (`remove_base`, a job):
+`release`, its frame screws (`base::stale_screws` with none wanted), component and parameters,
+each grounded cabinet moved down by its lowest point (`base::plans`), its `place: base` note
+cleared, `base::fitted(.., 0)` and `rebuild` for one lowered by a kept height, and the worktops
+over them made again (`remake_worktop`, in the worktop's own component). A worktop
+(`remove_worktop`, no job): its `<name> tool opening in` features, component and parameters; a
+base that keeps the height is left for Apply settings, and the message says so. A kick board:
+Base again with `kick: no`.
+
 **Apply settings** (entry `rebuild`, `"job": true`, SolidCraft 0.48): a long job (10 min, about a million
 host calls, no Preview, Cancel leaves the design as it was). `lib.rs` `apply(params, stored, all,
 settings)`: the cabinets of the bodies in its `selection` field (Cabinets, any part of each), or every
