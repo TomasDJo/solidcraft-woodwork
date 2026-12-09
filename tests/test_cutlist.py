@@ -313,3 +313,30 @@ def test_a_front_of_your_own_beside_a_door_clashes(approval):
     assert "Clash,\"A Door (open) meets Fridge Front (open)\"" in listed["csv"], listed["csv"][-300:]
     # the panel is not a board of ours, so it is in no list
     assert "Fridge Front" not in [n for p in listed["parts"] for n in p["parts"]], listed["parts"]
+
+
+def test_a_board_with_hundreds_of_holes_is_still_listed(approval):
+    # #392: 500 holes of 20 mm in a 1000 x 1000 x 38 top make a mesh over
+    # SolidCraft's 16384-triangle budget for a plugin at the old tolerance of 1 mm (18242
+    # here). At the cut list's coarser 5 mm it fits (10090), so the board is listed at its
+    # size and the run goes on; a plain cabinet's own rows do not change. The top is named
+    # under the cabinet, so it is one of Woodwork's boards (#334).
+    holes = ["Hole 1"] + [f"Hole 1 ({n})" for n in range(2, 501)]
+    board = [
+        {"command": "solid.box", "params": {"length": "1000 mm", "width": "1000 mm", "height": "38 mm",
+                                            "corner": [2000, 0, 0], "name": "Cabinet Desk Top", "body_name": "Cabinet Desk Top"}},
+        {"command": "solid.cylinder", "params": {"diameter": "20 mm", "height": "38 mm", "base": [2080, 80, 0],
+                  "axis": "Z", "operation": "new", "name": "Hole 1", "body_name": "Hole 1"}},
+        {"command": "solid.pattern.rectangular", "params": {"bodies": ["Hole 1"], "dir1": [1, 0, 0],
+                  "count1": 20, "spacing1": "35 mm", "dir2": [0, 1, 0], "count2": 25, "spacing2": "35 mm"}},
+        {"command": "solid.combine", "params": {"target": "Cabinet Desk Top", "tools": holes, "operation": "cut"}}]
+    results = cli([plugin(approval, "cabinet", {}), plugin(approval, "cutlist"),
+                   *board, plugin(approval, "cutlist")])
+    plain, listed = results[1]["result"], results[-1]["result"]
+    desk = next(p for p in listed["parts"] if "Cabinet Desk Top" in p["parts"])
+    assert (desk["length"], desk["width"], desk["thickness"]) == (1000, 1000, 38), desk
+    assert "Cabinet Desk Top" not in str(plain["parts"]), plain.get("message")
+    for row in plain["parts"]:
+        again = next(p for p in listed["parts"] if row["parts"][0] in p["parts"])
+        assert (again["length"], again["width"], again["thickness"], again["qty"]) == \
+            (row["length"], row["width"], row["thickness"], row["qty"]), (row, again)
