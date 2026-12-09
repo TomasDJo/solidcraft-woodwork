@@ -1,7 +1,7 @@
 # solidcraft-woodwork
 
 A woodworking plugin for SolidCraft: parametric cabinets, joinery, materials, shop drawings
-and a cut list. Woodwork 0.7.0 needs SolidCraft 0.53 or later; for older SolidCraft, see
+and a cut list. Woodwork 0.8.0 needs SolidCraft 0.59 or later; for older SolidCraft, see
 [SolidCraft versions](#solidcraft-versions). Where it is going: [ROADMAP.md](ROADMAP.md).
 
 ![Woodwork, a SolidCraft plugin: parametric cabinets, joinery and cut lists](docs/banner.png)
@@ -99,13 +99,14 @@ Or find **Woodwork** in the SolidCraft Workshop and install it from there.
 The functions then appear under **Plugins > Woodwork**.
 
 However you installed it, SolidCraft then offers each new stable release on Woodwork's card in
-**Preferences > Plugins** (**Update to X.Y.Z**), from Woodwork 0.7.1. A pre-release is never
+**Preferences > Plugins** (**Update to X.Y.Z**), from Woodwork 0.8.0. A pre-release is never
 offered: take it from the releases page.
 
 ## SolidCraft versions
 
 | SolidCraft | Plugin | Notes |
 |---|---|---|
+| 0.59+ | 0.8.0 | Tested on 0.59.0. A Drawers function that changes, adds or removes a cabinet's drawers one at a time, box or sled; a runner pitch that puts dado-runner drawers on a grid; a torsion box worktop, built as a cabinet; back rails and bottom rails instead of a back panel and a bottom board; domino joinery for the toe kick; a grooved back's groove through the sides; an older cabinet migrated on Edit, not rebuilt, and a rebuild that says what it would lose first; a cut list of Woodwork's own parts only; and SolidCraft offering new Woodwork releases. |
 | 0.53+ | 0.7.0 | Tested on 0.53.0. One Base function on casters, feet or as a riser, with a toe recess and kick board, that keeps the cabinets' overall height, follows their line and holds matched cabinets; Top: full or top rails (the sink base is gone); a back in a rabbet; Depth from line, and Edit puts a cabinet on a line, changes it or takes it off; the worktop as one island or bench top split to stock or sheets, with a back overhang, edited by picking a piece, and in a sheet material laid out on the sheets; a benchtop tool in a lower or turned cabinet; runner drawers as wide as the opening and the false back as a setting; the slide at the bottom, middle or top of the box side; the Woodwork version under About; faster tall cabinets; and the mobile workbench example. |
 | 0.51.2+ | 0.6.0 | Tested on 0.51.2. Cabinets placed along a wall or sketch line; Mobile base of boards or timber, with stiffeners, connector bolts and frame screws, that you can edit and add cabinets to; handle-less fronts (grip edge, finger groove, bottom tab), Shaker, glass and grooved fronts, and integrated drawer fronts; drawers on wooden strip runners, and lower drawer sides and backs; half overlay hinges or double dividers where doors meet on a divider; a cost estimate in the cut list; Match selected as one shared group per run; the worktop's side wing on legs or folding down, and tool bolt holes; counterbored connector bolts without a base; V grooves and shelf pilaster strips; separate door and drawer handle settings; a false back in runner drawers; a warning for doors that clash; Woodwork settings as a dialog per group under one ribbon dropdown; links from the dialogs' fields to the usage guide; and the hardware models' definitions hidden. |
 | 0.49 | 0.5.0 | Tested on 0.49.0. One Cabinet dialog that makes or edits (Auto mode), Woodwork settings in sections, Apply settings as a long job, and finger joints. |
