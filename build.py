@@ -271,7 +271,7 @@ def build():
     PKG.mkdir(parents=True, exist_ok=True)
     sh("wasm-tools", "component", "new",
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
-    # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
+    # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB): the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     # A nightly build packages "0.7.0-nightly.20261201" (.github/workflows/nightly.yml); plugin.json
     # and the Workshop listing keep the release's version.
