@@ -8,7 +8,7 @@ Place along a line (`src/line/`, `along_line`) and Place's Auto.
   front toward the middle of the sketch's other points, else -Y or -X; its driving `length`
   constraint's `param`, matched by `l`, the curve's index), or `model.edges` and `model.faces`
   of the body (the edge's upright face by the edge's name `<face>|<face>`, its normal the front;
-  a face's lowest edge). Level and along X or Y only (`line::level`). `line::place`: the origin
+  a face's lowest edge). Level and along X or Y only (`line::level`; within `SNAP`, 0.1 degrees, it squares the line to its start). `line::place`: the origin
   half the box depth in front of the line, the left (`start_at`, seen from the front, along the
   front turned a quarter) side at `offset` from the left end (`start_at` right: its right side
   from the right end), turned by the front (0, 90, 180, -90). Width from line

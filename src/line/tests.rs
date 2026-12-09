@@ -61,7 +61,16 @@ fn only_level_lines_along_x_or_y() {
     );
     let mut sloped = sketch([0.0, 0.0], [1000.0, 0.0], false, &[]);
     sloped["points"][2]["world"] = json!([1000.0, 0.0, 50.0]);
-    assert!(from_sketch(&sloped, "l1").unwrap_err().contains("level"));
+    let err = from_sketch(&sloped, "l1").unwrap_err();
+    assert!(
+        err.contains("level") && err.contains("2.9 degrees"),
+        "{err}"
+    );
+    // a hair off level and off X (an imported body's face), within 0.1 degrees: squared
+    let mut hair = sketch([0.0, 0.0], [1000.0, 1.0], false, &[]);
+    hair["points"][2]["world"] = json!([1000.0, 1.0, 0.5]);
+    let line = from_sketch(&hair, "l1").unwrap();
+    assert_eq!(line.b, [1000.0, 0.0, 0.0]);
     let mut circle = sketch([0.0, 0.0], [1000.0, 0.0], false, &[]);
     circle["curves"][1]["type"] = json!("arc");
     assert!(from_sketch(&circle, "l1").unwrap_err().contains("straight"));

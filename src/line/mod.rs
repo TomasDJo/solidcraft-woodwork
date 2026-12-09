@@ -27,18 +27,24 @@ fn point(v: &Value) -> Option<[f64; 3]> {
     ])
 }
 
+/// How far off level, or off X or Y, a line may be and still be taken as square: 0.1 degrees.
+const SNAP: f64 = 0.001_745;
+
 /// Level and along X or Y (quarter turns only: `select`, Place and the worktop read world
 /// boxes), with `front` made square to it: `toward` picks its side, else -Y or -X.
 fn level(a: [f64; 3], b: [f64; 3], toward: Option<[f64; 2]>) -> Result<Line, String> {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     check(len > 1.0, "the line is shorter than 1 mm")?;
-    check(
-        d[2].abs() < 1e-6 * len.max(1.0),
-        "the line must be level (a floor line or a wall's bottom edge)",
-    )?;
-    let along_x = d[1].abs() < 1e-6 * len;
-    if !along_x && d[0].abs() >= 1e-6 * len {
+    let flat = d[0].hypot(d[1]);
+    if d[2].abs() >= SNAP * flat {
+        let degrees = d[2].abs().atan2(flat).to_degrees();
+        return Err(format!(
+            "the line must be level (a floor line or a wall's bottom edge); this one slopes {degrees:.1} degrees: draw it in a sketch on a level plane"
+        ));
+    }
+    let along_x = d[1].abs() < SNAP * len;
+    if !along_x && d[0].abs() >= SNAP * len {
         let degrees = d[1].atan2(d[0]).to_degrees();
         return Err(format!(
             "the line must run along X or Y (quarter turns only); this one is at {degrees:.1} degrees"
@@ -50,6 +56,11 @@ fn level(a: [f64; 3], b: [f64; 3], toward: Option<[f64; 2]>) -> Result<Line, Str
             front = [-front[0], -front[1]];
         }
     }
+    // within SNAP of level and of X or Y (an imported body's face is often a hair off): squared
+    let b = match along_x {
+        true => [b[0], a[1], a[2]],
+        false => [a[0], b[1], a[2]],
+    };
     Ok(Line {
         a,
         b,
@@ -166,7 +177,7 @@ pub fn edge_index(edges: &Value, pick: &Value, level: bool) -> u64 {
             l => (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l).clamp(0.0, 1.0),
         };
         // a floor line: level edges only, not the upright one at its end (the body went up)
-        if level && (b[2] - a[2]).abs() > 1e-6 {
+        if level && (b[2] - a[2]).abs() > SNAP * (b[0] - a[0]).hypot(b[1] - a[1]) {
             return None;
         }
         let flat = (a[0] + t * dx - p[0]).hypot(a[1] + t * dy - p[1]);

@@ -779,7 +779,9 @@ Place or Line and the dialog keeps your choice.
 *Width from line: one cabinet fills the wall between two side walls.*
 
 - **Quarter turns only:** the line must be level and run along X or Y. Any other line is
-  refused, as Place, the worktop and the cut list read cabinets square to the axes.
+  refused, as Place, the worktop and the cut list read cabinets square to the axes. A line up
+  to 0.1 degrees off (an imported body's face, say) is taken as square; a sloped one is refused
+  with its slope, so draw it in a sketch on a level plane.
 - **It grows away from its start.** The cabinet's place follows its own sizes: made wider in
   Parameters (or by its line), its side at Start at stays where it is (both sides move out from
   the middle with Middle); made deeper, its back stays on the line.
