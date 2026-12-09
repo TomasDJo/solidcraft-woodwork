@@ -138,14 +138,31 @@ fn names(measure: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|b| b.as_str().or(b["name"].as_str()))
 }
 
+/// The names of the design's cabinets, by their `<name> Side L` bodies: the longest first, so
+/// the first that fits a body is the cabinet it belongs to.
+pub fn cabinet_names(measure: &Value) -> Vec<&str> {
+    let mut found: Vec<&str> = names(measure)
+        .filter_map(|name| name.strip_suffix(" Side L"))
+        .collect();
+    found.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    found
+}
+
+/// The cabinet a body belongs to, of the cabinets `cabinets` (the longest first): the one whose
+/// name the body starts with.
+pub fn owner_of<'a>(cabinets: &[&'a str], body: &str) -> Option<&'a str> {
+    cabinets.iter().copied().find(|cabinet| {
+        body.strip_prefix(cabinet)
+            .is_some_and(|rest| rest.starts_with(' '))
+    })
+}
+
 /// The cabinet a body belongs to. Every cabinet has a body called "<name> Side L"; of the
 /// names that fit, the longest wins, so "Base 2 Door"
-/// is in "Base 2", not in "Base".
+/// is in "Base 2", not in "Base". A caller with many bodies takes the cabinets once
+/// (`cabinet_names`) and asks for each body (`owner_of`).
 pub fn owner<'a>(measure: &'a Value, body: &str) -> Option<&'a str> {
-    names(measure)
-        .filter_map(|name| name.strip_suffix(" Side L"))
-        .filter(|cabinet| body.starts_with(&format!("{cabinet} ")))
-        .max_by_key(|cabinet| cabinet.len())
+    owner_of(&cabinet_names(measure), body)
 }
 
 /// What Cabinet's Mode Auto does with the picked boards: a door, front, shelf, divider or

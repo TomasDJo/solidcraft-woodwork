@@ -1,5 +1,22 @@
 use super::*;
 
+/// The blobs of the releases that changed the shape of what a cabinet remembers, each as that
+/// release wrote it: 0.5.0 is the release before the handles were split, so its `handles` is
+/// the handle of every front of the cabinet, the doors' and the drawer fronts' alike. It was
+/// written by the plugin of that release, built and run (a worktree at the tag). Its
+/// `metadata` is the blob that release wrote, and its `params` the design's parameters
+/// (`document.inspect`), so the fixture rebuilds the cabinet as it was made.
+const FIXTURES: [(&str, &str); 1] = [("0.5.0", include_str!("fixtures/0.5.0.json"))];
+
+/// A fixture: the blob that release wrote, and the design it was made in.
+fn fixture(index: usize) -> (Value, Value) {
+    let fixture: Value = serde_json::from_str(FIXTURES[index].1).unwrap();
+    (
+        fixture["metadata"].clone(),
+        json!({"params": fixture["params"].clone()}),
+    )
+}
+
 fn design() -> Value {
     json!({"params": [
         {"name": "A_width", "value": 800.0}, {"name": "A_height", "value": 720.0},
@@ -81,6 +98,8 @@ fn a_cabinet_remembers_how_it_was_made() {
     let kept = remember("cabinet", &params, "A 2");
     let ours = &kept[KEY];
     assert_eq!(ours["entry"], "cabinet");
+    // the shape of the params, beside the release that wrote them (#298)
+    assert_eq!(ours["spec"], SPEC);
     // under the name it got, and without where it was placed or what it was matched to; the
     // line it stands along stays, for Apply settings to read again (not the expression made
     // from it, which the width parameter keeps)
@@ -496,7 +515,7 @@ fn one_cabinet_shows_its_values_and_hides_the_other_kinds_fields() {
         &json!({"doors": 1, "drawers": 1, "fronts": "overlay", "joints": "dowels"}),
     );
     let sizes = json!({"width": 450.0, "drawer_height": 180.0});
-    let reply = fields("cabinet", &kept, sizes.as_object().unwrap());
+    let reply = fields("cabinet", &kept, sizes.as_object().unwrap(), SPEC as u64);
     assert_eq!(reply["drawers"], json!({"default": 1}));
     assert_eq!(reply["width"], json!({"default": 450.0}));
     assert_eq!(reply["drawer_height"], json!({"default": 180.0}));
@@ -504,7 +523,7 @@ fn one_cabinet_shows_its_values_and_hides_the_other_kinds_fields() {
     assert_eq!(reply["return"], json!({"visible": false}));
     assert!(reply.get("joints").is_none()); // design-wide: not Edit's
     let corner = shown("corner", &json!({"doors": "hinged left"}));
-    let reply = fields("corner", &corner, &Map::new());
+    let reply = fields("corner", &corner, &Map::new(), SPEC as u64);
     assert_eq!(reply["corner_doors"], json!({"default": "hinged left"}));
     assert_eq!(reply["doors"], json!({"visible": false}));
     // a run leaves out the other kind's fields, which the dialog sends hidden
@@ -585,7 +604,7 @@ fn edit_starts_at_the_cabinets_shelf_support() {
             "A",
         );
         let (entry, base) = merge(&made[KEY], &json!({}), &design()).unwrap();
-        let reply = fields(&entry, &shown(&entry, &base), &Map::new());
+        let reply = fields(&entry, &shown(&entry, &base), &Map::new(), SPEC as u64);
         assert_eq!(reply["shelf_support"], json!({"default": "strips"}));
     }
 }
@@ -597,14 +616,14 @@ fn the_door_handles_go_through_edit() {
     let (entry, base) = merge(&made[KEY], &json!({}), &design()).unwrap();
     assert_eq!(base["door_handles"], "pull");
     assert_eq!(shown(&entry, &base)["door_handles"], "pull");
-    let reply = fields(&entry, &shown(&entry, &base), &Map::new());
+    let reply = fields(&entry, &shown(&entry, &base), &Map::new(), SPEC as u64);
     assert_eq!(reply["door_handles"], json!({"default": "pull"}));
     let (_, params) = merge(&made[KEY], &json!({"door_handles": "knob"}), &design()).unwrap();
     assert_eq!(changed(&params, &base), ["door_handles"]);
     // a cabinet that remembers none shows none (`assumed`)
     let old = remember("cabinet", &json!({"doors": 1}), "A");
     let (entry, base) = merge(&old[KEY], &json!({}), &design()).unwrap();
-    let reply = fields(&entry, &shown(&entry, &base), &Map::new());
+    let reply = fields(&entry, &shown(&entry, &base), &Map::new(), SPEC as u64);
     assert_eq!(reply["door_handles"], json!({"default": "none"}));
 }
 
@@ -614,7 +633,7 @@ fn the_hook_starts_place_at_the_cabinets_line() {
     let params = json!({"name": "A", "doors": 1, "line": line, "start_at": "right", "offset": 40,
         "width_from_line": true, "height_line": [], "faces": "away"});
     let kept = shown("cabinet", &params);
-    let reply = fields("cabinet", &kept, &Map::new());
+    let reply = fields("cabinet", &kept, &Map::new(), SPEC as u64);
     assert_eq!(reply["place"], json!({"default": "line"}));
     assert_eq!(reply["line"], json!({"default": line}));
     assert_eq!(reply["start_at"], json!({"default": "right"}));
@@ -622,7 +641,7 @@ fn the_hook_starts_place_at_the_cabinets_line() {
     assert_eq!(reply["width_from_line"], json!({"default": true}));
     // placed otherwise: Place Auto, no line field
     let kept = shown("cabinet", &json!({"name": "A", "doors": 1}));
-    let reply = fields("cabinet", &kept, &Map::new());
+    let reply = fields("cabinet", &kept, &Map::new(), SPEC as u64);
     assert_eq!(reply["place"], json!({"default": "auto"}));
     assert!(
         reply.get("line").is_none() && reply.get("offset").is_none(),
@@ -754,6 +773,218 @@ fn the_height_keeps_the_expression_the_user_wrote() {
     ]});
     let (_, params) = merge(&remembered, &json!({}), &plain).unwrap();
     assert_eq!(params.get("_own"), None);
+}
+
+/// A cabinet made by an older release is brought up to date before it is built again (#298):
+/// the handles were one field for every front of it, and the split made two. The doors keep
+/// the pull they had.
+#[test]
+fn a_cabinet_from_an_older_release_keeps_its_door_pull() {
+    let (metadata, design) = fixture(0);
+    let (entry, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(entry, "cabinet");
+    // the doors' handle: the old `handles` was the doors' handle too
+    assert_eq!(params["door_handles"], "pull");
+    // and the drawer fronts' own, unchanged
+    assert_eq!(params["handles"], "pull");
+    // and it builds: each door's two pull holes, as that release cut them
+    let (commands, _) = crate::cabinet::build(&params).unwrap();
+    let names: Vec<String> = commands
+        .iter()
+        .map(|c| c.1["name"].as_str().unwrap_or("").to_string())
+        .collect();
+    for door in ["A Door L", "A Door R"] {
+        for hole in ["handle 1", "handle 2"] {
+            let body = format!("{door} {hole}");
+            assert!(names.contains(&body), "{body} is missing: {names:?}");
+        }
+    }
+}
+
+/// The first step of the chain: the handles were one field for every front of the cabinet, the
+/// doors' and the drawer fronts' alike (#298). A cabinet of a release that already has the
+/// field keeps it, and a handle the doors do not take is none for them.
+#[test]
+fn the_first_step_gives_the_doors_the_handle_they_had() {
+    // a cabinet of a release that already has the field: it is left alone (the values differ,
+    // so an overwrite would show)
+    let split = json!({"handles": "pull", "door_handles": "none"});
+    let split = split.as_object().unwrap();
+    assert_eq!(migrate(split, 0), *split);
+    // the old handle was the doors' handle too
+    for handle in ["knob", "pull", "grip", "groove"] {
+        let old = json!({"handles": handle});
+        let old = old.as_object().unwrap();
+        let migrated = migrate(old, 0);
+        assert_eq!(migrated["door_handles"], handle);
+        // the drawer fronts keep the handle they had: nothing else changes
+        assert_eq!(migrated["handles"], handle);
+    }
+    // a tab is the drawer bottom's own, and the doors never took one
+    let tab = json!({"handles": "tab"});
+    let tab = tab.as_object().unwrap();
+    assert_eq!(migrate(tab, 0)["door_handles"], "none");
+    // no handles at all: none
+    let none = json!({});
+    let none = none.as_object().unwrap();
+    assert_eq!(migrate(none, 0)["door_handles"], "none");
+    // a handle the doors do not take at all (`fittings::door_handles` would refuse it): none
+    let other = json!({"handles": "ring"});
+    let other = other.as_object().unwrap();
+    assert_eq!(migrate(other, 0)["door_handles"], "none");
+}
+
+/// A cabinet of 0.5.0 keeps following the settings after the migration (#298): the door-handle
+/// setting is applied to a cabinet that took the old default, and one that chose its own handle
+/// keeps it. The migration gives the doors the old handle, but the old default too: without it
+/// the migrated handle reads as a choice of the cabinet's own, and Apply settings leaves it
+/// alone.
+#[test]
+fn a_migrated_cabinet_keeps_following_the_settings() {
+    let stored = json!({"document": {"settings": {"door_handles": "pull"}}});
+    let (metadata, design) = fixture(0);
+    // a cabinet of 0.5.0 that took the old default: the handles it had are the default's
+    let mut took = metadata.clone();
+    took[KEY]["params"]["handles"] = json!("none");
+    let (_, params) = merge(&took[KEY], &json!({}), &design).unwrap();
+    let (p, changed) = crate::settings::apply("cabinet", &params, &stored, false)
+        .expect("Apply settings has the door handle to change");
+    assert_eq!(p["door_handles"], "pull", "{p}");
+    assert!(changed.contains(&"door_handles".to_string()), "{changed:?}");
+    // one that chose its own handle keeps it: it is not the default it was made with
+    let (_, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(
+        params["door_handles"], "pull",
+        "the migration kept the pull"
+    );
+    let (p, changed) = crate::settings::apply("cabinet", &params, &stored, false)
+        .expect("Apply settings has the front style to change");
+    assert_eq!(p["door_handles"], "pull", "{p}");
+    assert!(
+        !changed.contains(&"door_handles".to_string()),
+        "{changed:?}"
+    );
+    // a bottom tab was the drawer bottom's own: the doors' old default is none, so the doors
+    // follow the setting too
+    let mut tab = metadata.clone();
+    tab[KEY]["params"]["handles"] = json!("tab");
+    tab[KEY]["params"]["_defaults"]["handles"] = json!("tab");
+    let (_, params) = merge(&tab[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["_defaults"]["door_handles"], "none", "{params}");
+    let (p, changed) = crate::settings::apply("cabinet", &params, &stored, false)
+        .expect("Apply settings has the door handle to change");
+    assert_eq!(p["door_handles"], "pull", "{p}");
+    assert!(changed.contains(&"door_handles".to_string()), "{changed:?}");
+}
+
+/// A cabinet made by a newer Woodwork is refused: this release may read its values wrong
+/// (#298).
+#[test]
+fn a_cabinet_of_a_newer_release_is_refused() {
+    let newer = json!({"entry": "cabinet", "spec": SPEC + 1,
+        "params": {"name": "A", "doors": 1, "handles": "pull"}});
+    let why = merge(&newer, &json!({}), &design()).unwrap_err();
+    assert_eq!(
+        why,
+        "`A` was made by a newer Woodwork (spec 2): update Woodwork to edit it"
+    );
+    // asked on its own too, before a run that would change several cabinets builds any
+    assert_eq!(refuse_newer(&newer), Err(why));
+    assert_eq!(refuse_newer(&json!({"params": {"name": "B"}})), Ok(()));
+    // a cabinet of this release is at the current spec, and is not refused
+    let made = remember("cabinet", &json!({"doors": 1, "handles": "pull"}), "A");
+    assert_eq!(made[KEY]["spec"], SPEC);
+    assert!(merge(&made[KEY], &json!({}), &design()).is_ok());
+}
+
+/// The file the dialog reads is from a release that did not know a field: the chain brings it
+/// up to date too, so the dialog shows the truth and does not undo the migration with the
+/// value the file did not have (#298).
+#[test]
+fn the_dialog_shows_the_door_pull_of_an_older_file() {
+    let old = json!({"handles": "pull", "doors": 1});
+    let reply = fields("cabinet", old.as_object().unwrap(), &Map::new(), 0);
+    assert_eq!(reply["door_handles"], json!({"default": "pull"}));
+    assert_eq!(reply["handles"], json!({"default": "pull"}));
+    // a file of this release has the field already: it is left as it is
+    let now = json!({"handles": "pull", "door_handles": "knob"});
+    let reply = fields(
+        "cabinet",
+        now.as_object().unwrap(),
+        &Map::new(),
+        SPEC as u64,
+    );
+    assert_eq!(reply["door_handles"], json!({"default": "knob"}));
+}
+
+/// The chain runs on a file from the shape it was written in, not from the oldest one (#298): a
+/// file of this release is already at this shape, so a field it does not have stays the dialog's
+/// default and is not made up from the field the old shape shared it with (a door handle from the
+/// drawer fronts' `handles`). Only a file written before this release, with no `spec`, is
+/// migrated — the case #356's review asks about. (No cabinet of this release gets here without
+/// `door_handles`: `settings::design` gives a new one and `merge` a rebuilt one; it is the file's
+/// shape, not the cabinet's, that was assumed to be the oldest.)
+#[test]
+fn the_dialog_migrates_a_file_from_the_shape_it_was_written_in() {
+    let file = json!({"handles": "pull", "drawers": 3, "doors": 0});
+    let reply = fields(
+        "cabinet",
+        file.as_object().unwrap(),
+        &Map::new(),
+        SPEC as u64,
+    );
+    assert_eq!(reply["door_handles"], json!({"default": "none"}));
+    // a file of a release before the split: the old `handles` was the doors' handle too
+    let reply = fields("cabinet", file.as_object().unwrap(), &Map::new(), 0);
+    assert_eq!(reply["door_handles"], json!({"default": "pull"}));
+}
+
+/// An old cabinet left as it is is not built again: the dialog's file is brought up to date
+/// too, so the values it shows are the migrated ones, and the run has nothing to change (#298).
+#[test]
+fn an_old_cabinet_left_as_it_is_is_not_built_again() {
+    let (metadata, design) = fixture(0);
+    let old = &metadata[KEY]["params"];
+    let (entry, base) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    // the file the dialog reads: what that release's Edit wrote, from the params it remembered
+    let file = shown(&entry, old);
+    let reply = fields(&entry, &file, &Map::new(), 0);
+    assert_eq!(reply["door_handles"], json!({"default": "pull"}));
+    // the values the dialog sends back as they are: nothing is built
+    let mut asis = Map::new();
+    for (k, v) in shown(&entry, &base) {
+        asis.insert(k, v);
+    }
+    // `settings::edit_plinth` turns Yes into the height
+    asis.insert("plinth".into(), json!(100));
+    // the dialog sends the fields the cabinet does not take too; they are dropped (`taken`)
+    let changes = taken(&entry, &Value::Object(asis));
+    let (_, params) = merge(&metadata[KEY], &changes, &design).unwrap();
+    assert!(
+        changed(&params, &base).is_empty(),
+        "{:?}",
+        changed(&params, &base)
+    );
+}
+
+/// The file the dialog reads remembers the shape it was written in, as the cabinet does (#298):
+/// a file of this release is not migrated again, and one written before this release (no
+/// `spec`) is.
+#[test]
+fn the_file_the_dialog_reads_remembers_its_shape() {
+    let file = copy(
+        "cabinet",
+        &json!({"units": "mm", "handles": "pull", "doors": 1}),
+        "A",
+        std::iter::empty(),
+    );
+    assert_eq!(file["spec"], json!(SPEC));
+    assert_eq!(spec(&file), SPEC as u64);
+    // a file written before this release has none: the oldest shape
+    let old = json!({"entry": "cabinet", "units": "mm", "shown": {"handles": "pull"}});
+    assert_eq!(spec(&old), 0);
+    assert_eq!(spec(&json!({"spec": 2})), 2);
+    assert_eq!(spec(&Value::Null), 0);
 }
 
 #[test]

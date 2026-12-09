@@ -852,7 +852,11 @@ component: a feature you add inside a door's or a drawer's own component is not 
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
-it no method of its own; until then the cut list still counts its old holes.
+it no method of its own; until then the cut list still counts its old holes. A cabinet made
+by an older release is brought up to date first, so its values are read as the release that
+wrote them meant them: a cabinet made before the door handles and the drawer handles were two
+fields keeps the pull its doors had. A cabinet made by a newer Woodwork than the one running
+is refused, and the message says so: update Woodwork to edit it.
 
 ## Drawers
 
@@ -1020,7 +1024,9 @@ already built, and the base's own cabinets are not touched.
   design. The field's count is of parts; the note under it names the cabinets they are ("Applies
   to 3 cabinets: Base 1, Base 2, Wall 1") and any part that is no cabinet's. The dialog fills it
   with what is selected when it opens; a script passes the parts in `selection` (the design's
-  selection is not used).
+  selection is not used), or `[]` for every cabinet; leaving the field out is refused: the app
+  checks the field (its message names no field) and the plugin refuses it too, saying what to
+  do ("pick a part of each cabinet to apply the settings to, or send [] for every cabinet").
 - **Build again**: **With the settings** gives each cabinet the design-wide settings stored now,
   taking only what that cabinet uses: a corner cabinet takes no drawer or inside settings.
   Material, thickness and reveal count only when they are stored. A cabinet that already has the
@@ -1048,6 +1054,11 @@ another choice, though the same width today: Apply settings tells them apart, so
 between the two is a change and is applied. It reads them from the cabinet's parameter
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
 number, so one written by hand in another way is read as a fixed width.
+
+Nothing has to be done after an upgrade: an older cabinet is read as the release that wrote it
+meant it, whether or not it is built again. A cabinet that is built again is written in the
+current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
+cabinets whose settings differ and leaves the others as they are).
 
 ## Panel
 
@@ -1303,7 +1314,9 @@ walls, or facing each other, are two worktops: make each with its own name.
 
 A name with `Worktop` in it is bought to length in the cut list, unless it is in a sheet material
 (birch plywood, MDF, white melamine): then it is laid out on the sheets like any other board, and
-priced with them. Named otherwise, such as `Bench top`, it is always a board.
+priced with them. A worktop the plugin made is a board of the cut list, whatever its name (such as
+`Bench top`), as long as the plugin's file for it is still there; one you drew yourself is a
+board when its name starts with `Worktop`, the rule the [cut list](#cut-list) gives.
 
 ### Tool station
 
@@ -1437,13 +1450,18 @@ settings. A worktop made before this version is Solid.
 
 ## Cut list
 
-Returns every board as length x width x thickness with quantities, and as CSV. In a design
-set to inches or feet it lists inches as fractions to 1/32. It also:
+Returns every board Woodwork made as length x width x thickness with quantities, and as CSV. A
+body you added yourself (a plain box for a stand-in for a table saw) is not one of ours, so it is
+not listed: the reply names the bodies it left out (`left_out`), so that nothing disappears
+without notice. A design with none of Woodwork's own boards has no boards to list: the reply is
+empty and names the bodies it left out all the same. In a design set to inches or feet it lists
+inches as fractions to 1/32. It also:
 
 - lays the parts out on sheets per material and thickness, and counts the sheets to buy from
   those layouts (see [Cutting layouts](#cutting-layouts));
 - counts the hardware: hinges, drawer slides, shelf pins, screws or dowels, adjustable legs, casters, handles,
-  steel wall rails (to length) and cabinet hangers;
+  steel wall rails (to length) and cabinet hangers; the hardware of Woodwork's own parts only, so a body
+  you added yourself is not counted as a leg either;
 - gives a notched side (Plinth type Notched sides) its size over the notch, on a line of its own
   marked `notched for the toe kick; size over the notch` (in the PDF too, and `notched` on its
   label); the cutting layouts and DXF give it as that rectangle, so saw the notch yourself;
@@ -1462,8 +1480,10 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in
   front of the next cabinet, so a door or drawer front (an integrated one too) right beside its hinge edge meets it
-  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". Hinge the door on
-  its other side, or put a filler between. Box cabinets standing in quarter turns, with their
+  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". The door is one of
+  Woodwork's own, but the front it meets is only told by its name, so a panel you drew yourself,
+  standing beside the cabinet, is checked too. Hinge the door on its other side, or put a
+  filler between. Box cabinets standing in quarter turns, with their
   doors and fronts shut in the design. Each door already turns about its front edge on the
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
@@ -1530,10 +1550,15 @@ reply lists it under `oversize` with the reason, and the PDF names it under the 
 Sheet sizes, kerf and trim are metric mm: a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick
 2440 x 1220 and leave the trim on.
 
-A board whose name contains `Worktop` (made by Worktop, or drawn yourself) in oak or another
+Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
 is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Worktops,
 bought to length" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
+A body whose name starts with `Worktop` (the bought-to-length rule above asks for `Worktop`
+anywhere in the name) is one of Woodwork's boards, whether a worktop was made
+for it or not: the worktops made under v0.6.0 or earlier (the plugin wrote no file for them) are
+in the list again when they carry the default name, and a worktop you drew yourself is in it too,
+when you name it `Worktop ...`.
 The worktop stock to buy is the pieces (a side wing too) fitted, longest first, into lengths of the worktop's
 **Stock length**, each the way it fits its **Stock depth** (the first worktop's, by name, when
 the design has several) (a piece no deeper than
@@ -1597,6 +1622,9 @@ sheet's length from its corner; when saving DXF also `holes`, each `[x, y, diame
 null, back]` on the sheet), `oversize` (`part`, `material`, `thickness`, `length`, `width`
 in mm and `reason`) and `worktops` (`part`, `material`, `thickness`, `length`, `width` as the
 list shows them). Layouts are always in mm (`layout_units`), also in a design in inches.
+`left_out` holds the names of the bodies the list left out (none of ours), and `message` says
+how many there were. A design with none of Woodwork's own boards replies with no boards and the
+same names, instead of refusing.
 
 ## Drawing
 
@@ -1647,9 +1675,14 @@ quarter turn) is drawn from its own front.
 - **An AI agent can use every function as a tool** (SolidCraft 0.45): `woodwork.cabinet`
   (corner cabinets too, by its `shape`), `woodwork.edit` and so on, with the dialog's fields as its arguments. Every field
   with a default is required there, so the agent sends them all, the defaults with what it wants changed; a
-  field the dialog would hide is left out. From SolidCraft 0.46 the same check applies to a
-  script's `plugin.run` and `woodwork.<entry>` (except Material and Drawing): pass
-  every field the dialog would show. Cabinet is the exception (0.46,
+  field the dialog would hide is left out. Every entry's selection but Apply settings' may be left
+  out too: a new cabinet needs none, and the others say what is missing ("select a part of a
+  cabinet first"). Apply settings' selection is the exception: an empty one means every cabinet,
+  so a forgotten field is refused. A script's `plugin.run` and `woodwork.<entry>` are checked as
+  the tool is from SolidCraft 0.46, but only for the entries whose fields show only with a
+  choice: pass every field the dialog would show. The other entries take a field left out as
+  its default (the stored setting, for the ones with a dialog hook), and the plugin refuses what
+  it needs: Apply settings' selection, for one. Cabinet is the exception (0.46,
   Woodwork settings): a field left out takes the stored setting, and only then must every
   field be there. The joinery and hardware are no fields of theirs at all: set them with
   the settings' section entries (`woodwork.settings-joinery`, ...) first.

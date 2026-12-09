@@ -2,6 +2,30 @@
 
 Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, DXF, PDF and cost.
 
+- The cut list lists Woodwork's own parts only (#334): a cabinet's boards (by their names, a
+  cabinet is recognised by its `<Cabinet> Side L` body, `select::owner`), a worktop's pieces and
+  a base's boards (by the files the plugin wrote for them, `worktop/<name>.json` and
+  `base/<name>.json`, `worktop::file_owner` and `base::owner`), and a body whose name starts
+  with `Worktop` (the plugin writes a file for a worktop, but a worktop made under v0.6.0 or
+  earlier has none, and one the user drew has none either: the rule brings the old ones under
+  the default name back, and gives a simple rule for one drawn by hand). A body the user added,
+  a plain box for a stand-in, is none of ours and stays out of the list, of the sheets to buy
+  and of the cost estimate. `cutlist::our_bodies` picks them out of `inspect.measure`'s reply,
+  and the entry gives the cut list only those. The reply's `left_out` names the bodies it left
+  out (`cutlist::left_out`), and its `message` how many, so that nothing disappears without notice.
+  The entry passes those names to the cut list (`params`'s `_left_out`), which tells a design with
+  none of Woodwork's own bodies from a design with no bodies at all: the first has no boards to
+  list, so the reply is empty and names the bodies it left out; the second is refused.
+  The filter is the board list's (and the hardware's): the door-clash check keeps the whole
+  design, so a front of the user's own beside a cabinet is checked for a clash too. A cabinet
+  whose `<Cabinet> Side L` body is gone (the user deleted or renamed that one board) is no
+  cabinet to the plugin, so none of its boards are listed: the same recognition Edit, the
+  selection and the drawings use. The plugin's files are the mark for made by Woodwork until the
+  app has one of its own (#301), and a name that starts with `Worktop` is a mark of its own: a
+  design whose files are gone loses its base's boards, the base's frame-joint hardware (counted
+  from the base's `Frame front` body) and the pieces of a worktop not named `Worktop ...` (the
+  reply names them in `left_out`).
+
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own
@@ -21,16 +45,22 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   60 mm beyond that edge (an integrated front starts a side and a slide's gap in), in the same front plane
   (30 mm) and overlapping in height, both shut (thin across the front, 40 mm): opened past 90
   degrees the door swings in front of it. From names and world boxes only; corner cabinets
-  (a `Back return`) and fronts open in the design are skipped. The door's hinge line, its
-  front edge on the hinge side, is already the effective pivot of a concealed hinge (the open
-  door stands within the cabinet's width, thrown forward by its thickness), so no linkage is
-  modelled.
+  (a `Back return`) and fronts open in the design are skipped. The bodies are the whole
+  design's, not only Woodwork's own (#334): the door is ours (only a Woodwork cabinet has the
+  `<Side> hinge plate` feature that names it), but the front it meets may be the user's own.
+  The door's hinge line, its front edge on the hinge side, is already the effective pivot of a
+  concealed hinge (the open door stands within the cabinet's width, thrown forward by its
+  thickness), so no linkage is modelled.
 - The hardware list is counted from feature and body names (`hinge cup`, `handle`, `pins`, `Left slide 1 (<length>)`,
-  `joint`, `Drawer n Front`, `Leg n`, `Caster n`), so renaming those breaks it. Joinery at build
-  counts from parameters (below). For a design drilled by the removed Joinery function (0.2.0
-  and before), the cut list still counts its screws and dowels: the round holes in `Bottom`,
-  `Top`, `Rail front`, `Rail back` of a cabinet with a feature `<Name> joint Side L Bottom
-  pilot` (confirmat) or `... dowel end` (dowels).
+  `joint`, `Drawer n Front`, `Leg n`, `Caster n`), so renaming those breaks it. A feature counts
+  only under one of Woodwork's own names: a cabinet's name (`<Cabinet> Side L`), or a body of
+  `our_bodies` (a worktop's piece, a base's board). A feature under no such name belongs to a
+  body the user added, so it is dropped also when the design names no cabinet at all (a worktop
+  alone): there the old fallback kept every feature, and counted a handle of the user's own body
+  (#334). Joinery at build counts from parameters (below). For a design drilled by the removed
+  Joinery function (0.2.0 and before), the cut list still counts its screws and dowels: the round
+  holes in `Bottom`, `Top`, `Rail front`, `Rail back` of a cabinet with a feature `<Name> joint
+  Side L Bottom pilot` (confirmat) or `... dowel end` (dowels).
 - The cutting layouts (`nesting::nest`) are greedy guillotine packing into the free pieces of
   all open sheets: eight tries (four orders, best area or best short side fit, each piece split
   along its shorter leftover), the fewest sheets wins, then the emptiest last sheet. Free

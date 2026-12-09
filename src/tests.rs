@@ -39,6 +39,32 @@ fn a_run_that_builds_a_cabinet_frames_the_model() {
 }
 
 #[test]
+fn a_design_with_only_the_users_own_bodies_is_listed_and_names_them() {
+    // #340: a design whose bodies are none of Woodwork's own has no boards to list, but the
+    // bodies it left out are named, so that nothing disappears without notice.
+    let body =
+        |name: &str| json!({"name": name, "bbox": {"min": [0, 0, 0], "max": [300, 200, 18]}});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "inspect.measure" => {
+                json!({"bodies": [body("Table saw"), body("Fridge Front")]})
+            }
+            "document.inspect" => json!({"units": "mm"}),
+            _ => json!({}),
+        })
+    };
+    let reply = execute("cutlist", &json!({}), &mut run).unwrap();
+    // no boards, and the bodies left out are named
+    assert_eq!(reply["boards"], 0);
+    assert_eq!(reply["parts"], json!([]));
+    assert_eq!(reply["left_out"], json!(["Table saw", "Fridge Front"]));
+    assert_eq!(
+        reply["message"],
+        "2 bodies left out of the cut list: Table saw, Fridge Front"
+    );
+}
+
+#[test]
 fn drawing_fills_in_ids_and_replaces_the_old_sheet() {
     let side = |name: &str, x: f64| {
         json!({"name": name, "volume_mm3": 18.0 * 560.0 * 720.0,
@@ -1296,6 +1322,46 @@ fn apply_settings_says_why_a_cabinet_stayed_off_its_line() {
     );
 }
 
+/// A base asks every cabinet it stands under about its spec before it builds any of them again
+/// (#298): one made by a newer Woodwork is refused with nothing changed, not after the earlier
+/// cabinets have lost their plinth.
+#[test]
+fn a_base_refuses_a_newer_cabinet_before_it_builds_any() {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 0], "max": [x + 18.0, 280, 720]}});
+    let at = |x: f64| json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, 0, 0, 1]]);
+    let mut called: Vec<(String, Value)> = Vec::new();
+    let mut run = |command: &str, args: Value| {
+        called.push((command.to_string(), args.clone()));
+        Ok(match command {
+            "document.inspect" => json!({"params": [], "bodies": [
+                {"name": "A Side L"}, {"name": "A Side R"},
+                {"name": "B Side L"}, {"name": "B Side R"}]}),
+            "inspect.measure" => json!({"bodies": [
+                side("A Side L", 0.0), side("A Side R", 582.0),
+                side("B Side L", 700.0), side("B Side R", 1282.0)]}),
+            "component.list" => json!({"components": [
+                {"name": "A", "occurrences": [
+                    {"id": 7, "parent": 0, "transform": at(0.0), "grounded": true}]},
+                {"name": "B", "occurrences": [
+                    {"id": 8, "parent": 0, "transform": at(700.0), "grounded": true}]}]}),
+            "component.metadata" if args["component"] == "A" => json!({"metadata": {edit::KEY: {
+                "entry": "cabinet", "params": {"name": "A", "doors": 1, "plinth": 100}}}}),
+            "component.metadata" if args["component"] == "B" => json!({"metadata": {edit::KEY: {
+                "entry": "cabinet", "spec": edit::SPEC + 1,
+                "params": {"name": "B", "doors": 1, "plinth": 100}}}}),
+            _ => json!({}),
+        })
+    };
+    let params = json!({"name": "Bench", "selection": ["A Side L", "B Side L"]});
+    let err = execute("base", &params, &mut run).unwrap_err();
+    assert!(err.contains("`B` was made by a newer Woodwork"), "{err}");
+    // A, which the run would have rebuilt first with plinth 0, is untouched
+    assert!(
+        !called.iter().any(|(c, _)| c == "component.delete"),
+        "{called:?}"
+    );
+}
+
 #[test]
 fn a_base_refuses_a_cabinet_that_would_not_stand_on_it() {
     // B is held to a cabinet that is not picked (not grounded): it does not move, so the run is
@@ -1642,6 +1708,28 @@ fn apply_settings_says_why_a_line_was_not_read_for_a_cabinet_on_a_base() {
     assert!(called
         .iter()
         .any(|(c, a)| c == "component.delete" && a["component"] == "Bench"));
+}
+
+#[test]
+fn apply_settings_refuses_a_call_without_a_selection() {
+    // #335: a script's `plugin.run` passes the fields through unchecked (the entry has no
+    // conditions), so a call that leaves the selection out must be refused here, not read as
+    // every cabinet: only an explicit `[]` means that.
+    let mut run = |_: &str, _: Value| -> Result<Value, String> { Err("the app was called".into()) };
+    let err = execute("rebuild", &json!({}), &mut run).unwrap_err();
+    assert_eq!(
+        err,
+        "Pick a part of each cabinet to apply the settings to, or send [] for every cabinet"
+    );
+    // an explicit `[]` means every cabinet: the run goes on, and A is built again
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": []}),
+        &mut on_bench(true, &mut called),
+    )
+    .unwrap();
+    assert_eq!(reply["applied"], json!(["A"]), "{reply}");
 }
 
 #[test]
