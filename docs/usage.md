@@ -975,11 +975,11 @@ can be saved again as it is. A script runs the same entries (`woodwork.settings-
 `woodwork.settings-joinery`, ...), each with its own settings, its sizes in the stored units
 (General sets them).
 
-General settings ends with **About**, the installed Woodwork version (Woodwork 0.7.0, say);
+General settings ends with **About**, the installed Woodwork version (Woodwork 0.8.0, say);
 its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
 When a newer stable release is out, SolidCraft offers it on Woodwork's card in **Preferences >
-Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.7.1. Pre-releases
+Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.8.0. Pre-releases
 are not offered.
 
 The defaults new cabinets start with in this design: panel thickness, reveal, handle holes,
