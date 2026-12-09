@@ -58,12 +58,13 @@ component can hold its cabinets.
 | **Mode** | **Auto** (the default) goes by what is picked: a door, drawer front, shelf, divider or drawer part of a cabinet changes that cabinet, as Edit picked (see [Edit a cabinet](#edit-a-cabinet)); a side, top, bottom or back makes a new cabinet next to it (with Match selected and Place as usual); nothing picked, a new cabinet. Mode's hint says which ("Auto: editing Cabinet 2 (a door is picked)"); pick another part to switch. **New cabinet** and **Edit picked** do that whatever is picked. |
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
-| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, or none. |
+| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear; in the sides it runs through, top to bottom, so it is one cut on the saw), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, in back rails (two upright rails across the back, one at the top and one at the bottom: see [Back rails](#back-rails)), or none. Back rails have no back board, so the back thickness is not used with them. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
-| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
+| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top-and-bottom-rails). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
+| **Bottom** | A full bottom board, or bottom rails on a cabinet with only drawers: see [Bottom](#top-and-bottom-rails). The field shows only then, and bottom rails need Plinth No. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
-| **Drawers** | Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
+| **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
 | **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. In the dialog's units. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
 | **Drawers at** | With doors too: Top puts the drawers at the top and the doors below them, Bottom the drawers at the bottom on the plinth and the doors above. |
@@ -148,7 +149,7 @@ With drawers: Outside (the default) takes Width and Depth as they are. Drawer in
 
 Yes (the default): the plinth set in Woodwork settings, its height (100 mm unless set), type and set-back. No: none, for a wall cabinet or a cabinet on top. With Match selected the plinth is the selected cabinet's, as before.
 
-**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
+**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`); on a box cabinet, joined to the sides by Joinery (with dowels, biscuits, cam locks, confirmats, screws or pocket screws, one fastener in the middle of its height at each end; a groove in a dado; interlocking fingers with finger joints). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
 
 **Plinth / toe kick set-back** (Woodwork settings): With a Board or Notched sides plinth: how far the board, or the notch, is back from the front. 50 mm (2 in) by default, 0 to 200, less than the depth less a panel. The parameter `Name_plinth_setback`.
 
@@ -248,6 +249,28 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
+- **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off,
+  else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. Whole
+  pitches run up the fronts' room (the height above the plinth, less the panels round inset
+  fronts) from the bottom, and what is left over stays open at the top, or goes to the top drawer
+  when the drawers fill the cabinet: any height works with any pitch. With a 64 mm pitch, a 2 mm
+  reveal and no plinth, 720 mm is 11 pitches and 14 mm over. A groove runs at every pitch up each
+  side, with drawers or before the first one (the first 27 mm up, one cut and one pattern a
+  side), and every drawer front is a whole number of pitches less the reveal, at least the
+  pitches its box needs (two at 64 mm with 18 mm boards; the 100 mm minimum does not apply).
+  Drawers 3 splits the 11 pitches 4, 4 and 3 from the bottom (fronts 254, 254 and 190 mm, the
+  top one 204 with the 14 over); a Drawer front height is the top drawer's and must be on the grid
+  too. [Drawers](#drawers) rounds a front height up to whole pitches (at least those a box needs),
+  or down to the most whole pitches left when that does not fit, and says so, and keeps every drawer on the grid when one is added, changed or removed, as
+  Cabinet's Drawers does when it adds drawers to a stack; a sled's tongue runs in the same
+  grooves. A stack whose fronts are off the grid (a pitch set later, another reveal) is snapped to
+  it, and a stack too tall for its room is fitted in whole pitches. Only a drawer that does not
+  fit in the space left, or too many drawers for the pitches (Drawers and Drawer front height),
+  is refused. Set it and **Apply settings** with the settings gives it to every cabinet without
+  doors the settings put on dado runners. Until then a cabinet keeps the pitch it was built with,
+  in Drawers and Edit too. While used it is the parameter `Name_runner_pitch`; Edit cannot change
+  it. Cabinets of the same width, depth, pitch, plinth and boards have their grooves at the same
+  heights, so a drawer of k pitches fits any k free pitches of another.
 - **Strip runners** (Slide type Strip runners, #146): the same, for a workshop without a router
   or dado blade. Instead of a groove, a wooden strip (`Name Side L strip 1` and on, 12 mm thick
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
@@ -352,7 +375,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 - The screw holes in the sides go `HW_screw_depth` deep, but never closer than 3 mm to the
   outside: in a thin panel they stop short.
 
-### Top
+### Top and bottom rails
 
 ![A drawer cabinet with top rails instead of a full top.](images/rails.png)
 
@@ -370,6 +393,20 @@ sides to the bottom and to each rail, one fastener in the middle of a rail. Plac
 any cabinet; pick a side to place against it. A depth that leaves less than two rails' depth
 is refused.
 
+**Bottom**: **Full** is a bottom board between the sides. **Bottom rails** is two flat rails
+instead, each 100 mm deep and a panel thick, in the places the top rails have:
+`Name Rail bottom front`, flush with the front, and `Name Rail bottom back`, where the
+shelves' depth ends. It is for a cabinet with only drawers, and the field is shown only then:
+the drawers hang on their slides or runners in the sides and carry what is in them, so the box
+needs no floor, and each cabinet saves a board. The lowest drawer front keeps its place.
+Bottom rails need **Plinth No**: the cabinet stands on its sides and rails, on the floor or on
+a base. On a base the frame screws go down through the front rail, into the frame's front
+board. The back rail stops at the frame's back board, so no board lies under it and it gets no
+screw — unless the frame is thick enough to reach it: with the default boards that means a
+frame over 45 mm, so a timber frame (48 mm by default) screws the cabinet down at the back as
+well, and a board frame (18 mm by default) does not unless you make it thicker. A cabinet with
+doors, or without drawers, keeps its bottom board.
+
 There is no oven housing: size a tall cabinet for your oven yourself.
 
 ### Joinery at build
@@ -380,12 +417,13 @@ There is no oven housing: size a tall cabinet for your oven yourself.
 
 **Joinery** (in [Woodwork settings](#woodwork-settings), for the whole design, with the sizes
 below; Apply settings takes it to the cabinets made) chooses how the sides are fixed to the
-bottom and the top (or its two top rails), and the holes are drilled
-as the cabinet is made:
+bottom, the top (or its two top rails) and, on a box cabinet, the plinth board, and the holes
+are drilled as the cabinet is made:
 
 - **Dowels** (the default): wooden pegs glued into both boards, hidden. Each hole is one
   cut through both boards: blind in the side's inner face (5 mm short of coming through, at
-  most half the dowel), the rest into the end of the bottom or top, 2 mm longer than the dowel.
+  most half the dowel), the rest into the end of the bottom, top or plinth board, 2 mm longer
+  than the dowel.
   **Dowel diameter** 8 mm and **Dowel length** 35 mm by default; the dowel must be 4 mm
   thinner than the boards and more than twice as long as it is thick.
 - **Confirmat screws**: 7 x 50 mm furniture screws from outside, heads showing: a 7 mm hole
@@ -394,14 +432,16 @@ as the cabinet is made:
 - **Screws**: plain 4 x 50 mm wood or chipboard screws from outside, as confirmat: a 4.5 mm
   hole through the side and a 3 mm pilot into the end. Counted as "Screw, 4 x 50 mm".
 - **Cam locks** (minifix): a 5 mm hole in the side's inner face for the bolt's thread (11 mm
-  deep, less in a thin side), an 8 mm hole along the middle of the bottom's or top's end for its
-  shank, and the cam's housing (**Cam size**, 15 mm) from the end board's inside face, where the
-  bolt reaches it: **Cam bolt length** (35 mm) less the thread, 24 mm from the side. The housing
-  goes 85 % of the cam's size deep, leaving 3 mm of the board. Boards of 12 mm or more. Spaced
+  deep, less in a thin side), an 8 mm hole along the middle of the bottom's, top's or plinth
+  board's end for its shank, and the cam's housing (**Cam size**, 15 mm) from the end board's
+  inside face, where the bolt reaches it: **Cam bolt length** (35 mm) less the thread, 24 mm
+  from the side. The housing goes 85 % of the cam's size deep, leaving 3 mm of the board. Boards
+  of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
-- **Pocket screws**: a 9.5 mm pocket in the bottom's or top's face (**Pocket face**: Outside,
-  under the bottom and over the top, hidden; or Inside), at 15 degrees to it, aimed at the middle
-  of its end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
+- **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
+  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
+  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
@@ -409,20 +449,27 @@ as the cabinet is made:
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
-  half moon) or a Domino 5 x 30 (21 x 5 mm, 15 mm into each board). Spaced as dowels; counted
-  as "Biscuit, #20" or "Domino, 5 x 30 mm". The boards must leave 3 mm behind the slot.
+  half moon) or a Domino 5 x 30 (21 x 5 mm, 15 mm into each board). Spaced as dowels, but one in
+  the middle of the plinth board's height; counted as "Biscuit, #20" or "Domino, 5 x 30 mm".
+  The boards must leave 3 mm behind the slot, and the plinth board a millimetre above and
+  below it.
 - **Dado** (box cabinets): the bottom and top sit in grooves (housings) cut across the sides,
-  **Dado depth** (6 mm) deep and as wide as the boards, through from front to back: each is that
-  much longer at each end, which the cut list shows (a 600 mm cabinet's bottom is 576, not 564).
+  **Dado depth** (6 mm) deep and as wide as the boards, through from front to back, and the
+  plinth board in a vertical one in each side: each is that much longer at each end, which the
+  cut list shows (a 600 mm cabinet's bottom is 576, not 564).
   Joinery inside: a divider grows into grooves in the bottom and top, the rail into the sides.
   Glue them; nothing to buy. The depth leaves 3 mm of the side behind the groove at least.
   A corner cabinet refuses it.
-- **Finger joints** (the shell only, box and corner cabinets): the bottom and top run through the sides
-  to the outside, and the corners interlock in an odd count of equal fingers, the sides keeping
+- **Finger joints** (the shell only, box and corner cabinets): the bottom and top run through the
+  sides to the outside, as does a box cabinet's plinth board, and the corners interlock in an
+  odd count of equal fingers, the sides keeping
   the outer ones. **Finger width** (Woodwork settings) is 0 by default, making the fingers as wide
-  as the boards are thick, and following the thickness. Each finger is a box cut, repeated along
-  the corner, so the count follows a resize. The cut list gives the bottom and top at their size over
-  the fingers (a 600 mm cabinet's bottom is 600) with the note "finger jointed"; the layouts
+  as the boards are thick, and following the thickness. A finger wider than half the plinth
+  board's height leaves no pair of fingers there, so that cabinet is refused, saying which
+  width fits. Each finger is a box cut, repeated along
+  the corner, so the count follows a resize. The cut list gives the bottom and top at their size
+  over the fingers (a 600 mm cabinet's bottom is 600) and the plinth board at its own (also 600),
+  with the note "finger jointed"; the layouts
   and DXF draw rectangles. Glue them; nothing to buy. Not for Joinery inside. A corner cabinet's bottom and top run
   through all four uprights round them, its back through the back return and the back leg's
   end, the back return through the return's end; where two uprights meet, their corner is cut
@@ -465,7 +512,7 @@ Along each joint the first and last are **Joint edge distance** (50 mm) from the
 back edges, and the rest are spread evenly, at most **Joint spacing** (250 mm, 10 in) apart: a
 560 mm deep cabinet gets 3 a joint, 230 mm apart. Each hole costs time when the cabinet is
 made (about a tenth of a second here, more in a big design), so a closer spacing makes slower
-runs. Top rails ([Top](#top)) get one each, in their
+runs. Top rails ([Top](#top-and-bottom-rails)) get one each, in their
 middle. The sizes are the cabinet's design parameters (`Name_joint_spacing`,
 `Name_joint_edge`, `Name_dowel_d`, `Name_dowel_length`): change one in Parameters, or change
 the depth, and the holes follow, their number too. The cut list counts what to buy from the
@@ -524,6 +571,23 @@ A back in a rabbet would stand where the board is, so it is refused with them to
 ![A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.](images/back-rabbet.png)
 
 *A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.*
+
+### Back rails
+
+**Back** **Back rails** is no back board at all: two rails stand upright across the back, one at
+the top and one at the bottom, each 100 mm high and a panel thick, as wide as the inside of
+the cabinet. Their rear faces are flush with the sides' rear edges, and the shelves, pins,
+dividers and drawers stand in front of them. The cabinet is screwed to the wall through the
+rails, which saves a back panel and leaves the wall behind reachable for pipes and sockets.
+
+The top rail stands under the top; with **Top rails** it reaches the sides' tops instead, and
+is then the top back rail, so the flat back rail is not made. The bottom rail stands on the
+bottom board; with **Bottom rails** it stands at the sides' lower edges in place of the flat
+bottom back rail. The joinery fixes the sides to each rail with one fastener, over the rail's
+height and out of its rear face. A cabinet less than 200 mm high between its bottom and top is
+refused: the two rails would overlap, and so is one with a wall mount board, which needs a
+back in a groove or none. The choice is per cabinet, and Woodwork settings' General has it as
+the default for new cabinets.
 
 ## Corner cabinets
 
@@ -764,11 +828,13 @@ drawer of the cabinet picked. Select any part of the cabinet: the fields show th
 only the fields that apply show (no doors: no hinge side; no drawers: no drawer height or
 Drawers at; no plinth: no plinth type). Change what should change; with nothing changed the
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
-corner's return), the top (full or top rails) or a corner's shape, doors and the side the
-first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
-shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
-back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
-settings; No takes it away), plinth type, wall mount and labels. What is the same for the
+corner's return), the top (full or top rails) and the bottom (full or bottom rails) or a
+corner's shape, doors and the side the first door is hinged on, drawers, drawer front height
+and where the drawers go beside doors, shelves, shelf pin holes, dividers, fronts (overlay or
+inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
+one the height of Woodwork settings; No takes it away), plinth type, wall mount and labels; a
+drawer at a time is [Drawers](#drawers). What is the
+same for the
 whole design (joinery, hardware models, hinge opening, slide type, board thickness, reveal,
 the plinth's height and set-back) is changed in [Woodwork settings](#woodwork-settings), then
 Apply settings. Drawers added to a cabinet with doors go at the top unless Drawers at says
@@ -785,11 +851,94 @@ default keeps the cabinet's value. From then on Edit shows the cabinet's values.
 The cabinet is built again where it stands, under the same name. Its sizes stay as they are
 in Parameters, its doors keep their material, its joinery is made again, and cabinets
 matched to it still follow. Doors and drawers come back closed. Its end panels and fillers
-are made again to fit it.
+are made again to fit it, and so are the connector bolts another cabinet was bolted to it
+with: the holes and counterbores come back where the cabinet it was bolted to still has them,
+and that cabinet keeps its own. A cabinet made taller than its neighbour, or deeper so that
+the neighbour moves back with it, keeps them in line; one made smaller can leave the holes off
+its side, so the entry is dropped rather than drilled at a new place that misses the other
+cabinet's holes. The same when the cabinet's size was changed in Parameters before the Edit:
+the holes the other cabinet has stay where they were drilled, so the entry is dropped too.
+Bolts drilled before the cabinet began remembering them have no entry, so a rebuild loses
+them: run Connector bolts again to record them.
+A bolts entry whose cabinet is gone, no longer stands against it, has a side too thin for a
+counterbored bolt, or would come back with holes that miss the other cabinet's, is dropped,
+and the reply says so under `extras_dropped`; the edit still builds, and the cabinet it was
+bolted to keeps the holes it has. The same when where those holes are can no longer be worked
+out, for example after that cabinet was turned. To drill a new pattern through both, select
+that cabinet and run Apply settings with **Build again** on **As made**, or change something in
+Edit: Edit with nothing changed makes no cabinet, and Apply settings with the settings skips
+one that already has them.
+
+A rebuild deletes the cabinet's component, so anything in it that Woodwork did not make is
+lost with it: a fillet, a hole, a body you modelled there. Before it deletes anything, the
+run lists what would be lost and stops, unless **Rebuild anyway** is ticked: tick it to build
+the cabinet again without them, or move them out of the cabinet first. Woodwork's own parts
+are not listed: they carry the cabinet's name (`A Side L`, `A End panel L`), so the rebuild
+knows them — its boards and holes, an end panel or filler, the frame screws Base drilled, the
+connector bolts, the hardware models and the hinge cups they cut. The entry that added one of
+those makes it again when it is run again. A worktop's tool station is different: it cuts its
+opening into the cabinet's top under the worktop's own name, which a rebuild does not
+recognise, so the opening is listed — run Worktop again afterwards to cut it again. The tick
+is for this run only (it is never remembered), and a ticked run's reply has `lost` (each
+feature and body dropped) and says in its message how many. The check is on the cabinet's own
+component: a feature you add inside a door's or a drawer's own component is not listed.
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
-it no method of its own; until then the cut list still counts its old holes.
+it no method of its own; until then the cut list still counts its old holes. A cabinet made
+by an older release is brought up to date first, so its values are read as the release that
+wrote them meant them: a cabinet made before the door handles and the drawer handles were two
+fields keeps the pull its doors had. A cabinet made by a newer Woodwork than the one running
+is refused, and the message says so: update Woodwork to edit it.
+
+## Drawers
+
+Changes a box cabinet's drawers one at a time, from the bottom up, each with its own front height
+and kind: a deep drawer for planes at the bottom, a sled for a bench tool, a few shallow drawers
+for chisels, the rest left open. Pick a board of a drawer (its front, a side or the bottom), or a
+board of the cabinet to add a drawer on top. The dialog opens at the picked drawer's height and
+kind.
+
+| Field | What it does |
+|---|---|
+| **Action** | **Change**: the picked drawer gets this height and kind, those above move. **Add above**, **Add below**: a new drawer next to the picked one, those above moving up by its height and a reveal. **Remove**: the picked drawer goes, those above move down. **Add on top**: a new drawer on top of the others; with a cabinet's board picked, the only one. |
+| **Front height** | The new or changed drawer's front, in the cabinet's units. At least 100 mm (4 in; more with thick boards, as Drawer front height). |
+| **Kind** | **Box** (a drawer as any other: its box, its bottom in the runner grooves or on the strips, the false back, or slides with their holes) or **Sled**. |
+
+The run says the stack: `Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above.`
+The space above the top drawer stays open, with no front. A drawer too tall for what is left is
+refused (`Front height: 300 mm doesn't fit; 158 mm is left`), as are doors beside the drawers.
+
+Every drawer cabinet is built from such a stack: one made with Drawers and Drawer front height
+gets it from those two fields (exactly the drawers they give, all boxes), and follows them until
+Drawers first changes it; from then on the cabinet remembers its stack, which replaces those two
+fields. Cabinet's Drawers (Edit) then shows the stack's count and changes the stack: more add box
+drawers on top that share out the open space (`Drawers: no room for more; remove a drawer in
+Drawers first` when they don't fit), fewer remove the top ones. Edit of other fields and Apply
+settings keep it; Match selected doesn't take it.
+
+When a change leaves the drawers less room (inset fronts, a bigger reveal or plinth, a lower
+cabinet, by Edit or Apply settings), the stack is fitted, not refused: the open space above goes
+first, then the drawers from the top down shrink, each to its least height; if that is not
+enough the top drawer goes and the one below grows to fill the room again. Only a single drawer
+at its least that doesn't fit is refused. With more room, a stack that filled the cabinet keeps
+filling it (its top drawer grows); otherwise the open space grows. The run says what changed:
+`Drawers: top drawer 332 → 296 mm to fit`, `Drawers: top drawer removed, drawer 2 grown to 276 mm`.
+
+A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
+thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
+`Name_sled_bottom`), set into a dado across the back of the front, half the front deep. Its
+front can be low: the bottom and 5 mm of front under and over it (28 mm with the 18 mm bottom;
+the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm boards). With a
+Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
+runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
+so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
+at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
+Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
+sled. With a Runner pitch (see [Hinges and slides](#hinges-and-slides)), a front height is
+rounded up to whole pitches: `Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal.`
+
+![A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.](images/drawer-stack.png)
 
 ## Material
 
@@ -797,17 +946,26 @@ it no method of its own; until then the cut list still counts its old holes.
 
 *Material: white melamine doors on a birch plywood cabinet.*
 
-Gives the selected cabinet, or only the selected parts (the doors, say), a board material:
-birch plywood, MDF, white melamine or oak. New cabinets get one in their dialog.
+Gives a whole part, or only the selected parts (the doors, say), a board material: birch
+plywood, MDF, white melamine or oak. Each part gets one in its own dialog when it is made
+(Cabinet, Worktop, Base); this changes it afterwards. **Apply to**: **All of it** takes the part
+the picked board belongs to: a cabinet, a worktop (all its pieces, every board of a torsion box
+from any one of them, in birch plywood, MDF or white melamine; not a tool's shelf and battens or
+a wing's legs) or a base (its boards, not its casters or legs; a timber frame stays timber:
+change its single boards with Selected parts). A worktop or base then
+remembers it: Base, Apply settings and running Worktop again keep it, and the Worktop dialog
+opened on it starts at it. **Selected parts** changes only those boards; a worktop's board
+changed that way keeps its material when the worktop is made again, as a cabinet's does on
+Edit and Apply settings.
 
 ## Woodwork settings
 
-Woodwork settings is a dialog per group: **General settings** (units, material, board
-thickness, back, labels), **Fronts settings** (what doors and drawer fronts share: overlay or
+Woodwork settings is a dialog per group: **General settings** (units, board thickness, back,
+labels), **Fronts settings** (what doors and drawer fronts share: overlay or
 inset, reveal, handle position, grip gap, front style and its sizes), **Doors settings**
 (door handles, hinge opening, double dividers), **Drawer settings** (drawer handles and the
 tab's width, box boards, box joints, front, slide type and slide position), **Plinth and wall mount settings**, **Joinery settings** (the methods and their sizes),
-**Cut list and worktop settings**, and **Display settings** (hardware and fastener models,
+**Cut list settings**, and **Display settings** (hardware and fastener models,
 see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
@@ -817,11 +975,17 @@ can be saved again as it is. A script runs the same entries (`woodwork.settings-
 `woodwork.settings-joinery`, ...), each with its own settings, its sizes in the stored units
 (General sets them).
 
-General settings ends with **About**, the installed Woodwork version (Woodwork 0.7.0, say);
+General settings ends with **About**, the installed Woodwork version (Woodwork 0.8.0, say);
 its **More about this field** link opens the plugin's GitHub page. It is not a setting.
 
-The defaults new cabinets start with in this design: material, panel thickness, reveal, handle
-holes, plinth height and plinth type. Set the ones you want and run it; Keep or an empty field
+When a newer stable release is out, SolidCraft offers it on Woodwork's card in **Preferences >
+Plugins** (**Update to X.Y.Z**), however Woodwork was installed, from Woodwork 0.8.0. Pre-releases
+are not offered.
+
+The defaults new cabinets start with in this design: panel thickness, reveal, handle holes,
+plinth height and plinth type. Materials are chosen in each part's own dialog and changed with
+[Material](#material); a material Woodwork settings stored earlier still starts the Cabinet
+dialog (and the worktop's material, thickness and stock, the Worktop dialog). Set the ones you want and run it; Keep or an empty field
 leaves what is stored, and the result shows everything stored now. The Cabinet
 dialog then opens with these values (the hint says "From Woodwork settings"), in the
 dialog's own unit: a 19.05 mm thickness shows as 0.75 in when Units is Inches. You can still
@@ -832,8 +996,7 @@ It also holds what is the same for the whole design and is no field of the Cabin
 dialog: the back and its thickness, fronts (overlay or inset), **Double dividers**, handle position, the
 plinth's height, type and set-back (a cabinet only says Yes or No), labels, a French cleat's
 height and thickness; for the cut list the edge banding, the sizes it gives, the sheet size,
-saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); for a new worktop its material and thickness, and the worktop stock's depth and length (610 and 3000 mm; the overhangs stay in
-the Worktop dialog: they differ from run to run); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
+saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
@@ -875,12 +1038,28 @@ and the materials of single parts you changed), as a long job: no 30 s limit, a 
 operations panel with a bar that moves on per cabinet ("A (2 of 6)") and per base made again under them, and Cancel, which leaves
 the design as it was. A job has no Preview.
 
+Every cabinet the run itself builds is checked before any is built. A rebuild deletes the
+cabinet's component, so anything in it that Woodwork did not make (a fillet, a hole, a body
+you modelled there) is lost: if one cabinet has such a thing, Apply settings stops, lists it
+per cabinet, and builds nothing, unless **Rebuild anyway** is ticked. Tick it to build them
+again without those, or move them out of the cabinets first. Woodwork's own parts are not
+listed (its boards and holes, end panels and fillers, frame screws, connector bolts, hardware
+models and their hinge cups), nor is a feature you added inside a door's or a drawer's own
+component. A worktop's tool opening cut into a cabinet's top is listed: run Worktop again
+afterwards. The tick is for this run only; a ticked run's reply has `lost` and its message
+says how many it dropped. A base made again at the end of the run also builds again the
+cabinets that stand on it, to drop a plinth or to fit their height; those are checked too,
+before the base rebuilds them. A refusal there leaves the cabinets Apply settings picked
+already built, and the base's own cabinets are not touched.
+
 - **Cabinets**: a part of each cabinet to build again (any board, a hinge or slide model
   too); several parts of one cabinet count once. Empty: all box and corner cabinets in the
   design. The field's count is of parts; the note under it names the cabinets they are ("Applies
   to 3 cabinets: Base 1, Base 2, Wall 1") and any part that is no cabinet's. The dialog fills it
   with what is selected when it opens; a script passes the parts in `selection` (the design's
-  selection is not used).
+  selection is not used), or `[]` for every cabinet; leaving the field out is refused: the app
+  checks the field (its message names no field) and the plugin refuses it too, saying what to
+  do ("pick a part of each cabinet to apply the settings to, or send [] for every cabinet").
 - **Build again**: **With the settings** gives each cabinet the design-wide settings stored now,
   taking only what that cabinet uses: a corner cabinet takes no drawer or inside settings.
   Material, thickness and reveal count only when they are stored. A cabinet that already has the
@@ -908,6 +1087,11 @@ another choice, though the same width today: Apply settings tells them apart, so
 between the two is a change and is applied. It reads them from the cabinet's parameter
 (`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
 number, so one written by hand in another way is read as a fixed width.
+
+Nothing has to be done after an upgrade: an older cabinet is read as the release that wrote it
+meant it, whether or not it is built again. A cabinet that is built again is written in the
+current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
+cabinets whose settings differ and leaves the others as they are).
 
 ## Panel
 
@@ -1013,6 +1197,9 @@ stands them on it:
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
   A cabinet that was matched to another keeps following it: its height is the run's parameter
   less the lift (`B_height = Run_A_height - 208 mm`), so the two grow together.
+  A height with an expression of your own keeps it too: the base takes the lift off the
+  expression (`A_height = Tall - 100 mm - 170 mm`), so the cabinet still follows what it
+  followed.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
@@ -1089,9 +1276,11 @@ again cuts nothing new. Cabinets that touch nowhere are refused, and so are side
 12 mm, which would leave no wood under the washer. The cut list counts
 `Connector bolt, M6` and two `Washer, M6` a bolt.
 
-The holes are not part of the cabinet's own recipe: an Edit of a cabinet makes its side whole
-again, so run Connector bolts again afterwards. A side needs to be at least 80 mm deep and tall
-where it touches the other.
+The holes are not part of the cabinet's own recipe: an Edit or Apply settings brings them back
+from what the cabinet remembers, where the cabinet it was bolted to still has them (see
+[Edit a cabinet](#edit-a-cabinet)). Bolts drilled before the cabinet began remembering them
+have no entry, so a rebuild loses them: run Connector bolts again to record them. A side needs
+to be at least 80 mm deep and tall where it touches the other.
 
 ## Worktop
 
@@ -1112,19 +1301,25 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 |---|---|
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Layout** | **Kitchen runs**: runs along the walls, joined in corners. **Island or bench**: one rectangular top round all the picked cabinets (as Base frames them), its front the way the first picked cabinet faces, at the highest cabinet's top; a lower cabinet (for a table saw, say) and gaps are bridged, and the reply names them (`not_under_top`, and `uncovered`, the share of the rectangle round the cabinets, overhangs left out, that no cabinet stands on). Cabinets covering less than half of that rectangle are refused. |
-| **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
-| **Thickness** | In Woodwork settings (Worktop thickness), 38 mm by default. |
+| **Corner joint** | Kitchen runs with Solid only (a torsion box is always butted). **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
+| **Construction** | **Solid**: one board a piece, as always. **Torsion box**: skins over a grid of ribs, built as a cabinet a piece (see [Torsion box](#torsion-box)). |
+| **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
+| **Compartments along**, **Compartments across** | Torsion box: how many cells along the piece and front to back, the ribs between them spaced evenly: 6 and 3 by default (about 400 mm cells on a 2420 x 1200 top, deep enough at the front to store things). |
+| **Openings** | Torsion box: rounded slots that run through the box as tunnels, from **Front**, **Back**, **Sides**, **Front and back**, **Front and sides**, **Back and sides** or **All round**; **None** by default. |
+| **Opening margin** | Torsion box: the gap from each slot to the ribs either side and to the skins, 20 mm by default, at least 5 mm. |
+| **Thickness** | Solid: 38 mm by default. |
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
 | **Left end overhang**, **Right end overhang** | Past a free end of a run, left and right as seen from its front. In an L that is the left run's left end and the right run's right end. |
-| **Dog holes** | 20 mm holes through the first piece on a 96 mm grid, for bench dogs: **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
+| **Dog holes** | Holes through the first piece on a square grid, for bench dogs, **Dog hole diameter** across (20 mm, 3/4 in in inches) and **Dog hole spacing** apart (96 mm, the MFT grid, 3.75 in in inches; at least 80 mm, 3 in in inches, as a smaller grid makes so many holes the run gets slow, and at least the diameter and 10 mm, and on a torsion box also a board and 10 mm more, so the ribs stand clear between the rows): **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
 | **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
-| **Material** | In Woodwork settings (Worktop material), oak by default. A worktop made again keeps what it was made with. |
+| **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
+| **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
 | **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
 
 An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
-Woodwork settings' **Worktop stock depth** and **Worktop stock length**; in a sheet material (birch
+the dialog's **Stock depth** and **Stock length**; in a sheet material (birch
 plywood, MDF, white melamine) the sheet size less the edge trim. Joints go on the cabinets' edges
 where they can, such as the line where two runs stand back to back, and at least 50 mm clear of
 a cut-out or a tool's opening.
@@ -1135,7 +1330,7 @@ a cut-out or a tool's opening.
 
 On an island, Dog holes, the cut-out and the tool are measured from the whole top's left end and
 front edge. The cut-out and the tool's opening go through whichever pieces they cover; dog holes
-go into every piece on one 96 mm grid, at least 70 mm from a joint. A side wing needs a top of
+go into every piece on one grid, at least 60 mm and half a hole from a joint. A side wing needs a top of
 one piece front to back.
 
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
@@ -1152,7 +1347,9 @@ walls, or facing each other, are two worktops: make each with its own name.
 
 A name with `Worktop` in it is bought to length in the cut list, unless it is in a sheet material
 (birch plywood, MDF, white melamine): then it is laid out on the sheets like any other board, and
-priced with them. Named otherwise, such as `Bench top`, it is always a board.
+priced with them. A worktop the plugin made is a board of the cut list, whatever its name (such as
+`Bench top`), as long as the plugin's file for it is still there; one you drew yourself is a
+board when its name starts with `Worktop`, the rule the [cut list](#cut-list) gives.
 
 ### Tool station
 
@@ -1195,7 +1392,7 @@ moved on a run again leaves the old opening in the top.
 
 *A side wing: the worktop carried on 600 mm past the run's right end, on two legs.*
 
-**Side wing** (Left end or Right end) carries the worktop on past that end of the run, as deep
+**Side wing** (Left end or Right end; Solid only) carries the worktop on past that end of the run, as deep
 and as thick, **Wing length** long, for long stock beside a tool such as a mitre saw. It stands
 on two 40 mm square legs at its free end, from the floor the cabinets stand on (or their legs) to
 its underside. The wing is `<Name> Wing`, bought to length with the worktop; its legs are
@@ -1214,15 +1411,90 @@ straight down. Drive the joint to fold it. Hold it up with a pair of folding she
 under it; they and the hinges are not drawn or counted in the cut list's hardware. Any wing
 length will do, but a wing longer than the worktop is high hits the floor when folded.
 
+### Torsion box
+
+![A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a slot into each cell in the front.](images/torsion-box.png)
+
+*A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a slot into each cell in the front.*
+
+With **Construction: Torsion box** each piece is a light, stiff box instead of a solid board: a top
+and a bottom skin over a frame and a grid of ribs, the way a Paulk-style workbench top is made.
+It is a regular cabinet, `<piece> box` (for example `Worktop box`), standing on the cabinets
+where the solid piece would: its underside where the solid top's is, so the work surface is the
+whole Box height above the cabinets (120 mm, not a solid top's 38):
+
+- **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
+- **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
+- **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), spaced evenly so the
+  piece has **Compartments along** cells; across, its cross dividers (`Cross divider 1` is the
+  first from the front), each one board from side to side, spaced evenly so it has
+  **Compartments across** rows. They are an egg-crate: where two cross, each is notched half
+  way, a board and 0.5 mm wide, the divider from its bottom edge and the cross divider from its
+  top, and they are glued there, with no fasteners.
+
+Every board is Panel thickness (Woodwork settings, 18 mm by default) and of the cabinets'
+material (the dialog's Material: birch plywood, MDF or white melamine). The joints are the
+design's joinery, as for any cabinet: the carcass's method for the frame and the skins, the
+inside's for the ribs. With Joinery Dado the ribs sit in grooves in both skins, as deep as Dado
+depth. The joints' fasteners are on the cut list's hardware, and the boards are laid out on the
+worktop material's sheets and priced with them; ribs of one length are counted together.
+
+**How it goes together.** The fasteners from the skins go into the ribs exactly on their
+centrelines, at most Joint spacing apart, and every fastener keeps clear of the slots and the dog
+holes (twice its hole away): it goes only on the solid stretches of its joint, spaced evenly in
+each, and a stretch too short for one gets none (with slots all round, the ribs between them are
+held by glue and the frame). In this order: slot the cross dividers down onto the dividers (the
+egg-crate) and glue the crossings; put the frame round it (the sides, front and back boards);
+lay it on the bottom skin and fasten it from below; then the top skin, fastened from above.
+
+**Dog holes** and the **cut-out** go through the top skin only. With dog holes every rib stands
+midway between two rows of holes, so each hole opens into a cell, half a hole spacing from the
+rib's centre (with the default 20 mm holes 96 apart, 29 mm clear of its face with 18 mm boards,
+26 mm with 24 mm boards): each rib moves to the
+nearest such gap, so the cells can differ by up to one hole spacing. In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
+ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
+`L`, `R`); it must be a board clear of the frame.
+
+**Openings** cut slots with round ends that run through the box as tunnels, so whatever is put
+in a cell at the back can be reached. From the front or the back: one per compartment, through
+the front board, every cross divider behind it and the back board, the outer boards that are
+open (Front: the back stays closed; Back: the front; Front and back: right through). From the
+sides: one per row between cross dividers, through both sides and every divider. All round does
+both; where the two kinds of tunnel cross, each board keeps its own slot, a margin clear of the
+boards it meets. A slot is the cell's width (or a row's depth) less **Opening margin** each
+side, and the height between the skins less it at the top and the bottom. A cell whose slot
+would be no longer than it is high, too short for its round ends, gets none: a higher box needs
+wider cells for its slots. Refused: a margin under 5 mm (a slot would cut its boards through to
+their edges), and one that leaves a slot under 20 mm long or high, naming what to change.
+
+Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
+boards); Compartments along or across that leave a cell under three times Panel thickness
+(54 mm), or put two ribs in one gap between dog holes; a piece bigger than the sheet
+(Cut list settings, less its trim: 2420 x 1200 mm by default), as skins are not
+joined yet; Material Oak or None; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
+frame: choose another joint); and ribs so close that the box would need more than one run
+can do, which names the counts that fit. With Torsion box the dialog hides what it can't
+have: Side wing (and its length and support), Corner joint (butted), Thickness (Box height
+instead) and the worktop stock; a script that still sends a side wing or a mitre is refused.
+
+Picking any board of the box and opening Worktop starts the dialog at its values, as for a
+solid top. **Apply settings** makes the worktop again with the joinery and Panel thickness of the
+settings. A worktop made before this version is Solid.
+
 ## Cut list
 
-Returns every board as length x width x thickness with quantities, and as CSV. In a design
-set to inches or feet it lists inches as fractions to 1/32. It also:
+Returns every board Woodwork made as length x width x thickness with quantities, and as CSV. A
+body you added yourself (a plain box for a stand-in for a table saw) is not one of ours, so it is
+not listed: the reply names the bodies it left out (`left_out`), so that nothing disappears
+without notice. A design with none of Woodwork's own boards has no boards to list: the reply is
+empty and names the bodies it left out all the same. In a design set to inches or feet it lists
+inches as fractions to 1/32. It also:
 
 - lays the parts out on sheets per material and thickness, and counts the sheets to buy from
   those layouts (see [Cutting layouts](#cutting-layouts));
 - counts the hardware: hinges, drawer slides, shelf pins, screws or dowels, adjustable legs, casters, handles,
-  steel wall rails (to length) and cabinet hangers;
+  steel wall rails (to length) and cabinet hangers; the hardware of Woodwork's own parts only, so a body
+  you added yourself is not counted as a leg either;
 - gives a notched side (Plinth type Notched sides) its size over the notch, on a line of its own
   marked `notched for the toe kick; size over the notch` (in the PDF too, and `notched` on its
   label); the cutting layouts and DXF give it as that rectangle, so saw the notch yourself;
@@ -1241,11 +1513,19 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in
   front of the next cabinet, so a door or drawer front (an integrated one too) right beside its hinge edge meets it
-  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". Hinge the door on
-  its other side, or put a filler between. Box cabinets standing in quarter turns, with their
+  when both are open, such as "A Door (open) meets B Drawer 1 Front (open)". The door is one of
+  Woodwork's own, but the front it meets is only told by its name, so a panel you drew yourself,
+  standing beside the cabinet, is checked too. Hinge the door on its other side, or put a
+  filler between. Box cabinets standing in quarter turns, with their
   doors and fronts shut in the design. Each door already turns about its front edge on the
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
+
+A board that does not fill its world box (a top full of holes, an open door, a turned cabinet) is
+measured from a 5 mm mesh: a drilled top's holes then take few triangles, and the board no
+longer stops the list. A top with hundreds of holes is under SolidCraft's limit for a plugin
+after the coarser mesh; one with more than about 800 20 mm holes is still over it and stops the
+whole cut list, as SolidCraft discards a run when a plugin's command is refused.
 
 In Woodwork settings, for the whole design: **Edge banding**, the tape's thickness: none, 0.4, 1 (the default) or 2 mm. **Sizes**
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
@@ -1266,7 +1546,7 @@ the field empty.
 
 *The cut list's PDF with a cost estimate from the prices in Woodwork settings.*
 
-Give your prices in **Woodwork settings** (Cut list and worktop settings), in **Prices**, as
+Give your prices in **Woodwork settings** (Cut list settings), in **Prices**, as
 `name = price` entries separated by `;`:
 
     Birch plywood 18 = 80; Birch plywood 6 = 35; Banding = 0.5; Hinge = 3.2; Drawer slide = 12
@@ -1303,12 +1583,18 @@ reply lists it under `oversize` with the reason, and the PDF names it under the 
 Sheet sizes, kerf and trim are metric mm: a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick
 2440 x 1220 and leave the trim on.
 
-A board whose name contains `Worktop` (made by Worktop, or drawn yourself) in oak or another
+Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
 is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Worktops,
 bought to length" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
-The worktop stock to buy is the pieces (a side wing too) fitted, longest first, into lengths of Woodwork settings'
-**Worktop stock length**, each the way it fits the **Worktop stock depth** (a piece no deeper than
+A body whose name starts with `Worktop` (the bought-to-length rule above asks for `Worktop`
+anywhere in the name) is one of Woodwork's boards, whether a worktop was made
+for it or not: the worktops made under v0.6.0 or earlier (the plugin wrote no file for them) are
+in the list again when they carry the default name, and a worktop you drew yourself is in it too,
+when you name it `Worktop ...`.
+The worktop stock to buy is the pieces (a side wing too) fitted, longest first, into lengths of the worktop's
+**Stock length**, each the way it fits its **Stock depth** (the first worktop's, by name, when
+the design has several) (a piece no deeper than
 the stock lies along it by its shorter side) (the reply's `worktop_stock`: `material`, `thickness_mm`, `length_mm`,
 `count`, and a Worktop stock section in the CSV). A worktop in birch plywood, MDF or white
 melamine is laid out on the sheets instead.
@@ -1369,6 +1655,9 @@ sheet's length from its corner; when saving DXF also `holes`, each `[x, y, diame
 null, back]` on the sheet), `oversize` (`part`, `material`, `thickness`, `length`, `width`
 in mm and `reason`) and `worktops` (`part`, `material`, `thickness`, `length`, `width` as the
 list shows them). Layouts are always in mm (`layout_units`), also in a design in inches.
+`left_out` holds the names of the bodies the list left out (none of ours), and `message` says
+how many there were. A design with none of Woodwork's own boards replies with no boards and the
+same names, instead of refusing.
 
 ## Drawing
 
@@ -1390,6 +1679,10 @@ Each sheet has:
   that sends you to the cut list;
 - the cabinet's name in the title block (not its material and mass: working them out made
   opening the drawing slow; the board list names each board's material).
+
+The board list measures a board that does not fill its world box (a top full of holes, an open
+door) from a 5 mm mesh, as the cut list does. A board whose 5 mm mesh is still over SolidCraft's
+limit for a plugin stops the drawing run, as it stops the cut list.
 
 The drawing is with the design's drawings; print or export it from there. A turned cabinet (a
 quarter turn) is drawn from its own front.
@@ -1415,9 +1708,14 @@ quarter turn) is drawn from its own front.
 - **An AI agent can use every function as a tool** (SolidCraft 0.45): `woodwork.cabinet`
   (corner cabinets too, by its `shape`), `woodwork.edit` and so on, with the dialog's fields as its arguments. Every field
   with a default is required there, so the agent sends them all, the defaults with what it wants changed; a
-  field the dialog would hide is left out. From SolidCraft 0.46 the same check applies to a
-  script's `plugin.run` and `woodwork.<entry>` (except Material and Drawing): pass
-  every field the dialog would show. Cabinet is the exception (0.46,
+  field the dialog would hide is left out. Every entry's selection but Apply settings' may be left
+  out too: a new cabinet needs none, and the others say what is missing ("select a part of a
+  cabinet first"). Apply settings' selection is the exception: an empty one means every cabinet,
+  so a forgotten field is refused. A script's `plugin.run` and `woodwork.<entry>` are checked as
+  the tool is from SolidCraft 0.46, but only for the entries whose fields show only with a
+  choice: pass every field the dialog would show. The other entries take a field left out as
+  its default (the stored setting, for the ones with a dialog hook), and the plugin refuses what
+  it needs: Apply settings' selection, for one. Cabinet is the exception (0.46,
   Woodwork settings): a field left out takes the stored setting, and only then must every
   field be there. The joinery and hardware are no fields of theirs at all: set them with
   the settings' section entries (`woodwork.settings-joinery`, ...) first.

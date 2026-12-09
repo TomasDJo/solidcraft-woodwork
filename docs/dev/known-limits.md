@@ -1,6 +1,6 @@
 # Known limits
 
-The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels.
+The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels, a mesh over the plugin budget, a design made by a newer version.
 
 - The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
 - `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
@@ -41,3 +41,41 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   from its one size that is a thickness parameter, so the drawer boxes' 12 mm boards get
   none. The label sits in the middle of the board's bounding box, which on a corner
   cabinet's L-shaped board can be over the cut-out; a side's label is on its left face.
+- A height with an expression of the user's own is kept when a base lowers it (#346), but the
+  plugin's own term in it (`... - 170 mm`) is found by its text (`kit::own`): an expression the
+  user edited by hand so that its last term is the same number as the lift is taken for the
+  plugin's, and the user's own term is not kept — the expression is the plugin's again (the
+  rest of it, less the new lift), worth the height the design had plus the difference in the
+  lift, not the height the user's own expression would give. When the term is not there at all —
+  the expression was rewritten, the terms folded into one (`Tall - 100 mm - 170 mm` as
+  `Tall - 270 mm`) — the expression is derived from the height the cabinet was made with
+  (`kit::derived`): its last term is changed, or the lift is added as a term of its own when
+  that term is not a length the plugin can read (`Tall + Offset`), so that the expression is
+  worth the height without the base again, and the height the base asks for is right. The
+  derived expression is not the one the user wrote, though: an expression the user edited by
+  hand (the lift is not in it) has its own term changed or a term added to it. A matched
+  cabinet still follows the run's shared parameter through the run handling (`kit::group`):
+  only the expression capture does not keep that name alone, and an expression over it
+  (`Run_A_height + 100 mm`) is the user's own and is kept.
+- A board whose 5 mm `model.mesh` is still over SolidCraft's plugin transfer budget stops the
+  cut list and the drawing: the app discards the whole run when a plugin's app command is
+  refused (measured on 0.51.2 and 0.53.0), so the plugin cannot carry on without that board
+  (#392). A 20 mm hole is about 20 triangles at 5 mm, so more than about 810 in one board reaches
+  the 16 384 limit.
+- A design made by a newer version is not migrated (no backwards compatibility, `AGENTS.md`).
+  An older version refuses to build a cabinet with **Back rails** again ("back must be none,
+  overlay, groove or rabbet": it does not know `rails`), and builds one with **Bottom rails**
+  with a full bottom board instead, `bottom` being unknown to it. Merely opening the design
+  there changes nothing: only a cabinet built again (Edit, Apply settings, Rebuild) is affected.
+- A cabinet's Runner pitch (#259) is checked when the cabinet is built: a `Name_height` or
+  `Name_runner_pitch` changed in Parameters afterwards leaves its fronts and grooves where they
+  were built (the stack's own fronts are mm constants, the pattern's count fixed) until the
+  next Edit or Apply settings builds it again. The grid starts at
+  each cabinet's own `drawer_z`, so cabinets with different plinths or board thicknesses do not
+  line up drawer for drawer.
+- The plinth board's joinery (#402) is checked when the cabinet is built: a `Name_plinth` or
+  `Name_finger_width` changed in Parameters afterwards is not checked again until the next Edit
+  or Apply settings. The biscuit slot is centred on the live height parameter, so a plinth
+  shortened below the biscuit's length plus 2 mm no longer leaves a millimetre at each end; and
+  a plinth below twice the finger width leaves the side pattern with no copy, so nothing
+  interlocks with the board's own finger.

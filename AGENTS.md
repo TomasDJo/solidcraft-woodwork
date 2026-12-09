@@ -9,7 +9,7 @@ Woodwork targets the latest SolidCraft release (the minimum is in `README.md`'s 
 the roadmap.
 
 ## Start here
-Claim an issue before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
+Work only on an issue labelled `accepted` (the maintainer decides first). Claim it before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
 assignment, replied "Claimed by" and labelled it `in progress`), and
 don't work on an issue someone else holds (`.agents/skills/woodwork-contributing/SKILL.md`).
 One issue, one branch, one PR into `develop`. PRs are squash-merged into `develop`; `main` only
@@ -19,7 +19,8 @@ takes `develop` at a release, and release tags are on `main`.
 - PRs go into `develop`, never `main`; one PR per issue, no stacked chains: PR checks
   (`.github/workflows/pr-checks.yml`).
 - The PR body has `Closes #N` (or `Fixes`, `Part of`, `Refs`) or `No issue: <reason>`, and a
-  screenshot or `No picture: <reason>` when it touches `plugin.json` or `src/`: PR checks.
+  picture before and one after (or one and `No before: <reason>`, or `No picture: <reason>`)
+  when it touches `plugin.json` or `src/`: PR checks.
 - PR title: `Area: what the user now gets`, plain words, no issue number (the merge adds it),
   no `feat:`/`fix:`: review, CodeRabbit's title check.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `python build.py` pass:
@@ -31,7 +32,7 @@ takes `develop` at a release, and release tags are on `main`.
   "Test for the change".
 - A change a user sees updates `docs/usage.md` in the same PR (and `README.md`'s list for a new
   function); the area's `docs/dev/*.md` too: CodeRabbit's "Docs updated".
-- The manifest stays within what the app's dialog can draw, packed under 64 KiB, every help link
+- The manifest stays within what the app's dialog can draw, packed under 128 KiB, every help link
   to a real heading: `tests/test_manifest.py` (`docs/dev/plugin-platform.md`).
 - Every length sent to the app carries its unit (`"582 mm"`); a bare number is read in the
   design's unit. Only `occurrence.move`'s `translate` and a joint's `point` take plain mm: review.
@@ -39,8 +40,14 @@ takes `develop` at a release, and release tags are on `main`.
   message naming the fix: review, CodeRabbit.
 - No new dependencies (only `serde_json` and `wit-bindgen`); no abstractions for one use. A
   deliberate shortcut gets a `ponytail:` comment naming its limit: review.
-- No backwards compatibility yet: older designs may need rebuilding, no migration code unless
-  the issue asks for it.
+- Old cabinets keep working: a change that gives a remembered key another meaning, or splits or
+  renames one, adds one `edit::migrate` step with a fixture of a cabinet from the last release; the
+  chain's length is `edit::SPEC`, so the two cannot drift apart. A step drops a key the new
+  release removed, and for a key whose default changed it keeps the old value and the old default
+  (`_defaults`), so a cabinet that took the old default still follows the settings. An absent new
+  key keeps meaning the old behaviour. Scripts may still need changes between releases.
+- Other remembered state (worktops, bases, panels): no migration unless its issue asks; a design
+  may need that part made again.
 - Versions and releases are the maintainer's: never bump a version in a PR.
 - No local paths, personal names or emails in code, docs, tests, commits or posts (the one exception: a
   GitHub noreply address in a `Co-authored-by` trailer): review.
@@ -49,7 +56,7 @@ takes `develop` at a release, and release tags are on `main`.
 
 ## Done
 You own the PR until it is green, then stop. Done is: `python build.py`, fmt and clippy green;
-PR checks green; every CodeRabbit thread answered; the body has the issue line and the picture
+PR checks green; CodeRabbit's findings about crashes, wrong results, data loss or security fixed; the body has the issue line and the picture
 line; `docs/usage.md` updated for a visible change. Report it as "open, not merged".
 
 ## Design rules
@@ -84,7 +91,7 @@ Needs Rust with `wasm32-unknown-unknown`, `wasm-tools`, Python 3 and `solidcraft
 ## Docs index
 Read only the `docs/dev` file for the area you change; update it in the same PR.
 - Plugin manifest, dialogs, conditions, hooks, preview, selection, run limits (256 commands
-  and 30 s, job entries excepted; 64 KiB manifest), storage (Woodwork settings only): `docs/dev/plugin-platform.md`
+  and 30 s, job entries excepted; 128 KiB manifest), storage (Woodwork settings only): `docs/dev/plugin-platform.md`
 - Settings, Apply settings, Edit: `docs/dev/settings.md`
 - Box cabinet (fronts, drawers, hinges, joinery, plinth, wall mount; what a cabinet
   remembers): `docs/dev/cabinet.md`
@@ -104,6 +111,7 @@ Skills live in `.agents/skills/` (`.claude/skills` is a symlink to it; on Window
 |---|---|
 | `.agents/skills/woodwork-contributing/SKILL.md` | claiming an issue, the branch, every PR's rules |
 | `.agents/skills/woodwork-issues/SKILL.md` | writing or rewriting an issue |
+| `.agents/skills/woodwork-screenshots/SKILL.md` | the PR's before and after pictures: render, upload, link |
 | `.agents/skills/woodwork-review-loop/SKILL.md` | after a push: CI, CodeRabbit, review |
 | `.agents/skills/woodwork-tests/SKILL.md` | writing or running tests |
 | `.agents/skills/woodwork-takeover/SKILL.md` | finishing someone else's PR |

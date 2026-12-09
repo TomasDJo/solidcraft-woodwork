@@ -28,6 +28,105 @@ use serde_json::{json, Map, Value};
 /// App commands with their arguments, in the order they run.
 pub type Commands = Vec<(&'static str, Value)>;
 
+/// Material's All of it (#397) for the part `body` belongs to: a worktop's pieces (its torsion
+/// box's boards too, in a sheet material only; not its tool's shelf and battens or a wing's
+/// legs), a base's boards (not its feet; a timber frame refused), or a cabinet's parts. A worktop or base remembers
+/// `board` as its material (its metadata and saved dialog values), so Base, Apply settings and
+/// Worktop run again keep it. The bodies to give it.
+fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
+    let names = body_names(run)?;
+    let all: Vec<String> = (names["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str().map(String::from))
+        .collect();
+    let tree = run("component.list", json!({}))?;
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    let stored = run("storage.get", json!({}))?;
+    let bases: Vec<String> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .filter(|n| n.starts_with("base/"))
+        .map(String::from)
+        .collect();
+    // a cabinet of its own (`Bench box`, beside a worktop `Bench`) is no worktop's board
+    let tops = worktop::owners(body, &components);
+    let own = match (tops.is_empty(), select::owner(&names, body)) {
+        (false, Some(c)) => {
+            let about = run("component.metadata", json!({"component": c}))?;
+            matches!(
+                about["metadata"][edit::KEY]["entry"].as_str(),
+                Some("cabinet" | "corner")
+            )
+        }
+        _ => false,
+    };
+    let mut remembers = |component: &str, file: String, kind: &str| -> Result<bool, String> {
+        let about = run("component.metadata", json!({"component": component}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        if ours["entry"] != kind {
+            return Ok(false);
+        }
+        // refused before anything is written: what it remembers must build again
+        check(
+            ours["params"]["construction"] != "torsion" || material::SHEETS.contains(&board),
+            "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
+        )?;
+        // a timber frame stays timber, and its kick boards take the cabinets' look when it is
+        // made again
+        check(
+            !(kind == "base" && ours["params"]["frame_material"] == "timber"),
+            &format!("`{component}` has a timber frame, which stays timber: change single boards with Selected parts"),
+        )?;
+        {
+            ours["params"]["material"] = json!(board);
+            let values = json!({ edit::KEY: ours });
+            run(
+                "component.metadata.set",
+                json!({"component": component, "values": values}),
+            )?;
+            if let Ok(mut kept) = run("_get_blob", json!({"name": file})) {
+                if kept.is_object() {
+                    kept["material"] = json!(board);
+                    run("_put_blob", json!({"name": file, "data": kept}))?;
+                }
+            }
+        }
+        Ok(true)
+    };
+    for top in tops.into_iter().filter(|_| !own) {
+        if remembers(top, worktop::file(top), "worktop")? {
+            let tool = [" Tool shelf", " Tool batten L", " Tool batten R"];
+            return Ok((all.iter())
+                .filter(|b| worktop::piece_of(b, top) && !fittings::is_leg(b))
+                .filter(|b| !tool.iter().any(|t| b.ends_with(t)))
+                .cloned()
+                .collect());
+        }
+    }
+    let files: Vec<&str> = bases.iter().map(String::as_str).collect();
+    // `base::owner` gives the base's prefix, its file `base/<prefix>.json`
+    if let Some(prefix) = base::owner(body, &files) {
+        let file = format!("base/{prefix}.json");
+        let name = (components.iter())
+            .find(|c| base::file(c) == file)
+            .map(|c| c.to_string());
+        let is_base = match &name {
+            Some(n) => remembers(n, file.clone(), "base")?,
+            None => false,
+        };
+        if is_base {
+            return Ok((all.iter())
+                .filter(|b| base::owner(b, &[file.as_str()]).is_some() && !fittings::is_foot(b))
+                .cloned()
+                .collect());
+        }
+    }
+    Ok(select::parts(
+        &names,
+        &select::piece(&[body.to_string()], &names)?,
+    ))
+}
+
 /// Runs one app command and returns its result.
 pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 
@@ -38,6 +137,14 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// `design` is `document.inspect`'s reply.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
     let built = build(entry, params)?;
+    // A drawer stack fitted to the room (#393): remembered as built.
+    let mut params = params.clone();
+    if let Some(stack) = built.1.get("drawer_stack") {
+        params["drawers"] = json!(stack.as_array().map_or(0, Vec::len));
+        params["drawer_stack"] = stack.clone();
+        params["drawer_full"] = built.1["drawer_full"].clone();
+    }
+    let params = &params;
     // The hinges' and slides' shared sizes, the first time a cabinet needs them.
     if hardware::used(&built.0) {
         for (command, args) in hardware::parameters(design) {
@@ -115,7 +222,22 @@ fn component(
     summary["occurrence"] = made["occurrence"].clone();
     // A model's copy is moved into place (`hardware::copy`); one that cuts does so at the end.
     let mut cuts = Vec::new();
+    // the components made inside it, by name: a move names one by `_component` (a worktop's
+    // torsion box, #380), as its occurrence is known only once it is made
+    let mut inner = serde_json::Map::new();
     for (command, mut args) in commands {
+        if command == "component.create" {
+            let name = args["name"].clone();
+            let reply = run(command, args)?;
+            if let Some(name) = name.as_str() {
+                inner.insert(name.to_string(), reply["occurrence"].clone());
+            }
+            continue;
+        }
+        if let Some(name) = args.get("_component").and_then(Value::as_str) {
+            args["occurrence"] = inner.get(name).cloned().unwrap_or_default();
+            args.as_object_mut().map(|all| all.remove("_component"));
+        }
         if command != "occurrence.copy" {
             run(command, args)?;
             continue;
@@ -188,6 +310,7 @@ fn apply(
     settings: bool,
     run: Run,
 ) -> Result<Value, String> {
+    let rebuild_anyway = params["rebuild_anyway"] == true;
     let design = run(
         "document.inspect",
         json!({"bodies": false, "timeline": false}),
@@ -219,6 +342,11 @@ fn apply(
     // follows a cabinet that changed size, whether or not the settings change the cabinet.
     let tree = run("component.list", json!({}))?;
     let mut rebased: Vec<String> = Vec::new();
+    // the worktops whose torsion box (#380) is among them: each made again at the end
+    let mut retopped: Vec<String> = Vec::new();
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
     for name in names {
         let about = run("component.metadata", json!({"component": name}))?;
         // on a base (#281): Apply settings gives it no plinth
@@ -231,7 +359,29 @@ fn apply(
             .as_str()
             .filter(|e| matches!(*e, "cabinet" | "corner"))
         else {
-            skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"}));
+            // a worktop's torsion box (#380): its worktop made again with the settings, at
+            // the end; as made, it is left as it is
+            let side = format!("{name} Side L");
+            // its worktop: the first owner by name that remembers being a worktop
+            let mut top = None;
+            for owner in worktop::owners(&side, &components) {
+                let about = run("component.metadata", json!({"component": owner}))?;
+                if about["metadata"][edit::KEY]["entry"] == "worktop" {
+                    top = Some(owner);
+                    break;
+                }
+            }
+            match (top, settings) {
+                (Some(top), true) => {
+                    if !retopped.iter().any(|r| r == top) {
+                        retopped.push(top.to_string());
+                    }
+                }
+                (Some(_), false) => skipped.push(
+                    json!({"cabinet": name, "why": "a worktop's torsion box: it takes the settings, not as made"}),
+                ),
+                _ => skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"})),
+            }
             continue;
         };
         let entry = entry.to_string();
@@ -258,7 +408,38 @@ fn apply(
             .iter()
             .any(|f| body(f) == Some(true))
     });
+    // What building each again would throw away, every cabinet checked before any of them is
+    // deleted: nothing is built when one would lose what Woodwork did not make and Rebuild
+    // anyway is not ticked.
+    let timeline = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": "summary"}),
+    )?;
+    let mut losses: Vec<(String, Value)> = Vec::new();
+    for (name, _, entry, params, _) in &todo {
+        // the sizes a rebuild settles, so the check builds the cabinet a rebuild would (the
+        // build below settles again: a line on a cabinet built earlier in this run is read
+        // then, where it stands)
+        let (ready, _) = settle(entry, params, &design, run)?;
+        let theirs = lost(name, entry, &ready, &timeline, run)?;
+        if anything_lost(&theirs) {
+            losses.push((name.clone(), theirs));
+        }
+    }
+    if !losses.is_empty() && !rebuild_anyway {
+        let each: Vec<String> = losses
+            .iter()
+            .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
+            .collect();
+        return Err(format!(
+            "Apply settings would lose what Woodwork did not make: {}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first.",
+            each.join("; ")
+        ));
+    }
     let (mut applied, mut changes, mut lines) = (Vec::new(), Map::new(), Map::new());
+    let mut lost_any: Map<String, Value> = Map::new();
+    // an extra an Edit drops from a cabinet's list, reported here as Edit reports it
+    let mut extras_dropped: Vec<Value> = Vec::new();
     // the bases made again at the end are steps too: a base (and the worktops on it) takes
     // as long as several cabinets
     let rebuilt = todo.len();
@@ -273,7 +454,14 @@ fn apply(
             "document.inspect",
             json!({"bodies": false, "timeline": false}),
         )?;
-        let built = rebuild(&name, &about, &entry, &params, &design, &measure, true, run)?;
+        // A cabinet the new settings would make unbuildable (a height off the runners' grid,
+        // #259) refuses the run, and says which cabinet. Nothing is left half applied: one run
+        // is one undo step and the platform discards a failed one, the deletes in it too
+        // (`docs/dev/plugin-platform.md`).
+        let built = rebuild(
+            &name, &about, &entry, &params, None, &design, &measure, true, run,
+        )
+        .map_err(|why| format!("{name}: {why}"))?;
         // along a line: what it read, or why it was left where it stood
         if let Some(said) = built["line"].as_str() {
             lines.insert(name.clone(), json!(said));
@@ -284,6 +472,13 @@ fn apply(
         {
             rebased.push(base.to_string());
         }
+        extras_dropped.extend(
+            built["extras_dropped"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
         changes.insert(name.clone(), json!(changed));
         applied.push(name);
     }
@@ -301,8 +496,27 @@ fn apply(
         let mut again = about["metadata"][edit::KEY]["params"].clone();
         again["name"] = json!(base);
         again["selection"] = json!([]);
+        // Rebuild anyway is the run's tick (#297): the base may rebuild the cabinets that
+        // stand on it without what they hold
+        again["rebuild_anyway"] = json!(rebuild_anyway);
         run("select.clear", json!({}))?;
-        execute("base", &again, run)?;
+        let summary = execute("base", &again, run)?;
+        // what the base's own rebuilds lost
+        if let Some(lost) = summary["lost"].as_object() {
+            for (name, found) in lost {
+                losses.push((name.clone(), found.clone()));
+            }
+        }
+    }
+    // A torsion box's worktop, as Worktop run again by its name: with the joinery and Panel
+    // thickness of the settings (#380).
+    for (i, top) in retopped.iter().enumerate() {
+        let fraction = (count + i) as f64 / (count + retopped.len()) as f64;
+        run("_progress", json!({"fraction": fraction, "message": top}))?;
+        run("select.clear", json!({}))?;
+        let again = json!({"name": top, "_remake": true, "selection": []});
+        execute("worktop", &again, run)?;
+        applied.push(top.clone());
     }
     let with = if settings {
         "with the settings"
@@ -313,48 +527,348 @@ fn apply(
     if !skipped.is_empty() {
         message += &format!("; {} skipped (see skipped)", skipped.len());
     }
-    Ok(
-        json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
-        "message": message}),
-    )
+    if !losses.is_empty() {
+        let counts: Vec<Value> = losses.iter().map(|(_, found)| found.clone()).collect();
+        message += &format!("; lost {}", lost_message(&counts));
+    }
+    if !extras_dropped.is_empty() {
+        message += &format!(
+            "; {} add-ons dropped (see extras_dropped)",
+            extras_dropped.len()
+        );
+    }
+    let mut reply = json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
+        "extras_dropped": extras_dropped, "message": message});
+    for (name, found) in losses {
+        lost_any.insert(name, found);
+    }
+    if !lost_any.is_empty() {
+        reply["lost"] = Value::Object(lost_any);
+    }
+    Ok(reply)
 }
 
-/// Builds the cabinet `name` again from `params` (`edit::merge`'s), where it stands: the same
-/// name, place, links, the materials of the boards that had another than the rest, and its
-/// panels. `about` is its `component.metadata`, `design` and `measure` read before. Edit, and
-/// Apply settings.
-#[allow(clippy::too_many_arguments)]
-fn rebuild(
+/// Where `rebuild` replays a remembered extra: an end panel or filler is made in the cabinet's
+/// own frame, before the cabinet is placed, as it was made; connector bolts need the cabinets
+/// where they stand, after the cabinet is placed and linked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Before,
+    After,
+}
+
+/// What replaying one remembered extra did.
+enum Replayed {
+    /// Replayed, and still in the cabinet's list: the bodies it made.
+    Kept(Vec<String>),
+    /// Not this stage's: the other one replays it.
+    Later,
+    /// Dropped from the list, and the reply says why: fewer than two of its cabinets are left,
+    /// none touches any more, a side is too thin for a counterbored bolt, or the pattern would
+    /// miss the holes the other cabinets still have. Reported, not refused, so the Edit still
+    /// builds.
+    Dropped(String),
+}
+
+/// Replays one of the add-ons a cabinet remembers (`edit::extras`): an end panel or filler made
+/// again by `panel`, only while its board was still there (`parts`), or connector bolts over
+/// the cabinets it remembers that still exist, cutting only the holes the timeline lacks.
+/// `was_tree` lists the components as they stood before the cabinet was built again, for the
+/// holes it had (#382).
+fn replay(
     name: &str,
-    about: &Value,
-    entry: &str,
-    params: &Value,
-    design: &Value,
-    measure: &Value,
-    follow_line: bool,
+    extra: &Value,
+    parts: &[String],
+    was_tree: &Value,
+    stage: Stage,
     run: Run,
-) -> Result<Value, String> {
-    let name = name.to_string();
-    let tree = run("component.list", json!({}))?;
-    let (parent, matrix, grounded) = edit::placement(&tree, &name)?;
-    let materials = edit::materials(measure, &select::parts(measure, &name));
-    // The cabinets held to this one lose their link with it: found now, held again after.
-    let joints = run("joint.list", json!({}))?;
-    let hanging = edit::hanging(&tree, &joints, &name);
-    // Sized by its drawers' inside: its outside again from that, whatever changed the boxes.
-    let mut params = params.clone();
+) -> Result<Replayed, String> {
+    match (extra["entry"].as_str().unwrap_or_default(), stage) {
+        ("panel", Stage::Before) => {
+            let p = &extra["params"];
+            if !parts.contains(&panel::body(name, p)) {
+                return Ok(Replayed::Kept(Vec::new()));
+            }
+            let bodies = panel(name, p, &Value::Null, run)?;
+            Ok(Replayed::Kept(bodies))
+        }
+        ("bolts", Stage::After) => {
+            let all: Vec<String> = (extra["params"]["cabinets"].as_array().into_iter().flatten())
+                .filter_map(|c| c.as_str().map(String::from))
+                .collect();
+            let others: Vec<String> = all.iter().filter(|c| *c != name).cloned().collect();
+            let why = format!("bolts with {}: no longer touching", others.join(", "));
+            let tree = run("component.list", json!({}))?;
+            let live: Vec<String> = all.iter().filter(|c| in_tree(&tree, c)).cloned().collect();
+            if live.len() < 2 || !live.iter().any(|c| c == name) {
+                return Ok(Replayed::Dropped(why));
+            }
+            let now = measured(body_names(run)?, &live, run)?;
+            // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
+            // list with that reason, so the Edit or Apply settings still builds (#299).
+            let holes = match base::bolts(&now, &live) {
+                Ok(holes) => holes,
+                Err(why) => return Ok(Replayed::Dropped(why)),
+            };
+            if holes.is_empty() {
+                return Ok(Replayed::Dropped(why));
+            }
+            let had = timeline_names(run)?;
+            let cuts = bolt_cuts(&holes);
+            // The cabinets that were bolted still have their holes where they were drilled: a
+            // hole here that no longer meets one of theirs is not cut, and the entry leaves the
+            // list (#382). Where none of them is left, both sides get this pattern, which lines
+            // up by itself. Only this cabinet's own pairs count: a pattern between the others
+            // does not keep an entry for a cabinet that touches none of them.
+            let mut mine = false;
+            for other in live.iter().filter(|c| *c != name) {
+                let pair = [name.to_string(), other.clone()];
+                let new = base::bolts(&now, &pair).unwrap_or_default();
+                if new.is_empty() {
+                    continue;
+                }
+                mine = true;
+                let there = bolt_cuts(&new);
+                if !there.iter().any(|(feature, ..)| had.contains(feature)) {
+                    continue;
+                }
+                // That cabinet was turned since the holes were drilled, so where its holes are
+                // cannot be told: without it there is no telling whether a hole cut now would
+                // meet them, so it is not cut.
+                if turned(other, was_tree, &tree) {
+                    let why = format!("bolts with {other}: the old holes cannot be located");
+                    return Ok(Replayed::Dropped(why));
+                }
+                // The holes that cabinet still has are read from its board: a pattern that does
+                // not meet them is not cut. A cabinet whose size was changed before the Edit
+                // (in Parameters) leaves them where they were drilled, and a pattern of the
+                // overlap now would miss them (#382).
+                if !meets_their_holes(&new, other, run)? {
+                    let why = format!(
+                        "bolts with {other}: the overlap changed, the holes would not line up"
+                    );
+                    return Ok(Replayed::Dropped(why));
+                }
+            }
+            if !mine {
+                return Ok(Replayed::Dropped(why));
+            }
+            cut_world(&now, &cuts, &had, Vec::new(), run)?;
+            Ok(Replayed::Kept(Vec::new()))
+        }
+        _ => Ok(Replayed::Later),
+    }
+}
+
+/// The sizes a rebuild settles before its builder runs: a cabinet sized by its drawers' inside
+/// gets its outside from them, or outside sizing when it has no drawers.
+fn sized(entry: &str, params: &mut Value) -> Result<(), String> {
     if entry == "cabinet" && params["sizing"] == "drawer" {
         match params["drawers"].as_f64().unwrap_or(0.0) > 0.0 {
-            true => cabinet::from_drawers(&mut params)?,
+            true => cabinet::from_drawers(params)?,
             false => params["sizing"] = json!("outside"),
         }
     }
+    Ok(())
+}
+
+/// The parameters a rebuild builds from (#297): its drawers' outside (`sized`), and the line it
+/// stands on read again. The loss check uses these too, so the cabinet it builds is the one the
+/// rebuild builds. `found` is what the line read, or why it could not be read: a rebuild leaves
+/// the cabinet where it stands for that.
+fn settle(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Found), String> {
+    let mut params = params.clone();
+    sized(entry, &mut params)?;
     // Along a line: read it again (Apply settings follows an edge or an undimensioned line so).
     // A line that can no longer be read leaves the cabinet where it stands, and says why.
     let found = match along(&params) {
         true => Some(along_line(&mut params, design, run)),
         false => None,
     };
+    Ok((params, found))
+}
+
+/// What reading a cabinet's line gave, or why it could not be read (`along_line`'s): a rebuild
+/// leaves the cabinet standing for an error, not for a line.
+type Found = Option<Result<(line::Line, [f64; 2], String), String>>;
+
+/// What building the cabinet `name` again would throw away: the features and bodies in its own
+/// component that its builder (`build(entry, params)`) would not make again. `params` are the
+/// ones a rebuild settles (`settle`), so the check builds the cabinet the rebuild will. `design`
+/// is `document.inspect`'s reply with `timeline: "summary"`, read before anything is deleted.
+/// Nothing is changed: the builder only returns its commands.
+///
+/// The check lists, it does not validate: a builder that refuses the settled parameters may build
+/// after a cabinet this run rebuilds first has its new size (a height read from its edge), so
+/// what is not Woodwork's by name is listed as lost and the rebuild itself refuses what still
+/// cannot be built, before its component is deleted.
+///
+/// A name that starts with `<cabinet> ` is Woodwork's own and is not compared: the counts rename
+/// its parts (`A Door`, `A Door L` and `A Door R`; `A Side R hinge plate 2.1`), so an exact
+/// comparison would list its own hinges on every change of them. The end panels and fillers a
+/// rebuild makes again, the frame screws Base drills and the connector bolts #299 will replay are
+/// among those names. What another entry cut under its own name is compared, and listed until
+/// that entry is run again: a Worktop's tool station cuts `<worktop> tool opening in <cabinet>`
+/// into the cabinet's top, and a rebuild makes the top whole. A door's or a drawer's own
+/// component is not read for the same reason, and a feature the user adds there is not listed.
+fn lost(
+    name: &str,
+    entry: &str,
+    params: &Value,
+    design: &Value,
+    run: Run,
+) -> Result<Value, String> {
+    let tree = run("component.list", json!({}))?;
+    let mine = tree["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["name"] == name);
+    // the features, sketches and axes of the component, as the timeline has them
+    let mut theirs: Vec<String> = Vec::new();
+    let mut bodies: Vec<String> = Vec::new();
+    if let Some(component) = mine {
+        for key in ["features", "sketches", "construction"] {
+            for feature in component[key].as_array().into_iter().flatten() {
+                if let Some(feature) = feature.as_str() {
+                    if !theirs.iter().any(|f| f == feature) {
+                        theirs.push(feature.to_string());
+                    }
+                }
+            }
+        }
+        for body in component["bodies"].as_array().into_iter().flatten() {
+            if let Some(body) = body.as_str() {
+                if !bodies.iter().any(|b| b == body) {
+                    bodies.push(body.to_string());
+                }
+            }
+        }
+    }
+    // Woodwork names its own parts `<cabinet> <part>`, and the counts rename some of them
+    // (`A Door`, `A Door L` and `A Door R`; `A Side R hinge plate 2.1`), so they are left out:
+    // a name the build does not make this time is not the user's. What the user adds is named
+    // by the app (`Fillet 1`, `Body 7`, `Hole 2`) and has no such prefix.
+    let own = |part: &String| part == name || part.starts_with(&format!("{name} "));
+    theirs.retain(|part| !own(part));
+    bodies.retain(|part| !own(part));
+    // the timeline's order is the order they were made in, and reads best; any name the summary
+    // lacks (a feature the app does not list) comes after, as the component has it
+    let mut features: Vec<String> = (design["timeline"].as_array().into_iter().flatten())
+        .filter_map(|f| f["name"].as_str())
+        .filter(|name| theirs.iter().any(|t| t == name))
+        .map(String::from)
+        .collect();
+    for feature in theirs {
+        if !features.contains(&feature) {
+            features.push(feature);
+        }
+    }
+    // what the rebuild makes again, from the builder it will run, with the sizes it settles
+    let (commands, summary) = match build(entry, params) {
+        Ok(built) => built,
+        // A builder that refuses here may build once another cabinet this run rebuilds has its
+        // new size (a height read from its edge). There is then no list of what it would make,
+        // so what is not Woodwork's by name is what it would lose; a cabinet that still cannot
+        // be built is refused by the rebuild, before its component is deleted.
+        Err(_) => {
+            return Ok(json!({
+                "features": features,
+                "bodies": bodies,
+            }))
+        }
+    };
+    let mut made: Vec<String> = (commands.iter())
+        .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+        .collect();
+    made.extend(
+        (summary["bodies"].as_array().into_iter().flatten())
+            .filter_map(|b| b.as_str().map(String::from)),
+    );
+    Ok(json!({
+        "features": edit::lost(&made, &features),
+        "bodies": edit::lost(&made, &bodies),
+    }))
+}
+
+/// Whether a `lost` reply has anything in it.
+fn anything_lost(lost: &Value) -> bool {
+    ["features", "bodies"]
+        .iter()
+        .any(|key| lost[key].as_array().is_some_and(|names| !names.is_empty()))
+}
+
+/// One cabinet's losses as a refusal names them: "features `A`, `B`; bodies `C`".
+fn lost_parts(lost: &Value) -> String {
+    let quoted = |key: &str| -> Vec<String> {
+        (lost[key].as_array().into_iter().flatten())
+            .filter_map(|name| name.as_str().map(|name| format!("`{name}`")))
+            .collect()
+    };
+    let mut parts = Vec::new();
+    for (key, what) in [("features", "features"), ("bodies", "bodies")] {
+        let names = quoted(key);
+        if !names.is_empty() {
+            parts.push(format!("{what} {}", names.join(", ")));
+        }
+    }
+    parts.join("; ")
+}
+
+/// How many features and bodies a run lost, as its message says it: "2 features and 1 body you
+/// added".
+fn lost_message(lost: &[Value]) -> String {
+    let count = |key: &str| -> usize {
+        lost.iter()
+            .map(|one| one[key].as_array().map_or(0, Vec::len))
+            .sum()
+    };
+    let (features, bodies) = (count("features"), count("bodies"));
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    match (features, bodies) {
+        (0, 0) => String::new(),
+        (0, bodies) => format!("{} you added", plural(bodies, "body", "bodies")),
+        (features, 0) => format!("{} you added", plural(features, "feature", "features")),
+        (features, bodies) => format!(
+            "{} and {} you added",
+            plural(features, "feature", "features"),
+            plural(bodies, "body", "bodies")
+        ),
+    }
+}
+
+/// Builds the cabinet `name` again from `params` (`edit::merge`'s), where it stands: the same
+/// name, place, links, the materials of the boards that had another than the rest, and the
+/// add-ons it remembers (`extras`): its panels and its connector bolts. `about` is its
+/// `component.metadata`, `design` and `measure` read before. `found` is the line `settle` read, when the caller settled the parameters for its check too (Edit); with
+/// `None`, `rebuild` settles them now (Apply settings, where a line may be on a cabinet built
+/// earlier in the run). The builder validates before the component is deleted, so a cabinet that
+/// cannot be built is left standing. Edit, and Apply settings.
+#[allow(clippy::too_many_arguments)]
+fn rebuild(
+    name: &str,
+    about: &Value,
+    entry: &str,
+    params: &Value,
+    found: Option<Found>,
+    design: &Value,
+    measure: &Value,
+    follow_line: bool,
+    run: Run,
+) -> Result<Value, String> {
+    let name = name.to_string();
+    let (params, found) = match found {
+        Some(found) => (params.clone(), found),
+        None => settle(entry, params, design, run)?,
+    };
+    let params = &params;
+    let tree = run("component.list", json!({}))?;
+    let (parent, matrix, grounded) = edit::placement(&tree, &name)?;
+    let materials = edit::materials(measure, &select::parts(measure, &name));
+    // The cabinets held to this one lose their link with it: found now, held again after.
+    let joints = run("joint.list", json!({}))?;
+    let hanging = edit::hanging(&tree, &joints, &name);
     // On a base (#215) that is still there, the base holds it: it goes back where it
     // stood and is held to the base again; a line still sets its width and height, not where it
     // stands.
@@ -367,20 +881,41 @@ fn rebuild(
     let (base, rebase) = on_base_or_line(base, follow_line, read);
     // (a line that could not be read is kept: the reply says why, the base still holds it)
     let found = found.filter(|f| base.is_none() || f.is_err());
-    let params = &params;
+    // A builder that refuses must not take the cabinet with it: validated before the delete
+    build(entry, params)?;
     run("component.activate", json!({"component": parent}))?;
     let gone = run("component.delete", json!({"component": name}))?;
     let (mut summary, made) = make(entry, params, design, run)?;
-    // Its panels, those whose boards were still there; they get their material back
-    // with the rest below.
+    // The drawer builder (#393) says the stack it made, from the values built with.
+    if let Some(said) = params.get("_stacked") {
+        let said = said.as_str().unwrap_or_default();
+        summary["message"] = json!(format!("{}{said}", cabinet::stack_message(params)?));
+    }
+    // A stack fitted to a changed room says what changed (#393).
+    if let Some(fit) = summary["drawers"].as_str().map(String::from) {
+        let said = summary["message"]
+            .as_str()
+            .map_or(String::new(), |m| format!("{m} "));
+        summary["message"] = json!(format!("{said}{fit}"));
+    }
+    // What other entries made on it (`extras`), replayed in list order: a panel before it is
+    // placed, connector bolts at the end, in the world.
+    let extras = edit::extras(&about["metadata"][edit::KEY]);
+    let mut kept = vec![true; extras.len()];
+    let mut dropped: Vec<String> = Vec::new();
     let parts = select::parts(measure, &name);
-    let panels = about["metadata"][edit::KEY]["panels"].as_array().cloned();
-    for p in panels.into_iter().flatten() {
-        if parts.contains(&panel::body(&name, &p)) {
-            let bodies = panel(&name, &p, &Value::Null, run)?;
-            if let Some(all) = summary["bodies"].as_array_mut() {
-                all.extend(bodies.into_iter().map(Value::from));
+    for (i, extra) in extras.iter().enumerate() {
+        match replay(&name, extra, &parts, &tree, Stage::Before, run)? {
+            Replayed::Kept(bodies) => {
+                if let Some(all) = summary["bodies"].as_array_mut() {
+                    all.extend(bodies.into_iter().map(Value::from));
+                }
             }
+            Replayed::Dropped(why) => {
+                kept[i] = false;
+                dropped.push(why);
+            }
+            Replayed::Later => {}
         }
     }
     // Boards that had another material than the rest get it back.
@@ -454,6 +989,36 @@ fn rebuild(
     }
     if let Some(base) = rebase {
         summary["rebase"] = json!(base);
+    }
+    // The add-ons that need the cabinet in the world: connector bolts, over the cabinets still
+    // there. One whose cabinets are gone or apart leaves the list.
+    for (i, extra) in extras.iter().enumerate() {
+        if let Replayed::Dropped(why) = replay(&name, extra, &parts, &tree, Stage::After, run)? {
+            kept[i] = false;
+            dropped.push(why);
+        }
+    }
+    // What it remembered goes back on the new component, without the extras that are dropped.
+    if !extras.is_empty() {
+        let about = run("component.metadata", json!({"component": &name}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        if ours.is_object() {
+            let all: Vec<Value> = (extras.iter().zip(&kept))
+                .filter(|(_, kept)| **kept)
+                .map(|(extra, _)| extra.clone())
+                .collect();
+            ours["extras"] = json!(all);
+            if let Some(all) = ours.as_object_mut() {
+                all.remove("panels");
+            }
+            run(
+                "component.metadata.set",
+                json!({"component": &name, "values": { edit::KEY: ours }}),
+            )?;
+        }
+    }
+    if !dropped.is_empty() {
+        summary["extras_dropped"] = json!(dropped);
     }
     // Back to where the user was working, unless that was inside the old cabinet.
     let inside = gone["deleted"]
@@ -745,6 +1310,63 @@ fn cut_world(
     Ok(())
 }
 
+/// Whether the cabinet `other` was turned between the two trees: a box only moves as a
+/// whole while it is square to the axes, so a turn is the one way its holes are not where the
+/// boards say.
+fn turned(other: &str, was_tree: &Value, tree: &Value) -> bool {
+    let at = |at: &Value| edit::placement(at, other).ok().map(|(_, matrix, _)| matrix);
+    let (Some(old), Some(new)) = (at(was_tree), at(tree)) else {
+        return true;
+    };
+    (0..3).any(|row| (0..3).any(|column| old[row][column] != new[row][column]))
+}
+
+/// Whether every hole of the pattern `new` meets a connector hole the cabinet `other` still
+/// has: they are read from its board (`model.faces`). The pair is drilled on both sides when it
+/// has none left, which lines up by itself.
+fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, String> {
+    let Some((sides, _, hole, _)) = new.first() else {
+        return Ok(true);
+    };
+    // the axis the holes go along: the two axes across it are the ones they are placed on
+    let span = |axis: usize| hole[1][axis] - hole[0][axis];
+    let along = (0..3)
+        .max_by(|&a, &b| span(a).total_cmp(&span(b)))
+        .unwrap_or(0);
+    let axes: Vec<usize> = (0..3).filter(|axis| *axis != along).collect();
+    // the side of the other cabinet the holes go through
+    let Some(board) = sides
+        .iter()
+        .find(|side| side.starts_with(&format!("{other} ")))
+        .cloned()
+    else {
+        return Ok(true);
+    };
+    let faces = run("model.faces", json!({"body": board}))?;
+    let theirs: Vec<(f64, f64)> = (faces["faces"].as_array().into_iter().flatten())
+        .filter(|f| {
+            (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - base::BOLT_D / 2.0).abs() < 0.01
+        })
+        .filter_map(|f| {
+            let c: Vec<f64> = (f["centroid"].as_array().into_iter().flatten())
+                .filter_map(|v| v.as_f64())
+                .collect();
+            (c.len() == 3).then_some((c[axes[0]], c[axes[1]]))
+        })
+        .collect();
+    if theirs.is_empty() {
+        return Ok(true);
+    }
+    let centre = |hole: &[[f64; 3]; 2], axis: usize| (hole[0][axis] + hole[1][axis]) / 2.0;
+    // a tenth of a millimetre is below anything a change of the boxes makes
+    Ok(new.iter().all(|(_, _, hole, _)| {
+        let (o, z) = (centre(hole, axes[0]), centre(hole, axes[1]));
+        theirs
+            .iter()
+            .any(|(x, y)| (x - o).abs() < 0.1 && (y - z).abs() < 0.1)
+    }))
+}
+
 /// Runs `commands` with the cabinet `name`'s component active. In a plugin run the app shifts
 /// a hole's or a box's position by where the component stands, so a cabinet that has been
 /// moved or turned is worked on at the origin, square, and put back.
@@ -807,7 +1429,7 @@ fn inside(name: &str, commands: Commands, run: Run) -> Result<(), String> {
 }
 
 /// Makes a panel (`p`, its side settled) on a cabinet inside its component, gives it the
-/// material of the cabinet's Side L, and adds it to the panels the cabinet remembers, so that
+/// material of the cabinet's Side L, and adds it to the extras the cabinet remembers, so that
 /// Edit makes it again. `measure` is `inspect.measure`'s reply from before (null in Edit, which
 /// gives the materials back itself). Returns its bodies.
 fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<String>, String> {
@@ -816,7 +1438,7 @@ fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<Stri
         json!({"bodies": false, "timeline": false}),
     )?;
     let about = run("component.metadata", json!({"component": cabinet}))?;
-    let mut ours = about["metadata"][edit::KEY].clone();
+    let ours = about["metadata"][edit::KEY].clone();
     let parts = select::parts(measure, cabinet);
     let (commands, record, bodies) = panel::build(p, cabinet, &ours, &parts, &design)?;
     inside(cabinet, commands, run)?;
@@ -832,15 +1454,33 @@ fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<Stri
         }
     }
     // One of the same side whose boards were deleted is replaced.
-    let mut panels = ours["panels"].as_array().cloned().unwrap_or_default();
-    panels.retain(|old| old["side"] != record["side"]);
-    panels.push(record);
-    ours["panels"] = json!(panels);
+    let ours = with_extra(&ours, &json!({"entry": "panel", "params": record}));
     run(
         "component.metadata.set",
         json!({"component": cabinet, "values": { edit::KEY: ours }}),
     )?;
     Ok(bodies)
+}
+
+/// The cabinet's remembered values (`ours`) with `extra` added: one per entry and what it is on
+/// — a panel's side, or the set of cabinets a bolts entry bolted — replacing the one it
+/// repeats. An old `panels` list is turned into `extras` and goes.
+fn with_extra(ours: &Value, extra: &Value) -> Value {
+    let mut ours = ours.clone();
+    let mut all = edit::extras(&ours);
+    let repeats = |e: &Value| match (e["entry"].as_str(), extra["entry"].as_str()) {
+        (Some("panel"), Some("panel")) => e["params"]["side"] == extra["params"]["side"],
+        (Some("bolts"), Some("bolts")) => e["params"]["cabinets"] == extra["params"]["cabinets"],
+        (Some(a), Some(b)) => a == b && e["params"] == extra["params"],
+        _ => false,
+    };
+    all.retain(|e| !repeats(e));
+    all.push(extra.clone());
+    ours["extras"] = Value::Array(all);
+    if let Some(all) = ours.as_object_mut() {
+        all.remove("panels");
+    }
+    ours
 }
 
 /// Writes a file into a folder the user approved at install: folder grant, file name, bytes.
@@ -973,6 +1613,20 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
                 }
             }
         }
+    }
+    // Drawers (#393): an Edit of the picked drawer's cabinet, its change to the stack only.
+    if entry == "drawers" {
+        let design = run(
+            "document.inspect",
+            json!({"bodies": false, "timeline": false}),
+        )?;
+        let pick = select::picked(&params, &design).into_iter().next();
+        let pick = pick.ok_or("pick a drawer, or a board of a cabinet to add a drawer on top")?;
+        let change = json!({"action": params["action"], "front": params["front"],
+            "kind": params["kind"], "pick": pick});
+        params = json!({"selection": [{"type": "body", "name": pick}], "place": "auto",
+            edit::DRAWER: change});
+        entry = "edit";
     }
     let params = &params;
     // Woodwork settings: the design-wide joinery and hardware of a new cabinet, and the camera.
@@ -1421,6 +2075,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The picked cabinet, built again where it stands with the dialog's fields, which
             // start as it is: left so, nothing is built. Its parameters stay, so what is linked
             // to it still follows.
+            let rebuild_anyway = params["rebuild_anyway"] == true;
             let design = run(
                 "document.inspect",
                 json!({"bodies": false, "timeline": false}),
@@ -1516,9 +2171,28 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             depth_line_or_drawers(&params)?;
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
-            // off the base it was lowered for (#303): its own height back
+            // off the base it was lowered for (#303): its own height back. Before the check
+            // below, which builds the cabinet it is given: a draft height would refuse a
+            // replacement the rebuild itself accepts (#297).
             if base.is_none() {
                 base::fitted(&mut params, 0.0, false);
+            }
+            // The sizes the rebuild settles, taken before the check so both build one cabinet
+            // (#297): its drawers' outside, and the line it stands on read again.
+            let (mut params, found) = settle(&entry, &params, &design, run)?;
+            // What building it again would throw away: the features and bodies in it that
+            // Woodwork did not make. Refused unless Rebuild anyway is ticked, naming them so
+            // they can be moved out first, and before anything is changed.
+            let timeline = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": "summary"}),
+            )?;
+            let losses = lost(&name, &entry, &params, &timeline, run)?;
+            if anything_lost(&losses) && !rebuild_anyway {
+                return Err(format!(
+                    "`{name}` would lose what Woodwork did not make: {}. Tick Rebuild anyway to build it again without them, or move them out of the cabinet first.",
+                    lost_parts(&losses)
+                ));
             }
             // A size that followed a line and no longer does (the line off, or Width from line
             // unticked, a Height or Depth line cleared) keeps its value as a plain number.
@@ -1559,8 +2233,24 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 *link = Value::Null;
             }
             let mut summary = rebuild(
-                &name, &about, &entry, &params, &design, &measure, false, run,
+                &name,
+                &about,
+                &entry,
+                &params,
+                Some(found),
+                &design,
+                &measure,
+                false,
+                run,
             )?;
+            if anything_lost(&losses) {
+                summary["lost"] = json!({});
+                summary["lost"][name.as_str()] = losses.clone();
+                summary["message"] = json!(format!(
+                    "{name} built again, lost {}",
+                    lost_message(std::slice::from_ref(&losses))
+                ));
+            }
             summary["edited"] = json!(true);
             // A new size on a base: the frame is numeric, so it is made again by a run of
             // its own (#198), which an Edit has no room for in its 256 commands.
@@ -1579,12 +2269,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 json!({"bodies": false, "timeline": false}),
             )?;
             let picked = select::picked(params, &design);
+            let board = params["material"].as_str().unwrap_or("Birch plywood");
             let bodies = match params["scope"].as_str().unwrap_or("cabinet") {
                 "parts" => picked,
-                "cabinet" => {
-                    let names = body_names(run)?;
-                    select::parts(&names, &select::piece(&picked, &names)?)
-                }
+                // All of it: a worktop (a torsion box's too) or a base, which also remember
+                // it for the next time they are made (#397), or a cabinet
+                "cabinet" => match picked.first() {
+                    Some(first) => whole(first, board, run)?,
+                    None => Vec::new(),
+                },
                 _ => return Err("scope must be cabinet or parts".into()),
             };
             // a glass door's pane stays glass
@@ -1593,9 +2286,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .filter(|b| !fittings::is_glass(b))
                 .collect();
             if bodies.is_empty() {
-                return Err("select a cabinet or some of its parts first".into());
+                return Err(
+                    "select a cabinet, worktop or base, or some of its parts, first".into(),
+                );
             }
-            let board = params["material"].as_str().unwrap_or("Birch plywood");
             material::assign(run, board, &bodies)?;
             Ok(json!({"material": board, "bodies": bodies}))
         }
@@ -1677,6 +2371,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 Vec::new(),
                 run,
             )?;
+            // Remembered on every cabinet of the run, so Edit and Apply settings drill them
+            // again: the cabinets it bolted in name order, one entry for that set.
+            let mut sorted = cabinets.clone();
+            sorted.sort();
+            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted}});
+            for cabinet in &cabinets {
+                let about = run("component.metadata", json!({"component": cabinet}))?;
+                let ours = &about["metadata"][edit::KEY];
+                if !ours.is_object() {
+                    continue;
+                }
+                let ours = with_extra(ours, &extra);
+                run(
+                    "component.metadata.set",
+                    json!({"component": cabinet, "values": { edit::KEY: ours }}),
+                )?;
+            }
             Ok(json!({"bolts": holes.len(), "cabinets": cabinets}))
         }
         "base" => {
@@ -1767,7 +2478,27 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     }
                 }
             }
-            let mut dropped = false;
+            // A cabinet made by a newer Woodwork is refused before any of them is built again
+            // (#298): the refusal is known from its metadata, so a run that stopped after the
+            // first cabinets would leave the design part-changed for nothing.
+            for cabinet in &cabinets {
+                let about = run("component.metadata", json!({"component": cabinet}))?;
+                let ours = &about["metadata"][edit::KEY];
+                if ours["entry"]
+                    .as_str()
+                    .is_some_and(|e| matches!(e, "cabinet" | "corner"))
+                {
+                    edit::refuse_newer(ours)?;
+                }
+            }
+            // The cabinets the base rebuilds (#281: to drop a plinth, #303: to fit their
+            // height): those on it with a plinth or a height to fit, with the values the
+            // rebuild builds them with.
+            let design = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": false}),
+            )?;
+            let mut rebuilds: Vec<(String, String, Value, Value)> = Vec::new();
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
                 let ours = &about["metadata"][edit::KEY];
@@ -1777,10 +2508,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 else {
                     continue;
                 };
-                let design = run(
-                    "document.inspect",
-                    json!({"bodies": false, "timeline": false}),
-                )?;
                 let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
                 // and kept at its overall height (#303): lower by the lift
                 let top = base::worktop_on(cabinet, &worktops);
@@ -1789,8 +2516,52 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     continue;
                 }
                 plain["plinth"] = json!(0);
+                rebuilds.push((cabinet.clone(), entry.to_string(), about, plain));
+            }
+            // #297: what rebuilding each of them would throw away, checked before any of them
+            // is deleted: the run stops and names them, unless Rebuild anyway is ticked.
+            // ponytail: the base's turn is at the end of the run, so a refusal here leaves the
+            // cabinets the run picked already built; the base's own cabinets are not touched.
+            let timeline = run(
+                "document.inspect",
+                json!({"bodies": false, "timeline": "summary"}),
+            )?;
+            let mut losses: Vec<(String, Value)> = Vec::new();
+            for (cabinet, entry, _, plain) in &rebuilds {
+                let (ready, _) = settle(entry, plain, &design, run)?;
+                let theirs = lost(cabinet, entry, &ready, &timeline, run)?;
+                if anything_lost(&theirs) {
+                    losses.push((cabinet.clone(), theirs));
+                }
+            }
+            // Rebuild anyway is Apply settings' tick (#297): the run may rebuild the cabinets
+            // without what they hold.
+            let rebuild_anyway = params["rebuild_anyway"] == true;
+            if !losses.is_empty() && !rebuild_anyway {
+                let each: Vec<String> = losses
+                    .iter()
+                    .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
+                    .collect();
+                let what = each.join("; ");
+                return Err(match params.get("rebuild_anyway") {
+                    // Apply settings: the tick is in the dialog the run came from
+                    Some(_) => format!(
+                        "Apply settings would lose what Woodwork did not make: {what}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
+                    ),
+                    // the Base dialog has no tick: Apply settings has one
+                    None => format!(
+                        "Base would lose what Woodwork did not make: {what}. Move them out of the cabinets first, or run Apply settings with Rebuild anyway."
+                    ),
+                });
+            }
+            let mut dropped = false;
+            for (cabinet, entry, about, plain) in &rebuilds {
+                let design = run(
+                    "document.inspect",
+                    json!({"bodies": false, "timeline": false}),
+                )?;
                 rebuild(
-                    cabinet, &about, entry, &plain, &design, &measure, false, run,
+                    cabinet, about, entry, plain, None, &design, &measure, false, run,
                 )?;
                 dropped = true;
             }
@@ -1933,6 +2704,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             if let Some(all) = kept.as_object_mut() {
                 all.remove("selection");
                 all.remove("_existing");
+                // Rebuild anyway is the run's tick, not the base's
+                all.remove("rebuild_anyway");
                 // a timber frame's material is no choice of the field
                 if base::timber(&params)?.is_some() {
                     all.remove("material");
@@ -1944,6 +2717,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             summary["cabinets"] = json!(cabinets);
             summary["raised"] = Value::Object(raised);
+            // what the cabinets the base rebuilt lost (#297): the run says it, as the
+            // Apply settings run does
+            if !losses.is_empty() {
+                let mut lost = Map::new();
+                for (name, found) in &losses {
+                    lost.insert(name.clone(), found.clone());
+                }
+                summary["lost"] = Value::Object(lost);
+            }
             for (worktop, remembered, under) in &worktops {
                 if under.iter().any(|c| cabinets.contains(c)) {
                     let mut again = remembered.clone();
@@ -1991,13 +2773,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 false => select::picked(params, &design),
             };
             for body in picks {
-                if let Some(cabinet) = select::owner(&names, &body) {
-                    cabinets.push(cabinet.to_string());
-                    (any_cabinet, usable) = (true, true);
-                    continue;
-                }
+                // a worktop's piece first: a torsion box's boards read as a cabinet's (#380); a
+                // cabinet of its own (`Bench box`, beside a worktop `Bench`) stays a cabinet
                 let mut found = false;
-                for c in worktop::owners(&body, &components) {
+                let tops = worktop::owners(&body, &components);
+                let own = match (tops.is_empty(), select::owner(&names, &body)) {
+                    (false, Some(c)) if components.contains(&c) => {
+                        remembered_as(c, "cabinet")?.is_some()
+                            || remembered_as(c, "corner")?.is_some()
+                    }
+                    _ => false,
+                };
+                for c in tops.into_iter().filter(|_| !own) {
                     if let Some((theirs, values)) = remembered_as(c, "worktop")? {
                         old.push(c.to_string());
                         cabinets.extend(theirs);
@@ -2005,6 +2792,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         found = true;
                         break;
                     }
+                }
+                if found {
+                    usable = true;
+                    continue;
+                }
+                if let Some(cabinet) = select::owner(&names, &body) {
+                    cabinets.push(cabinet.to_string());
+                    (any_cabinet, usable) = (true, true);
+                    continue;
                 }
                 // A board of a base (#239): the cabinets on that base.
                 for c in components.iter().filter(|_| !found) {
@@ -2042,7 +2838,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 _ => params.clone(),
             };
             params.as_object_mut().map(|all| all.remove("_remake"));
-            // its material and thickness from Woodwork settings, unless it remembers them
+            // its material and thickness from Woodwork settings, unless it remembers them; a
+            // torsion box given none is Birch plywood, as the dialog's default (#380)
+            if params["construction"] == "torsion" && params.get("material").is_none() {
+                let stored_one = stored["document"]["settings"]["worktop_material"].as_str();
+                let sheet = stored_one.filter(|m| material::SHEETS.contains(m));
+                params["material"] = json!(sheet.unwrap_or("Birch plywood"));
+            }
             settings::design(entry, &mut params, stored);
             let name = params["name"]
                 .as_str()
@@ -2091,6 +2893,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .map_or([2440.0, 1220.0], |(_, size)| *size);
             let trim = cut["trim"].as_f64().unwrap_or(10.0);
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
+            // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
+            // in mm, and the design's parameters, which a box made again keeps.
+            if params["construction"] == "torsion" {
+                let mut cabinet = json!({"units": "mm"});
+                settings::design("cabinet", &mut cabinet, stored);
+                // Panel thickness is the Cabinet dialog's (a hook setting): the stored one
+                cabinet["thickness"] = json!(settings::panel_thickness(stored));
+                params["_cabinet"] = cabinet;
+                params["_params"] = design["params"].clone();
+            }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
             let measure = measured(names, &cabinets, run)?;
@@ -2111,6 +2923,29 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             old.sort();
             old.dedup();
+            // A board given its own material (Material, Selected parts) keeps it (#397): the
+            // old worktop's boards with another than most of them have.
+            let theirs: Vec<String> = (measure["bodies"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .filter(|b| old.iter().any(|w| worktop::piece_of(b, w)))
+                .map(String::from)
+                .collect();
+            let looks = match theirs.is_empty() {
+                true => Value::Null,
+                false => run(
+                    "inspect.measure",
+                    json!({"bodies": theirs, "names_only": false}),
+                )?,
+            };
+            // what the worktop remembers being made of (the first one replaced)
+            let made_of = match old.first() {
+                Some(top) => {
+                    let about = run("component.metadata", json!({"component": top}))?;
+                    about["metadata"][edit::KEY]["params"]["material"].clone()
+                }
+                None => Value::Null,
+            };
+            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }
@@ -2128,6 +2963,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     .map(String::from)
                     .collect();
                 material::assign(run, "Birch plywood", &parts)?;
+            }
+            let new: Vec<&str> = (summary["bodies"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            for (look, bodies) in own {
+                let bodies: Vec<String> = (bodies.into_iter())
+                    .filter(|b| new.contains(&b.as_str()))
+                    .collect();
+                if !bodies.is_empty() {
+                    material::assign(run, &look, &bodies)?;
+                }
             }
             // The cabinet's top (or its rails) gets the opening too, in its own
             // component, so the tool drops through.
@@ -2154,6 +3000,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "occurrence.ground",
                 json!({"occurrence": made["occurrence"], "grounded": true}),
             )?;
+            // what the run adds for a torsion box is not remembered: the settings are read again
+            for key in ["_cabinet", "_params"] {
+                params.as_object_mut().map(|all| all.remove(key));
+            }
             let mut values = edit::remember("worktop", &params, &name);
             values[edit::KEY]["cabinets"] = json!(cabinets);
             run(
@@ -2178,14 +3028,28 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             let imperial = matches!(design["units"].as_str(), Some("in" | "ft"));
             let measure = run("inspect.measure", json!({}))?;
+            // The boards are Woodwork's own: a body the user added (a stand-in for a table saw)
+            // is none of ours and is not listed (#334). A cabinet's parts are ours by their
+            // names, a worktop's pieces and a base's boards by the files we wrote for them, and
+            // a body whose name starts with `Worktop` by its name (#340).
+            let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let ours = json!({"bodies": cutlist::our_bodies(&measure, &files)});
+            // The bodies the cut list leaves out are named, so that nothing disappears
+            // without notice (#340): a body the user added is not one of ours.
+            let left_out = cutlist::left_out(&measure, &files);
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
             let mut local = std::collections::BTreeMap::new();
             // A corner cabinet's L boards fill no box, so they are among these: their open
             // corners from the same mesh (`_corners`, drawn in the layouts).
             let (l_boards, mut corners) = (cutlist::l_boards(&design), serde_json::Map::new());
-            for body in cutlist::turned(&measure) {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+            // A 5 mm mesh: only a board's outer corners are read, exact at any tolerance on flat
+            // faces, and a top drilled with hundreds of holes stays under the app's 16384
+            // triangles for a plugin (#392).
+            for body in cutlist::turned(&ours) {
+                let mesh = run("model.mesh", json!({"body": body, "tolerance": 5.0}))?;
                 if let Some(corner) =
                     cutlist::open_corner(&mesh).filter(|_| l_boards.contains(&body))
                 {
@@ -2195,19 +3059,41 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
-            // the worktop stock's size, which is a worktop's setting
-            let stock = &stored["document"]["settings"];
-            params["_stock_length"] =
-                json!(stock["worktop_stock_length"].as_f64().unwrap_or(3000.0));
-            params["_stock_depth"] = json!(stock["worktop_stock_depth"].as_f64().unwrap_or(610.0));
+            // The worktop stock's size: the first worktop's (by name) that keeps one (#397), else
+            // what Woodwork settings stored before, else 3000 x 610.
+            // ponytail: one stock size for the whole cut list, not one per worktop
+            let blobs: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let tree = run("component.list", json!({"compact": true}))?;
+            let mut tops: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+                .filter_map(|c| c["name"].as_str())
+                .filter(|c| blobs.contains(&worktop::file(c).as_str()))
+                .collect();
+            tops.sort();
+            let kept = match tops.first() {
+                Some(top) => run("_get_blob", json!({"name": worktop::file(top)}))?,
+                None => Value::Null,
+            };
+            let old = &stored["document"]["settings"];
+            let [length, depth] = worktop::stock(&kept).unwrap_or([
+                old["worktop_stock_length"].as_f64().unwrap_or(3000.0),
+                old["worktop_stock_depth"].as_f64().unwrap_or(610.0),
+            ]);
+            params["_stock_length"] = json!(length);
+            params["_stock_depth"] = json!(depth);
             params["_notched"] = json!(cutlist::notched(&design));
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));
             params["_corners"] = Value::Object(corners);
+            // the bodies the list leaves out, for the reply to name (#340)
+            params["_left_out"] = json!(left_out);
             let params = &params;
-            let mut list = cutlist::cutlist(&measure, &local, imperial, params)?;
-            list["hardware"] = cutlist::hardware(&measure, &local, &design);
+            let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
+            list["hardware"] = cutlist::hardware(&ours, &local, &design);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
+            // Every body counts here, ours or not (#334): the front beside a cabinet is often the
+            // user's own panel, and that is what the door swings into.
             let clashes = cutlist::clashes(&measure, &design);
             if let Some(text) = list["csv"].as_str() {
                 list["csv"] = json!(format!("{text}{}", cutlist::clash_csv(&clashes)));
@@ -2228,7 +3114,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
                 let drilled = |name: &str| {
-                    let all = measure["bodies"].as_array().into_iter().flatten();
+                    let all = ours["bodies"].as_array().into_iter().flatten();
                     all.into_iter().any(|b| {
                         b["name"] == name && b["face_types"]["cylinder"].as_u64() > Some(0)
                     })
@@ -2294,7 +3180,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let joints = run("joint.list", json!({}))?;
             let mut local = std::collections::BTreeMap::new();
             for body in turned {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+                let mesh = run("model.mesh", json!({"body": body, "tolerance": 5.0}))?;
                 local.insert(body, cutlist::extents(&mesh));
             }
             // Worked out before the drawing is opened, which holds the model's commands back.
@@ -2412,8 +3298,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         // is empty (not the design's selection, which a script may have left), built again with
         // the settings or as each was made, with progress per cabinet and no 30 s limit.
         "rebuild" => {
+            // The host checks this entry, as it has a dialog hook: a call that leaves the
+            // selection out is refused there ("Woodwork: is required"), as the hook cannot
+            // fill it in. The check here is a second line of defence: such a call must not
+            // be read as every cabinet (#335). Only an explicit `[]` means every cabinet.
+            let picked = params["selection"].as_array().ok_or(
+                "Pick a part of each cabinet to apply the settings to, or send [] for every cabinet",
+            )?;
             let stored = run("storage.get", json!({}))?;
-            let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
+            let all = picked.is_empty();
             apply(params, &stored, all, params["with"] != "made", run)
         }
         _ => Err(format!("unknown entry `{entry}`")),
@@ -2474,6 +3367,57 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             reply["shape"] = json!({"default": "box", "enabled": false});
         }
         return Ok(reply);
+    }
+    // Drawers (#393): the picked drawer's front height (its cabinet's units) and kind, to
+    // change it; with a cabinet picked (no drawer), Add on top. Its stack from the cabinet's
+    // file when it has one, else the front's measured height (all are box drawers then).
+    // ponytail: a grip edge's front is measured that much lower than the drawer's height
+    if entry == "drawers" {
+        let picked = match select::picked(values, &Value::Null) {
+            p if p.is_empty() => run("_selection", json!({}))
+                .map(|d| select::picked(values, &d))
+                .unwrap_or_default(),
+            p => p,
+        };
+        let Some(body) = picked.first() else {
+            return Ok(json!({}));
+        };
+        let names = body_names(run)?;
+        let Some(cabinet) = select::owner(&names, body) else {
+            return Ok(json!({}));
+        };
+        let n: Option<usize> = (body.strip_prefix(&format!("{cabinet} Drawer ")))
+            .and_then(|rest| rest.split(' ').next()?.parse().ok());
+        let Some(n) = n else {
+            return Ok(json!({"action": {"default": "top"}}));
+        };
+        let file = run("_get_blob", json!({"name": edit::blob(cabinet)})).unwrap_or_default();
+        let scale = if file["units"] == "in" { 25.4 } else { 1.0 };
+        let kept = &file["shown"]["drawer_stack"][n - 1];
+        let (front, kind) = match kept["front"].as_f64() {
+            Some(mm) => (mm, kept["kind"].as_str().unwrap_or("box")),
+            None => {
+                let fronts = [" Front", " Box front"].map(|f| format!("{cabinet} Drawer {n}{f}"));
+                let found = names["bodies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find_map(|b| fronts.iter().find(|f| b["name"] == f.as_str()).cloned());
+                let Some(front) = found else {
+                    return Ok(json!({"action": {"default": "change"}}));
+                };
+                let measure = run("inspect.measure", json!({"bodies": [front]}))?;
+                let bbox = &measure["bodies"][0]["bbox"];
+                let h =
+                    bbox["max"][2].as_f64().unwrap_or(0.0) - bbox["min"][2].as_f64().unwrap_or(0.0);
+                (h, "box")
+            }
+        };
+        let front = (front / scale * 1e3).round() / 1e3;
+        return Ok(
+            json!({"action": {"default": "change"}, "front": {"default": front},
+            "kind": {"default": kind}}),
+        );
     }
     if entry == "edit" {
         // Kept light, as the hook has 10M fuel and reading a 30-cabinet design's body names and
@@ -2542,7 +3486,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                         sizes.insert(key.to_string(), json!((mm / scale * 1e4).round() / 1e4));
                     }
                 }
-                let mut reply = edit::fields(entry, shown, &sizes);
+                let mut reply = edit::fields(entry, shown, &sizes, edit::spec(&ours));
                 // A change the build would refuse, said on its field (as for a new cabinet);
                 // only when the cabinet as it is passes, so a field the change does not touch is
                 // never blamed.
@@ -2550,7 +3494,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 now.extend(sizes);
                 now.insert("name".into(), json!(f));
                 now.insert("units".into(), ours["units"].clone());
-                let remembered = json!({"entry": entry, "params": now});
+                let remembered = json!({"entry": entry, "spec": edit::spec(&ours), "params": now});
                 let checked = |changes: &Value| {
                     let (entry, p) = edit::merge(&remembered, changes, &json!({}))?;
                     match entry.as_str() {
@@ -2608,11 +3552,13 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             .filter_map(|b| b["name"].as_str())
             .filter(|n| n.starts_with("worktop/"))
             .collect();
+        // the material, thickness and stock as Woodwork settings stored them before #397
+        let mut reply = settings::worktop_fields(values, &stored);
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
-            return Ok(json!({}));
+            return Ok(reply);
         };
         // only a worktop that is still in the design (a deleted or renamed one leaves its
-        // file): its body, or its first piece, is there
+        // file): its body, or its first piece, is there, or their torsion box's top (#380)
         let design = run(
             "document.inspect",
             json!({"bodies": "names", "timeline": false}),
@@ -2627,13 +3573,18 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                     .any(|b| *b == body)
             };
             (picked.iter()).any(|b| worktop::piece_of(b, name))
-                && (there(name.to_string()) || there(format!("{name} 1")))
+                && [name.to_string(), format!("{name} 1")]
+                    .into_iter()
+                    .any(|piece| there(format!("{piece} box Top")) || there(piece))
         };
         let kept = run("_get_blob", json!({"name": file}));
-        return Ok(match kept {
-            Ok(k) if k["name"].as_str().is_some_and(live) => worktop::fields(&k),
-            _ => json!({}),
-        });
+        // a worktop saved before #397 has none of those: the stored ones stand for them
+        if let Some(k) = kept.ok().filter(|k| k["name"].as_str().is_some_and(live)) {
+            for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
+                reply[key] = field.clone();
+            }
+        }
+        return Ok(reply);
     }
     let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,

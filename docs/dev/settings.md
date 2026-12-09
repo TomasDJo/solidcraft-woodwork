@@ -65,9 +65,12 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   than the sides; its corners join them over `min(<side>, <param>)`, whole above) per drawer, so a taller value (dialog, Parameters, Edit) is capped, not refused; `input` refuses only 1 to 49 mm; on finger joints too
   (#233): the back corners' fingers over the back's own height, their own pair of rows when it
   differs from the sides', `fingers 3` and `4`); the cut list's `banding`, `cut_sizes`
-  (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); a worktop's
-  `worktop_material`, `worktop_thickness`, `worktop_stock_depth`, `worktop_stock_length` (its `material`, `thickness`, `stock_depth`, `stock_length`; a worktop made
-  again keeps its remembered ones). `settings::table` is the one list: key, the entry's field,
+  (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); and, in no
+  section since #397 (the dialogs took them over), General's `material` and the worktop's
+  `worktop_material`, `worktop_thickness`, `worktop_stock_depth`, `worktop_stock_length`: what
+  an older design stored still starts the Cabinet dialog (`FIELDS`) and the Worktop dialog
+  (`settings::worktop_fields`, the hook's defaults under a picked worktop's saved values), and
+  fills a script's worktop that leaves them out (`To::Worktop`). `settings::table` is the one list: key, the entry's field,
   `Def` (choice, length, mm number with bounds) and `To` (who takes it). A length's field in
   the dialog shows its bounds in the design's unit: its maximum is the most the setting allows
   in mm and its minimum should be the least it allows in inches, so an inch design can set both.
@@ -115,7 +118,11 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `maxItems` 1; more is refused) and has only what is per cabinet: sizes (width, height, depth,
   a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
-  mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`). What is design-wide (joinery,
+  mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`; the Drawers entry runs as an
+  Edit whose only change is `edit::DRAWER`, see cabinet.md). Drawer settings' `sled_bottom` (#393, 18 mm) is a sled's
+  bottom, the parameter `<Prefix>_sled_bottom` (`edit::SIZES`). Drawer settings' `runner_pitch` (#259)
+  reaches only a cabinet without doors on dado runners after the settings (`settings::apply`),
+  and one made before, with none, reads as 0: the setting 0 skips it (cabinet.md). What is design-wide (joinery,
   hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into
   Settings, Rebuild cabinets and the setting back). Every field is required with a default and
@@ -125,25 +132,68 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   (`edit::taken`). A conditional field given to `plugin.run` needs its controllers given too
   (`door_hinge` with `doors`): the host checks it against the schema defaults, not the hook's.
   A read entry may not read `component.metadata` (an edit command), so `make` keeps each
-  cabinet's `edit::copy` (`edit::shown`, `entry`, `units`, its boards' first words `parts`) in a
-  file of ours, `edit/<Prefix>.json` (`edit::blob`, the `_put_blob` pseudo-command), not in our
-  main document, which every hook parses with 10M fuel. The hook stays light: the pick from the
-  field (else the design's selection, `_selection`: only `document.inspect`'s `selection` is
-  parsed, as the reply has every parameter; `selection.get` is an edit command to a read
-  entry), the cabinet from our files' names (`storage.get`; a board is a cabinet's only if its
-  file's `parts` lists its first word, so "Cabinet 2" without a file never gets "Cabinet"'s),
+  cabinet's `edit::copy` (`edit::shown`, `entry`, the shape it was written in as `spec`,
+  `units`, its boards' first words `parts`) in a file of ours, `edit/<Prefix>.json`
+  (`edit::blob`, the `_put_blob` pseudo-command), not in our main document, which every hook
+  parses with 10M fuel. The hook stays light: the pick from the field (else the design's
+  selection, `_selection`: only `document.inspect`'s `selection` is parsed, as the reply has
+  every parameter; `selection.get` is an edit command to a read entry), the cabinet from our
+  files' names (`storage.get`; a board is a cabinet's only if its file's `parts` lists its
+  first word, so "Cabinet 2" without a file never gets "Cabinet"'s),
   that file (`_get_blob`), and its sizes as they are now (`_params`: `kit::param_value` finds
   `<Prefix>_width`... in the reply's text, in mm, without parsing it), then `edit::fields`.
   The release profile is `opt-level = 3` (less fuel than `s`). A cabinet made before has no
   file: the hook only hides the other kind's fields (`edit::hidden`, one
   `document.inspect {bodies: "names"}`), and the run writes the file and takes a field at the
   dialog's default as unchanged (`edit::unshown`; a change to exactly the default is lost that once). A failed read answers `{}`.
+  **Older cabinets are migrated, not rebuilt (#298).** A cabinet remembers the shape of its
+  params as `spec` beside the release that wrote it (`version`), and `edit::migrate` brings
+  an older shape up to date at the start of `merge`. The chain is a list of steps
+  (`edit::STEPS`), one per change to what a cabinet remembers, and `SPEC` is its length
+  (`STEPS.len()`), so the two cannot drift apart: a new step is a new function, the last
+  in the chain. A step is
+  `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys it is about. A step is
+  **idempotent** (it does nothing when the params are already at the shape it makes) and
+  never fails: a migration that cannot be applied leaves the params as they are, rather
+  than refusing the cabinet. **An absent `spec` means the oldest shape** (spec 0), on
+  purpose: that is what every cabinet made before this release has, and the steps being
+  idempotent is what makes it safe for every design in the wild. **A cabinet with a `spec`
+  above `SPEC`** (made by a newer Woodwork) is **refused**: this release may read its values
+  wrong, and the message names it ("`A` was made by a newer Woodwork (spec 2): update
+  Woodwork to edit it"). The first step is the handles split (#246): before it, `handles`
+  was the handle of *every* front of the cabinet, the doors' and the drawer fronts' alike, and
+  the split made two (`handles` the drawer fronts', `door_handles` the doors'); a cabinet made
+  before reads an absent `door_handles` as none (`fittings::door_handles`), so its doors lose
+  their pull on the next Edit or Apply settings. `migrate_0` gives the doors the old handle
+  when it is one they take (knob, pull, grip or groove); with `handles` absent, `none` or
+  `tab`, or a handle the doors do not take at all, `door_handles` becomes `none` (the doors
+  never took a bottom tab, and `fittings::door_handles` would refuse the rest). The old
+  default goes with the old value: the doors' default was the old `handles` default, so
+  `_defaults` is given `door_handles` too, and Apply settings compares the migrated handle
+  with it: a cabinet that took the old default keeps following the settings, one that chose
+  another keeps its own. A cabinet made before 0.5.0 has no `_defaults` at all: Apply
+  settings compares against the built-in defaults, and the migrated handle is the cabinet's
+  own. The drawer fronts keep the handle they had.
+  The file the dialog reads (`edit/<Prefix>.json`) remembers the shape it was written in too
+  (`spec`, as `copy` writes it, absent in a file written before this release), and
+  `edit::fields` migrates it from there: a file from a release that did not know the field
+  would show "none", and the run would undo the migration with it; a file of this release is
+  not migrated again, so nothing is filled in for it. The file is rewritten from the
+  migrated params at the next rebuild. The refusal of a newer `spec` is checked by
+  `edit::refuse_newer`, which a run over several cabinets (Base, and Apply settings through it)
+  calls for every one before it builds any: the refusal is known from the metadata, so no
+  design is left half-changed by it. Each release that changed the shape has a fixture
+  (`src/edit/fixtures/`): the blob that release wrote and the design's parameters, rebuilt
+  by a test in `src/edit/tests.rs`. The first is `0.5.0.json`, a cabinet with doors, two
+  drawers and `handles: pull`, made by the plugin of that release (a worktree at the tag).
 
 **Apply settings** (entry `rebuild`, `"job": true`, SolidCraft 0.48): a long job (10 min, about a million
 host calls, no Preview, Cancel leaves the design as it was). `lib.rs` `apply(params, stored, all,
 settings)`: the cabinets of the bodies in its `selection` field (Cabinets, any part of each), or every
-cabinet's `Side L` when it is empty (not the design's selection, which tests and scripts leave
-behind), by `select::cabinets_of` (cabinet name prefixes; a hinge or slide model's copy, which
+cabinet's `Side L` when it is empty (not the design's selection: the field is required, and a call
+that leaves it out is refused — the app checks it, for the dialog and for a script's call, and the
+plugin refuses it too, with a message that says what to do), by `select::cabinets_of` (cabinet name
+prefixes; a hinge or slide model's copy, which
 measures hide, the first name of its `(A:1/...)` path); box and corner only. Its dialog hook
 puts `select::applies_to` on the field as a hint, with the prefixes from our files' names
 (`storage.get`, no design read for the 10M fuel), so the dialog names the same cabinets as the
@@ -152,9 +202,23 @@ word (`select::BOARD_WORDS`: `Base 1 Door 2` is `Base 1`'s). Only a body with ne
 a hardware model's definition, is "not part of a cabinet". Each one's `edit::merge` with no changes (sizes from Parameters), then `settings::apply`
 (what the settings give it now: the design-wide ones stored or default, the hook's four only
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
-has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, panels,
-materials, place, links), with a `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
-long as several cabinets) that the guest's `run` turns into `control.progress`. A cabinet on a base
+has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, the extras it
+remembers — panels before it is placed, connector bolts after — materials, place, links), with a
+`_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
+long as several cabinets) that the guest's `run` turns into `control.progress`. Before any of
+them is built, each cabinet's sizes are settled (`settle`: its drawers' outside, and its line
+read again) and its `rebuild` is checked for what it would lose (`lost`, #297): if one holds
+something Woodwork did not make, nothing is built and the run is refused with the list per
+cabinet, unless its `rebuild_anyway` field is ticked, in which case the reply's `lost` and
+message say what was dropped. The settle is for the check: each build settles again, so a line
+on a cabinet built earlier in the run is read where that cabinet then stands. The check lists,
+it does not validate: a builder that refuses the settled parameters may build once a cabinet it
+depends on has been rebuilt first, so the rebuild itself refuses what still cannot be built, and
+it validates before it deletes the component. That check covers
+the cabinets the run builds; the bases made again at the end are checked too, and so are the
+cabinets one of them rebuilds: the base entry checks them before it rebuilds them and refuses,
+naming them, unless the run's `rebuild_anyway` is ticked (the base's own run has no tick, so
+it refuses and says what to do instead). A cabinet on a base
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type
@@ -178,3 +242,6 @@ cabinet made before 0.5.0 has none: the built-in defaults). A hand-set value equ
 default counts as the default and follows (the ambiguous case). Per cabinet only (never a
 setting, kept): sizes, shape, top, doors, drawers, drawers at, shelves, shelf pins, dividers,
 door hinge, wall mount.
+A cabinet made by an older release is brought up to date first (`edit::migrate`, see Edit
+above), so its values are read as the release that wrote them meant them. Apply settings is
+how an old design is brought up to date.

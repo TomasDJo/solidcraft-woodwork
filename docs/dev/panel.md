@@ -5,8 +5,8 @@ End panel or filler on one end of a box cabinet.
 - A panel (`panel`: `<Cabinet> End panel L`, or `Filler R` and `Filler R return`) is a body
   inside its box cabinet's component, every size an expression over the cabinet's parameters,
   anchored on its side by `±<Prefix>_width/2`. Like a hole, a box made in a moved component
-  lands shifted in a plugin run, so `lib.rs` makes it with the cabinet on the origin (`inside`). The cabinet remembers its panels (`panels` beside the remembered
-  values, each `{kind, side, units, width, thickness}`, one a side), and Edit makes again
+  lands shifted in a plugin run, so `lib.rs` makes it with the cabinet on the origin (`inside`). The cabinet remembers its panels as `extras` entries
+  (`{"entry": "panel", "params": {...}}` beside the remembered values, each `{kind, side, units, width, thickness}`, one a side), and Edit makes again
   those whose first board was still there, before the materials are given back: the user deletes the panel's history folder with its features. Its
   material is the Side L's. Overlay fronts (the panel comes forward to their faces: doors, or
   drawers on a standard cabinet, not inset) and the plinth come from the remembered values (a

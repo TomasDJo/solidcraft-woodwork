@@ -17,7 +17,7 @@ A SolidCraft plugin for designing cabinets and furniture in sheet goods and timb
 - 0.45: each entry is also a tool for agents (`woodwork.<entry>`), a `read` entry may not
   write files, and `storage@0.1` can keep plugin data in a design (Woodwork settings, 0.46, with the dialog hook).
 - Limits that shape the design: 256 app commands per run, 30 s, 1 MiB result, a manifest of
-  at most 64 KiB.
+  at most 128 KiB (0.59).
 - Install: zip of `plugin.json` + wasm, via Preferences > Plugins or `plugin.install`.
 
 ## Architecture (same as the gear and SolidInserts plugins)
@@ -94,6 +94,8 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Inset doors and drawer fronts on the box cabinet, and a reveal (the gap round the fronts) as a parameter on both cabinets
 - [x] Hinges that follow a resize: a door opens about its own edge after the cabinet changed size
 - [x] Top: Full or Top rails (two rails for a cabinet under a worktop; Auto: top rails on a floor cabinet), replacing the sink base (#282)
+- [x] Back rails: two 100 mm rails upright across the back instead of a back panel, at the top and the bottom, screwed to the wall (#306)
+- [x] Bottom rails: two 100 mm rails at the bottom, front and back, instead of a bottom board, on a cabinet with only drawers (#304)
 - [x] Integrated drawer fronts: the box's own front board is the front, a Woodwork setting (#163)
 - [x] Bottom tab: a tab of the bottom's stock under each drawer front to pull by, the front scooped above it (#181)
 - [x] Cut list saved as a CSV file, in a folder approved at install (SolidCraft 0.43)
@@ -126,6 +128,7 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Along a line, step 2 (#147): the cabinet grows away from its Start at end (its translation an expression over its own width and depth), Height from line (a second pick, following a sketch dimension), and Apply settings reading the remembered lines again (width, height and place), so an edge or undimensioned line is followed by a rebuild
 - [x] Shared parameter groups for matched cabinets (#137): Match selected points every cabinet of a run at `Run_<first>_height` and the rest, so deleting a cabinet breaks none and changing one cabinet's own parameter takes only it out
 - [x] Prices and a cost estimate (#56): Woodwork settings' Prices (`name = price` text), the cut list prices each sheet by material and thickness, the banding a metre and the hardware a piece (longest matching name), lists what has no price yet, and shows it in its reply, the PDF and the CSV
+- [x] Old cabinets keep working (#298): a cabinet remembers the shape of its params as `spec` beside the release that wrote it, and `edit::migrate` brings an older shape up to date at the start of `merge` (the handles split: the old `handles` was the handle of every front of the cabinet, the doors' and the drawer fronts' alike); a cabinet made by a newer Woodwork is refused; a fixture per release, rebuilt by a test
 
 - [x] Mobile base (#101): one frame of boards on edge under the picked cabinets' footprint, a cross board where two meet, a block and a locking caster in each corner (and a middle pair on a long frame), the cabinets stood on it; made again by its name
 - [x] Connector bolts between the cabinets on a mobile base (#198): four 9 mm holes through each pair of touching sides, counted in the cut list
@@ -144,6 +147,7 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Bolt holes for the tool's feet in the tool station's shelf (#172): Bolt spacing across and front to back, four (or two) 8 mm holes round the tool's middle
 - [x] Side wing on the worktop (#172): Side wing (left or right end) and Wing length, the first piece carried on past a square end on two 40 mm legs to the floor
 - [x] Fold-down wing (#172): Wing support Fold-down, the side wing on a hinge at the worktop end's lower edge, folding down 90 degrees
+- [x] Torsion box worktop (#380): Construction Torsion box, each piece a cabinet with skins over a frame, ribs between the dog-hole rows and optional slots into the cells
 
 ## Open
 
@@ -207,4 +211,4 @@ upstream (`storage`, from 0.45, keeps data in a design, not in the dialog):
 Possible since 0.44, not done:
 
 - Pictures for choices such as a left or right corner (`x-solidcraft-icon` on a choice's
-  options). Each costs manifest bytes; 0.45 allows 64 KiB.
+  options). Each costs manifest bytes; 0.59 allows 128 KiB.

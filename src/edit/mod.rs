@@ -8,11 +8,17 @@ use std::collections::BTreeMap;
 /// Our key in a component's metadata.
 pub const KEY: &str = "io.github.tomasdjo.woodwork";
 
+/// The shape of the params a cabinet remembers: how many steps of the migration chain have
+/// been applied to it. `version` beside it is the release that wrote the blob, not its shape.
+/// A step is added when the shape of the remembered params changes: the new step is the
+/// last in the chain, and this number is the chain's length.
+pub const SPEC: u32 = STEPS.len() as u32;
+
 /// The sizes that are design parameters: on an edit they are read from the design, where the
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 35] = [
+const SIZES: [&str; 37] = [
     "width",
     "height",
     "depth",
@@ -30,9 +36,12 @@ const SIZES: [&str; 35] = [
     "tab_width",
     "runner_depth",
     "runner_play",
+    // the runners' grid (#259)
+    "runner_pitch",
     "strip_thickness",
     "strip_height",
     "false_back",
+    "sled_bottom",
     "cleat_height",
     "cleat_thickness",
     "wall_rail",
@@ -58,8 +67,9 @@ const SIZES: [&str; 35] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 11] = [
+const BOX_ONLY: [&str; 12] = [
     "top",
+    "bottom",
     "sizing",
     "drawer_width",
     "drawer_depth",
@@ -71,6 +81,9 @@ const BOX_ONLY: [&str; 11] = [
     "door_hinge",
     "back",
 ];
+/// The Drawers function's change (#393), which it runs as an Edit: `{action, front, kind, pick}`,
+/// applied to the remembered `drawer_stack` (`merge`), never remembered itself.
+pub const DRAWER: &str = "_drawer";
 const CORNER_ONLY: [&str; 3] = ["corner_doors", "shape", "return"];
 /// The Edit fields both kinds of cabinet take.
 const CABINETS: [&str; 15] = [
@@ -105,7 +118,7 @@ pub const NEW_ONLY: [&str; 8] = [
     "match",
     "name",
 ];
-pub const EDIT_ONLY: [&str; 8] = [
+pub const EDIT_ONLY: [&str; 9] = [
     "handles",
     "door_handles",
     "fronts",
@@ -114,6 +127,7 @@ pub const EDIT_ONLY: [&str; 8] = [
     "back",
     "plinth_type",
     "labels",
+    "rebuild_anyway",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
 pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
@@ -158,6 +172,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "wall_mount",
         "back",
         "top",
+        "bottom",
         "shape",
         "sizing",
         "shelf_support",
@@ -179,6 +194,10 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         if let Some(v) = params.get(*key).filter(|v| v.is_string() || v.is_number()) {
             shown.insert(field.into(), v.clone());
         }
+    }
+    // The drawer stack (#393): the Drawers function's hook starts at a drawer's own height
+    if let Some(v) = params.get("drawer_stack").filter(|v| !v.is_null()) {
+        shown.insert("drawer_stack".into(), v.clone());
     }
     // Cabinet's Shelf pin holes is a tick box, Labels yes or no (as in Woodwork settings)
     shown.insert("shelf_pins".into(), json!(params["shelf_pins"] == true));
@@ -218,9 +237,11 @@ pub fn blob(name: &str) -> String {
     format!("edit/{}.json", kit::prefix(name))
 }
 
-/// What Edit's file for the cabinet `name` keeps (`blob`): its `shown` values and its boards'
-/// first words (Side, Top, Drawer...) from their names `bodies`, so the hook knows a board of
-/// "Cabinet 2" (made before, no file of its own) is not one of "Cabinet"'s.
+/// What Edit's file for the cabinet `name` keeps (`blob`): its `shown` values, the shape they
+/// were written in (`spec`, as the cabinet remembers it, so a file of this release is not
+/// migrated again) and its boards' first words (Side, Top, Drawer...) from their names `bodies`,
+/// so the hook knows a board of "Cabinet 2" (made before, no file of its own) is not one of
+/// "Cabinet"'s.
 pub fn copy<'a>(
     entry: &str,
     params: &Value,
@@ -237,7 +258,7 @@ pub fn copy<'a>(
         }
     }
     let shown = shown(entry, params);
-    json!({"entry": entry, "units": params["units"], "shown": shown, "parts": parts})
+    json!({"entry": entry, "spec": SPEC, "units": params["units"], "shown": shown, "parts": parts})
 }
 
 /// Whether a cabinet made by `entry` (`cabinet` or `corner`) takes the Edit field `key`.
@@ -286,9 +307,22 @@ pub fn takes(entry: &str, key: &str) -> bool {
 
 /// The Edit dialog's patch for one cabinet made by `entry`, as it is: each field it takes starts
 /// at its value (`shown`, the sizes from the design's parameters as `sizes`, in the cabinet's
-/// units), the other kind's fields hidden.
-pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value>) -> Value {
+/// units), the other kind's fields hidden. `spec` is the shape `shown` was written in, from the
+/// file (`copy`): a file of a release that did not know a field is migrated, and one of this
+/// release is not, so the dialog shows what the build gives, not a value the old shape would
+/// have made up for a field the cabinet does not have (#298).
+pub fn fields(
+    entry: &str,
+    shown: &Map<String, Value>,
+    sizes: &Map<String, Value>,
+    spec: u64,
+) -> Value {
     let mut reply = Map::new();
+    // The file the dialog reads may be from a release that did not know a field (#298): the
+    // chain brings it up to date, so the dialog shows the truth and the run does not undo the
+    // migration with the value the file did not have. A file of this release is already at this
+    // shape: nothing is filled in for it.
+    let shown = migrate(shown, spec);
     for key in CABINETS.iter().chain(&BOX_ONLY).chain(&CORNER_ONLY) {
         let mut value = sizes.get(*key).or(shown.get(*key)).cloned();
         // a file from before Shelf pin holes was a tick box
@@ -327,6 +361,7 @@ pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value
 fn assumed(key: &str) -> Option<Value> {
     Some(match key {
         "top" => json!("full"),
+        "bottom" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
         "corner_doors" | "handles" | "wall_mount" => json!("none"),
@@ -374,7 +409,7 @@ pub fn unshown(changes: &Value) -> Value {
 pub fn taken(entry: &str, changes: &Value) -> Value {
     let mut changes = changes.clone();
     if let Some(all) = changes.as_object_mut() {
-        all.retain(|k, _| k == "selection" || takes(entry, k));
+        all.retain(|k, _| k == "selection" || k == DRAWER || takes(entry, k));
     }
     changes
 }
@@ -411,7 +446,12 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| *k != "_existing" && *k != "_run")
+        .filter(|k| {
+            !matches!(
+                k.as_str(),
+                "_existing" | "_run" | "_own" | "_add" | "_stacked"
+            )
+        })
         .collect();
     keys.sort();
     keys.dedup();
@@ -421,6 +461,35 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
         !same(&at(p).unwrap_or_default(), &at(b).unwrap_or_default())
     };
     keys.into_iter().filter(differs).cloned().collect()
+}
+
+/// What a rebuild of a cabinet would not make again: the features and bodies it has (`have`)
+/// less those its builder makes (`made`, the names in the commands of `build(entry, params)`).
+///
+/// It is a plain difference: `lib.rs`'s `lost` has already left out what Woodwork made under the
+/// cabinet's own name (`<cabinet> Side L`, `<cabinet> End panel L`, `<cabinet> Side R connector
+/// bolt 1 to B Side L`, ...), and only the user's own features and bodies, which the app names
+/// (`Fillet 1`, `Body 7`, or a name the user gave them), are left to compare. A rule over a
+/// generic part of a name here cannot tell such a name from Woodwork's (a user body named
+/// `Spare axis` would be exempted), so there is none: the prefix is the whole test.
+pub fn lost(made: &[String], have: &[String]) -> Vec<String> {
+    (have.iter())
+        .filter(|name| !made.contains(name))
+        .cloned()
+        .collect()
+}
+
+/// The add-ons other entries made on a cabinet, from what its component remembers (`ours`): the
+/// `extras` list, `{"entry": <entry>, "params": {...}}` each, or an older cabinet's `panels` as
+/// `panel` extras, one per record. Only entries that are entries go in it: an end panel or a
+/// filler (`panel`) and connector bolts (`bolts`).
+pub fn extras(ours: &Value) -> Vec<Value> {
+    match ours["extras"].as_array() {
+        Some(all) => all.clone(),
+        None => (ours["panels"].as_array().into_iter().flatten())
+            .map(|p| json!({"entry": "panel", "params": p}))
+            .collect(),
+    }
 }
 
 /// What a cabinet's component remembers, as `component.metadata.set` takes it: the entry that
@@ -436,13 +505,103 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_match",
         "_existing",
         "_run",
+        "_own",
+        "_add",
+        "_stacked",
         "mode",
         "_line",
+        "rebuild_anyway",
     ] {
         params.remove(key);
     }
     params.insert("name".into(), json!(name));
-    json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "params": params} })
+    json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "spec": SPEC, "params": params} })
+}
+
+/// The steps of the chain, oldest first: each brings the params of the spec before it to the
+/// one after it. A step is `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys
+/// it is about. A step is idempotent: it does nothing when the params are already at the
+/// shape it makes, so a cabinet that already has the field keeps it.
+const STEPS: [fn(&mut Map<String, Value>); 1] = [migrate_0];
+
+/// The params of a cabinet remembered by an older release, brought up to date: the steps from
+/// the shape it was written in (`spec`, 0 when it has none) to the current one. A step never
+/// fails: a migration that cannot be applied leaves the params as they are, rather than
+/// refusing the cabinet.
+pub fn migrate(values: &Map<String, Value>, spec: u64) -> Map<String, Value> {
+    let mut values = values.clone();
+    for step in STEPS.iter().skip(spec as usize) {
+        step(&mut values);
+    }
+    values
+}
+
+/// The shape a remembered blob is in: the value of its `spec`, or the oldest shape (0) when it
+/// has none. That is what every cabinet made before this release says, and every Edit file
+/// written before it (#298).
+pub fn spec(remembered: &Value) -> u64 {
+    remembered["spec"].as_u64().unwrap_or(0)
+}
+
+/// A cabinet made by a newer Woodwork is refused: this release may read its values wrong
+/// (#298). It is left alone, and the message names it. `remembered` is what its component holds
+/// under our key. A run that would change more than one cabinet (`lib.rs`'s Base, and Apply
+/// settings through it) asks every one before it builds any: the refusal is known from the
+/// metadata, so nothing is left half-made.
+pub fn refuse_newer(remembered: &Value) -> Result<(), String> {
+    let spec = spec(remembered);
+    if spec <= SPEC as u64 {
+        return Ok(());
+    }
+    let who = match remembered["params"]["name"].as_str() {
+        Some(name) => format!("`{name}`"),
+        None => "The cabinet".to_string(),
+    };
+    Err(format!(
+        "{who} was made by a newer Woodwork (spec {spec}): update Woodwork to edit it"
+    ))
+}
+
+/// The doors' handle of the old one handle of every front: the handle itself when it is one the
+/// doors take (knob, pull, grip or groove), none otherwise — a bottom tab is the drawer bottom's
+/// own, and a handle the doors do not take is none for them.
+fn door_handle(old: Option<&str>) -> &str {
+    match old {
+        Some(handle @ ("knob" | "pull" | "grip" | "groove")) => handle,
+        _ => "none",
+    }
+}
+
+/// The handles were one field for every front of the cabinet: the doors' and the drawer
+/// fronts' alike. The split made two: `handles` (the drawer fronts', in the Drawers settings)
+/// and `door_handles` (the doors', in the Doors settings). A cabinet made before reads an
+/// absent `door_handles` as none (`fittings::door_handles`), so its doors lose their pull.
+/// The old value was the handle of *both*, so it becomes both: a knob, a pull, a grip or a
+/// groove. A bottom tab is the drawer bottom's own, and the doors never took one, so it
+/// becomes none for them, as does a handle the doors do not take at all. The old default goes
+/// with the old value: the doors' default was the old default, so a cabinet that took it keeps
+/// following the settings (`settings::apply`) and one that chose another keeps its own. The
+/// drawer fronts keep the handle they had.
+fn migrate_0(values: &mut Map<String, Value>) {
+    if values.contains_key("door_handles") {
+        return; // already split: nothing to do
+    }
+    let old = values
+        .get("handles")
+        .and_then(Value::as_str)
+        .map(String::from);
+    let door = door_handle(old.as_deref()).to_string();
+    values.insert("door_handles".into(), json!(door));
+    // The doors' old default was the old `handles` default, as the doors read it: a bottom tab
+    // was the drawer bottom's own, so it is none for the doors.
+    if let Some(defaults) = values.get_mut("_defaults").and_then(Value::as_object_mut) {
+        let old = defaults
+            .get("handles")
+            .and_then(Value::as_str)
+            .map(String::from);
+        let door = door_handle(old.as_deref()).to_string();
+        defaults.insert("door_handles".into(), json!(door));
+    }
 }
 
 /// The entry and the values to build a cabinet again with: what it `remembered`, its sizes as
@@ -460,7 +619,13 @@ pub fn merge(
     ) else {
         return Err("it does not remember how it was made: only a cabinet made by Woodwork 0.1.7 or later can be edited".into());
     };
-    let mut params = params.clone();
+    // A cabinet made by a newer Woodwork is refused: this release may read its values wrong
+    // (#298). It is left alone, and the message names it.
+    refuse_newer(remembered)?;
+    let spec = spec(remembered);
+    // The params of a cabinet made by an older release, brought up to date (#298): the chain
+    // from the shape it was written in to this one's. No `spec` means the oldest shape.
+    let mut params = migrate(params, spec);
     let scale = if params.get("units") == Some(&json!("in")) {
         25.4
     } else {
@@ -469,6 +634,7 @@ pub fn merge(
     let prefix = kit::prefix(params["name"].as_str().unwrap_or_default());
     let mut existing = Map::new();
     let mut run = Map::new();
+    let mut own = Map::new();
     // the height the design has, and the expression it has it by
     let mut designed = Value::Null;
     let mut expression = None;
@@ -501,6 +667,13 @@ pub fn merge(
             expression = found.and_then(|p| p["expression"].as_str());
         }
     }
+    // The runners' grid (#259): the design's `<Prefix>_runner_pitch` is the pitch the cabinet
+    // was built with, and one that has no such parameter was built off the grid (0), whatever
+    // its remembered params say: a cabinet made with doors has none, and taking its doors away
+    // must not put it on a grid its height may not fit.
+    if !existing.contains_key("runner_pitch") {
+        params.insert("runner_pitch".into(), json!(0));
+    }
     // The fastener counts only tell `Kit` that the cabinet has them (`joint::COUNTS`).
     for key in crate::joint::COUNTS {
         let id = format!("{prefix}_{key}");
@@ -516,9 +689,13 @@ pub fn merge(
     };
     let was_mixed = mixed(&params);
     let was_height = params.get("drawer_height").cloned().unwrap_or(json!(0));
+    // what the cabinet is before this edit, for a drawer stack made from its drawers (#393)
+    let before = Value::Object(params.clone());
     for (key, value) in changes.as_object().into_iter().flatten() {
-        // `selection` is the dialog's field: which cabinet, not a change to it
-        if value.is_null() || value == "keep" || key == "selection" {
+        // `selection` is the dialog's field: which cabinet, not a change to it; Rebuild
+        // anyway is the run's, not the cabinet's; the Drawers function's change is to the stack,
+        // below
+        if value.is_null() || value == "keep" || key == "selection" || key == "rebuild_anyway" {
             continue;
         }
         // the entries a field is for, and how a message calls them
@@ -526,6 +703,10 @@ pub fn merge(
             true => Ok(()),
             false => Err(format!("`{key}` is only for a {kind}")),
         };
+        if key == DRAWER {
+            only(&["cabinet"], "box cabinet")?;
+            continue;
+        }
         let cabinets = ["cabinet", "corner"];
         let (to, value) = match key.as_str() {
             "shelf_pins" | "labels" => {
@@ -565,6 +746,7 @@ pub fn merge(
     if was_mixed && !mixed(&params) && kept {
         params.insert("drawer_height".into(), json!(0));
     }
+    stack(&mut params, &before, changes, scale)?;
     // Holes drilled by the Joinery function of 0.2.0 and before (`joinery` beside the values):
     // the same kind of joint at build, unless the edit or the cabinet chose one.
     let method = |p: &Map<String, Value>| {
@@ -587,6 +769,8 @@ pub fn merge(
     // height was given another value (Edit): that cabinet leaves the run, as it does today.
     // ponytail: the run's owner leaves the run when a base lowers its height: its parameter is
     // the line's expression, so the group's parameter drives the matched members only.
+    // The height's own expression, the one the user wrote (#346): a base that keeps the overall
+    // height lowers the height, and the expression follows, less what the base took off.
     if let Some(expression) = expression {
         let lift = params
             .get("base_lift")
@@ -596,6 +780,16 @@ pub fn merge(
         if same_size(&height, &designed) {
             if let Some(group) = kit::group(expression, design, lift) {
                 run.insert("height".into(), json!(group));
+            } else if let Some(kept) = kit::own(expression, lift) {
+                // The plugin's own term is not in the expression the design has (`kit::own`
+                // kept it whole): the expression was rewritten, so the term the plugin wrote
+                // cannot be told from the user's own. The expression is derived from the
+                // height the cabinet was made with, the height without the base (#346).
+                let kept = match kept == expression.trim() {
+                    true => kit::derived(expression, lift),
+                    false => kept,
+                };
+                own.insert("height".into(), json!(kept));
             }
         }
     }
@@ -603,7 +797,173 @@ pub fn merge(
     if !run.is_empty() {
         params.insert("_run".into(), Value::Object(run));
     }
+    if !own.is_empty() {
+        params.insert("_own".into(), Value::Object(own));
+    }
     Ok((entry.into(), Value::Object(params)))
+}
+
+/// The Drawers function (#393), applied to the cabinet's `drawer_stack`, bottom up: `action`
+/// `change` (the picked drawer's height and kind), `above` or `below` it (a new drawer next to
+/// it), `remove` (the picked one; those above move down) or `top` (a new drawer on top, with
+/// the cabinet picked too). `pick` is the picked board, `<Cabinet> Drawer <n> ...`; `front` is in
+/// the cabinet's unit. A cabinet without a stack gets the one its Drawers and Drawer front height
+/// give, as it is `before` this edit. `_add` tells the build which drawer is new or changed, for
+/// its refusals, and `_stacked` that the run says the stack (and a height rounded to the
+/// runners' grid, #259, which rounds a new height up to whole pitches); the stack replaces Drawers, which
+/// follows its count.
+fn stack(
+    params: &mut Map<String, Value>,
+    before: &Value,
+    changes: &Value,
+    scale: f64,
+) -> Result<(), String> {
+    let Some(op) = changes.get(DRAWER).filter(|v| v.is_object()) else {
+        // Cabinet's Drawers beside a stack changes the stack: fewer drop the top ones, more add
+        // box drawers on top that share out the space open above.
+        let Some(mut stack) = params
+            .get("drawer_stack")
+            .and_then(Value::as_array)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let n = stack.len();
+        let want = changes["drawers"]
+            .as_f64()
+            .map_or(n, |v| v.max(0.0) as usize);
+        if want < n {
+            stack.truncate(want);
+        } else if want > n {
+            let now = crate::cabinet::drawers_of(before)?;
+            let share = now.open / (want - n) as f64;
+            // on the runners' grid (#259): whole pitches each, less the reveal
+            let share = match now.pitch > 0.0 {
+                true => (share / now.pitch + 1e-9).floor() * now.pitch,
+                false => share,
+            };
+            let front = share - now.reveal;
+            kit::check(
+                front >= now.least - 1e-6,
+                "Drawers: no room for more; remove a drawer in Drawers first",
+            )?;
+            let front = (front * 1e6).round() / 1e6;
+            stack.resize(want, json!({"front": front, "kind": "box"}));
+        }
+        if want != n {
+            params.insert("_stacked".into(), json!(true));
+            // a stack changed by hand is not grown to fill (`input::fit`) until it is built again
+            params.remove("drawer_full");
+        }
+        params.insert("drawers".into(), json!(stack.len()));
+        params.insert("drawer_stack".into(), Value::Array(stack));
+        return Ok(());
+    };
+    let action = op["action"].as_str().unwrap_or("top");
+    let name = params["name"].as_str().unwrap_or_default().to_string();
+    let picked: Option<usize> = (op["pick"].as_str())
+        .and_then(|b| b.strip_prefix(&format!("{name} Drawer ")))
+        .and_then(|rest| rest.split(' ').next()?.parse().ok());
+    let now = crate::cabinet::drawers_of(before)?;
+    let (pitch, reveal) = (now.pitch, now.reveal);
+    let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
+        Some(stack) => stack.clone(),
+        None => (now.fronts.iter())
+            .map(|&(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
+            .collect(),
+    };
+    // What the run says beside the stack: a height rounded to the runners' grid (#259).
+    let mut said = String::new();
+    let n = stack.len();
+    let at = match (action, picked) {
+        ("top", _) => n,
+        (_, None) => {
+            return Err(format!(
+                "{}: pick a board of a drawer (its front, a side or the bottom); with the cabinet picked, Add on top",
+                match action {
+                    "change" => "Change",
+                    "above" => "Add above",
+                    "below" => "Add below",
+                    _ => "Remove",
+                }
+            ))
+        }
+        (_, Some(k)) if k == 0 || k > n => {
+            return Err(format!("drawer {k} is not one of the cabinet's {n} drawers"))
+        }
+        (_, Some(k)) => k - 1,
+    };
+    match action {
+        "remove" => drop(stack.remove(at)),
+        "change" | "above" | "below" | "top" => {
+            let kind = match op["kind"].as_str().unwrap_or("box") {
+                k @ ("box" | "sled") => k,
+                _ => return Err("Kind must be box or sled".into()),
+            };
+            let mut front = op["front"].as_f64().unwrap_or(0.0) * scale;
+            kit::check(front > 0.0, "Front height: give the drawer's front height")?;
+            // On the runners' grid (#259) a height that is not a whole number of pitches (the
+            // front and its reveal) is rounded up to the next one, and at least to the pitches
+            // a box needs, and the run says so: the drawer snaps, it is not refused.
+            if pitch > 0.0 {
+                let least = match kind {
+                    "sled" => now.least_sled,
+                    _ => now.least,
+                };
+                let least = ((least + reveal) / pitch).round();
+                // the front and its reveal in whole pitches: `k * pitch - reveal` is k of them
+                let up = ((front + reveal) / pitch - 1e-9).ceil().max(least).max(1.0);
+                // Rounded up past the space left (the open space, and a changed drawer's own
+                // slot), it takes the most whole pitches that fit there instead, down to its
+                // least; below that the build refuses it.
+                // (the changed drawer's front as built, fitted to the room)
+                let freed = match action {
+                    "change" => now.fronts.get(at).map_or(0.0, |f| f.0) + reveal,
+                    _ => 0.0,
+                };
+                let most = ((now.open + freed) / pitch + 1e-9).floor();
+                let k = if up > most && most >= least { most } else { up };
+                let on = k * pitch - reveal;
+                if (on - front).abs() > 1e-6 {
+                    let length = |mm: f64| format!("{}", (mm / scale * 1e4).round() / 1e4);
+                    let unit = if scale == 1.0 { "mm" } else { "in" };
+                    let how = if k < up {
+                        "rounded down to fit to"
+                    } else {
+                        "rounded to"
+                    };
+                    said = format!(
+                        " Front height: {} {unit} {how} {k} pitches, {} + {} {unit} reveal.",
+                        length(front),
+                        length(on),
+                        length(reveal)
+                    );
+                }
+                front = on;
+            }
+            let i = match action {
+                "change" => {
+                    stack.remove(at);
+                    at
+                }
+                "above" => at + 1,
+                _ => at,
+            };
+            kit::check(
+                stack.len() < 8,
+                "the cabinet has 8 drawers, the most it takes: remove one first",
+            )?;
+            stack.insert(i, json!({"front": front, "kind": kind}));
+            params.insert("_add".into(), json!(i));
+        }
+        _ => return Err("action must be change, above, below, remove or top".into()),
+    }
+    params.insert("drawers".into(), json!(stack.len()));
+    params.insert("drawer_stack".into(), Value::Array(stack));
+    params.remove("drawer_full");
+    // the run says the stack it made (`rebuild`, from its own final values)
+    params.insert("_stacked".into(), json!(said));
+    Ok(())
 }
 
 /// Where a cabinet's component stands, from `component.list`'s reply: the component it is in,

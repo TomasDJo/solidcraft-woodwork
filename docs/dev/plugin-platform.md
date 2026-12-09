@@ -17,14 +17,30 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   a `ribbon` slot named after a host tab such as Model would put it there instead).
   A schema keyword the dialog cannot draw or check (`pattern`, `readOnly`, ...) leaves the
   entry in the menu with Run turned off; ours use only type, title, description, default,
-  oneOf, bounds, lengths, `x-solidcraft-visible-when` (0.46; 0.45 cannot draw it) and `x-solidcraft-help`
+  oneOf, bounds, lengths, `x-solidcraft-visible-when` (0.46; 0.45 cannot draw it), `x-solidcraft-help`
   (a field's "More about this field" link into `docs/usage.md`, 0.50; 0.49 turns Run off;
-  per field only, about 105 bytes each, so only where a hobbyist needs the guide). The dialog shows the fields that `required` names first, in that
-  order, and the rest by key: so every schema lists all its fields in `required`, which also
-  puts a ` *` after each label, except a field that may be left empty (Edit's numbers, the cut
-  list's Save as), as a required field cannot be. `build.py` packs the manifest without white space: the app
-  refuses one over 64 KiB. A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
+  per field only, about 105 bytes each, so only where a hobbyist needs the guide) and
+  `x-solidcraft-field-order` (0.49.1, the entries whose selection a call may leave out). The dialog shows the fields that `required` names first, in that
+  order, and the rest by key: so a schema lists in `required` every field but the ones a call may
+  leave out, which also puts a ` *` after each label, except a field that may be left empty
+  (Edit's numbers, the cut list's Save as, a selection), as a required field cannot be.
+  `build.py` packs the manifest without white space: the app
+  refuses one over 128 KiB (0.59; 64 KiB before). A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
   bare values, and 0.42 cannot draw `oneOf`). `tests/test_manifest.py` checks all of this.
+  **A selection a call may leave out (#335).** Every entry's selection but Apply settings' may be
+  left out: a new cabinet needs none, and the other entries' plugins say what is missing ("select
+  a part of a cabinet first", "pick a board of each cabinet to bolt together"). Apply settings' is
+  different: an empty selection means "every cabinet" (a design-wide write), so a forgotten field
+  is refused instead — an agent that wants all of them sends `[]`. The app's own check reaches the
+  dialog, the agent's tool and a script's call (the entry has a hook), and the plugin refuses a
+  missing selection too (`src/lib.rs`, the `rebuild` arm), with a message that says what to do.
+  The eight entries whose selection is not in `required` would then have the dialog draw the pick
+  control last (the fields `required` names first, the rest by key), so their schemas ask for
+  the order the fields are declared in (`x-solidcraft-field-order: "declared"`): the pick control
+  stays where it is — between Material and Place in the Cabinet's, first in the others'. The
+  order the app draws follows from that rule and from the order the fields are declared in
+  (the CLI checks the key: `must be "declared" when present`); it was not seen in the app, there
+  is no SolidCraft window here.
   **Conditional fields (0.46).** `x-solidcraft-visible-when` hides a field that does not apply
   (`{field, eq}`, `{field, in}`, `all`, `any`, `not`; the controller is a sibling scalar field,
   the values valid for it, else the plugin is refused at load). A hidden field is left out of
@@ -86,9 +102,25 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   passes them all; the error names a missing one. The `woodwork.<entry>` command in a script
   (`approval` and `params`) and `plugin.run` pass the fields through unchecked, except for an
   entry with conditions (0.46): then they are checked as strictly (visible required fields
-  present, nothing undeclared) and hidden keys are taken out. `build.plugin` therefore fills in
+  present, nothing undeclared) and hidden keys are taken out. An entry with a dialog hook is
+  checked as well, after the hook has filled in what it could: a required field the app cannot
+  fill in (a selection, which has no default) is refused ("Woodwork: is required", with no field
+  named). Measured on 0.51.2. `build.plugin` therefore fills in
   the schema's defaults for the fields a test leaves out, as the dialog does.
   `tests/test_tools.py` drives `solidcraft-cli mcp --headless` for this.
+  **A selection is not required (#335).** The app checks the fields after the
+  dialog hook has filled in what is missing, and a selection field has no default to fill it
+  with (the app refuses one on a pick field), so a call that leaves the selection out was
+  refused ("Woodwork: is required", with no field named: an upstream defect; the entries
+  without a hook say `missing required argument \`selection\``). A selection is not in
+  `required` now, in any entry but Apply settings': the tool works without it. The entry then
+  takes the design's selection, as a script's does: with nothing picked, it says what is missing
+  ("select a part of a cabinet first", "pick a board of each cabinet to bolt together"); with a
+  board picked in the app, that board is the one it works on. Apply settings' selection is the
+  exception in both: it is in `required`, so the app refuses a call without it (the tool, and a
+  script's call, the entry having a hook), and the plugin refuses it too, with a message that
+  says what to do ("Pick a part of each cabinet to apply the settings to, or send [] for every
+  cabinet").
 - **Preview (0.44).** While the dialog is open the app runs an edit entry as a dry run on a
   copy of the design each time a field changes, and draws the result. So plugin code runs
   before OK, without folder grants; nothing a run does may depend on being the only run.
@@ -149,6 +181,21 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
+- CI runs `solidcraft-cli plugin test dist/woodwork --require-cases` on the built package:
+  SolidCraft's own test of the plugin, which installs it with the app's installer and runs the
+  cases in the package's `tests` folder through `plugin.run`, with the app's limits. The cases
+  are in `tests/cases/` (one or more per entry of the manifest) and the designs they run on in
+  `tests/fixtures/`; `build.py` copies both into the package, and the zip leaves them out.
+  `--require-cases` fails an entry no case covers, so every entry of the manifest needs one:
+  an entry that works on an existing design (Material, Panel, Base, Bolts, Worktop, Cut list,
+  Drawing, Apply settings) names a design in its case's `design` field, and one that does not
+  (Cabinet, the settings) runs on its schema's defaults. A case's `params` are the entry's
+  required fields with their schema defaults, and a pick is `{"type": "body", "name": ...}`.
+  An expectation is **partial**: an object matches what it lists and ignores the rest, so
+  `{"settings": {}}` says a settings object comes back, not that it is empty — a setting the
+  entry reports as changed would still pass the settings cases. The host has no exact-match
+  option (measured on 0.51.2), so a case that must fail on an extra key cannot be written; the
+  design and the entries themselves are what the cases cover.
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
   `tangency-labs/solidcraft`. A `ui` capability is planned there.
 The pattern: a module is plain Rust that turns input into `Vec<(command, json args)>`, so
@@ -156,7 +203,10 @@ The pattern: a module is plain Rust that turns input into `Vec<(command, json ar
 from the app first (selection, measurements, the active component) is fetched in `lib.rs` and
 passed in.
 
-Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit.
+Entries today: `cabinet`, `drawers`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit.
 A selection field (an array) has no `default`: the app's dialog refuses one with any keyword but
 type, title, description, `maxItems` and the conditions, and the menu then says "This entry needs to
-be run from the agent or CLI" (0.49.0, `selection_field`). `test_manifest` checks it.
+be run from the agent or CLI" (0.49.0, `selection_field`). `test_manifest` checks it. A selection
+field a call may leave out is therefore not in `required`: every entry's but Apply settings',
+whose empty selection means every cabinet (a design-wide write), so a forgotten field is
+refused there, by the app and by the plugin.

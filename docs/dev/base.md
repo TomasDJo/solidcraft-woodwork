@@ -40,7 +40,14 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   (`along_line` puts it in `_line`), so the cabinet follows the line and not the run. A
   cabinet of a run (Match selected) keeps following the
   run: its height is the run's shared parameter less the lift (`Run_A_height - 208 mm`), not a
-  number, so it grows with the run (#332). The lift is in each member's expression, not in the
+  number, so it grows with the run (#332). A height with an expression of the user's own keeps
+  it too (#346): the expression less the lift (`Tall - 100 mm - 170 mm`), not a number, so the
+  cabinet follows what it followed. When the expression the design has no longer shows the
+  plugin's own term (the terms folded into one, `Tall - 100 mm - 170 mm` as `Tall - 270 mm`),
+  the expression is derived from the height the cabinet was made with (`kit::derived`): its
+  last term is changed, or the lift is added as a term of its own when that term is not a
+  length the plugin can read (`Tall + Offset`), so the cabinet is the height the base asks for.
+  The lift is in each member's expression, not in the
   group's parameter: `Run_A_height` keeps the height from before the base took its part off,
   and the run's owner, whose height the line gives, leaves the run and follows the line, so the
   group's parameter drives the matched members only. A cabinet matched after the base joins
@@ -55,6 +62,11 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   for the metadata of a component that is gone: it keeps the first failed command of a run and
   fails the whole run at the end. The worktops over the cabinets are made again at the end,
   kept height or not (`execute("worktop")` with their remembered values, nothing picked).
+- The cabinets a base rebuilds are checked with the same `lost` as Edit before the base rebuilds
+  any of them (#297): the run stops and names the ones that would lose something, unless
+  Rebuild anyway is ticked (Apply settings' tick, passed on in the base's parameters). The
+  base's turn is at the end of the run, so a refusal there leaves the cabinets the run picked
+  already built; the base's own cabinets are not touched.
 - The worktops over a base's cabinets are made again with `_remake` (#320): the worktop takes
   no selection then, so a board of the base picked in the Base dialog (Preview keeps the
   selection through `select.clear`) is not refused as "not part of a cabinet or a worktop".

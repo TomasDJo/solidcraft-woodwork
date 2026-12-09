@@ -9,6 +9,13 @@ DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLe
          "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
+# The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
+# call the tool without it. Every other entry's selection may be left out too, except Apply
+# settings': an empty one there means every cabinet. Every other field is required, as the
+# dialog's order needs.
+MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
+                ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
+                ("drawing", "selection"), ("drawers", "selection")}
 
 
 def conditions(condition):
@@ -42,10 +49,12 @@ def test_choices_have_titles(approval):
         # The dialog shows the fields in the order `required` names them, and the rest by name:
         # so every field is listed, in the order it is written here. A required field cannot be
         # left empty, so a field that may be empty (it has no default, or an empty one) is not.
-        # The selection field is listed: with nothing in it, it sends an empty list.
+        # A selection a call may leave out is not listed: the Cabinet's and six other entries'
+        # (#335). The other selections are listed: with nothing in them, they send an empty list.
         schema = entry["input_schema"]
         filled = [name for name, field in schema["properties"].items()
-                  if field.get("default", "") != "" or field["type"] == "array"]
+                  if (field.get("default", "") != "" or field["type"] == "array")
+                  and (entry["name"], name) not in MAY_BE_EMPTY]
         assert schema.get("required", []) == filled, entry["name"]
         for name, field in schema["properties"].items():
             at = (entry["name"], name)
@@ -80,7 +89,7 @@ def test_choices_have_titles(approval):
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape", "under") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("units", "shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
@@ -106,22 +115,24 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 79, choices
-    # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
+    assert choices == 83, choices
+    # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
     about = general["input_schema"]["properties"]["about"]
     assert about["x-solidcraft-help"] == "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+    # A nightly build's version has a suffix (WOODWORK_VERSION_SUFFIX in build.py).
+    manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
-    assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
+    assert json.loads(packed) == manifest and len(packed) < 128 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
     # listing exactly the settings' section entries, each with a menu slot of its own.
     sections = [e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
     assert manifest["runtime"]["ribbon_groups"] == [
         {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
-    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list and worktop", "Display"]
+    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
     # Settings only store values, so their dialogs have no Preview box: a job has none. Display
@@ -136,6 +147,42 @@ def test_choices_have_titles(approval):
     # The plugin still gets the value, not the title.
     results = cli([plugin(approval, "corner", {"shape": "diagonal", "doors": "hinged right"}), MEASURE])
     assert "Cabinet Door" in boxes(results[1]), boxes(results[1])
+
+
+def test_the_cabinet_needs_no_selection(approval):
+    """#335: an AI tool may call the Cabinet entry without a selection: a new cabinet needs
+    none. The app checks the fields after the dialog hook has filled in what is missing, and a
+    selection field has no default to fill it with (the app refuses one on a pick field), so the
+    Cabinet's selection is not required. The dialog then draws the fields in the order they are
+    declared, so the pick control stays where it is."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    schema = next(e["input_schema"] for e in manifest["runtime"]["entries"] if e["name"] == "cabinet")
+    assert "selection" not in schema["required"], schema["required"]
+    assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
+    # the pick control stays between Material and Place, as the dialog draws it
+    fields = list(schema["properties"])
+    assert fields.index("selection") == fields.index("material") + 1, fields
+    assert fields.index("place") == fields.index("selection") + 1, fields
+    # only Apply settings' selection is still required: an empty one there means every cabinet
+    for entry in manifest["runtime"]["entries"]:
+        if "selection" in entry["input_schema"]["properties"]:
+            required = entry["input_schema"].get("required", [])
+            assert ("selection" in required) == (entry["name"] == "rebuild"), entry["name"]
+
+
+def test_the_other_entries_need_no_selection(approval):
+    """#335: an AI tool may call the other entries without a selection too: each says what is
+    missing instead of the host refusing the call with "Woodwork: is required" (a message with
+    no field name, as the app writes it). Their selection is the first field they declare, so
+    their schemas ask for the order the fields are declared in: the pick control stays first in
+    the dialog."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
+    for name in ("material", "panel", "base", "bolts", "worktop", "drawing", "drawers"):
+        schema = entries[name]
+        assert "selection" not in schema.get("required", []), name
+        assert list(schema["properties"])[0] == "selection", name
+        assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
 
 
 def anchors(markdown):
@@ -189,6 +236,8 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
+    # SolidCraft offers the next release on the plugin's card, however it was installed
+    assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
 
 
 def test_fuel_covers_apply_settings_on_a_bench(approval):
@@ -198,3 +247,25 @@ def test_fuel_covers_apply_settings_on_a_bench(approval):
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     fuel = manifest["runtime"]["limits"]["fuel"]
     assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel
+
+
+def test_a_torsion_box_shows_nothing_it_refuses(approval):
+    """With Construction Torsion box the Worktop dialog hides what a torsion box refuses or
+    ignores (a side wing, the corner joint's mitre, a solid top's thickness, worktop stock), the
+    torsion box's fields hide for Solid, and Material starts at Birch plywood (#380)."""
+    from build import holds
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    fields = next(e for e in manifest["runtime"]["entries"] if e["name"] == "worktop")["input_schema"]["properties"]
+    shown = lambda key, values: holds(fields[key].get(WHEN, {"all": []}), values)
+    torsion = {"construction": "torsion", "layout": "runs", "material": "Oak", "wing": "none"}
+    for key in ("joint", "thickness", "stock_depth", "stock_length", "wing"):
+        assert not shown(key, torsion), key
+    # Side wing hidden matches nothing: its length and support hide with it
+    for key in ("wing_length", "wing_support"):
+        assert not shown(key, {**torsion, "wing": None}), key
+    solid = {**torsion, "construction": "solid"}
+    for key in ("box_height", "compartments", "compartments_y", "openings", "opening_margin"):
+        assert shown(key, torsion) and not shown(key, solid), key
+    rule = fields["material"]["x-solidcraft-defaults"][0]
+    assert holds(rule["when"], torsion) and rule["value"] == "Birch plywood"
+    assert not holds(rule["when"], solid) and fields["material"]["default"] == "Oak"

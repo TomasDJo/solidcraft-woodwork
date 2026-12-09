@@ -33,6 +33,136 @@ fn groups_equal_boards() {
     );
 }
 
+/// The names of the bodies, in the order they are given.
+fn names_of<'a>(bodies: &'a [&'a Value]) -> Vec<&'a str> {
+    bodies.iter().filter_map(|b| b["name"].as_str()).collect()
+}
+
+#[test]
+fn only_our_own_parts_are_boards() {
+    // #334: a plain box body, not made by Woodwork (a stand-in for a table saw), is not a
+    // board. A cabinet's part is, and so are a worktop's pieces and a base's boards.
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Default", "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("A Side L", [18.0, 560.0, 400.0]),
+        body("Table saw", [300.0, 200.0, 18.0]),
+    ]});
+    assert_eq!(names_of(&our_bodies(&design, &[])), ["A Side L"]);
+    // a worktop's pieces and a base's boards are ours too, by the files the plugin wrote for them
+    let design = json!({"bodies": [
+        body("Worktop 1", [1000.0, 600.0, 38.0]),
+        body("Bench Frame front", [1200.0, 45.0, 70.0]),
+        body("Table saw", [300.0, 200.0, 18.0]),
+    ]});
+    let ours = our_bodies(&design, &["worktop/Worktop.json", "base/Bench.json"]);
+    assert_eq!(names_of(&ours), ["Worktop 1", "Bench Frame front"]);
+    // without the files, the worktop is ours by its name (#340) and the base's board is not
+    assert_eq!(names_of(&our_bodies(&design, &[])), ["Worktop 1"]);
+    // a worktop named otherwise is ours only by its file: with it in, without it out
+    let design = json!({"bodies": [
+        body("Bench top", [1000.0, 600.0, 38.0]),
+        body("Bench top Wing", [400.0, 600.0, 38.0]),
+    ]});
+    let files = ["worktop/Bench_top.json"];
+    assert_eq!(
+        names_of(&our_bodies(&design, &files)),
+        ["Bench top", "Bench top Wing"]
+    );
+    assert!(names_of(&our_bodies(&design, &[])).is_empty());
+}
+
+#[test]
+fn a_worktop_without_a_file_is_a_board() {
+    // #340: a worktop counts as Woodwork's when the plugin wrote a file for it, and it does
+    // that now: every worktop made under v0.6.0 or earlier drops out of the cut list, of the
+    // bought-to-length list and of the cost. A body whose name starts with `Worktop` is one
+    // anyway, so the old ones under the default name come back and a worktop the user drew is
+    // in the list too.
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Default", "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Worktop 1", [1000.0, 600.0, 38.0]),
+        body("Worktop Wing", [400.0, 600.0, 38.0]),
+        body("Worktop Tool shelf", [600.0, 400.0, 18.0]),
+        body("Table saw", [300.0, 200.0, 18.0]),
+    ]});
+    // no file for the worktop: it is ours by its name
+    assert_eq!(
+        names_of(&our_bodies(&design, &[])),
+        ["Worktop 1", "Worktop Wing", "Worktop Tool shelf"]
+    );
+}
+
+#[test]
+fn the_bodies_left_out_are_named() {
+    // #340: the cut list's reply names the bodies it left out, so that nothing disappears
+    // without notice: a body the user added is not one of ours.
+    let body = |name: &str| json!({"name": name, "bbox": {"min": [0, 0, 0], "max": [10, 10, 10]}});
+    let design = json!({"bodies": [
+        body("A Side L"),
+        body("Table saw"),
+        body("Fridge Front"),
+    ]});
+    assert_eq!(left_out(&design, &[]), ["Table saw", "Fridge Front"]);
+    // a cabinet's part is ours, and so is a worktop by its name
+    let design = json!({"bodies": [
+        body("A Side L"),
+        body("Worktop 1"),
+        body("Table saw"),
+    ]});
+    assert_eq!(left_out(&design, &[]), ["Table saw"]);
+}
+
+#[test]
+fn a_design_with_only_the_users_own_bodies_is_listed_and_names_them() {
+    // #340: a design whose bodies are none of Woodwork's own has no boards to list, but the
+    // bodies it left out are named, so that nothing disappears without notice. A design with
+    // no bodies at all is still refused.
+    let body = |name: &str| json!({"name": name, "bbox": {"min": [0, 0, 0], "max": [10, 10, 10]}});
+    let design = json!({"bodies": [body("Table saw"), body("Fridge Front")]});
+    let ours = json!({"bodies": our_bodies(&design, &[])});
+    assert!(ours["bodies"].as_array().unwrap().is_empty());
+    let params = json!({"_left_out": left_out(&design, &[])});
+    let list = cutlist(&ours, &BTreeMap::new(), false, &params).unwrap();
+    // no boards, and the bodies left out are named
+    assert_eq!(list["boards"], 0);
+    assert_eq!(list["parts"], json!([]));
+    assert_eq!(list["sheets"], json!([]));
+    assert_eq!(list["left_out"], json!(["Table saw", "Fridge Front"]));
+    assert_eq!(
+        list["message"],
+        "2 bodies left out of the cut list: Table saw, Fridge Front"
+    );
+    // a design with no bodies at all is refused, as before
+    let empty = json!({"bodies": []});
+    let refused = cutlist(&empty, &BTreeMap::new(), false, &json!({}));
+    assert_eq!(refused, Err("the design has no boards to list".into()));
+}
+
+#[test]
+fn the_board_filter_does_not_silence_the_clash_check() {
+    // #334: the cut list lists Woodwork's own boards, but the clash check sees every body: the
+    // front beside a cabinet is often a panel of the user's own, and that is what the door
+    // swings into. The end-to-end case (tests/test_cutlist.py) pins the wiring.
+    let body = |name: &str, min: [f64; 3], max: [f64; 3]| json!({"name": name, "bbox": {"min": min, "max": max}});
+    let measure = json!({"bodies": [
+        body("A Side L", [-300.0, -280.0, 0.0], [-282.0, 280.0, 720.0]),
+        body("A Side R", [282.0, -280.0, 0.0], [300.0, 280.0, 720.0]),
+        body("A Door", [-298.0, -300.0, 2.0], [298.0, -282.0, 718.0]),
+        body("Fridge Front", [302.0, -300.0, 400.0], [898.0, -282.0, 718.0]),
+    ]});
+    // the panel is not one of ours: it is no board
+    assert_eq!(
+        names_of(&our_bodies(&measure, &[])),
+        ["A Side L", "A Side R", "A Door"]
+    );
+    // but the door still meets it
+    let design = json!({"timeline": [{"name": "A Side R hinge plate 1.1"}]});
+    assert_eq!(
+        clashes(&measure, &design),
+        ["A Door (open) meets Fridge Front (open)"]
+    );
+}
+
 #[test]
 fn an_open_door_is_measured_in_its_own_component() {
     let body = |name: &str, max: [f64; 3], volume: f64| json!({"name": name, "volume_mm3": volume, "bbox": {"min": [0, 0, 0], "max": max}});
@@ -173,6 +303,13 @@ fn hardware_is_counted_from_names() {
         "Table Leg rail", // not a leg: no number
         "A 3 Caster 1",
         "A 3 Caster 2",
+        // the cabinet bodies the ownership of a feature or a board is read from
+        "A Side L",
+        "A 2 Side L",
+        "A 3 Side L",
+        "B Side L",
+        "C Side L",
+        "D Side L",
     ]);
     bodies.push(json!({"name": "A Bottom", "face_types": {"cylinder": 6}}));
     bodies.push(json!({"name": "A Top", "face_types": {"cylinder": 6}}));
@@ -187,6 +324,72 @@ fn hardware_is_counted_from_names() {
         {"item": "Knob", "qty": 1}, {"item": "Pull, 128 mm", "qty": 1},
     ]);
     assert_eq!(list, expected);
+}
+
+#[test]
+fn a_handle_of_the_users_own_body_is_not_hardware() {
+    // #334: the hardware is Woodwork's, so a body the user made is not counted. The ownership of a
+    // feature is read from the cabinets the plugin named (`<Cabinet> Side L`), the same rule the
+    // cut list uses for a board.
+    let named =
+        |names: &[&str]| -> Vec<Value> { names.iter().map(|n| json!({"name": n})).collect() };
+    let design = json!({"timeline": named(&[
+        "A Door handle 1", "A Door handle 2",
+        "Fridge Front handle 1", "Fridge Front handle 2",
+    ])});
+    let bodies = named(&["A Side L"]); // `measure` carries Woodwork's bodies only
+    let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
+    let expected = json!([{"item": "Pull, 128 mm", "qty": 1}]);
+    assert_eq!(list, expected);
+}
+
+#[test]
+fn a_handle_of_a_body_named_like_a_cabinets_part_is_hardware() {
+    // #334: a body the user made that is named like a cabinet's part (`A Fridge` beside cabinet
+    // A) still counts as ours, until the app gives bodies an owner (#301): its handle is under
+    // the cabinet's name, so it is counted. A guard, not a fix: a later change to
+    // `select::owner_of` must not move it silently.
+    let named =
+        |names: &[&str]| -> Vec<Value> { names.iter().map(|n| json!({"name": n})).collect() };
+    // a pull is two holes: `handle 1` and `handle 2`
+    let design = json!({"timeline": named(&["A Fridge handle 1", "A Fridge handle 2"])});
+    let bodies = named(&["A Side L"]); // `measure` carries Woodwork's bodies only
+    let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
+    let expected = json!([{"item": "Pull, 128 mm", "qty": 1}]);
+    assert_eq!(list, expected);
+}
+
+#[test]
+fn a_feature_named_after_one_of_ours_is_hardware() {
+    // #334: the ownership rule has two halves: a name under one of ours is ours, and a name
+    // that is one of ours is ours too. This is the second half, the one the cabinet's own name
+    // and the bodies' names answer. The cabinet is named `Kitchen handle 1` so that the feature
+    // named exactly after it is also a name the list counts (a knob's hole is `... handle 1`):
+    // only the exact-match half can own that feature. A guard, not a fix: a later change to the
+    // rule must not move it silently.
+    let named =
+        |names: &[&str]| -> Vec<Value> { names.iter().map(|n| json!({"name": n})).collect() };
+    let design = json!({"timeline": named(&["Kitchen handle 1"])});
+    let bodies = named(&["Kitchen handle 1 Side L"]); // `measure` carries Woodwork's bodies only
+    let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
+    let expected = json!([{"item": "Knob", "qty": 1}]);
+    assert_eq!(list, expected);
+}
+
+#[test]
+fn a_handle_of_the_users_own_body_is_not_hardware_without_a_cabinet() {
+    // #334: with no cabinet named, the old fallback kept every feature, so a design of a worktop
+    // alone counted a handle of the user's own body. The ownership is by name with or without a
+    // cabinet: a feature under none of Woodwork's own bodies is dropped.
+    let named =
+        |names: &[&str]| -> Vec<Value> { names.iter().map(|n| json!({"name": n})).collect() };
+    let design = json!({"timeline": named(&[
+        "Fridge Front handle 1", "Fridge Front handle 2", "Worktop cut-out",
+    ])});
+    // the worktop is Woodwork's (its name starts with `Worktop`); the fridge front is not
+    let bodies = named(&["Worktop"]); // `measure` carries Woodwork's bodies only
+    let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
+    assert_eq!(list, json!([]));
 }
 
 #[test]
@@ -423,6 +626,43 @@ fn an_integrated_drawer_front_is_banded_as_a_front() {
     let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
     let banded = &row(&list, "A Box front Drawer 1 Box front")["banding"];
     assert_eq!(banded, &band(2, 2));
+}
+
+#[test]
+fn the_bottom_rails_are_banded_by_where_they_are() {
+    // #304: the bottom rail at the front is banded on its front edge, as the top rail is; the
+    // one at the back is hidden behind the drawers, and the upright back rails (#306) are banded
+    // nowhere.
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Oak", "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("A Side L", [18.0, 560.0, 400.0]),
+        body("A Side R", [18.0, 560.0, 400.0]),
+        body("A Rail bottom front", [564.0, 100.0, 18.0]),
+        body("A Rail bottom back", [564.0, 100.0, 18.0]),
+        body("A Rail back top", [564.0, 18.0, 100.0]),
+        body("A Rail back bottom", [564.0, 18.0, 100.0]),
+    ]});
+    let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    // the row a part is in: equal boards are listed together, so it may hold others too
+    let row_of = |part: &str| {
+        list["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["parts"].as_array().unwrap().contains(&json!(part)))
+            .unwrap()
+    };
+    let band = |l: u64, w: u64| json!({"length": l, "width": w});
+    // the front rail: its front edge, which runs along its length (the cabinet's width)
+    assert_eq!(row_of("A Rail bottom front")["banding"], band(1, 0));
+    // the back rails: no band. The rule is what to assert: the fallback for a part we do not
+    // know bands nothing either, so the banding alone would pass with or without the rule.
+    // The rule keeps their grain along the cabinet's width; the fallback does not.
+    for part in ["Rail bottom back", "Rail back top", "Rail back bottom"] {
+        let (edges, grain) = role(part, 0);
+        assert!(matches!(edges, Edges::None), "{part}");
+        assert_eq!(grain, Some(0), "{part}");
+    }
 }
 
 #[test]
@@ -669,9 +909,11 @@ fn the_rails_of_a_top_and_a_rail_under_drawers() {
         {"name": "S joint Side L Bottom pilot"}, {"name": "O joint Side L Bottom dowel end"},
     ]});
     let drilled = |name: &str, holes: u64| json!({"name": name, "face_types": {"cylinder": holes}});
+    // the cabinets are named by their `Side L` bodies, as in every real design
     let bodies = json!({"bodies": [
-        drilled("S Bottom", 6), drilled("S Rail front", 2), drilled("S Rail back", 2),
-        drilled("O Bottom", 6), drilled("O Top", 6),
+        drilled("S Side L", 0), drilled("S Bottom", 6), drilled("S Rail front", 2),
+        drilled("S Rail back", 2), drilled("O Side L", 0), drilled("O Bottom", 6),
+        drilled("O Top", 6),
     ]});
     let expected = json!([
         {"item": "Confirmat screw, 7 x 50 mm", "qty": 10}, {"item": "Dowel, 8 x 35 mm", "qty": 12},
@@ -760,8 +1002,10 @@ fn panels_beside_a_cabinet() {
 #[test]
 fn a_split_corner_shelfs_dowels_are_their_own_line() {
     let design = json!({"timeline": [{"name": "C Shelf 1 return dowel 1"}]});
+    // the corner cabinet `C` is named by its `Side L` body, as in every real design
+    let bodies = json!({"bodies": [{"name": "C Side L"}, {"name": "C Shelf 1 return"}]});
     assert_eq!(
-        hardware(&json!({"bodies": []}), &BTreeMap::new(), &design),
+        hardware(&bodies, &BTreeMap::new(), &design),
         json!([{"item": "Dowel, 8 x 60 mm", "qty": 1}])
     );
 }
@@ -895,7 +1139,20 @@ fn drawers_on_strips_or_runners_count_no_slides() {
     );
     // a groove (dado runners) is a feature, also under such a name
     let design = json!({"timeline": named(&["B Drawer C Side L runner 1"])});
-    let bodies = named(&["B Drawer C Drawer 1 Front"]);
+    let bodies = named(&["B Drawer C Side L", "B Drawer C Drawer 1 Front"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &design
+        )),
+        0
+    );
+    // on the runners' grid (#259) one pattern up each side cuts every groove, and the drawer
+    // has none of its own: the pattern's name counts for all of them
+    let design = json!({"timeline": named(&["B Side L runner 1", "B Side L runners"])});
+    // (its `Side L` names cabinet B: a feature under no cabinet of ours is not counted, #334)
+    let bodies = named(&["B Side L", "B Drawer 1 Front", "B Drawer 2 Front"]);
     assert_eq!(
         pairs(&hardware(
             &json!({"bodies": bodies}),
@@ -1020,7 +1277,8 @@ fn pilaster_strips_and_clips_are_counted() {
         "A Side L pilaster dado front", "A Side L pilaster front (652 mm)", "A Side L pilaster back (652 mm)",
         "A Side R pilaster front (652 mm)", "A Side R pilaster back (652 mm)", "Oak dado cabinet Side L pilaster front (400 mm)",
     ])}); // a cabinet name with ` dado ` in it still counts its strips
-    let measure = json!({"bodies": named(&["A Side L", "A Shelf 1", "A Shelf 2"])});
+    let measure = json!({"bodies": named(&["A Side L", "A Shelf 1", "A Shelf 2",
+                                              "Oak dado cabinet Side L"])});
     let list = hardware(&measure, &BTreeMap::new(), &design);
     let qty = |item: &str| {
         list.as_array()

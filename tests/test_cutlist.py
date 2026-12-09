@@ -1,16 +1,112 @@
 """Saving the cut list as a file, in a folder approved at install."""
+import zipfile
+
 from helpers import *
 
 
 def test_a_board_turned_in_its_sketch(approval):
-    # issue 39: a 150 x 800 rectangle drawn at 15 degrees and extruded 18 mm, listed as its bounding box
+    # issue 39: a 150 x 800 rectangle drawn at 15 degrees and extruded 18 mm, listed as its
+    # bounding box. The board is named as a cabinet's shelf, so it is one of ours (#334).
     board = [{"command": "sketch.create", "params": {"plane": "XY"}},
              {"command": "sketch.rectangle.three_point",
               "params": {"p0": [0, 0], "p1": [772.741, 207.055], "p2": [733.918, 351.944]}},
              {"command": "sketch.finish", "params": {}},
-             {"command": "solid.extrude", "params": {"distance": "18 mm"}}]
-    parts = cli(board + [plugin(approval, "cutlist")])[-1]["result"]["parts"]
-    assert [(p["length"], p["width"], p["thickness"]) for p in parts] == [(800.0, 150.0, 18.0)], parts
+             {"command": "solid.extrude", "params": {"distance": "18 mm", "name": "Cabinet Shelf 1",
+                                                    "body_name": "Cabinet Shelf 1"}}]
+    parts = cli([plugin(approval, "cabinet", {"shelves": 0})] + board + [plugin(approval, "cutlist")])[-1]["result"]["parts"]
+    # the cabinet's boards and the turned one, and nothing else
+    assert sorted(n for p in parts for n in p["parts"]) == ["Cabinet Back", "Cabinet Bottom",
+                                                             "Cabinet Shelf 1", "Cabinet Side L",
+                                                             "Cabinet Side R", "Cabinet Top"], parts
+    shelf = next(p for p in parts if "Cabinet Shelf 1" in p["parts"])
+    assert (shelf["length"], shelf["width"], shelf["thickness"]) == (800.0, 150.0, 18.0), shelf
+
+
+def test_only_our_own_parts_are_boards(approval):
+    # #334: a plain box body, not made by Woodwork (a stand-in for a table saw), is not listed.
+    # A cabinet's parts and a base's boards are.
+    saw = {"command": "solid.box", "params": {"length": "300 mm", "width": "200 mm", "height": "18 mm",
+           "corner": [1000, 0, 0], "name": "Table saw", "body_name": "Table saw"}}
+    # a worktop you drew yourself is in the list when its name starts with `Worktop` (#340):
+    # the same rule brings back the worktops made under v0.6.0 or earlier, which the plugin
+    # wrote no file for.
+    top = {"command": "solid.box", "params": {"length": "1000 mm", "width": "600 mm", "height": "38 mm",
+           "corner": [2000, 0, 0], "name": "Worktop", "body_name": "Worktop"}}
+    results = cli([plugin(approval, "cabinet", {"name": "A"}),
+                   pick("A Side L"), plugin(approval, "base", {"name": "Bench"}),
+                   saw, top,
+                   plugin(approval, "cutlist")])
+    listed = results[-1]["result"]
+    parts = [n for p in listed["parts"] for n in p["parts"]]
+    assert "Table saw" not in parts, parts
+    assert "A Side L" in parts and "Bench Frame front" in parts, parts
+    assert "Table saw" not in listed["csv"], listed["csv"]
+    assert listed["boards"] == len(parts), listed["boards"]
+    # the worktop you drew is a board, and bought to length
+    assert "Worktop" in parts, parts
+    assert [w["part"] for w in listed["worktops"]] == ["Worktop"], listed["worktops"]
+    # and the body left out is named, so nothing disappears without notice (#340)
+    assert listed["left_out"] == ["Table saw"], listed["left_out"]
+    assert "Table saw" in listed["message"], listed["message"]
+
+
+def test_a_handle_of_your_own_is_not_hardware(approval):
+    # #334: the hardware list is Woodwork's own. With no cabinet named, the old fallback kept
+    # every feature, so a body you drew beside a worktop alone still bought a pull.
+    front = [{"command": "solid.box", "params": {"length": "596 mm", "width": "18 mm", "height": "318 mm",
+              "corner": [1000, 0, 0], "name": "Fridge Front handle 1", "body_name": "Fridge Front"}},
+             {"command": "solid.box", "params": {"length": "596 mm", "width": "18 mm", "height": "318 mm",
+              "corner": [1000, 400, 0], "name": "Fridge Front handle 2", "body_name": "Fridge Front 2"}}]
+    top = {"command": "solid.box", "params": {"length": "1000 mm", "width": "600 mm", "height": "38 mm",
+           "corner": [2000, 0, 0], "name": "Worktop", "body_name": "Worktop"}}
+    pulls = lambda listed: next((h for h in listed["hardware"] if h["item"] == "Pull, 128 mm"), None)
+    # a worktop alone: the body you drew is not one of ours, so its two handles buy nothing
+    listed = cli([top, *front, plugin(approval, "cutlist")])[-1]["result"]
+    assert listed["left_out"] == ["Fridge Front", "Fridge Front 2"], listed["left_out"]
+    assert pulls(listed) is None, listed["hardware"]
+    # beside a cabinet, whose own pull is counted, the body you drew adds none
+    listed = cli([plugin(approval, "cabinet", {"name": "A", "doors": 1, "door_handles": "pull"}),
+                  *front, plugin(approval, "cutlist")])[-1]["result"]
+    assert pulls(listed)["qty"] == 1, listed["hardware"]
+
+
+def test_a_design_with_only_the_users_own_bodies_names_them(approval):
+    # #340: a design with none of Woodwork's own boards has no boards to list, but the reply
+    # names the bodies it left out, so that nothing disappears without notice.
+    saw = {"command": "solid.box", "params": {"length": "300 mm", "width": "200 mm", "height": "18 mm",
+           "corner": [1000, 0, 0], "name": "Table saw", "body_name": "Table saw"}}
+    listed = cli([saw, plugin(approval, "cutlist")])[-1]["result"]
+    assert listed["boards"] == 0, listed
+    assert listed["parts"] == [], listed["parts"]
+    assert listed["left_out"] == ["Table saw"], listed["left_out"]
+    assert "Table saw" in listed["message"], listed["message"]
+
+
+def test_an_old_worktop_without_its_file_is_still_a_board(approval):
+    # #340: the plugin writes a file for a worktop, so a worktop made under v0.6.0 or earlier
+    # has none, and it dropped out of the cut list, of the bought-to-length list and of the
+    # cost. A body whose name starts with `Worktop` is a worktop board all the same.
+    saved = ROOT / "dist" / "old-worktop.sc"
+    cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop", {})],
+        "--save", str(saved))
+    # the same design without the file the plugin wrote for the worktop: a worktop of v0.6.0
+    # or before
+    old = ROOT / "dist" / "old-worktop-no-file.sc"
+    with zipfile.ZipFile(saved) as src, zipfile.ZipFile(old, "w") as dst:
+        for item in src.infolist():
+            if "blobs/worktop/" not in item.filename:
+                dst.writestr(item, src.read(item.filename))
+    with zipfile.ZipFile(old) as z:
+        assert not [n for n in z.namelist() if "blobs/worktop/" in n], z.namelist()
+    # the worktop is in the list with the file the plugin wrote for it and without it (#340):
+    # the one without it first, as that is the case the fix is about
+    for design in (old, saved):
+        listed = cli([plugin(approval, "cutlist")], "--in", str(design))[-1]["result"]
+        parts = [n for p in listed["parts"] for n in p["parts"]]
+        assert "Worktop" in parts, parts
+        assert [w["part"] for w in listed["worktops"]] == ["Worktop"], listed["worktops"]
+        assert listed["worktop_stock"], listed["worktop_stock"]
+        assert listed["left_out"] == [], listed["left_out"]
 
 
 def test_saved_as_a_file(approval):
@@ -20,15 +116,14 @@ def test_saved_as_a_file(approval):
         grant = {"name": "cutlists", "path": str(folder), "read": False, "write": True}
         install["params"]["approve"]["folders"].append(grant)
         cabinet = plugin(approval, "cabinet", {})
-        # a worktop, bought to length: not laid out on sheets
-        worktop = {"command": "solid.box", "params": {"length": "2000 mm", "width": "600 mm", "height": "38 mm",
-                   "corner": [1000, 0, 0], "name": "Worktop", "body_name": "Worktop"}}
-        results = cli([install, cabinet, worktop, plugin(approval, "cutlist", {"file": "My kitchen", "format": "csv"}), plugin(approval, "cutlist"),
+        # a worktop over it, bought to length: not laid out on sheets
+        worktop = [pick("Cabinet Top"), plugin(approval, "worktop", {})]
+        results = cli([install, cabinet, *worktop, plugin(approval, "cutlist", {"file": "My kitchen", "format": "csv"}), plugin(approval, "cutlist"),
                        plugin(approval, "cutlist", {"file": "My kitchen"}), plugin(approval, "cutlist", {"file": "Plain", "diagrams": "no"}),
                        plugin(approval, "cutlist", {"file": "Stickers", "format": "labels"})])
-        saved, shown = results[3]["result"], results[4]["result"]
+        saved, shown = results[4]["result"], results[5]["result"]
         assert saved["saved"] == "My kitchen.csv" and "saved" not in shown, (saved.get("saved"), shown.get("saved"))
-        assert results[5]["result"]["saved"] == "My kitchen.pdf"
+        assert results[6]["result"]["saved"] == "My kitchen.pdf"
         assert sorted(p.name for p in folder.iterdir()) == ["My kitchen.csv", "My kitchen.pdf", "Plain.pdf", "Stickers.pdf"]
         pdf = (folder / "My kitchen.pdf").read_bytes()
         assert pdf.startswith(b"%PDF-") and pdf.endswith(b"%%EOF\n") and b"Cabinet Side L" in pdf
@@ -36,7 +131,7 @@ def test_saved_as_a_file(approval):
         # The sheets to buy are the cutting layouts', and the PDF draws them on a page of their own.
         assert sum(s["sheets"] for s in shown["sheets"]) == len(shown["layouts"]) >= 2, shown["sheets"]
         assert shown["layout_units"] == "mm" and shown["oversize"] == [] and shown["sheet_mm"] == [2440, 1220]
-        assert [(w["part"], w["length"], w["width"], w["thickness"]) for w in shown["worktops"]] == [("Worktop", 2000, 600, 38)], shown["worktops"]
+        assert [(w["part"], w["length"], w["width"], w["thickness"]) for w in shown["worktops"]] == [("Worktop", 600, 600, 38)], shown["worktops"]
         assert all(p["part"] != "Worktop" for layout in shown["layouts"] for p in layout["parts"])
         assert all(s["thickness"] != 38 for s in shown["sheets"]), shown["sheets"]
         side = next(p for layout in shown["layouts"] for p in layout["parts"] if p["part"] == "Cabinet Side L")
@@ -47,7 +142,7 @@ def test_saved_as_a_file(approval):
         assert pages(pdf) > pages(plain), (pages(pdf), pages(plain))
         # Labels: one per board, in the order of the cutting diagrams, then the worktop on no sheet.
         labels = (folder / "Stickers.pdf").read_bytes()
-        assert results[7]["result"]["saved"] == "Stickers.pdf" and labels.endswith(b"%%EOF\n")
+        assert results[8]["result"]["saved"] == "Stickers.pdf" and labels.endswith(b"%%EOF\n")
         on_sheets = [p["part"] for layout in shown["layouts"] for p in layout["parts"]]
         assert labels.count(b", sheet ") == len(on_sheets) and b"(bought to length)" in labels
         assert labels.count(b"0.6 w ") == shown["boards"] == len(on_sheets) + 1, shown["boards"]
@@ -204,3 +299,44 @@ def test_a_door_beside_a_drawer_clashes(approval):
     # integrated drawer fronts: the box's own front is the front
     integrated = listed("right", {**NONE, "drawer_front": "integrated"})["clashes"]
     assert integrated == ["A Door (open) meets B Drawer 1 Box front (open)", "A Door (open) meets B Drawer 2 Box front (open)"], integrated
+
+
+def test_a_front_of_your_own_beside_a_door_clashes(approval):
+    # #334: the cut list lists Woodwork's own boards, but the clash check sees every body: the
+    # front beside a cabinet is often a panel of your own, and that is what the door swings into.
+    front = {"command": "solid.box", "params": {"length": "596 mm", "width": "18 mm", "height": "318 mm",
+            "corner": [302, -300, 400], "name": "Fridge Front", "body_name": "Fridge Front"}}
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "A", "doors": 1, "door_hinge": "right"}),
+                                        front, plugin(approval, "cutlist")])
+    listed = results[-1]["result"]
+    assert listed["clashes"] == ["A Door (open) meets Fridge Front (open)"], listed["clashes"]
+    assert "Clash,\"A Door (open) meets Fridge Front (open)\"" in listed["csv"], listed["csv"][-300:]
+    # the panel is not a board of ours, so it is in no list
+    assert "Fridge Front" not in [n for p in listed["parts"] for n in p["parts"]], listed["parts"]
+
+
+def test_a_board_with_hundreds_of_holes_is_still_listed(approval):
+    # #392: 500 holes of 20 mm in a 1000 x 1000 x 38 top make a mesh over
+    # SolidCraft's 16384-triangle budget for a plugin at the old tolerance of 1 mm (18242
+    # here). At the cut list's coarser 5 mm it fits (10090), so the board is listed at its
+    # size and the run goes on; a plain cabinet's own rows do not change. The top is named
+    # under the cabinet, so it is one of Woodwork's boards (#334).
+    holes = ["Hole 1"] + [f"Hole 1 ({n})" for n in range(2, 501)]
+    board = [
+        {"command": "solid.box", "params": {"length": "1000 mm", "width": "1000 mm", "height": "38 mm",
+                                            "corner": [2000, 0, 0], "name": "Cabinet Desk Top", "body_name": "Cabinet Desk Top"}},
+        {"command": "solid.cylinder", "params": {"diameter": "20 mm", "height": "38 mm", "base": [2080, 80, 0],
+                  "axis": "Z", "operation": "new", "name": "Hole 1", "body_name": "Hole 1"}},
+        {"command": "solid.pattern.rectangular", "params": {"bodies": ["Hole 1"], "dir1": [1, 0, 0],
+                  "count1": 20, "spacing1": "35 mm", "dir2": [0, 1, 0], "count2": 25, "spacing2": "35 mm"}},
+        {"command": "solid.combine", "params": {"target": "Cabinet Desk Top", "tools": holes, "operation": "cut"}}]
+    results = cli([plugin(approval, "cabinet", {}), plugin(approval, "cutlist"),
+                   *board, plugin(approval, "cutlist")])
+    plain, listed = results[1]["result"], results[-1]["result"]
+    desk = next(p for p in listed["parts"] if "Cabinet Desk Top" in p["parts"])
+    assert (desk["length"], desk["width"], desk["thickness"]) == (1000, 1000, 38), desk
+    assert "Cabinet Desk Top" not in str(plain["parts"]), plain.get("message")
+    for row in plain["parts"]:
+        again = next(p for p in listed["parts"] if row["parts"][0] in p["parts"])
+        assert (again["length"], again["width"], again["thickness"], again["qty"]) == \
+            (row["length"], row["width"], row["thickness"], row["qty"]), (row, again)

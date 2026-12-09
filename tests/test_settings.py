@@ -14,8 +14,9 @@ def without(step, *keys):
 
 
 def test_settings(approval):
+    # (no material: each part's dialog chooses it since #397)
     kept = ("material", "thickness")
-    results = cli([plugin(approval, "settings", {"material": "MDF", "thickness": 25, "plinth": 100,
+    results = cli([plugin(approval, "settings", {"thickness": 25, "plinth": 100,
                                                  "plinth_type": "legs"}),
                    plugin(approval, "settings", {"units": "in", "thickness": 1}),  # only this changes
                    without(plugin(approval, "cabinet", {"name": "A", "plinth": "yes"}), *kept),
@@ -25,11 +26,12 @@ def test_settings(approval):
                    MEASURE])
     stored = results[1].get("result", results[1])["settings"]
     # 100 is the default; Units is kept for the other sections
-    assert stored == {"material": "MDF", "thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
+    assert stored == {"thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
     box = boxes(results[5])
     material = {b["name"]: b["material"] for b in results[5]["bodies"]}
-    # A from the settings: MDF, 25.4 mm sides, on 100 mm legs (Plinth Yes).
-    assert material["A Side L"] == "MDF", material
+    # A from the settings: 25.4 mm sides, on 100 mm legs (Plinth Yes); its material its own
+    # dialog's default.
+    assert material["A Side L"] == "Birch plywood", material
     assert round(box["A Side L"][3] - box["A Side L"][0], 3) == 25.4 and box["A Side L"][2] == 100, box["A Side L"]
     assert "A Leg 1" in box, box
     # B's dialog in inches gets them in inches: the same boards.
@@ -104,11 +106,11 @@ def test_see_through_boards(approval):
 
 
 def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
-    # Settings: a 120 mm plinth on legs, inset fronts, no back, 2800 x 2070 sheets, a 30 mm
-    # worktop. A takes them (Plinth Yes); W, a wall unit, has Plinth No; W gets the settings'
-    # plinth by Edit (Plinth Yes), and A keeps its own when the settings change.
+    # Settings: a 120 mm plinth on legs, inset fronts, no back, 2800 x 2070 sheets. A takes them
+    # (Plinth Yes); W, a wall unit, has Plinth No; W gets the settings' plinth by Edit (Plinth
+    # Yes), and A keeps its own when the settings change. The worktop's 30 mm is its own (#397).
     results = cli([setting(approval, {"plinth": 120, "plinth_type": "legs", "fronts": "inset", "back": "none",
-                                      "sheet": "2800x2070", "worktop_thickness": 30}),
+                                      "sheet": "2800x2070"}),
                    entry_step(approval, "cabinet", {"name": "A", "doors": 1, "plinth": "yes"}),
                    entry_step(approval, "cabinet", {"name": "W", "plinth": "no", "place": "origin"}),
                    MEASURE,
@@ -116,7 +118,7 @@ def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
                    select("W Side L"), plugin(approval, "edit", {"plinth": "yes"}),
                    select("A Side L"), plugin(approval, "edit", {"plinth": "yes", "shelves": 2}),
                    MEASURE, plugin(approval, "cutlist"),
-                   select("A Top"), plugin(approval, "worktop"), MEASURE])
+                   select("A Top"), plugin(approval, "worktop", {"thickness": 30}), MEASURE])
     box = boxes(results[3])
     assert box["A Side L"][2] == 120 and "A Leg 1" in box and "A Back" not in box, box["A Side L"]
     assert box["A Door"][1] == box["A Side L"][1], (box["A Door"], box["A Side L"])  # inset: flush
@@ -132,8 +134,9 @@ def test_plinth_fronts_cut_list_and_worktop_from_the_settings(approval):
 def test_apply_settings_to_picked(approval):
     # A, B and W made with the defaults; Settings with 19 mm boards and biscuits, then Apply
     # settings with A and W picked: they are built again with them, in place, B is not. W, a
-    # wall unit without a plinth, keeps none though the settings have one. Run again: nothing
-    # left to do. Settings alone only stores them.
+    # wall unit without a plinth, keeps none though the settings have one. A's board plinth is
+    # joined by the same biscuits too: one at each end. Run again: nothing left to do. Settings
+    # alone only stores them.
     def pick(*names):
         return [{"type": "body", "name": n} for n in names]
     new = {"thickness": 19, "joints": "biscuit", "plinth": 120}
@@ -154,9 +157,113 @@ def test_apply_settings_to_picked(approval):
     assert after["A Bottom"][2] == 120 and after["W Bottom"][2] == 0, (after["A Bottom"], after["W Bottom"])
     assert after["B Side L"] == before["B Side L"] and after["A Side L"][0] == before["A Side L"][0]
     hardware = {h["item"]: h["qty"] for h in results[8]["result"]["hardware"]}
-    assert hardware["Biscuit, #20"] == 16 and "Dowel, 8 x 35 mm" in hardware, hardware
+    # A's and W's carcasses (16) and the two at A's plinth's ends
+    assert hardware["Biscuit, #20"] == 18 and "Dowel, 8 x 35 mm" in hardware, hardware
     assert results[9]["result"]["applied"] == [], results[9]
     assert "applied" not in results[10]["result"] and boxes(results[11])["B Side L"] == before["B Side L"], results[10]
+
+
+def test_apply_settings_says_what_a_rebuild_would_lose(approval):
+    # #297: every cabinet is checked before any is built. B holds a body the user added, so an
+    # unticked run names it per cabinet and builds nothing; ticked, it builds and says what B
+    # lost.
+    body = {"command": "solid.box", "params": {"name": "Pad", "length": "10 mm", "width": "10 mm",
+                                              "height": "10 mm", "body_name": "Body 7"}}
+    gave = [plugin(approval, "cabinet", {"name": "A", "width": 600}),
+            select("A Side R"),
+            plugin(approval, "cabinet", {"name": "B", "width": 600, "place": "right"}),
+            {"command": "component.activate", "params": {"component": "B"}},
+            body,
+            {"command": "component.activate", "params": {"component": "Untitled"}}]
+    both = ["A Side L", "B Side L"]
+    error = refused([*gave, plugin(approval, "rebuild", {"with": "made", "selection": both})])
+    assert error.removeprefix("Woodwork: ") == (
+        "Apply settings would lose what Woodwork did not make: `B`: features `Pad`; bodies "
+        "`Body 7`. Tick Rebuild anyway to build them again without them, or move them out of "
+        "the cabinets first."), error
+    # that nothing was built before the refusal is asserted where the run can be seen:
+    # src/tests.rs `apply_settings_checks_every_cabinet_before_it_builds_any` records the
+    # commands and finds no `component.delete` (a refused CLI script stops, so this design
+    # cannot be read back)
+    # ticked: both built, and the reply says what B lost
+    results = cli([*gave, plugin(approval, "rebuild", {"with": "made", "rebuild_anyway": True,
+                                                        "selection": both})])
+    reply = results[-1]["result"]
+    assert reply["applied"] == ["A", "B"], reply
+    assert reply["lost"] == {"B": {"features": ["Pad"], "bodies": ["Body 7"]}}, reply
+    assert "lost 1 feature and 1 body you added" in reply["message"], reply
+
+
+def test_apply_settings_checks_the_cabinets_a_base_rebuilds(approval):
+    # #297: a base made again at the end of the run rebuilds the cabinets that stand on it, to
+    # drop a plinth, and those are checked too: B's fillet would be lost, so the run stops and
+    # names it. Ticked, the base rebuilds B and the reply says what that lost.
+    gave = [plugin(approval, "cabinet", {"name": "A", "width": 600, "plinth": "yes"}),
+            select("A Side R"),
+            plugin(approval, "cabinet", {"name": "B", "width": 600, "place": "right", "plinth": "yes"}),
+            pick("A Side L", "B Side L"),
+            plugin(approval, "base", {"name": "Bench"}),
+            # B gets its plinth back, so the base drops it again when it is made again
+            select("B Side L"),
+            plugin(approval, "edit", {"plinth": "yes"}),
+            {"command": "component.activate", "params": {"component": "B"}},
+            {"command": "solid.fillet", "params": {"body": "B Side L", "radius": "5 mm", "name": "Fillet 1",
+                                                   "edges": [{"body": "B Side L", "index": 1}]}},
+            {"command": "component.activate", "params": {"component": "Untitled"}}]
+    error = refused([*gave, select("A Side L"),
+                     plugin(approval, "rebuild", {"with": "made", "selection": ["A Side L"]})])
+    assert error.removeprefix("Woodwork: ") == (
+        "Apply settings would lose what Woodwork did not make: `B`: features `Fillet 1`. Tick "
+        "Rebuild anyway to build them again without them, or move them out of the cabinets "
+        "first."), error
+    # ticked: the base rebuilds B, and the reply says what that lost
+    results = cli([*gave, select("A Side L"),
+                   plugin(approval, "rebuild", {"with": "made", "rebuild_anyway": True,
+                                                "selection": ["A Side L"]})])
+    reply = results[-1]["result"]
+    assert reply["applied"] == ["A"], reply
+    assert reply["lost"] == {"B": {"features": ["Fillet 1"], "bodies": []}}, reply
+    assert "lost 1 feature you added" in reply["message"], reply
+
+
+def test_apply_settings_checks_a_cabinet_against_a_cabinet_it_rebuilds_first(approval):
+    # #297: B's height is read from A's upright edge. A stands on a base that took 170 mm off
+    # it and the base is gone, so A remembers 550 mm of its 720; Apply settings builds A at its
+    # own height first, and six drawers fit B only then. The check must not refuse B against
+    # A's old 550 mm edge.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    sketch = [{"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+              {"command": "sketch.line", "params": {"points": [[0, 500], [1200, 500]]}},
+              {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1200 mm"}},
+              {"command": "sketch.finish", "params": {}}]
+    a = plugin(approval, "cabinet", {"name": "A", "width": 600, "doors": 0, "drawers": 0})
+    edges = cli([a, {"command": "model.edges", "params": {"body": "A Side L"}}])[1]["edges"]
+    edge = next(e for e in edges if e["start"][:2] == e["end"][:2]
+                and abs(e["end"][2] - e["start"][2]) == 720)
+    height = [{"type": "edge", "body": "A Side L", "index": edge["index"], "point": edge["mid"]}]
+    b = plugin(approval, "cabinet", {"name": "B", "place": "line", "line": line,
+                                     "width_from_line": True, "height_line": height,
+                                     "doors": 0, "drawers": 6, "depth": 400})
+    results = cli([*sketch, a, b, select("A Side L"),
+                   plugin(approval, "base", {"name": "Bench", "under": "feet"}),
+                   {"command": "component.delete", "params": {"component": "Bench"}},
+                   plugin(approval, "rebuild", {"with": "made", "selection": ["A Side L", "B Side L"]}),
+                   MEASURE])
+    reply, box = results[-2]["result"], boxes(results[-1])
+    assert reply["applied"] == ["A", "B"], reply
+    assert box["A Side L"][5] - box["A Side L"][2] == 720, box["A Side L"]
+    assert box["B Side L"][5] - box["B Side L"][2] == 720, box["B Side L"]
+    assert "B Drawer 6 Front" in box, sorted(box)
+
+
+def test_apply_settings_refuses_a_script_without_a_selection(approval):
+    # #335: a script's call that leaves the selection out must not rebuild every cabinet: the
+    # app refuses it (its message names no field) and the plugin refuses it too, with a message
+    # that says what to do. A is in the design, so without a refusal the call would rebuild it
+    # and the script would not fail.
+    error = refused([plugin(approval, "cabinet", {"name": "A"}),
+                     without(plugin(approval, "rebuild", {}), "selection")])
+    assert "is required" in error or "send [] for every cabinet" in error, error
 
 
 def test_apply_settings_keeps_what_is_per_cabinet(approval):
@@ -179,6 +286,47 @@ def test_apply_settings_keeps_what_is_per_cabinet(approval):
     box = boxes(results[6])
     assert box["W Bottom"][2] == 0 and "W Cleat" in box and "W Wall cleat" in box, box["W Bottom"]
     assert box["B Bottom"][2] == 120, box["B Bottom"]
+
+
+def test_apply_settings_to_a_cabinet_of_0_5_0(approval):
+    # A and B, cabinets of 0.5.0: one `handles` for every front and no `door_handles` beside
+    # it. A took the old default, B chose a pull of its own. The Doors setting with a pull,
+    # then Apply settings: A's doors follow the setting, B keeps its pull (#298).
+    key = "io.github.tomasdjo.woodwork"
+    saved = ROOT / "dist" / "old-cabinets.sc"
+    made = cli([plugin(approval, "cabinet", {"name": "A", "doors": 2, "plinth": "no", "shelves": 0}),
+                select("A Side R"),
+                plugin(approval, "cabinet", {"name": "B", "doors": 2, "plinth": "no", "shelves": 0,
+                                             "handles": "pull", "place": "right"}),
+                {"command": "component.metadata", "params": {"component": "A"}},
+                {"command": "component.metadata", "params": {"component": "B"}}],
+               "--save", str(saved))
+    old = []
+    for took, chose in (("none", "none"), ("pull", "none")):
+        blob = made[len(old) + 3]["metadata"][key]
+        # the shape 0.5.0 wrote: one `handles` for every front, and no `door_handles` beside it
+        blob.pop("spec", None)
+        blob["version"] = "0.5.0"
+        blob["params"].pop("door_handles", None)
+        blob["params"]["_defaults"].pop("door_handles", None)
+        blob["params"]["handles"] = took
+        blob["params"]["_defaults"]["handles"] = chose
+        old.append(blob)
+    results = cli([{"command": "component.metadata.set",
+                    "params": {"component": "A", "values": {key: old[0]}}},
+                   {"command": "component.metadata.set",
+                    "params": {"component": "B", "values": {key: old[1]}}},
+                   entry_step(approval, "settings-doors", {"door_handles": "pull"}),
+                   plugin(approval, "rebuild", {}),
+                   MEASURE],
+                  "--in", str(saved))
+    reply = results[3]["result"]
+    assert reply["applied"] == ["A"], reply
+    assert "door_handles" in reply["changed"]["A"], reply["changed"]
+    # the pull: two holes in the door beside the two hinge cups
+    assert cylinders(results[4], "A Door L") == 4, cylinders(results[4], "A Door L")
+    # B chose its pull: it keeps it, and Apply settings has nothing to do
+    assert cylinders(results[4], "B Door L") == 4, cylinders(results[4], "B Door L")
 
 
 def test_apply_settings_keeps_an_edit_to_no_plinth(approval):
@@ -288,22 +436,19 @@ def test_apply_hardware_models_both_ways(approval):
 
 def test_rebuild_job_takes_more_than_one_run(approval):
     # Apply settings (a 0.48 job), none picked: all sixteen corner cabinets, made without
-    # joinery, get confirmat from the settings in one run, which takes longer than an ordinary
-    # run's 30 s; then As made builds the picked one again as it now is.
-    import time
+    # joinery, get confirmat from the settings in one run (it took over an ordinary run's 30 s
+    # before SolidCraft 0.59; not timed, as a faster app made that flaky); then As made builds
+    # the picked one again as it now is.
     saved = ROOT / "dist" / "rebuild-job.sc"
     script = [setting(approval, {"joints": "none", "hardware_models": "off"})]
     script += [plugin(approval, "corner", {"name": f"C{i}", "place": "origin"}) for i in range(16)]
     cli(script, "--save", str(saved))
-    start = time.time()
     results = cli([setting(approval, {"joints": "confirmat"}), plugin(approval, "rebuild", {}),
                    plugin(approval, "rebuild", {"with": "made", "selection": [{"type": "body", "name": "C0 Top"}]}),
                    {"command": "joint.list", "params": {}}], "--in", str(saved))
-    elapsed = time.time() - start
     reply = results[1]["result"]
     assert len(reply["applied"]) == 16, reply
     assert all(c == ["joints"] for c in reply["changed"].values()), reply["changed"]
-    assert elapsed > 30, elapsed
     again = results[2]["result"]
     assert again["applied"] == ["C0"] and "as they were made" in again["message"], again
 
