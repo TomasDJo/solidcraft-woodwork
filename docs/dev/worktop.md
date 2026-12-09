@@ -42,7 +42,37 @@ Worktop over selected cabinets, and boards bought to length.
   each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
   the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
   along the piece, numbered front to back then left to right. The cut-out (with its ledge) and the tool's opening are the forbidden
-  rectangles. Features on an island (#295) go on the whole piece (`first`, its front left
+  rectangles. A cut-out **from a sketch** (#328, `worktop::sketch`): the picked sketch is read
+  again on every run (`sketch.inspect`, as for a line) and put in `_sketch`; its plane must be
+  level and on or above the top face, and its outline's box (the arcs chorded so that no chord is
+  more than 0.5 mm off the arc — at most 512 chords, which holds for every radius a worktop
+  cut-out can have) is a forbidden rectangle for the split's joints, as the plain
+  cut-out's opening is. The cut is one `solid.extrude` of the sketch itself (`operation: cut`),
+  from the plane it is drawn on down to 1 mm under the top's underside, into every piece the
+  outline crosses (`Worktop cut-out`), naming the profile the picked curve is in by the reply's
+  own number: a sketch with two separate closed profiles cuts only that one (the app extrudes
+  all of them by default), and a pick in no profile names none, so the curve alone is cut. A
+  sketch that is gone makes the top without the cut-out and
+  says so in the reply (`sketch_gone`), which the base and Apply settings carry up in their own
+  reply (`worktops`). The outline is a **sample** of the curve: the arcs are chorded, so the box
+  can be half a millimetre smaller than the curve and a piece the curve only just touches may be
+  missed. A **spline** in the picked profile is refused: the app does not hand over the curve
+  sampled, so the outline would be its control polygon, which is bigger than the curve and can
+  miss a piece the curve crosses (`Cut-out: the sketch has a spline; draw the outline with lines
+  and arcs`). The app's reply does carry a spline's `degree`, `control` and `tangent_handles`
+  (and its control points), so the curve could be evaluated instead of refused; the code does not.
+  The reply does not say which way an arc goes round (the app does not: an arc is its centre, start
+  and end): it is
+  worked out from the curve before it, else from the loop's signed area; when neither is known —
+  and when the curve before it comes back along the arc's own tangent, a cusp, where a smooth
+  joint in a clockwise loop looks the same and an arc tangent to the sides that hold it (a sink's
+  corner) runs against the loop — the arc is sampled both ways, so the box may be larger than the
+  outline needs (the reply's profile carries `area_mm2`, which could tell the two apart; the code
+  does not use it). The two runs are kept in the points end to start — the box holds the outline
+  either way — but the join between them, the chord from the arc's end back to its start, is not
+  the outline's edge: the pieces are chosen by the outline's real edges, so a piece only that
+  chord reaches is not cut.
+  Features on an island (#295) go on the whole piece (`first`, its front left
   corner): the cut-out and the tool's opening cut every piece (`targets`); dog holes one grid over
   the whole, per piece one cylinder and pattern (`<piece> dog hole(s)`, the names without a
   piece when one) of the grid points `EDGE` and half a hole clear of its inner edges (the holes `dog_d` across on a

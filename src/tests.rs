@@ -2334,3 +2334,18 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+#[test]
+fn a_picked_sketch_is_found_by_its_id_or_its_name() {
+    let design = json!({"sketches": [{"id": 1, "name": "Sink"}]});
+    let bodies = Value::Null;
+    // by its id, as the app's selection gives it
+    assert!(super::there(&json!({"sketch": 1}), &design, &bodies));
+    // by its name, as a script may give it
+    assert!(super::there(&json!({"sketch": "Sink"}), &design, &bodies));
+    // a sketch that is gone, either way
+    assert!(!super::there(&json!({"sketch": 2}), &design, &bodies));
+    assert!(!super::there(&json!({"sketch": "Gone"}), &design, &bodies));
+    // a pick with neither a sketch nor a body: what it is, `along_line` says
+    assert!(super::there(&json!({"type": "face"}), &design, &bodies));
+}
