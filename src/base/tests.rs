@@ -513,6 +513,24 @@ fn a_frame_made_again_replaces_moved_screws_and_keeps_the_rest() {
 }
 
 #[test]
+fn a_frame_made_again_moves_the_screws_in_the_bottom_rails_too() {
+    // #304: a cabinet with the bottom rails takes the frame screws through a rail instead of the
+    // bottom board, so a frame made again with other sizes must find its old holes stale there
+    // too: their names start `A Rail bottom front`, not `A Bottom`.
+    let front = "A Rail bottom front frame screw 1 into Bench Frame front at 159, 9";
+    let moved = "A Rail bottom front frame screw 1 into Bench Frame front at 159, 20";
+    let back = "A Rail bottom back frame screw 1 into Bench Frame back at 159, 551";
+    assert_eq!(
+        stale_screws(&[front, back], &[moved.to_string(), back.to_string()], "A"),
+        [front]
+    );
+    // an unmoved rail hole stays, and another cabinet's rail is not ours
+    assert!(stale_screws(&[back], &[back.to_string()], "A").is_empty());
+    let other = "B Rail bottom front frame screw 1 into Bench Frame front at 759, 9";
+    assert!(stale_screws(&[other], &[], "A").is_empty());
+}
+
+#[test]
 fn a_toe_recess_and_kick_boards() {
     // #302: 1200 x 560 facing -Y, 75 back at the front, 50 at the left end, the right at a wall;
     // 6 mm kick boards on the front (past the left one) and the left end, none on the right
@@ -578,6 +596,16 @@ fn a_base_faces_away_from_its_cabinets_back() {
     );
     assert_eq!(
         facing(body("A Back", [18.0, 582.0], [0.0, 10.0])),
+        [0.0, 1.0]
+    );
+    // the back rails (#306) stand where the back board would: a cabinet with them has no `Back`
+    // body, so the rails tell the facing — a quarter-turned one keeps it
+    assert_eq!(
+        facing(body("A Rail back top", [18.0, 582.0], [550.0, 560.0])),
+        [0.0, -1.0]
+    );
+    assert_eq!(
+        facing(body("A Rail back bottom", [18.0, 582.0], [0.0, 10.0])),
         [0.0, 1.0]
     );
     assert_eq!(front(&json!({"bodies": []}), "A"), [0.0, -1.0]);

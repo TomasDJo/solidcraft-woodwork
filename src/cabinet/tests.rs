@@ -794,6 +794,219 @@ fn rails_too_shallow_are_refused() {
 }
 
 #[test]
+fn back_rails_instead_of_a_back_panel() {
+    // #306: two upright 100 mm rails at the back instead of a back panel. 600 x 720 x 560,
+    // 18 mm boards, no plinth, a full top: the top rail under the top, the bottom one on the
+    // bottom; the shelves stop in front of them.
+    let (commands, _) = build(&json!({"back": "rails", "joints": "dowels"})).unwrap();
+    assert!(!has(&commands, "Cabinet Back") && !has(&commands, "Cabinet Back groove"));
+    let top = named(&commands, "Cabinet Rail back top");
+    let bottom = named(&commands, "Cabinet Rail back bottom");
+    for rail in [top, bottom] {
+        assert_eq!(rail["length"], "(Cabinet_width - 2*Cabinet_thickness)");
+        assert_eq!(rail["width"], "Cabinet_thickness");
+        assert_eq!(rail["height"], "100 mm");
+        assert_eq!(rail["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+        // the rear face flush with the sides' back edges
+        assert_eq!(
+            rail["corner"][1],
+            "Cabinet_depth - Cabinet_thickness - Cabinet_depth/2"
+        );
+    }
+    // under the top, and on the bottom
+    assert_eq!(
+        top["corner"][2],
+        "Cabinet_height - Cabinet_thickness - 100 mm"
+    );
+    assert_eq!(bottom["corner"][2], "0 mm + Cabinet_thickness");
+    // the shelves stop in front of the rails: 560 - 18 = 542
+    assert_eq!(
+        named(&commands, "Cabinet Shelf 1")["width"],
+        "(Cabinet_depth - Cabinet_thickness)"
+    );
+    // one fastener each side into each rail: four joints
+    let joints: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .filter(|n| n.contains("joint") && n.contains("Rail back"))
+        .collect();
+    assert_eq!(joints.len(), 4, "{joints:?}");
+    // with top rails the upright rail is the top back rail: no flat one, and its top face
+    // is at the cabinet's height
+    let (commands, _) = build(&json!({"back": "rails", "top": "rails"})).unwrap();
+    assert!(!has(&commands, "Cabinet Rail back"));
+    assert_eq!(
+        named(&commands, "Cabinet Rail back top")["corner"][2],
+        "Cabinet_height - 100 mm"
+    );
+    // too low for the two rails
+    let e = build(&json!({"back": "rails", "height": 235})).unwrap_err();
+    assert!(e.contains("too low for back rails"), "{e}");
+    assert!(build(&json!({"back": "rails", "height": 236})).is_ok());
+    // and behind a wall mount board
+    let e = build(&json!({"back": "rails", "wall_mount": "cleat"})).unwrap_err();
+    assert!(e.contains("groove or none"), "{e}");
+}
+
+#[test]
+fn bottom_rails_instead_of_a_bottom_board() {
+    // #304: two 100 mm rails at the bottom, front and back, instead of a bottom board, on a
+    // cabinet with only drawers.
+    let (commands, _) =
+        build(&json!({"drawers": 3, "bottom": "rails", "joints": "dowels"})).unwrap();
+    assert!(!has(&commands, "Cabinet Bottom"));
+    let front = named(&commands, "Cabinet Rail bottom front");
+    let back = named(&commands, "Cabinet Rail bottom back");
+    for rail in [front, back] {
+        assert_eq!(rail["length"], "(Cabinet_width - 2*Cabinet_thickness)");
+        assert_eq!(rail["width"], "100 mm");
+        assert_eq!(rail["height"], "Cabinet_thickness");
+        assert_eq!(rail["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+        // the lower faces flush with the sides' lower edges
+        assert_eq!(rail["corner"][2], "0 mm");
+    }
+    assert_eq!(front["corner"][1], "0 mm - Cabinet_depth/2");
+    // the back one ends where the shelves' depth ends: 542 - 100 = 442
+    assert_eq!(
+        back["corner"][1],
+        "0 mm + (Cabinet_depth - 12 mm - Cabinet_back_thickness) - 100 mm - Cabinet_depth/2"
+    );
+    // one fastener each side into each rail: four joints
+    let joints: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .filter(|n| n.contains("joint") && n.contains("Rail bottom"))
+        .collect();
+    assert_eq!(joints.len(), 4, "{joints:?}");
+    // the drawers are as they are with a full bottom
+    let full = build(&json!({"drawers": 3})).unwrap().0;
+    let drawers = |c: &[(&str, Value)]| -> Vec<Value> {
+        c.iter()
+            .filter(|x| x.1["name"].as_str().is_some_and(|n| n.contains("Drawer")))
+            .map(|x| x.1.clone())
+            .collect()
+    };
+    assert_eq!(drawers(&commands), drawers(&full));
+    // rails with doors are taken as a full bottom
+    let (commands, _) = build(&json!({"drawers": 1, "doors": 1, "bottom": "rails"})).unwrap();
+    assert!(has(&commands, "Cabinet Bottom") && !has(&commands, "Cabinet Rail bottom front"));
+    // and a plinth is refused
+    let e = build(&json!({"drawers": 3, "bottom": "rails", "plinth": 100})).unwrap_err();
+    assert!(e.contains("bottom rails need Plinth No"), "{e}");
+    // too shallow for the two rails
+    let e = build(&json!({"drawers": 3, "bottom": "rails", "depth": 199})).unwrap_err();
+    assert!(e.contains("rails would overlap"), "{e}");
+}
+
+#[test]
+fn an_unknown_bottom_is_refused() {
+    // #304: the bottom is a full board or rails; anything else names the two.
+    let e = build(&json!({"drawers": 3, "bottom": "half"})).unwrap_err();
+    assert!(e.contains("bottom must be full or rails"), "{e}");
+}
+
+#[test]
+fn a_back_rail_in_a_dado_reaches_into_the_sides() {
+    // #306: in a dado the back rail reaches into the sides by the dado depth, as the top
+    // rails do: it is as wide as the inside (564) plus that depth at each end (576), and its
+    // ends are at the dado's depth (18 - 6 = 12).
+    let (commands, _) = build(&json!({"back": "rails", "joints": "dado"})).unwrap();
+    let rail = named(&commands, "Cabinet Rail back top");
+    assert_eq!(
+        rail["length"],
+        "(Cabinet_width - 2*Cabinet_thickness) + 2*Cabinet_dado_depth"
+    );
+    // its ends are at the dado's depth: 18 - 6 = 12 (the corner is on the cabinet's middle)
+    assert_eq!(
+        rail["corner"][0],
+        "Cabinet_thickness - Cabinet_dado_depth - Cabinet_width/2"
+    );
+    // the dado in each side takes the rail's end: the same depth, at the rail's height
+    let dado = named(&commands, "Cabinet joint Side L Rail back top dado");
+    assert_eq!(dado["length"], "Cabinet_dado_depth");
+    assert_eq!(
+        dado["corner"][0],
+        "Cabinet_thickness - Cabinet_dado_depth - Cabinet_width/2"
+    );
+}
+
+#[test]
+fn a_back_rail_with_finger_joints_is_butted() {
+    // #306: with finger joints the back rails are butted, as a finger joint in the middle of
+    // a side would be a closed mortise: the rail is as wide as the inside (564) and reaches no
+    // further, and no joint is cut into it.
+    let (commands, _) = build(&json!({"back": "rails", "joints": "finger"})).unwrap();
+    let rail = named(&commands, "Cabinet Rail back top");
+    assert_eq!(rail["length"], "(Cabinet_width - 2*Cabinet_thickness)");
+    // flush with the sides' inner faces: no extension at all
+    assert_eq!(rail["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+    // both rails are there: the one above and the one below
+    assert!(has(&commands, "Cabinet Rail back top"));
+    assert!(has(&commands, "Cabinet Rail back bottom"));
+    // the rails are butted: no cut is made into them. The file's own filter for a joint
+    // (`joint` in the name) and the finger cuts, which are named after the boards they join;
+    // a label sketch on the rail ("<body> label") is none of them.
+    let cuts: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .filter(|n| n.contains("Rail back") && (n.contains("joint") || n.contains("finger")))
+        .collect();
+    assert!(cuts.is_empty(), "{cuts:?}");
+}
+
+#[test]
+fn a_divider_over_back_rails_gets_no_joint_to_a_rail_that_is_not_made() {
+    // #306: with the back rails the upright Rail back top stands in the flat Rail back's
+    // place, so no flat one is made and the divider must not be joined to it: its top end
+    // gets the front rail's dowel only, and no fastener is counted for a board that is not
+    // there.
+    let p = json!({"top": "rails", "back": "rails", "dividers": 1, "fronts": "inset",
+                   "joints_inner": "dowels"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(has(&commands, "Cabinet Rail back top"));
+    assert!(!has(&commands, "Cabinet Rail back"));
+    let joint = |face: &str| {
+        let name = format!("Cabinet joint {face} Divider 1 dowels");
+        commands
+            .iter()
+            .find(|c| c.1["name"] == name.as_str())
+            .map(|c| c.1.clone())
+    };
+    assert!(joint("Rail front").is_some());
+    assert!(
+        joint("Rail back").is_none(),
+        "a joint to a board the build does not make"
+    );
+}
+
+#[test]
+fn the_back_rails_and_the_bottom_rails_meet() {
+    // #306 and #304: the flat bottom back rail is not made: the upright back rail stands at
+    // the sides' lower edge in its place, as the upright top back rail replaces the flat back
+    // rail with top rails.
+    let (commands, _) = build(&json!({"back": "rails", "bottom": "rails", "drawers": 3,
+                                      "joints": "dowels"}))
+    .unwrap();
+    assert!(!has(&commands, "Cabinet Rail bottom back"));
+    assert!(has(&commands, "Cabinet Rail bottom front"));
+    assert!(has(&commands, "Cabinet Rail back top"));
+    let back = named(&commands, "Cabinet Rail back bottom");
+    assert_eq!(back["corner"][2], "0 mm");
+    assert_eq!(back["height"], "100 mm");
+    // every joint is into a board that is made: the flat rails are not joined
+    let joints: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .filter(|n| n.contains("joint") && n.contains("Rail"))
+        .collect();
+    assert_eq!(joints.len(), 6, "{joints:?}");
+    assert!(
+        !joints.iter().any(|n| n.contains("Rail bottom back")),
+        "{joints:?}"
+    );
+}
+
+#[test]
 fn drawers_over_doors() {
     // a 150 mm drawer front at the top, the doors below: fronts and 3 reveals fill 870 - 150
     let p = json!({"drawers": 1, "doors": 2, "height": 870, "plinth": 150, "shelf_pins": true});

@@ -758,6 +758,10 @@ fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
             (Edges::Front, Some(1 - width))
         }
         "Rail back" => (Edges::None, Some(width)), // hidden under the worktop
+        // the bottom rails (#304): the front one banded on its front edge, the back one hidden
+        // behind the drawers; the back rails (#306) banded nowhere
+        "Rail bottom front" => (Edges::Front, Some(width)),
+        "Rail bottom back" | "Rail back top" | "Rail back bottom" => (Edges::None, Some(width)),
         _ if part.starts_with("Shelf ") => (Edges::Front, Some(width)),
         _ if part.starts_with("Divider ") => (Edges::Front, Some(2)),
         // a shaker front's boards (`fittings::front`): rails across, stiles and panel upright

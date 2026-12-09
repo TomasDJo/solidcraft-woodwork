@@ -1,7 +1,7 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
 use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
-use super::{GROOVE_INSET, RAIL_D};
+use super::{BACK_RAIL_H, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
 use crate::kit::{check, num, Kit};
 use serde_json::Value;
@@ -17,6 +17,9 @@ const MIN_BOX_SIDE: f64 = 50.0;
 pub struct Input<'a> {
     /// Two rails instead of a top (`top` rails, #282): a worktop goes over them.
     pub rails: bool,
+    /// Two rails instead of a bottom board (`bottom` rails, #304): on a cabinet with only
+    /// drawers, which carry what is in them.
+    pub bottom_rails: bool,
     pub w: f64,
     pub h: f64,
     pub d: f64,
@@ -216,6 +219,15 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         .get("slide_type")
         .and_then(Value::as_str)
         .unwrap_or("full");
+    // The bottom rails (#304): only on a cabinet with drawers and no doors. A stale `rails`
+    // on a cabinet with doors or no drawers is taken as `full`, as for the other hidden
+    // fields.
+    let bottom_rails = match p.get("bottom").and_then(Value::as_str).unwrap_or("full") {
+        "full" => false,
+        "rails" => true,
+        _ => return Err("bottom must be full or rails".into()),
+    } && drawers > 0.0
+        && doors == 0.0;
     // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
     // not used.
     let dividers = match drawers > 0.0 {
@@ -280,9 +292,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check((0.5..=6.0).contains(&g), "the reveal must be 0.5 to 6 mm")?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
-    // Without a back its thickness is hidden in the dialog and not used.
+    // Without a back its thickness is hidden in the dialog and not used: nor with the back
+    // rails, which have no board (#306).
     check(
-        back == "none" || (2.0..=t).contains(&bt),
+        matches!(back, "none" | "rails") || (2.0..=t).contains(&bt),
         "back thickness must be 2 mm up to the panel thickness",
     )?;
     check(
@@ -298,8 +311,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     check(
         // frame: a board of the carcass, a worktop's torsion box's (#380), not in the dialog
-        matches!(back, "none" | "overlay" | "groove" | "rabbet" | "frame"),
-        "back must be none, overlay, groove or rabbet",
+        matches!(
+            back,
+            "none" | "overlay" | "groove" | "rabbet" | "rails" | "frame"
+        ),
+        "back must be none, overlay, groove, rabbet or rails",
     )?;
     check(
         w <= 5000.0 && h <= 5000.0 && d <= 5000.0,
@@ -310,8 +326,19 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let (wall_mount, mount_t, mount_h) = crate::fittings::wall_mount(kit, p, t, between)?;
     // An overlaid back would hold the cabinet off the wall by its thickness.
     check(
-        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet"),
+        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet" | "rails"),
         "a wall mount board needs a back in a groove or none",
+    )?;
+    // The back rails (#306): two 100 mm rails between the bottom and the top, so the carcass
+    // must be tall enough for both.
+    check(
+        back != "rails" || between >= 2.0 * BACK_RAIL_H,
+        "too low for back rails: the two 100 mm rails would overlap",
+    )?;
+    // The bottom rails (#304): the cabinet stands on its sides and rails, so no plinth.
+    check(
+        !bottom_rails || plinth == 0.0,
+        "bottom rails need Plinth No: the cabinet stands on its sides and rails, on the floor or on a base",
     )?;
 
     let inner_w = w - 2.0 * t;
@@ -735,6 +762,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,
         "groove" => d - GROOVE_INSET - bt,
+        // the back rails (#306) stand at the back, a panel thick: the shelves stop in front
+        "rails" => d - t,
         _ => d - mount_t,
     } - o;
     // Rails instead of a top (#282): Auto (the dialog's default) on a floor cabinet, a worktop
@@ -747,7 +776,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("top must be auto, full or rails".into()),
     };
     check(
-        !rails || shelf_d + o >= 2.0 * RAIL_D,
+        (!rails && !bottom_rails) || shelf_d + o >= 2.0 * RAIL_D,
         "too shallow for rails: the two 100 mm rails would overlap",
     )?;
     // The front strip stands `STRIP_SETBACK` in and the back one `PIN_SETBACK` from the back:
@@ -988,6 +1017,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     Ok(Input {
         rails,
+        bottom_rails,
         w,
         h,
         d,
