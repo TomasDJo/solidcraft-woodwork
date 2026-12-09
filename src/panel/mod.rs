@@ -1,7 +1,7 @@
 //! A finishing board on one end of a box cabinet: an end panel, or a filler with its return.
 //! It is a body inside the cabinet's component, every size and position an
 //! expression over the cabinet's parameters and anchored on its side (`±<Prefix>_width/2`), so
-//! it follows a resize. The cabinet remembers it (`panels` beside the remembered values), and
+//! it follows a resize. The cabinet remembers it (a `panel` extra in its `extras` list), and
 //! Edit cabinet makes it again.
 
 use crate::kit::{self, check, mm, num};

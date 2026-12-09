@@ -342,11 +342,37 @@ impl<'a> Joinery<'a> {
     }
 
     /// Checks that a biscuit or domino slot of `scope` fits along a single joint `run_mm` long
-    /// (a top rail's): longer, it would open through the boards' edges. `what` names it.
-    pub fn slot_fits(&self, scope: usize, run_mm: f64, what: &str) -> Result<(), String> {
+    /// with `edge` mm clear at each end (a top rail's: longer, it would open through the boards'
+    /// edges). `what` names it.
+    pub fn slot_fits(
+        &self,
+        scope: usize,
+        run_mm: f64,
+        edge: f64,
+        what: &str,
+    ) -> Result<(), String> {
         check(
-            self.method(scope) != "biscuit" || SLOTS[self.slot].1[0] <= run_mm,
-            &format!("that biscuit is longer than {what}: choose a smaller one or another joint"),
+            self.method(scope) != "biscuit" || SLOTS[self.slot].1[0] + 2.0 * edge <= run_mm,
+            &format!("that biscuit is too long for {what}: choose a smaller one or another joint"),
+        )
+    }
+
+    /// Checks that a finger joint of `scope` has room for at least one pair of fingers along a
+    /// single `run_mm` long (one finger on each board): shorter, `floor(run / (2*fw))` is 0 and
+    /// the cuts leave no interlocking fingers. `what` names it. The auto width (`0`) is the
+    /// boards' thickness.
+    pub fn finger_fits(&self, scope: usize, run_mm: f64, what: &str) -> Result<(), String> {
+        let width = match self.mm_size("finger_width") {
+            0.0 => self.t_mm,
+            width => width,
+        };
+        check(
+            self.method(scope) != "finger" || run_mm >= 2.0 * width,
+            &format!(
+                "`finger_width` {} leaves no finger pair on {what}: use {} or less, or another joint",
+                mm(width),
+                mm(run_mm / 2.0)
+            ),
         )
     }
 

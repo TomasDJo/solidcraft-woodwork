@@ -149,7 +149,7 @@ With drawers: Outside (the default) takes Width and Depth as they are. Drawer in
 
 Yes (the default): the plinth set in Woodwork settings, its height (100 mm unless set), type and set-back. No: none, for a wall cabinet or a cabinet on top. With Match selected the plinth is the selected cabinet's, as before.
 
-**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
+**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`); on a box cabinet, joined to the sides by Joinery (with dowels, biscuits, cam locks, confirmats, screws or pocket screws, one fastener in the middle of its height at each end; a groove in a dado; interlocking fingers with finger joints). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
 
 **Plinth / toe kick set-back** (Woodwork settings): With a Board or Notched sides plinth: how far the board, or the notch, is back from the front. 50 mm (2 in) by default, 0 to 200, less than the depth less a panel. The parameter `Name_plinth_setback`.
 
@@ -417,12 +417,13 @@ There is no oven housing: size a tall cabinet for your oven yourself.
 
 **Joinery** (in [Woodwork settings](#woodwork-settings), for the whole design, with the sizes
 below; Apply settings takes it to the cabinets made) chooses how the sides are fixed to the
-bottom and the top (or its two top rails), and the holes are drilled
-as the cabinet is made:
+bottom, the top (or its two top rails) and, on a box cabinet, the plinth board, and the holes
+are drilled as the cabinet is made:
 
 - **Dowels** (the default): wooden pegs glued into both boards, hidden. Each hole is one
   cut through both boards: blind in the side's inner face (5 mm short of coming through, at
-  most half the dowel), the rest into the end of the bottom or top, 2 mm longer than the dowel.
+  most half the dowel), the rest into the end of the bottom, top or plinth board, 2 mm longer
+  than the dowel.
   **Dowel diameter** 8 mm and **Dowel length** 35 mm by default; the dowel must be 4 mm
   thinner than the boards and more than twice as long as it is thick.
 - **Confirmat screws**: 7 x 50 mm furniture screws from outside, heads showing: a 7 mm hole
@@ -431,14 +432,16 @@ as the cabinet is made:
 - **Screws**: plain 4 x 50 mm wood or chipboard screws from outside, as confirmat: a 4.5 mm
   hole through the side and a 3 mm pilot into the end. Counted as "Screw, 4 x 50 mm".
 - **Cam locks** (minifix): a 5 mm hole in the side's inner face for the bolt's thread (11 mm
-  deep, less in a thin side), an 8 mm hole along the middle of the bottom's or top's end for its
-  shank, and the cam's housing (**Cam size**, 15 mm) from the end board's inside face, where the
-  bolt reaches it: **Cam bolt length** (35 mm) less the thread, 24 mm from the side. The housing
-  goes 85 % of the cam's size deep, leaving 3 mm of the board. Boards of 12 mm or more. Spaced
+  deep, less in a thin side), an 8 mm hole along the middle of the bottom's, top's or plinth
+  board's end for its shank, and the cam's housing (**Cam size**, 15 mm) from the end board's
+  inside face, where the bolt reaches it: **Cam bolt length** (35 mm) less the thread, 24 mm
+  from the side. The housing goes 85 % of the cam's size deep, leaving 3 mm of the board. Boards
+  of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
-- **Pocket screws**: a 9.5 mm pocket in the bottom's or top's face (**Pocket face**: Outside,
-  under the bottom and over the top, hidden; or Inside), at 15 degrees to it, aimed at the middle
-  of its end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
+- **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
+  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
+  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
@@ -446,20 +449,27 @@ as the cabinet is made:
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
-  half moon) or a Domino 5 x 30 (21 x 5 mm, 15 mm into each board). Spaced as dowels; counted
-  as "Biscuit, #20" or "Domino, 5 x 30 mm". The boards must leave 3 mm behind the slot.
+  half moon) or a Domino 5 x 30 (21 x 5 mm, 15 mm into each board). Spaced as dowels, but one in
+  the middle of the plinth board's height; counted as "Biscuit, #20" or "Domino, 5 x 30 mm".
+  The boards must leave 3 mm behind the slot, and the plinth board a millimetre above and
+  below it.
 - **Dado** (box cabinets): the bottom and top sit in grooves (housings) cut across the sides,
-  **Dado depth** (6 mm) deep and as wide as the boards, through from front to back: each is that
-  much longer at each end, which the cut list shows (a 600 mm cabinet's bottom is 576, not 564).
+  **Dado depth** (6 mm) deep and as wide as the boards, through from front to back, and the
+  plinth board in a vertical one in each side: each is that much longer at each end, which the
+  cut list shows (a 600 mm cabinet's bottom is 576, not 564).
   Joinery inside: a divider grows into grooves in the bottom and top, the rail into the sides.
   Glue them; nothing to buy. The depth leaves 3 mm of the side behind the groove at least.
   A corner cabinet refuses it.
-- **Finger joints** (the shell only, box and corner cabinets): the bottom and top run through the sides
-  to the outside, and the corners interlock in an odd count of equal fingers, the sides keeping
+- **Finger joints** (the shell only, box and corner cabinets): the bottom and top run through the
+  sides to the outside, as does a box cabinet's plinth board, and the corners interlock in an
+  odd count of equal fingers, the sides keeping
   the outer ones. **Finger width** (Woodwork settings) is 0 by default, making the fingers as wide
-  as the boards are thick, and following the thickness. Each finger is a box cut, repeated along
-  the corner, so the count follows a resize. The cut list gives the bottom and top at their size over
-  the fingers (a 600 mm cabinet's bottom is 600) with the note "finger jointed"; the layouts
+  as the boards are thick, and following the thickness. A finger wider than half the plinth
+  board's height leaves no pair of fingers there, so that cabinet is refused, saying which
+  width fits. Each finger is a box cut, repeated along
+  the corner, so the count follows a resize. The cut list gives the bottom and top at their size
+  over the fingers (a 600 mm cabinet's bottom is 600) and the plinth board at its own (also 600),
+  with the note "finger jointed"; the layouts
   and DXF draw rectangles. Glue them; nothing to buy. Not for Joinery inside. A corner cabinet's bottom and top run
   through all four uprights round them, its back through the back return and the back leg's
   end, the back return through the return's end; where two uprights meet, their corner is cut
@@ -841,7 +851,23 @@ default keeps the cabinet's value. From then on Edit shows the cabinet's values.
 The cabinet is built again where it stands, under the same name. Its sizes stay as they are
 in Parameters, its doors keep their material, its joinery is made again, and cabinets
 matched to it still follow. Doors and drawers come back closed. Its end panels and fillers
-are made again to fit it.
+are made again to fit it, and so are the connector bolts another cabinet was bolted to it
+with: the holes and counterbores come back where the cabinet it was bolted to still has them,
+and that cabinet keeps its own. A cabinet made taller than its neighbour, or deeper so that
+the neighbour moves back with it, keeps them in line; one made smaller can leave the holes off
+its side, so the entry is dropped rather than drilled at a new place that misses the other
+cabinet's holes. The same when the cabinet's size was changed in Parameters before the Edit:
+the holes the other cabinet has stay where they were drilled, so the entry is dropped too.
+Bolts drilled before the cabinet began remembering them have no entry, so a rebuild loses
+them: run Connector bolts again to record them.
+A bolts entry whose cabinet is gone, no longer stands against it, has a side too thin for a
+counterbored bolt, or would come back with holes that miss the other cabinet's, is dropped,
+and the reply says so under `extras_dropped`; the edit still builds, and the cabinet it was
+bolted to keeps the holes it has. The same when where those holes are can no longer be worked
+out, for example after that cabinet was turned. To drill a new pattern through both, select
+that cabinet and run Apply settings with **Build again** on **As made**, or change something in
+Edit: Edit with nothing changed makes no cabinet, and Apply settings with the settings skips
+one that already has them.
 
 Works on cabinets made by 0.1.7 or later. A cabinet drilled by the Joinery function of
 0.2.0 and before gets the same kind of joint at build (confirmat or dowels) when an Edit gives
@@ -1211,9 +1237,11 @@ again cuts nothing new. Cabinets that touch nowhere are refused, and so are side
 12 mm, which would leave no wood under the washer. The cut list counts
 `Connector bolt, M6` and two `Washer, M6` a bolt.
 
-The holes are not part of the cabinet's own recipe: an Edit of a cabinet makes its side whole
-again, so run Connector bolts again afterwards. A side needs to be at least 80 mm deep and tall
-where it touches the other.
+The holes are not part of the cabinet's own recipe: an Edit or Apply settings brings them back
+from what the cabinet remembers, where the cabinet it was bolted to still has them (see
+[Edit a cabinet](#edit-a-cabinet)). Bolts drilled before the cabinet began remembering them
+have no entry, so a rebuild loses them: run Connector bolts again to record them. A side needs
+to be at least 80 mm deep and tall where it touches the other.
 
 ## Worktop
 
@@ -1445,6 +1473,12 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
   hinge side, which is where a concealed hinge's swing ends up, so open doors stand where real
   ones do.
 
+A board that does not fill its world box (a top full of holes, an open door, a turned cabinet) is
+measured from a 5 mm mesh: a drilled top's holes then take few triangles, and the board no
+longer stops the list. A top with hundreds of holes is under SolidCraft's limit for a plugin
+after the coarser mesh; one with more than about 800 20 mm holes is still over it and stops the
+whole cut list, as SolidCraft discards a run when a plugin's command is refused.
+
 In Woodwork settings, for the whole design: **Edge banding**, the tape's thickness: none, 0.4, 1 (the default) or 2 mm. **Sizes**
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
 size less the tape on each banded edge. The list says which it shows.
@@ -1589,6 +1623,10 @@ Each sheet has:
   that sends you to the cut list;
 - the cabinet's name in the title block (not its material and mass: working them out made
   opening the drawing slow; the board list names each board's material).
+
+The board list measures a board that does not fill its world box (a top full of holes, an open
+door) from a 5 mm mesh, as the cut list does. A board whose 5 mm mesh is still over SolidCraft's
+limit for a plugin stops the drawing run, as it stops the cut list.
 
 The drawing is with the design's drawings; print or export it from there. A turned cabinet (a
 quarter turn) is drawn from its own front.

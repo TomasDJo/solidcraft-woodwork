@@ -17,7 +17,7 @@ A SolidCraft plugin for designing cabinets and furniture in sheet goods and timb
 - 0.45: each entry is also a tool for agents (`woodwork.<entry>`), a `read` entry may not
   write files, and `storage@0.1` can keep plugin data in a design (Woodwork settings, 0.46, with the dialog hook).
 - Limits that shape the design: 256 app commands per run, 30 s, 1 MiB result, a manifest of
-  at most 64 KiB.
+  at most 128 KiB (0.59).
 - Install: zip of `plugin.json` + wasm, via Preferences > Plugins or `plugin.install`.
 
 ## Architecture (same as the gear and SolidInserts plugins)
@@ -210,4 +210,4 @@ upstream (`storage`, from 0.45, keeps data in a design, not in the dialog):
 Possible since 0.44, not done:
 
 - Pictures for choices such as a left or right corner (`x-solidcraft-icon` on a choice's
-  options). Each costs manifest bytes; 0.45 allows 64 KiB.
+  options). Each costs manifest bytes; 0.59 allows 128 KiB.
