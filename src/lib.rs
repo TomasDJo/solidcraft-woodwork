@@ -408,6 +408,8 @@ fn apply(
             .any(|f| body(f) == Some(true))
     });
     let (mut applied, mut changes, mut lines) = (Vec::new(), Map::new(), Map::new());
+    // an extra an Edit drops from a cabinet's list, reported here as Edit reports it
+    let mut extras_dropped: Vec<Value> = Vec::new();
     // the bases made again at the end are steps too: a base (and the worktops on it) takes
     // as long as several cabinets
     let rebuilt = todo.len();
@@ -438,6 +440,13 @@ fn apply(
         {
             rebased.push(base.to_string());
         }
+        extras_dropped.extend(
+            built["extras_dropped"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
         changes.insert(name.clone(), json!(changed));
         applied.push(name);
     }
@@ -477,16 +486,134 @@ fn apply(
     if !skipped.is_empty() {
         message += &format!("; {} skipped (see skipped)", skipped.len());
     }
+    if !extras_dropped.is_empty() {
+        message += &format!(
+            "; {} add-ons dropped (see extras_dropped)",
+            extras_dropped.len()
+        );
+    }
     Ok(
         json!({"applied": applied, "changed": changes, "lines": lines, "skipped": skipped,
-        "message": message}),
+        "extras_dropped": extras_dropped, "message": message}),
     )
 }
 
+/// Where `rebuild` replays a remembered extra: an end panel or filler is made in the cabinet's
+/// own frame, before the cabinet is placed, as it was made; connector bolts need the cabinets
+/// where they stand, after the cabinet is placed and linked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Before,
+    After,
+}
+
+/// What replaying one remembered extra did.
+enum Replayed {
+    /// Replayed, and still in the cabinet's list: the bodies it made.
+    Kept(Vec<String>),
+    /// Not this stage's: the other one replays it.
+    Later,
+    /// Dropped from the list, and the reply says why: fewer than two of its cabinets are left,
+    /// none touches any more, a side is too thin for a counterbored bolt, or the pattern would
+    /// miss the holes the other cabinets still have. Reported, not refused, so the Edit still
+    /// builds.
+    Dropped(String),
+}
+
+/// Replays one of the add-ons a cabinet remembers (`edit::extras`): an end panel or filler made
+/// again by `panel`, only while its board was still there (`parts`), or connector bolts over
+/// the cabinets it remembers that still exist, cutting only the holes the timeline lacks.
+/// `was_tree` lists the components as they stood before the cabinet was built again, for the
+/// holes it had (#382).
+fn replay(
+    name: &str,
+    extra: &Value,
+    parts: &[String],
+    was_tree: &Value,
+    stage: Stage,
+    run: Run,
+) -> Result<Replayed, String> {
+    match (extra["entry"].as_str().unwrap_or_default(), stage) {
+        ("panel", Stage::Before) => {
+            let p = &extra["params"];
+            if !parts.contains(&panel::body(name, p)) {
+                return Ok(Replayed::Kept(Vec::new()));
+            }
+            let bodies = panel(name, p, &Value::Null, run)?;
+            Ok(Replayed::Kept(bodies))
+        }
+        ("bolts", Stage::After) => {
+            let all: Vec<String> = (extra["params"]["cabinets"].as_array().into_iter().flatten())
+                .filter_map(|c| c.as_str().map(String::from))
+                .collect();
+            let others: Vec<String> = all.iter().filter(|c| *c != name).cloned().collect();
+            let why = format!("bolts with {}: no longer touching", others.join(", "));
+            let tree = run("component.list", json!({}))?;
+            let live: Vec<String> = all.iter().filter(|c| in_tree(&tree, c)).cloned().collect();
+            if live.len() < 2 || !live.iter().any(|c| c == name) {
+                return Ok(Replayed::Dropped(why));
+            }
+            let now = measured(body_names(run)?, &live, run)?;
+            // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
+            // list with that reason, so the Edit or Apply settings still builds (#299).
+            let holes = match base::bolts(&now, &live) {
+                Ok(holes) => holes,
+                Err(why) => return Ok(Replayed::Dropped(why)),
+            };
+            if holes.is_empty() {
+                return Ok(Replayed::Dropped(why));
+            }
+            let had = timeline_names(run)?;
+            let cuts = bolt_cuts(&holes);
+            // The cabinets that were bolted still have their holes where they were drilled: a
+            // hole here that no longer meets one of theirs is not cut, and the entry leaves the
+            // list (#382). Where none of them is left, both sides get this pattern, which lines
+            // up by itself. Only this cabinet's own pairs count: a pattern between the others
+            // does not keep an entry for a cabinet that touches none of them.
+            let mut mine = false;
+            for other in live.iter().filter(|c| *c != name) {
+                let pair = [name.to_string(), other.clone()];
+                let new = base::bolts(&now, &pair).unwrap_or_default();
+                if new.is_empty() {
+                    continue;
+                }
+                mine = true;
+                let there = bolt_cuts(&new);
+                if !there.iter().any(|(feature, ..)| had.contains(feature)) {
+                    continue;
+                }
+                // That cabinet was turned since the holes were drilled, so where its holes are
+                // cannot be told: without it there is no telling whether a hole cut now would
+                // meet them, so it is not cut.
+                if turned(other, was_tree, &tree) {
+                    let why = format!("bolts with {other}: the old holes cannot be located");
+                    return Ok(Replayed::Dropped(why));
+                }
+                // The holes that cabinet still has are read from its board: a pattern that does
+                // not meet them is not cut. A cabinet whose size was changed before the Edit
+                // (in Parameters) leaves them where they were drilled, and a pattern of the
+                // overlap now would miss them (#382).
+                if !meets_their_holes(&new, other, run)? {
+                    let why = format!(
+                        "bolts with {other}: the overlap changed, the holes would not line up"
+                    );
+                    return Ok(Replayed::Dropped(why));
+                }
+            }
+            if !mine {
+                return Ok(Replayed::Dropped(why));
+            }
+            cut_world(&now, &cuts, &had, Vec::new(), run)?;
+            Ok(Replayed::Kept(Vec::new()))
+        }
+        _ => Ok(Replayed::Later),
+    }
+}
+
 /// Builds the cabinet `name` again from `params` (`edit::merge`'s), where it stands: the same
-/// name, place, links, the materials of the boards that had another than the rest, and its
-/// panels. `about` is its `component.metadata`, `design` and `measure` read before. Edit, and
-/// Apply settings.
+/// name, place, links, the materials of the boards that had another than the rest, and the
+/// add-ons it remembers (`extras`): its panels and its connector bolts. `about` is its
+/// `component.metadata`, `design` and `measure` read before. Edit, and Apply settings.
 #[allow(clippy::too_many_arguments)]
 fn rebuild(
     name: &str,
@@ -547,16 +674,24 @@ fn rebuild(
             .map_or(String::new(), |m| format!("{m} "));
         summary["message"] = json!(format!("{said}{fit}"));
     }
-    // Its panels, those whose boards were still there; they get their material back
-    // with the rest below.
+    // What other entries made on it (`extras`), replayed in list order: a panel before it is
+    // placed, connector bolts at the end, in the world.
+    let extras = edit::extras(&about["metadata"][edit::KEY]);
+    let mut kept = vec![true; extras.len()];
+    let mut dropped: Vec<String> = Vec::new();
     let parts = select::parts(measure, &name);
-    let panels = about["metadata"][edit::KEY]["panels"].as_array().cloned();
-    for p in panels.into_iter().flatten() {
-        if parts.contains(&panel::body(&name, &p)) {
-            let bodies = panel(&name, &p, &Value::Null, run)?;
-            if let Some(all) = summary["bodies"].as_array_mut() {
-                all.extend(bodies.into_iter().map(Value::from));
+    for (i, extra) in extras.iter().enumerate() {
+        match replay(&name, extra, &parts, &tree, Stage::Before, run)? {
+            Replayed::Kept(bodies) => {
+                if let Some(all) = summary["bodies"].as_array_mut() {
+                    all.extend(bodies.into_iter().map(Value::from));
+                }
             }
+            Replayed::Dropped(why) => {
+                kept[i] = false;
+                dropped.push(why);
+            }
+            Replayed::Later => {}
         }
     }
     // Boards that had another material than the rest get it back.
@@ -630,6 +765,36 @@ fn rebuild(
     }
     if let Some(base) = rebase {
         summary["rebase"] = json!(base);
+    }
+    // The add-ons that need the cabinet in the world: connector bolts, over the cabinets still
+    // there. One whose cabinets are gone or apart leaves the list.
+    for (i, extra) in extras.iter().enumerate() {
+        if let Replayed::Dropped(why) = replay(&name, extra, &parts, &tree, Stage::After, run)? {
+            kept[i] = false;
+            dropped.push(why);
+        }
+    }
+    // What it remembered goes back on the new component, without the extras that are dropped.
+    if !extras.is_empty() {
+        let about = run("component.metadata", json!({"component": &name}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        if ours.is_object() {
+            let all: Vec<Value> = (extras.iter().zip(&kept))
+                .filter(|(_, kept)| **kept)
+                .map(|(extra, _)| extra.clone())
+                .collect();
+            ours["extras"] = json!(all);
+            if let Some(all) = ours.as_object_mut() {
+                all.remove("panels");
+            }
+            run(
+                "component.metadata.set",
+                json!({"component": &name, "values": { edit::KEY: ours }}),
+            )?;
+        }
+    }
+    if !dropped.is_empty() {
+        summary["extras_dropped"] = json!(dropped);
     }
     // Back to where the user was working, unless that was inside the old cabinet.
     let inside = gone["deleted"]
@@ -921,6 +1086,63 @@ fn cut_world(
     Ok(())
 }
 
+/// Whether the cabinet `other` was turned between the two trees: a box only moves as a
+/// whole while it is square to the axes, so a turn is the one way its holes are not where the
+/// boards say.
+fn turned(other: &str, was_tree: &Value, tree: &Value) -> bool {
+    let at = |at: &Value| edit::placement(at, other).ok().map(|(_, matrix, _)| matrix);
+    let (Some(old), Some(new)) = (at(was_tree), at(tree)) else {
+        return true;
+    };
+    (0..3).any(|row| (0..3).any(|column| old[row][column] != new[row][column]))
+}
+
+/// Whether every hole of the pattern `new` meets a connector hole the cabinet `other` still
+/// has: they are read from its board (`model.faces`). The pair is drilled on both sides when it
+/// has none left, which lines up by itself.
+fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, String> {
+    let Some((sides, _, hole, _)) = new.first() else {
+        return Ok(true);
+    };
+    // the axis the holes go along: the two axes across it are the ones they are placed on
+    let span = |axis: usize| hole[1][axis] - hole[0][axis];
+    let along = (0..3)
+        .max_by(|&a, &b| span(a).total_cmp(&span(b)))
+        .unwrap_or(0);
+    let axes: Vec<usize> = (0..3).filter(|axis| *axis != along).collect();
+    // the side of the other cabinet the holes go through
+    let Some(board) = sides
+        .iter()
+        .find(|side| side.starts_with(&format!("{other} ")))
+        .cloned()
+    else {
+        return Ok(true);
+    };
+    let faces = run("model.faces", json!({"body": board}))?;
+    let theirs: Vec<(f64, f64)> = (faces["faces"].as_array().into_iter().flatten())
+        .filter(|f| {
+            (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - base::BOLT_D / 2.0).abs() < 0.01
+        })
+        .filter_map(|f| {
+            let c: Vec<f64> = (f["centroid"].as_array().into_iter().flatten())
+                .filter_map(|v| v.as_f64())
+                .collect();
+            (c.len() == 3).then_some((c[axes[0]], c[axes[1]]))
+        })
+        .collect();
+    if theirs.is_empty() {
+        return Ok(true);
+    }
+    let centre = |hole: &[[f64; 3]; 2], axis: usize| (hole[0][axis] + hole[1][axis]) / 2.0;
+    // a tenth of a millimetre is below anything a change of the boxes makes
+    Ok(new.iter().all(|(_, _, hole, _)| {
+        let (o, z) = (centre(hole, axes[0]), centre(hole, axes[1]));
+        theirs
+            .iter()
+            .any(|(x, y)| (x - o).abs() < 0.1 && (y - z).abs() < 0.1)
+    }))
+}
+
 /// Runs `commands` with the cabinet `name`'s component active. In a plugin run the app shifts
 /// a hole's or a box's position by where the component stands, so a cabinet that has been
 /// moved or turned is worked on at the origin, square, and put back.
@@ -983,7 +1205,7 @@ fn inside(name: &str, commands: Commands, run: Run) -> Result<(), String> {
 }
 
 /// Makes a panel (`p`, its side settled) on a cabinet inside its component, gives it the
-/// material of the cabinet's Side L, and adds it to the panels the cabinet remembers, so that
+/// material of the cabinet's Side L, and adds it to the extras the cabinet remembers, so that
 /// Edit makes it again. `measure` is `inspect.measure`'s reply from before (null in Edit, which
 /// gives the materials back itself). Returns its bodies.
 fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<String>, String> {
@@ -992,7 +1214,7 @@ fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<Stri
         json!({"bodies": false, "timeline": false}),
     )?;
     let about = run("component.metadata", json!({"component": cabinet}))?;
-    let mut ours = about["metadata"][edit::KEY].clone();
+    let ours = about["metadata"][edit::KEY].clone();
     let parts = select::parts(measure, cabinet);
     let (commands, record, bodies) = panel::build(p, cabinet, &ours, &parts, &design)?;
     inside(cabinet, commands, run)?;
@@ -1008,15 +1230,33 @@ fn panel(cabinet: &str, p: &Value, measure: &Value, run: Run) -> Result<Vec<Stri
         }
     }
     // One of the same side whose boards were deleted is replaced.
-    let mut panels = ours["panels"].as_array().cloned().unwrap_or_default();
-    panels.retain(|old| old["side"] != record["side"]);
-    panels.push(record);
-    ours["panels"] = json!(panels);
+    let ours = with_extra(&ours, &json!({"entry": "panel", "params": record}));
     run(
         "component.metadata.set",
         json!({"component": cabinet, "values": { edit::KEY: ours }}),
     )?;
     Ok(bodies)
+}
+
+/// The cabinet's remembered values (`ours`) with `extra` added: one per entry and what it is on
+/// — a panel's side, or the set of cabinets a bolts entry bolted — replacing the one it
+/// repeats. An old `panels` list is turned into `extras` and goes.
+fn with_extra(ours: &Value, extra: &Value) -> Value {
+    let mut ours = ours.clone();
+    let mut all = edit::extras(&ours);
+    let repeats = |e: &Value| match (e["entry"].as_str(), extra["entry"].as_str()) {
+        (Some("panel"), Some("panel")) => e["params"]["side"] == extra["params"]["side"],
+        (Some("bolts"), Some("bolts")) => e["params"]["cabinets"] == extra["params"]["cabinets"],
+        (Some(a), Some(b)) => a == b && e["params"] == extra["params"],
+        _ => false,
+    };
+    all.retain(|e| !repeats(e));
+    all.push(extra.clone());
+    ours["extras"] = Value::Array(all);
+    if let Some(all) = ours.as_object_mut() {
+        all.remove("panels");
+    }
+    ours
 }
 
 /// Writes a file into a folder the user approved at install: folder grant, file name, bytes.
@@ -1871,6 +2111,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 Vec::new(),
                 run,
             )?;
+            // Remembered on every cabinet of the run, so Edit and Apply settings drill them
+            // again: the cabinets it bolted in name order, one entry for that set.
+            let mut sorted = cabinets.clone();
+            sorted.sort();
+            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted}});
+            for cabinet in &cabinets {
+                let about = run("component.metadata", json!({"component": cabinet}))?;
+                let ours = &about["metadata"][edit::KEY];
+                if !ours.is_object() {
+                    continue;
+                }
+                let ours = with_extra(ours, &extra);
+                run(
+                    "component.metadata.set",
+                    json!({"component": cabinet, "values": { edit::KEY: ours }}),
+                )?;
+            }
             Ok(json!({"bolts": holes.len(), "cabinets": cabinets}))
         }
         "base" => {
@@ -2459,8 +2716,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A corner cabinet's L boards fill no box, so they are among these: their open
             // corners from the same mesh (`_corners`, drawn in the layouts).
             let (l_boards, mut corners) = (cutlist::l_boards(&design), serde_json::Map::new());
+            // A 5 mm mesh: only a board's outer corners are read, exact at any tolerance on flat
+            // faces, and a top drilled with hundreds of holes stays under the app's 16384
+            // triangles for a plugin (#392).
             for body in cutlist::turned(&measure) {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+                let mesh = run("model.mesh", json!({"body": body, "tolerance": 5.0}))?;
                 if let Some(corner) =
                     cutlist::open_corner(&mesh).filter(|_| l_boards.contains(&body))
                 {
@@ -2587,7 +2847,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let joints = run("joint.list", json!({}))?;
             let mut local = std::collections::BTreeMap::new();
             for body in turned {
-                let mesh = run("model.mesh", json!({"body": body, "tolerance": 1.0}))?;
+                let mesh = run("model.mesh", json!({"body": body, "tolerance": 5.0}))?;
                 local.insert(body, cutlist::extents(&mesh));
             }
             // Worked out before the drawing is opened, which holds the model's commands back.

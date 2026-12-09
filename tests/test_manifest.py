@@ -107,7 +107,7 @@ def test_choices_have_titles(approval):
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
     assert choices == 82, choices
-    # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
+    # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
@@ -116,7 +116,7 @@ def test_choices_have_titles(approval):
     # A nightly build's version has a suffix (WOODWORK_VERSION_SUFFIX in build.py).
     manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
-    assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
+    assert json.loads(packed) == manifest and len(packed) < 128 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
     # listing exactly the settings' section entries, each with a menu slot of its own.
     sections = [e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]

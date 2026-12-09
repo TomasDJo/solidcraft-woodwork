@@ -238,9 +238,12 @@ fn a_panel_is_made_in_its_cabinet_and_kept() {
     let find = |command: &str| called.iter().find(|c| c.0 == command).unwrap().1.clone();
     assert_eq!(find("material.assign")["material"], "Oak");
     let kept = &find("component.metadata.set")["values"][edit::KEY];
-    assert_eq!(kept["panels"].as_array().unwrap().len(), 1);
-    assert_eq!(kept["panels"][0]["kind"], "end");
-    assert_eq!(kept["panels"][0]["units"], "mm");
+    let extras = kept["extras"].as_array().unwrap();
+    assert_eq!(extras.len(), 1);
+    assert_eq!(extras[0]["entry"], "panel");
+    assert_eq!(extras[0]["params"]["kind"], "end");
+    assert_eq!(extras[0]["params"]["units"], "mm");
+    assert!(kept.get("panels").is_none(), "{kept}");
     // a cabinet placed against a side that carries a panel stands beyond it, not linked
     let mut moved = json!(null);
     let mut run = |command: &str, args: Value| {
@@ -1382,6 +1385,512 @@ fn connector_bolt_cuts_keep_their_names_skip_what_is_there_and_bore_across_the_s
         (bore["height"].as_str(), bore["diameter"].as_str()),
         (Some("6 mm"), Some("20 mm"))
     );
+}
+
+/// The boards of cabinets `A` (at the origin) and `B` (its left side against A's right) on the
+/// floor, each 600 wide, 560 deep and 720 high with 18 mm sides, and `A End panel L` on A's left.
+fn bolted_boards() -> Value {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
+    json!([
+        side("A Side L", 0.0),
+        side("A Side R", 582.0),
+        side("B Side L", 600.0),
+        side("B Side R", 1182.0),
+        side("A End panel L", -18.0)
+    ])
+}
+
+/// An app with `bolted_boards`' cabinets (B with `b`, C with `c`), A's component remembering
+/// `extras`, and `timeline` already in the design. `inspect.measure` answers `bodies` before A
+/// is deleted and `later` after it, and B's component has moved by `moves` then, a quarter turn
+/// when `turned`. The connector holes the boards have are the ones they were drilled at
+/// (`drilled`, the boards as they were then; the ones measured before the rebuild when it is
+/// none), moved with the cabinet that moved. Each call is kept with its arguments.
+#[allow(clippy::too_many_arguments)]
+fn beside_another<'a>(
+    called: &'a mut Vec<(String, Value)>,
+    extras: Value,
+    timeline: Vec<String>,
+    b: bool,
+    c: bool,
+    bodies: Value,
+    later: Value,
+    moves: [f64; 3],
+    turned: bool,
+    drilled: Option<Value>,
+) -> impl FnMut(&str, Value) -> Result<Value, String> + 'a {
+    let at = |by: [f64; 3]| {
+        let mut matrix = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+        matrix[3] = json!([by[0], by[1], by[2], 1]);
+        matrix
+    };
+    // a quarter turn about Z, with `at`'s translation
+    let turned_at = move |by: [f64; 3]| {
+        let mut matrix = at(by);
+        matrix[0] = json!([0, 1, 0, 0]);
+        matrix[1] = json!([-1, 0, 0, 0]);
+        matrix
+    };
+    let mut components = vec![json!({"id": 1, "name": "A",
+        "occurrences": [{"id": 7, "parent": 0, "transform": at([0.0; 3]), "grounded": true}]})];
+    if b {
+        components.push(json!({"id": 2, "name": "B",
+            "occurrences": [{"id": 8, "parent": 0, "transform": at([0.0; 3]), "grounded": true}]}));
+    }
+    if c {
+        components.push(json!({"id": 3, "name": "C",
+            "occurrences": [{"id": 9, "parent": 0, "transform": at([0.0; 3]), "grounded": true}]}));
+    }
+    let about = json!({"metadata": {edit::KEY: {"entry": "cabinet",
+        "params": {"name": "A", "shelves": 0, "doors": 0}, "extras": extras}}});
+    let timeline: Vec<Value> = timeline.into_iter().map(|n| json!({"name": n})).collect();
+    let mut deleted = false;
+    move |command: &str, args: Value| {
+        called.push((command.to_string(), args.clone()));
+        Ok(match command {
+            "document.inspect" => json!({"selection": [{"name": "A Side L"}],
+                "params": [{"name": "A_thickness", "value": 18.0}], "sketches": [],
+                "timeline": timeline, "bodies": []}),
+            "inspect.measure" => {
+                json!({"bodies": if deleted { later.clone() } else { bodies.clone() }})
+            }
+            "model.faces" => {
+                // the connector holes the boards have: the pattern they were drilled at
+                let boards = json!({"bodies": drilled.clone().unwrap_or_else(|| bodies.clone())});
+                let mut cabinets = vec!["A".to_string()];
+                if b {
+                    cabinets.push("B".to_string());
+                }
+                if c {
+                    cabinets.push("C".to_string());
+                }
+                let holes = crate::base::bolts(&boards, &cabinets).unwrap_or_default();
+                let faces: Vec<Value> = (holes.iter())
+                    .map(|(_, _, hole, _)| {
+                        let centre =
+                            |axis: usize| (hole[0][axis] + hole[1][axis]) / 2.0 + moves[axis];
+                        json!({"centroid": [centre(0), centre(1), centre(2)],
+                            "cylinder": {"radius": crate::base::BOLT_D / 2.0}})
+                    })
+                    .collect();
+                json!({"faces": faces})
+            }
+            "component.metadata" if args["component"] == "A" => about.clone(),
+            "component.metadata" => json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                "params": {"name": "B"}}}}),
+            "component.list" => {
+                let mut all = components.clone();
+                if deleted && b {
+                    all[1]["occurrences"][0]["transform"] =
+                        if turned { turned_at(moves) } else { at(moves) };
+                }
+                json!({"components": all, "active": 0})
+            }
+            "joint.list" => json!({"joints": []}),
+            "component.create" => json!({"occurrence": "A:1"}),
+            "component.delete" => {
+                deleted = true;
+                json!({})
+            }
+            _ => json!({}),
+        })
+    }
+}
+
+/// `beside_another`'s app, with A built again: the reply, and every command with its arguments.
+fn rebuilt_with(extras: Value, timeline: Vec<String>, b: bool) -> (Value, Vec<(String, Value)>) {
+    rebuilt_with_bodies(extras, timeline, b, bolted_boards())
+}
+
+/// The same, with the bodies the app measures: a side too thin for a bolt is one of them.
+fn rebuilt_with_bodies(
+    extras: Value,
+    timeline: Vec<String>,
+    b: bool,
+    bodies: Value,
+) -> (Value, Vec<(String, Value)>) {
+    rebuilt_after(
+        extras,
+        timeline,
+        b,
+        false,
+        bodies.clone(),
+        bodies,
+        [0.0; 3],
+        false,
+    )
+}
+
+/// The same, with the bodies the app measures before A is built again (`before`) and after it
+/// (`after`), how far B's component moved meanwhile (`moves`), and whether it was turned.
+#[allow(clippy::too_many_arguments)]
+fn rebuilt_after(
+    extras: Value,
+    timeline: Vec<String>,
+    b: bool,
+    c: bool,
+    before: Value,
+    after: Value,
+    moves: [f64; 3],
+    turned: bool,
+) -> (Value, Vec<(String, Value)>) {
+    rebuilt_after_drilled(extras, timeline, b, c, before, after, moves, turned, None)
+}
+
+/// `rebuilt_after`, with the boards the connector holes were drilled at, when they are not the
+/// ones the app measures before the rebuild: a cabinet whose size was changed in Parameters
+/// keeps its holes where they were drilled (#382).
+#[allow(clippy::too_many_arguments)]
+fn rebuilt_after_drilled(
+    extras: Value,
+    timeline: Vec<String>,
+    b: bool,
+    c: bool,
+    before: Value,
+    after: Value,
+    moves: [f64; 3],
+    turned: bool,
+    drilled: Option<Value>,
+) -> (Value, Vec<(String, Value)>) {
+    let mut called = Vec::new();
+    let reply;
+    {
+        let mut run = beside_another(
+            &mut called,
+            extras.clone(),
+            timeline,
+            b,
+            c,
+            before.clone(),
+            after,
+            moves,
+            turned,
+            drilled,
+        );
+        let about = json!({"metadata": {edit::KEY: {"entry": "cabinet",
+            "params": {"name": "A", "shelves": 0, "doors": 0}, "extras": extras}}});
+        let design = json!({"params": [{"name": "A_thickness", "value": 18.0}], "sketches": []});
+        let measure = json!({"bodies": before});
+        let params = json!({"name": "A", "shelves": 0, "doors": 0});
+        reply = rebuild(
+            "A", &about, "cabinet", &params, &design, &measure, false, &mut run,
+        )
+        .unwrap();
+    }
+    (reply, called)
+}
+
+/// `bodies` with A's sides `height` high instead of 720.
+fn a_side_of_height_in(mut bodies: Value, height: f64) -> Value {
+    for body in bodies.as_array_mut().into_iter().flatten() {
+        let side = body["name"].as_str().unwrap_or_default();
+        if side.starts_with("A Side") {
+            body["bbox"]["max"][2] = json!(height);
+        }
+    }
+    bodies
+}
+
+/// `bolted_boards` with A's sides `height` high instead of 720.
+fn a_side_of_height(height: f64) -> Value {
+    a_side_of_height_in(bolted_boards(), height)
+}
+
+/// Three cabinets in one bolted run: each 600 wide with 18 mm sides, 560 deep and 720 high,
+/// their left sides at `at`.
+fn run_of_three(at: [f64; 3]) -> Value {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
+    let mut all = Vec::new();
+    for (name, x) in ["A", "B", "C"].iter().zip(at) {
+        all.push(side(&format!("{name} Side L"), x));
+        all.push(side(&format!("{name} Side R"), x + 582.0));
+    }
+    json!(all)
+}
+
+/// What the last `component.metadata.set` of a rebuild left as the cabinet's `extras`.
+fn kept_extras(called: &[(String, Value)]) -> Option<Value> {
+    let set = |(c, a): &&(String, Value)| {
+        c == "component.metadata.set" && a["values"][edit::KEY]["extras"].is_array()
+    };
+    called
+        .iter()
+        .rfind(set)
+        .map(|(_, a)| a["values"][edit::KEY]["extras"].clone())
+}
+
+#[test]
+fn rebuild_drills_the_connector_bolts_it_remembers_after_placing_the_cabinet() {
+    // #299: A remembers the bolts run over A and B. Built again, it drills them: four holes and
+    // their counterbores on each touching side, after the cabinet is back where it stood, and
+    // not the one B still has (a neighbour's holes are not cut twice). B survives the rebuild;
+    // its cut is the retained one.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let (reply, called) = rebuilt_with(extras.clone(), vec![had.clone()], true);
+    let cut: Vec<&str> = (called.iter())
+        .filter(|(c, _)| c == "solid.cylinder")
+        .filter_map(|(_, a)| a["name"].as_str())
+        .collect();
+    assert_eq!(cut.len(), 15, "{cut:?}");
+    assert!(!cut.contains(&had.as_str()), "cut again what was there");
+    assert!(cut.contains(&"A Side R connector bolt 1 to B Side L"));
+    // after the cabinet was put back where it stood
+    let moved = (called.iter())
+        .rposition(|(c, a)| c == "occurrence.move" && a.get("to_matrix").is_some())
+        .expect("placed");
+    let first = (called.iter())
+        .position(|(c, _)| c == "solid.cylinder")
+        .expect("a cut");
+    assert!(moved < first, "{called:?}");
+    // the cabinet still remembers them
+    assert_eq!(kept_extras(&called), Some(extras), "{reply}");
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+}
+
+#[test]
+fn rebuild_makes_the_end_panel_it_remembers_again() {
+    // #299: a panel extra is today's panel, made before the cabinet is placed, and remembered
+    let extras = json!([{"entry": "panel",
+        "params": {"kind": "end", "side": "left", "units": "mm"}}]);
+    let (_, called) = rebuilt_with(extras.clone(), Vec::new(), true);
+    assert!(
+        called
+            .iter()
+            .any(|(c, a)| c == "solid.box" && a["body_name"] == "A End panel L"),
+        "{called:?}"
+    );
+    assert_eq!(kept_extras(&called), Some(extras));
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_whose_cabinet_is_gone_and_says_so() {
+    // #299: B is gone, so the entry leaves A's list, the reply says why and the build goes on
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let (reply, called) = rebuilt_with(extras, Vec::new(), false);
+    assert_eq!(
+        reply["extras_dropped"],
+        json!(["bolts with B: no longer touching"])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_whose_side_is_too_thin_and_says_so() {
+    // #299: a side thinner than a counterbored bolt needs refuses `base::bolts`; the entry
+    // leaves A's list with that reason and the build goes on, instead of failing the whole run
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let side = |name: &str, x: f64| {
+        let thick = match name {
+            "A Side R" | "B Side L" => 11.0,
+            _ => 18.0,
+        };
+        json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + thick, 280.0, 720.0]}})
+    };
+    let bodies = json!([
+        side("A Side L", 0.0),
+        side("A Side R", 582.0),
+        side("B Side L", 593.0),
+        side("B Side R", 1175.0),
+    ]);
+    let (reply, called) = rebuilt_with_bodies(extras, Vec::new(), true, bodies);
+    assert_eq!(
+        reply["extras_dropped"],
+        json!([
+            "`A Side R` is too thin for a counterbored connector bolt: sides need 12 mm or more"
+        ])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_whose_overlap_changed_and_says_so() {
+    // #382: A is lower now, so a pattern at a quarter and three quarters of where the sides
+    // touch would move up and miss the holes B still has. The entry leaves A's list with that
+    // reason and no hole is cut, instead of drilling a pattern that cannot join the two.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had],
+        true,
+        false,
+        bolted_boards(),
+        a_side_of_height(500.0),
+        [0.0; 3],
+        false,
+    );
+    assert_eq!(
+        reply["extras_dropped"],
+        json!(["bolts with B: the overlap changed, the holes would not line up"])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_whose_height_changed_in_parameters() {
+    // #382: A's height was changed in Parameters before the Edit, so the holes B still has are
+    // where they were drilled, at the old height. A pattern of the overlap now would miss them:
+    // the entry leaves A's list with that reason and no hole is cut, instead of drilling a
+    // pattern that cannot join the two.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let (reply, called) = rebuilt_after_drilled(
+        extras,
+        vec![had],
+        true,
+        false,
+        a_side_of_height(650.0),
+        a_side_of_height(650.0),
+        [0.0; 3],
+        false,
+        Some(bolted_boards()),
+    );
+    assert_eq!(
+        reply["extras_dropped"],
+        json!(["bolts with B: the overlap changed, the holes would not line up"])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
+}
+
+#[test]
+fn rebuild_keeps_the_bolts_where_a_taller_cabinet_covers_them() {
+    // #382: A is taller than B now, so where they touch is B's side as it was and the holes stay
+    // where B has them: the entry is kept and the pattern is cut again.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had],
+        true,
+        false,
+        bolted_boards(),
+        a_side_of_height(900.0),
+        [0.0; 3],
+        false,
+    );
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let cut = (called.iter())
+        .filter(|(c, _)| c == "solid.cylinder")
+        .count();
+    assert_eq!(cut, 15, "{called:?}");
+}
+
+#[test]
+fn rebuild_keeps_the_bolts_where_b_moved_them_with_itself() {
+    // #382: A is deeper and B moved back with it, so B's holes went too and the pattern A cuts
+    // still meets them. The old pattern is judged with B's box where B now stands.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let side = |name: &str, x: f64, y: f64, y2: f64| json!({"name": name, "bbox": {"min": [x, y, 0.0], "max": [x + 18.0, y2, 720.0]}});
+    let after = json!([
+        side("A Side L", 0.0, -300.0, 300.0),
+        side("A Side R", 582.0, -300.0, 300.0),
+        side("B Side L", 600.0, -260.0, 300.0),
+        side("B Side R", 1182.0, -260.0, 300.0),
+    ]);
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had],
+        true,
+        false,
+        bolted_boards(),
+        after,
+        [0.0, 20.0, 0.0],
+        false,
+    );
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let cut = (called.iter())
+        .filter(|(c, _)| c == "solid.cylinder")
+        .count();
+    assert_eq!(cut, 15, "{called:?}");
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_whose_old_holes_cannot_be_located() {
+    // #382: B was turned since the holes were drilled, so where its holes are now cannot be
+    // worked out from its box. A pattern cut now could miss them, so none is cut and the entry
+    // leaves the list with that reason.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had],
+        true,
+        false,
+        bolted_boards(),
+        bolted_boards(),
+        [0.0; 3],
+        true,
+    );
+    assert_eq!(
+        reply["extras_dropped"],
+        json!(["bolts with B: the old holes cannot be located"])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
+}
+
+#[test]
+fn rebuild_keeps_a_pair_whose_own_holes_are_all_gone() {
+    // #382: A, B and C were bolted in one run and only a B–C hole is left in the design. A is
+    // made lower, so a pattern at the new overlap differs from where A–B was drilled — but no
+    // A–B hole is left to miss, so both sides get that pattern and the entry stays. A retained
+    // hole of another pair must not drop it.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B", "C"]}}]);
+    let had = "C Side L connector hole 1 to B Side R".to_string();
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had.clone()],
+        true,
+        true,
+        run_of_three([0.0, 600.0, 1200.0]),
+        a_side_of_height_in(run_of_three([0.0, 600.0, 1200.0]), 500.0),
+        [0.0; 3],
+        false,
+    );
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let cut: Vec<&str> = (called.iter())
+        .filter(|(c, _)| c == "solid.cylinder")
+        .filter_map(|(_, a)| a["name"].as_str())
+        .collect();
+    assert!(
+        cut.contains(&"A Side R connector bolt 1 to B Side L"),
+        "{cut:?}"
+    );
+    assert!(
+        cut.contains(&"B Side L connector hole 1 to A Side R"),
+        "{cut:?}"
+    );
+    assert!(!cut.contains(&had.as_str()), "cut again what was there");
+}
+
+#[test]
+fn rebuild_drops_a_bolts_extra_when_the_cabinet_touches_nobody() {
+    // #382: A, B and C were bolted in one run; A was moved clear of both. The B–C pattern keeps
+    // the run's holes, but none of them is A's, so A's entry leaves the list and nothing is cut.
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B", "C"]}}]);
+    let had = "C Side L connector hole 1 to B Side R".to_string();
+    let (reply, called) = rebuilt_after(
+        extras,
+        vec![had],
+        true,
+        true,
+        run_of_three([0.0, 1000.0, 1600.0]),
+        run_of_three([0.0, 1000.0, 1600.0]),
+        [0.0; 3],
+        false,
+    );
+    assert_eq!(
+        reply["extras_dropped"],
+        json!(["bolts with B, C: no longer touching"])
+    );
+    assert_eq!(kept_extras(&called), Some(json!([])));
+    assert!(!called.iter().any(|(c, _)| c == "solid.cylinder"));
 }
 
 #[test]
