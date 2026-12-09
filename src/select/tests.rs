@@ -195,3 +195,107 @@ fn picked_parts_resolve_to_their_cabinets_once_and_the_hint_says_so() {
         "Applies to 1 cabinet: Old 1; not part of a cabinet: HW slide"
     );
 }
+
+#[test]
+fn the_woodwork_panel_shows_bases_worktops_cabinets_and_drawers_as_a_tree() {
+    let measure = json!({"bodies": ["Run Frame_front", "Run Frame_back", "Top", "Top 2",
+        "A Side L", "A Side R", "A Drawer 1 Front", "A Drawer 2 Box front",
+        "B Side L", "B Door", "B End panel R",
+        "C Side L", "C Drawer 1 Front", "C Drawer 2 Front", "Lone Side L", "Lone Top"]});
+    let cabinet = |stack: Value| json!({"entry": "cabinet", "params": {"drawer_stack": stack}});
+    let parts = [
+        (
+            "Lone".to_string(),
+            json!({"entry": "cabinet", "params": {}}),
+        ),
+        (
+            "A".to_string(),
+            cabinet(json!([{"front": 140, "kind": "box"}, {"front": 280, "kind": "box"}])),
+        ),
+        ("B".to_string(), cabinet(Value::Null)),
+        (
+            "C".to_string(),
+            cabinet(json!([{"front": 200, "kind": "box"}, {"front": 500, "kind": "sled"}])),
+        ),
+        (
+            "Top".to_string(),
+            json!({"entry": "worktop", "cabinets": ["A", "B"]}),
+        ),
+        (
+            "Run".to_string(),
+            json!({"entry": "base", "cabinets": ["A", "B", "C", "Gone"]}),
+        ),
+    ];
+    let rows = tree(&parts, &measure);
+    let got: Vec<String> = (rows.iter())
+        .map(|r| {
+            format!(
+                "{}{} ({}) {}",
+                "  ".repeat(r["indent"].as_u64().unwrap() as usize),
+                r["name"].as_str().unwrap(),
+                r["kind"].as_str().unwrap(),
+                r["front"]
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "Run (base) null",
+            "  Top (worktop) null",
+            "    A (cabinet) null",
+            "      Drawer 1 (drawer) 140",
+            "      Drawer 2 (drawer) 280",
+            "    B (cabinet) null",
+            "      End panel R (end panel) null",
+            "  C (cabinet) null",
+            "    Drawer 1 (drawer) 200",
+            "    Drawer 2 (drawer) 500",
+            "Lone (cabinet) null",
+        ]
+    );
+    // what a click selects: the whole object, as its bodies are now
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    // the app refuses a row id with a control character (a tab did, in panel2)
+    assert!(
+        ids.iter().all(|i| !i.chars().any(char::is_control)),
+        "{ids:?}"
+    );
+    assert_eq!(ids[0], "0|base|Run");
+    assert_eq!(ids[3], "3|part|A|A Drawer 1");
+    let click = |n: usize| bodies(ids[n].split_once('|').unwrap().1, &measure);
+    assert_eq!(click(0), ["Run Frame_front", "Run Frame_back"]);
+    assert_eq!(click(1), ["Top", "Top 2"]); // a worktop split to fit the sheet: both pieces
+    assert_eq!(
+        click(2),
+        [
+            "A Side L",
+            "A Side R",
+            "A Drawer 1 Front",
+            "A Drawer 2 Box front"
+        ]
+    );
+    assert_eq!(click(4), ["A Drawer 2 Box front"]);
+    assert_eq!(click(6), ["B End panel R"]);
+    assert_eq!(click(10), ["Lone Side L", "Lone Top"]);
+    // Cabinet's Mode Auto edits a whole cabinet picked; one Side L, or a side of two cabinets,
+    // is still a new cabinet beside it; a front still edits
+    assert_eq!(
+        auto(&measure, &click(2)),
+        Auto::Edit("A", "the whole cabinet")
+    );
+    assert_eq!(
+        auto(&measure, &click(10)),
+        Auto::Edit("Lone", "the whole cabinet")
+    );
+    let one = |b: &str| auto(&measure, &[b.to_string()]);
+    assert_eq!(one("Lone Side L"), Auto::Beside("Lone"));
+    assert_eq!(one("B Door"), Auto::Edit("B", "a door"));
+    let mut more = click(10);
+    more.push("B Side L".into());
+    assert_eq!(auto(&measure, &more), Auto::Beside("Lone"));
+    assert_eq!(
+        Auto::Edit("A", "the whole cabinet").hint(),
+        "Auto: editing A (the whole cabinet is picked)"
+    );
+}
