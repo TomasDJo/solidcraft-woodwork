@@ -16,9 +16,7 @@ A new kind of cabinet is a new module that builds on `Kit` and a new entry with 
 `lib.rs` runs `cabinet` and `corner` through the same steps (component, material,
 place, ground), so a builder only returns its commands and `Kit`'s summary.
 
-- The gap round the fronts is the field `reveal`, 0.5 to 6 mm, always in mm whatever `units`
-  says (read with `num`, made with `Kit::parameter_as` as `2 mm`; `edit::merge` does not
-  scale it). It is the parameter `<Prefix>_reveal` on a cabinet with doors or drawers (kept
+- The gap round the fronts is the field `reveal`, 0.5 to 6 mm. It is the parameter `<Prefix>_reveal` on a cabinet with doors or drawers (kept
   once made, so an edit that puts fronts back takes it up: `Kit::has`). `fittings::DOOR_GAP` is
   only its default.
 - `fronts: inset` (box and corner cabinets; the corner's dialog shows it with doors, and
