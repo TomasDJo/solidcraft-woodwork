@@ -704,7 +704,9 @@ impl Kit {
         // board has already, so one at a time grew with the square of their number (a tall
         // cabinet's hinges), and the joints' many cuts are cheaper before these. But before the
         // pin rows: every hinge plate hole may be a pin hole too, and a cut that removes
-        // nothing is a warning in the history; the rows always have more to cut.
+        // nothing is a warning in the history.
+        // ponytail: the rows cut deeper than the screws at the default sizes only; a screw depth
+        // set to the pins' 12 mm or more, or a 12 mm board, brings the (harmless) warning back.
         // A board's only hole is cut where it is made: a combine would be one command more.
         let pins = |c: &(&str, Value)| c.1["name"].as_str().is_some_and(|n| n.ends_with(" pins"));
         let rows = commands.iter().position(pins).unwrap_or(commands.len());
