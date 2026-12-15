@@ -1538,7 +1538,10 @@ material and thickness, the sheets to buy and the cutting diagrams; CSV, for a s
 Labels (PDF), a sticker per board to stick on after cutting (see [Part labels](#part-labels)); or
 DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). It goes into the folder for cut
 lists that SolidCraft asks you for when you install the plugin; without such a folder, leave
-the field empty.
+the field empty. To use another folder, install the plugin again (Preferences > Plugins >
+Install) and choose it there. `permission denied: files.write:cutlists` on Run means that no
+folder was approved, or that an AI assistant started the run: SolidCraft lets only a run of your
+own write into it. The dialog has no Preview, as the list changes nothing in the model.
 
 ### Cost estimate
 
