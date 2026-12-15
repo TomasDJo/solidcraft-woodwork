@@ -482,5 +482,3 @@ def test_a_design_started_in_inches(approval):
     made = {p["name"]: p["expression"] for p in listed}
     assert made["Cabinet_strip_height"] == "0.75 in" and made["Cabinet_strip_thickness"] == "6 mm", made
     assert made["Cabinet_back_thickness"] == "0.25 in", made
-
-
