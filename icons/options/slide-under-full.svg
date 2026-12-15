@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Undermount full</title>
-  <path d="M34 2L62 2L62 62L34 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M0 8L32 8L32 36L0 36Z" fill="currentColor"/>
-  <path d="M0 44L56 44L56 52L0 52Z" fill="currentColor"/>
-</svg>

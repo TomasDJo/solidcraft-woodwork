@@ -19,7 +19,7 @@ PICTURED = {
     "settings-general": ("back",),
     "settings-fronts": ("fronts", "front_style"),
     "settings-doors": ("door_handles",),
-    "settings-drawers": ("handles", "slide_type"),
+    "settings-drawers": ("handles",),
     "settings-plinth": ("plinth_type",),
     "settings-joinery": ("joints", "joints_inner"),
 }

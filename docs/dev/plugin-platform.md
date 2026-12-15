@@ -30,9 +30,10 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   **Pictures beside options (#451).** An option's `x-solidcraft-icon` is drawn beside its title, only
   when every option of the field has a valid one; so Keep and Auto share `keep.svg` and None has
   `none.svg`. Only choices that are a shape have them (`PICTURED` in `tests/test_manifest.py`). A
-  package may name 64 distinct images: 11 functions and 53 options use them all, so reuse a file for
-  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base), and a new
-  picture needs an old one to go. A missing or invalid image is only a warning in `plugin check`;
+  package may name 64 distinct images: 11 functions and 46 options use 57, so reuse a file for
+  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). Slide type
+  has none: at 16 px its options differed by a few pixels. A missing or invalid image is only a
+  warning in `plugin check`;
   the test fails on it. The app paints an option's icon in one colour, the form's text colour, at
   16 px (0.65's source: `paint_dropdown_icon`): it keeps only how opaque each pixel is,
   so every fill, grey or blue alike, becomes one solid silhouette. So they are line art in

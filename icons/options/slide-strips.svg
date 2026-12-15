@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Strip runners</title>
-  <path d="M2 2L2 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M62 2L62 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M8 4L56 4L56 36L8 36Z" fill="currentColor"/>
-  <path d="M4 40L20 40L20 56L4 56Z" fill="currentColor"/>
-  <path d="M44 40L60 40L60 56L44 56Z" fill="currentColor"/>
-</svg>
