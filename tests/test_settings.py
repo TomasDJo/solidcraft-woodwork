@@ -18,15 +18,15 @@ def test_settings(approval):
     kept = ("material", "thickness")
     results = cli([plugin(approval, "settings", {"thickness": 25, "plinth": 100,
                                                  "plinth_type": "legs"}),
-                   plugin(approval, "settings", {"units": "in", "thickness": 1}),  # only this changes
+                   plugin(approval, "settings", {"thickness": 25.4}),  # only this changes
                    without(plugin(approval, "cabinet", {"name": "A", "plinth": "yes"}), *kept),
-                   without(plugin(approval, "cabinet", {"name": "B", "units": "in", "place": "origin",
+                   without(plugin(approval, "cabinet", {"name": "B", "place": "origin",
                                                         "plinth": "yes"}), *kept),
                    plugin(approval, "corner", {"name": "C", "material": "Oak", "thickness": 18, "plinth": "no"}),
                    MEASURE])
     stored = results[1].get("result", results[1])["settings"]
-    # 100 is the default; Units is kept for the other sections
-    assert stored == {"thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
+    # 100 is the default
+    assert stored == {"thickness": 25.4, "plinth_type": "legs"}, stored
     box = boxes(results[5])
     material = {b["name"]: b["material"] for b in results[5]["bodies"]}
     # A from the settings: 25.4 mm sides, on 100 mm legs (Plinth Yes); its material its own
@@ -34,7 +34,7 @@ def test_settings(approval):
     assert material["A Side L"] == "Birch plywood", material
     assert round(box["A Side L"][3] - box["A Side L"][0], 3) == 25.4 and box["A Side L"][2] == 100, box["A Side L"]
     assert "A Leg 1" in box, box
-    # B's dialog in inches gets them in inches: the same boards.
+    # B the same boards.
     assert round(box["B Side L"][3] - box["B Side L"][0], 3) == 25.4 and box["B Side L"][2] == 100, box["B Side L"]
     # What a run gives wins: C is oak, 18 mm, on the floor (Plinth No).
     assert material["C Side L"] == "Oak", material
@@ -465,42 +465,22 @@ def test_a_section_dialog_keeps_the_other_sections(approval):
     assert results[2]["result"]["settings"]["joints"] == "cam", results[2]
 
 
-def test_drawer_settings_in_inches(approval):
-    # Drawer settings with General in inches (#238): the hook starts Tab width at 120 mm in
-    # inches (4.72), which the dialog's bounds must take, and it is kept as 120 mm.
-    results = cli([plugin(approval, "settings", {"units": "in"}),
-                   entry_step(approval, "settings-drawers", {"drawer_bottom": 0.25}),
-                   plugin(approval, "settings", {"units": "mm", "drawer_bottom": 6})])
-    stored = results[1].get("result", results[1])["settings"]
-    assert round(stored["drawer_bottom"], 2) == 6.35, stored
-    assert round(stored.get("tab_width", 120), 3) == 120, stored
+def test_a_design_started_in_inches(approval):
+    # #408: the first Woodwork run in a design set to inches notes it, and the defaults of its
+    # settings are round inches from then on. A setting at its least in mm can be stored.
+    inches = {"command": "document.units", "params": {"units": "in"}}
+    results = cli([inches,
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips", "strip_thickness": 6}),
+                   plugin(approval, "cabinet", {"drawers": 1}), MEASURE,
+                   {"command": "storage.get", "params": {"plugin": "woodwork"}},
+                   {"command": "parameters.list", "params": {}}])
+    stored = results[4]["document"] if "document" in results[4] else results[4]["result"]["document"]
+    assert stored == {"defaults": "in", "settings": {"slide_type": "strips", "strip_thickness": 6}}, stored
+    strip = boxes(results[3])["Cabinet Side L strip 1"]
+    assert round(strip[3] - strip[0], 2) == 6, strip
+    listed = results[5].get("result", results[5])["parameters"]
+    made = {p["name"]: p["expression"] for p in listed}
+    assert made["Cabinet_strip_height"] == "0.75 in" and made["Cabinet_strip_thickness"] == "6 mm", made
+    assert made["Cabinet_back_thickness"] == "0.25 in", made
 
 
-def test_the_strip_runners_thickness_saved_again_in_an_inch_design(approval):
-    # The dialog shows the thickness with six decimals (0.236220) and the user saves it again
-    # without touching it: the value it shows must be taken as the 6 mm it is, not refused
-    # (#323).
-    shown = round(6 / 25.4, 6)
-    results = cli([{"command": "document.units", "params": {"units": "in"}},
-                   plugin(approval, "settings", {"units": "in"}),
-                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
-                                                             "strip_thickness": 6 / 25.4}),
-                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
-                                                             "strip_thickness": shown})])
-    stored = results[-1].get("result", results[-1])["settings"]
-    assert round(stored["strip_thickness"], 3) == 6, stored
-
-
-def test_the_strip_runners_thickness_in_an_inch_design(approval):
-    # The strip runners' thickness is in the design's unit: in inches the field's minimum must
-    # let the least the setting allows (6 mm) through, or an inch design cannot set it (#323).
-    results = cli([{"command": "document.units", "params": {"units": "in"}},
-                   plugin(approval, "settings", {"units": "in"}),
-                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
-                                                             "strip_thickness": 6 / 25.4}),
-                   plugin(approval, "cabinet", {"drawers": 1}), MEASURE])
-    stored = results[2].get("result", results[2])["settings"]
-    assert round(stored["strip_thickness"], 3) == 6, stored
-    # the strips of the new cabinet are 6 mm thick, as in mm
-    strip = boxes(results[-1])["Cabinet Side L strip 1"]
-    assert (round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (6, 18), strip

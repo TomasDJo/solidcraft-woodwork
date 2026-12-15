@@ -1,13 +1,13 @@
-"""The dialogs in plugin.json: only what SolidCraft 0.46 can draw, and every choice with a title."""
+"""The dialogs in plugin.json: only what SolidCraft can draw, and every choice with a title."""
 import json
 import re
 import zipfile
 
 from helpers import *
 
-DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
+DRAWN = {"type", "unit", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
          "x-solidcraft-enabled-when",
-         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
+         "x-solidcraft-defaults", "x-solidcraft-choices", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 ICON = "x-solidcraft-icon"
@@ -97,14 +97,25 @@ def test_choices_have_titles(approval):
                 controller = schema["properties"][leaf["field"]]
                 values = [leaf["eq"]] if "eq" in leaf else leaf["in"]
                 assert leaf["field"] != name and all(fits(controller, v) for v in values), (at, leaf)
-            # A conditional default (0.46): a size's inch default when Units is Inches, a corner
-            # cabinet's when Shape is a corner, or a base's Keep overall height by Under the
+            # A conditional default (0.46): a corner cabinet's width when Shape is a corner, or a base's Keep overall height by Under the
             # frame, until the field is changed. Each rule a sound condition over sibling fields,
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
+            # A length is a number in mm that the app draws in the design's units (0.60, #408): so
+            # no unit in its title, and every `number` is one (a count is an `integer`).
+            assert (field["type"] == "number") == (field.get("unit") == "mm"), at
+            assert "mm" not in field["title"] and name != "units", at
+            # A size a text does name is there in both, as the text stays the same in an inch
+            # design: the app takes no other from the hook.
+            texts = [field["description"], *(o.get("description", "") for o in field.get("oneOf", []))]
+            for text in texts:
+                assert len(re.findall(r"\d mm", text.replace("32 mm system", ""))) <= len(re.findall(r"\d in\b", text)), (at, text)
+            # Choices the hook lists (0.61), their sizes in the design's units.
+            if "x-solidcraft-choices" in field:
+                assert field["x-solidcraft-choices"] == "hook" and entry.get("dialog_hook") and field["type"] == "string", at
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
             # The lists the dialog draws: `selection`, picked in the viewport (0.44). The app
@@ -129,7 +140,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 83, choices
+    assert choices == 77, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).

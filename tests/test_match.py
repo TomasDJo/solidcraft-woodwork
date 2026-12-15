@@ -10,7 +10,7 @@ def test_match_selected(approval):
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    plugin(approval, "cabinet", a),
                    select("A Top"),
-                   plugin(approval, "cabinet", {"name": "B", "units": "in", "width": 20, "doors": 1,
+                   plugin(approval, "cabinet", {"name": "B", "width": 20 * 25.4, "doors": 1,
                                                 "match": "selected", "place": "right"}),
                    select("B Top"),
                    plugin(approval, "corner", {"name": "K", "match": "selected", "place": "right"}),
@@ -307,18 +307,18 @@ def test_a_matched_cabinet_given_its_own_height_leaves_the_run(approval):
 
 
 def test_a_matched_cabinet_in_inches_keeps_its_run_after_an_edit(approval):
-    # #332: the Edit dialog shows the height rounded to 1e-4 of the cabinet's unit, so the run
-    # is compared with that rounding: an inch design keeps its run after an Edit.
+    # #332: a height that is no round number of mm, given back rounded to 1e-4 mm, is the height
+    # it was: the cabinet keeps its run after an Edit.
     results = designed(approval, NONE, [
-        plugin(approval, "cabinet", {"name": "A", "units": "in", "height": 35.4331, "width": 23.622,
+        plugin(approval, "cabinet", {"name": "A", "height": 35.4331 * 25.4, "width": 23.622 * 25.4,
                                       "shelves": 0, "doors": 0}),
         select("A Top"),
-        plugin(approval, "cabinet", {"name": "B", "units": "in", "match": "selected", "place": "right",
+        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
                                      "shelves": 0, "doors": 0}),
         pick("A Side L", "B Side L"),
         plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
         select("B Side L"),
-        plugin(approval, "edit", {"width": 27.5591, "height": 28.7402}),
+        plugin(approval, "edit", {"width": 27.5591 * 25.4, "height": 730.0007}),
         {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
     params = {p["name"]: p.get("expression") for p in results[7]["params"]}
     assert params["B_height"] == "Run_A_height - 170 mm", params["B_height"]

@@ -311,15 +311,15 @@ fn lengths(
         let shortest = ours.clone().next().map_or("", |s| s.0);
         let fits = ours.rfind(|(_, v)| *v <= room + 1e-9);
         return fits.map(|&(label, v)| (v, label)).ok_or(format!(
-            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is {shortest}, with {SLIDE_CLEAR} mm behind it)"
+            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is `{shortest}`, with {SLIDE_CLEAR} mm behind it)"
         ));
     }
     let &(label, v) = (all.iter())
         .find(|(label, _)| *label == field)
-        .ok_or("slide_length must be auto or a standard length such as 450 mm or 18 in")?;
+        .ok_or("slide_length must be auto or a standard length such as `450 mm` or `18 in`")?;
     check(
         v <= room + 1e-9,
-        &format!("a {label} slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
+        &format!("a `{label}` slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
     )?;
     Ok((v, label))
 }

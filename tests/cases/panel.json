@@ -6,7 +6,6 @@
     "kind": "end",
     "width": 50,
     "side": "auto",
-    "units": "mm",
     "thickness": 0,
     "selection": [{ "type": "body", "name": "Cabinet Side L" }]
   },

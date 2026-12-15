@@ -820,7 +820,7 @@ fn a_timber_frames_blocks_are_doweled() {
 #[test]
 fn a_base_keeps_the_cabinets_overall_height() {
     // #303: lower by the lift; a frame made again takes off the difference; No gives it back
-    let mut p = json!({"height": 900.0, "units": "mm"});
+    let mut p = json!({"height": 900.0});
     assert!(fitted(&mut p, 170.0, true));
     assert_eq!(
         (p["height"].clone(), p["base_lift"].clone()),
@@ -832,9 +832,9 @@ fn a_base_keeps_the_cabinets_overall_height() {
     assert!(fitted(&mut p, 120.0, false));
     assert_eq!(p["height"], 900.0);
     // in inches, and a height from a line
-    let mut p = json!({"height": 36.0, "units": "in"});
+    let mut p = crate::units::inches(json!({"height": 36.0}));
     fitted(&mut p, 101.6, true);
-    assert_eq!(p["height"], 32.0);
+    assert_eq!(p["height"], 812.8);
     let mut p = json!({"height": 900.0, "height_line": [{"id": "l1"}]});
     fitted(&mut p, 100.0, true);
     // a height from a line too, the fallback when the line cannot be read again
@@ -871,7 +871,7 @@ fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
         ),
         (
             "Inch".to_string(),
-            json!({"thickness": 1.5, "units": "in"}),
+            crate::units::inches(json!({"thickness": 1.5})),
             vec!["B".to_string()],
         ),
     ];

@@ -3,7 +3,6 @@
   "description": "A worktop over the two cabinets in the fixture design.",
   "design": "cabinets.sc",
   "params": {
-    "units": "mm",
     "layout": "runs",
     "joint": "butt",
     "front_overhang": 40,

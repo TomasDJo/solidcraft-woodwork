@@ -93,7 +93,7 @@ def test_drawing_of_every_cabinet_twice(approval):
 
 def test_drawing_in_mm_in_an_inch_design(approval):
     saved = ROOT / "dist" / "drawing-in.sc"
-    cabinet = plugin(approval, "cabinet", {"units": "in", "width": 24, "height": 30, "depth": 22})
+    cabinet = plugin(approval, "cabinet", {"width": 609.6, "height": 762, "depth": 558.8})
     draw = plugin(approval, "drawing", {"scope": "all"})
     cli([step("document.units", units="in"), cabinet, draw], "--save", str(saved))
     # Set to inches by hand, then drawn again: back in mm.

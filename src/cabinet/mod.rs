@@ -14,7 +14,7 @@ use crate::fittings::{
     self, PinRows, CLIP, HANDLE_D, LEG_INSET, PIN_SETBACK, PITCH, STRIP, STRIP_SETBACK,
 };
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
-use crate::kit::{check, mm, Kit};
+use crate::kit::{check, length, mm, Kit};
 use crate::Commands;
 use input::Input;
 use serde_json::{json, Value};
@@ -226,10 +226,9 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
         "the drawers' inside width and depth must be 50 mm or more",
     )?;
     // The depth outside the shelves' (back, mount board, inset front) from a deep trial.
-    let scale = if kit.unit == "in" { 25.4 } else { 1.0 };
     let mut trial = p.clone();
-    trial["depth"] = json!(1000.0 / scale);
-    trial["width"] = json!(1000.0 / scale);
+    trial["depth"] = json!(1000.0);
+    trial["width"] = json!(1000.0);
     // the false back's distance is no limit on the trial: read from `p` below
     trial["false_back"] = json!(0);
     let input = input::read(&kit, &trial)?;
@@ -269,7 +268,7 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
         shelf_d = box_d + 3.0;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
-    let round = |mm: f64| (mm / scale * 1e6).round() / 1e6;
+    let round = crate::kit::round;
     p["width"] = json!(round(w));
     p["depth"] = json!(round(d));
     Ok(())
@@ -355,12 +354,9 @@ fn fitted(stack: &[Value], fronts: &[(f64, bool)]) -> Option<String> {
 
 /// The drawer builder's message (#393): the stack, bottom up, and the space left open above.
 pub fn stack_message(p: &Value) -> Result<String, String> {
-    let kit = Kit::new(p)?;
-    let input = input::read(&kit, p)?;
-    // in the design's unit, which the open space names once
-    let number = |mm: f64| kit.length(mm).trim_end_matches(kit.unit).trim().to_string();
+    let input = input::read(&Kit::new(p)?, p)?;
     let drawers: Vec<String> = (input.fronts().iter())
-        .map(|&(front, sled)| format!("{} {}", number(front), if sled { "sled" } else { "box" }))
+        .map(|&(front, sled)| format!("{} {}", length(front), if sled { "sled" } else { "box" }))
         .collect();
     let drawers = match drawers.is_empty() {
         true => "none".to_string(),
@@ -368,7 +364,7 @@ pub fn stack_message(p: &Value) -> Result<String, String> {
     };
     Ok(format!(
         "Drawers from the bottom: {drawers}; {} open above.",
-        kit.length(input.open().max(0.0))
+        length(input.open().max(0.0))
     ))
 }
 
@@ -465,13 +461,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         _ => (ed.clone(), ed.clone()),
     };
     // Only with fronts, or when an edit took them off: the next edit that puts them back
-    // takes the value up again. In mm whatever the dialog's unit.
+    // takes the value up again.
     let er = match doors > 0.0 || drawers > 0.0 || kit.has("reveal") {
-        true => kit.parameter_as(
+        true => kit.parameter(
             "reveal",
             input.reveal,
             "gap around the doors and drawer fronts",
-            mm(input.reveal),
         ),
         false => mm(input.reveal),
     };

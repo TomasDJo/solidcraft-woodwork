@@ -111,7 +111,7 @@ def test_a_filler_in_inches_beside_rails(approval):
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    plugin(approval, "cabinet", {"name": "S", "top": "rails", "doors": 2}),
                    select("S Side R"),
-                   plugin(approval, "panel", {"kind": "filler", "units": "in", "width": 2, "thickness": 0.75}),
+                   plugin(approval, "panel", {"kind": "filler", "width": 2 * 25.4, "thickness": 0.75 * 25.4}),
                    MEASURE, plugin(approval, "cutlist")])
     box = boxes(results[4])
     assert box["S Filler R"] == [300, -300, 2, 350.8, -280.95, 718], box["S Filler R"]

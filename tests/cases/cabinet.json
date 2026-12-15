@@ -6,7 +6,6 @@
     "shape": "box",
     "corner": "auto",
     "boards": "one piece",
-    "units": "mm",
     "width": 600,
     "return": 900,
     "depth": 560,

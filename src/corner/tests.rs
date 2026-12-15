@@ -417,8 +417,8 @@ fn plinth_types() {
         "Cabinet_return - Cabinet_depth - Cabinet_return/2"
     );
     // the set-back is the field's: the L's two boards too
-    let p = json!({"units": "in", "width": 36, "return": 36, "depth": 22, "plinth": 4,
-                   "plinth_setback": 3});
+    let p = crate::units::inches(json!({"width": 36, "return": 36, "depth": 22, "plinth": 4,
+                   "plinth_setback": 3}));
     let (commands, _) = build(&p).unwrap();
     assert_eq!(
         named(&commands, "Cabinet_plinth_setback")["expression"],
