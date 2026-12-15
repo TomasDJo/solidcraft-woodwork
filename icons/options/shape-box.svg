@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Box</title>
+  <path d="M6 6L58 6L58 50L6 50Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4 48L60 48L60 60L4 60Z" fill="currentColor"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Casters</title>
+  <path d="M2 6L62 6L62 34L2 34Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="14" cy="50" r="10" fill="currentColor"/>
+  <circle cx="50" cy="50" r="10" fill="currentColor"/>
+</svg>

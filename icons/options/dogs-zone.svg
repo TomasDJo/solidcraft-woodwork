@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Dog holes in a zone</title>
+  <path d="M2 2L62 2L62 62L2 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 28L20 28L20 36L12 36Z" fill="currentColor"/>
+  <path d="M12 44L20 44L20 52L12 52Z" fill="currentColor"/>
+  <path d="M28 28L36 28L36 36L28 36Z" fill="currentColor"/>
+  <path d="M28 44L36 44L36 52L28 52Z" fill="currentColor"/>
+</svg>

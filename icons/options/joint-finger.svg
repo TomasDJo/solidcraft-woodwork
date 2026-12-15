@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Finger joints</title>
+  <path d="M0 0L64 0L64 20L0 20Z" fill="currentColor"/>
+  <path d="M0 20L12 20L12 40L0 40Z" fill="currentColor"/>
+  <path d="M24 20L40 20L40 40L24 40Z" fill="currentColor"/>
+  <path d="M52 20L64 20L64 40L52 40Z" fill="currentColor"/>
+  <path d="M2 46L2 62L62 62L62 46" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
