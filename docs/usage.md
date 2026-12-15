@@ -8,6 +8,7 @@ front height when there are two or more drawers or drawers with doors, and where
 thickness when there is a back. A field with a **More about this field** link under it opens its part of this
 guide (SolidCraft 0.50).
 
+- [Sizes in mm or inches](#sizes-in-mm-or-inches)
 - [Cabinet](#cabinet)
 - [Corner cabinets](#corner-cabinets)
 - [Building a run: Place and Match selected](#building-a-run-place-and-match-selected)
@@ -23,6 +24,23 @@ guide (SolidCraft 0.50).
 - [Cut list](#cut-list)
 - [Drawing](#drawing)
 - [Good to know](#good-to-know)
+
+## Sizes in mm or inches
+
+Every size in Woodwork's dialogs is in the design's own units, as SolidCraft has them set.
+In a design set to inches the fields show inches and take them as SolidCraft's own do:
+`3/4`, `15 mm`, `24 - 3/4`. So do the hints and messages.
+
+- A new cabinet, panel, base or worktop in an inch design starts at round inches: a cabinet at
+  24 x 22 x 28 1/2 in of 3/4 in boards. Its design parameters are clean inches (`Name_width` is
+  `24 in`). Hardware that comes in mm stays `15 mm`.
+- The first run in a new design set to inches gives Woodwork settings round inch defaults too
+  (a 4 in plinth, 3/32 in reveal). They stay if the design's units change later.
+- A design made with Woodwork 0.8.0 or earlier keeps every size it has, whatever Units its
+  dialogs were set to.
+- A size in a field's tooltip is given in both, as a tooltip does not follow the units.
+- A script or an agent gives every size in mm, whatever the design's units. Up to 0.8.0 it could
+  give inches with `"units": "in"`: there is no such field any more.
 
 ## Cabinet
 
@@ -51,22 +69,6 @@ cabinets used to have a dialog of their own, `woodwork.corner`: it is gone, and 
 Where a choice is a shape (Back, Drawer handles, Joinery, a worktop's Corner joint...), each
 option has a small picture beside it, the part it is about drawn solid or thick. Three dots are Keep or Auto,
 the crossed circle None.
-
-### Sizes in mm or inches
-
-Every size in Woodwork's dialogs is in the design's own units, as SolidCraft has them set. In a design set to inches the fields show inches and take them as
-SolidCraft's own do: `28.5`, `3/4`, `15 mm`, `24 - 3/4`. So do the hints and messages.
-
-- A new cabinet, panel, base or worktop in an inch design starts at round inches: a cabinet at
-  24 x 22 x 28 1/2 in of 3/4 in boards. Its design parameters are clean inches (`Name_width` is
-  `24 in`). Hardware that comes in mm stays `15 mm`.
-- The first run in a new design set to inches gives Woodwork settings round inch defaults too
-  (a 4 in plinth, 3/32 in reveal). They stay if the design's units change later.
-- A design made with Woodwork 0.8.0 or earlier keeps every size it has, whatever Units its
-  dialogs were set to.
-- A size in a field's tooltip is given in both, as a tooltip does not follow the units.
-- A script or an agent gives every size in mm, whatever the design's units. Up to 0.8.0 it could
-  give inches with `"units": "in"`: there is no such field any more.
 
 A box builds a carcass: sides, top, bottom, shelves, back and optional plinth. Each panel is an
 ordinary named body. The cabinet stands on Z = 0, centred on the origin, and is a component
