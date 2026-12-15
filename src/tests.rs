@@ -2781,3 +2781,23 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+#[test]
+fn a_long_message_is_cut_to_what_the_apps_log_takes() {
+    // #441: the app stops a plugin whose log message passes 1024 bytes, as the cut list's did in
+    // a design with about 100 bodies of the user's own.
+    let names: Vec<String> = (0..150).map(|i| format!("Étagère réglée {i}")).collect();
+    let message = format!("150 bodies left out of the cut list: {}", names.join(", "));
+    let line = log_line(&message);
+    assert!(line.len() <= 1024 && line.len() > 1000, "{}", line.len());
+    assert!(
+        message.starts_with(line.strip_suffix('…').unwrap()),
+        "{line}"
+    );
+    // the limit falls inside a character: the cut goes before it
+    for shift in ["", "a"] {
+        assert!(log_line(&format!("{shift}{}", "é".repeat(600))).len() <= 1024);
+    }
+    // one that fits is whole
+    assert_eq!(log_line(&"a".repeat(1024)), "a".repeat(1024));
+}

@@ -3661,6 +3661,20 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
     Ok(reply)
 }
 
+/// A message as the app's log takes it: SolidCraft stops a plugin whose log message passes 1024
+/// bytes, so a longer one is cut there, never inside a character, and ends with "…" (#441).
+pub fn log_line(message: &str) -> String {
+    const MOST: usize = 1024;
+    if message.len() <= MOST {
+        return message.into();
+    }
+    let mut end = MOST - "…".len();
+    while !message.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &message[..end])
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -3758,7 +3772,7 @@ mod guest {
             crate::save(&entry, &params, &mut result, &mut write).map_err(invalid)?;
             // The app's status line only says Done: the message goes to its log too.
             if let Some(message) = result["message"].as_str() {
-                craft::plugin::log::log(craft::plugin::log::Level::Info, message);
+                craft::plugin::log::log(craft::plugin::log::Level::Info, &crate::log_line(message));
             }
             Ok(result.to_string())
         }
