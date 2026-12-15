@@ -1540,8 +1540,8 @@ DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). It g
 lists that SolidCraft asks you for when you install the plugin; without such a folder, leave
 the field empty. To use another folder, install the plugin again (Preferences > Plugins >
 Install) and choose it there. `permission denied: files.write:cutlists` on Run means that no
-folder was approved, or that an AI assistant started the run: SolidCraft lets only a run of your
-own write into it. The dialog has no Preview, as the list changes nothing in the model.
+folder was approved, or that an AI assistant started the run, which SolidCraft refuses for now
+(tangency-labs/solidcraft#31459): run it yourself. The dialog has no Preview, as the list changes nothing in the model.
 
 ### Cost estimate
 
