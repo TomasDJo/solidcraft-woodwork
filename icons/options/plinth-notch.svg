@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Notched sides</title>
+  <path d="M11 6L58 6L58 58L27 58L27 41L11 41Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4 6L11 6L11 41L4 41Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M11 33L58 33L58 41L11 41Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M11 41L27 41L27 58" fill="none" stroke="#236ead" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

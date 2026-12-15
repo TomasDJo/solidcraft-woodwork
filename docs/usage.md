@@ -48,6 +48,10 @@ shape chosen, and a corner starts at its own sizes (900 wide, 900 return). Corne
 cabinets used to have a dialog of their own, `woodwork.corner`: it is gone, and a script makes one with
 `woodwork.cabinet` and `"shape": "L-shaped"` or `"diagonal"` (its doors are `corner_doors`).
 
+Where a choice is a shape (Back, Drawer handles, Joinery, Slide type, a worktop's Corner joint...), each
+option has a small picture beside it, the part it is about in blue. The dashed square is Keep or Auto,
+the crossed circle None.
+
 A box builds a carcass: sides, top, bottom, shelves, back and optional plinth. Each panel is an
 ordinary named body. The cabinet stands on Z = 0, centred on the origin, and is a component
 of its own inside whichever component is active, so it moves as one piece and a room

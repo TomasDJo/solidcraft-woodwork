@@ -1,6 +1,7 @@
 """The dialogs in plugin.json: only what SolidCraft 0.46 can draw, and every choice with a title."""
 import json
 import re
+import zipfile
 
 from helpers import *
 
@@ -9,6 +10,19 @@ DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLe
          "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
+ICON = "x-solidcraft-icon"
+# The choices that are a shape (#451): a picture beside each option.
+PICTURED = {
+    "cabinet": ("shape", "back", "top", "bottom", "fronts", "front_style", "handles", "door_handles", "plinth_type", "wall_mount"),
+    "base": ("under",),
+    "worktop": ("joint", "construction"),
+    "settings-general": ("back",),
+    "settings-fronts": ("fronts", "front_style"),
+    "settings-doors": ("door_handles",),
+    "settings-drawers": ("handles", "slide_type"),
+    "settings-plinth": ("plinth_type",),
+    "settings-joinery": ("joints", "joints_inner"),
+}
 # The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
 # call the tool without it. Every other entry's selection may be left out too, except Apply
 # settings': an empty one there means every cabinet. Every other field is required, as the
@@ -114,7 +128,7 @@ def test_choices_have_titles(approval):
             assert field["type"] == "string" and options and len(set(values)) == len(values), at
             assert field["default"] in values, at
             for o in options:
-                assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
+                assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
     assert choices == 83, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
@@ -147,6 +161,41 @@ def test_choices_have_titles(approval):
     # The plugin still gets the value, not the title.
     results = cli([plugin(approval, "corner", {"shape": "diagonal", "doors": "hinged right"}), MEASURE])
     assert "Cabinet Door" in boxes(results[1]), boxes(results[1])
+
+
+def test_shape_choices_have_pictures(approval):
+    """#451: SolidCraft shows a choice's pictures only when every option names a valid one, and
+    reads at most 64 a package. An option means the same, so has the same picture, in a dialog
+    and in Woodwork settings."""
+    manifest = json.loads((PKG / "plugin.json").read_text(encoding="utf-8"))
+    images = {group["icon"] for group in manifest["runtime"]["ribbon_groups"]}
+    pictured, same = {}, {}
+    for entry in manifest["runtime"]["entries"]:
+        schema = entry["input_schema"]
+        images.add(schema[ICON])
+        for name, field in schema["properties"].items():
+            icons = {o["const"]: o.get(ICON) for o in field.get("oneOf", [])}
+            if not any(icons.values()):
+                continue
+            pictured.setdefault(entry["name"], []).append(name)
+            for value, icon in icons.items():
+                at = (entry["name"], name, value)
+                assert icon and icon.startswith("icons/options/") and (PKG / icon).is_file(), (at, icon)
+                assert same.setdefault((name, value), icon) == icon, (at, icon)
+                if value in ("keep", "auto", "none"):
+                    assert icon == f"icons/options/{'none' if value == 'none' else 'keep'}.svg", (at, icon)
+            # Keep and Auto share one; no other two options of a field look the same.
+            assert len(set(icons.values())) == len(icons), (entry["name"], name)
+            images.update(icons.values())
+    assert {entry: set(names) for entry, names in pictured.items()} == {e: set(n) for e, n in PICTURED.items()}, pictured
+    assert len(images) <= 64, len(images)
+    # None is drawn for nothing, and the zip has each one.
+    assert images == {p.relative_to(PKG).as_posix() for p in (PKG / "icons").rglob("*.svg")}
+    with zipfile.ZipFile(ROOT / "dist" / f"woodwork-{manifest['version']}.zip") as package:
+        assert {f"woodwork/{image}" for image in images} <= set(package.namelist())
+    # The app's own check of each image: element, path and colour rules.
+    check = cli([{"command": "plugin.check", "params": {"path": str(PKG)}}])[0]
+    assert check["ok"] and check["problems"] == [], check["problems"]
 
 
 def test_the_cabinet_needs_no_selection(approval):

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hanging rail</title>
+  <path d="M52 3L60 3L60 61L52 61Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M5 8L52 8L52 61L5 61Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M5 8L52 8L52 19L5 19Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M29 14L35 14L35 61L29 61Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M35 19L52 19L52 47L35 47Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M37 33L57 33" fill="none" stroke="#34465b" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M37 28L37 38" fill="none" stroke="#34465b" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
