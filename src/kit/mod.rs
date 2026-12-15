@@ -700,10 +700,15 @@ impl Kit {
     pub fn finish(&self, mut last: Commands, size: [f64; 3]) -> (Commands, Value) {
         let mut commands = self.commands.take();
         commands.append(&mut last);
-        // A board's holes in one cut, after every other: a cut costs more the more holes the
+        // A board's holes in one cut, after the joints: a cut costs more the more holes the
         // board has already, so one at a time grew with the square of their number (a tall
-        // cabinet's hinges), and the joints' and pins' many cuts are cheaper before these.
+        // cabinet's hinges), and the joints' many cuts are cheaper before these. But before the
+        // pin rows: every hinge plate hole may be a pin hole too, and a cut that removes
+        // nothing is a warning in the history; the rows always have more to cut.
         // A board's only hole is cut where it is made: a combine would be one command more.
+        let pins = |c: &(&str, Value)| c.1["name"].as_str().is_some_and(|n| n.ends_with(" pins"));
+        let rows = commands.iter().position(pins).unwrap_or(commands.len());
+        let rows = commands.split_off(rows);
         for (target, tools) in self.holes.take() {
             if let [tool] = tools.as_slice() {
                 let made = commands
@@ -719,6 +724,7 @@ impl Kit {
             let args = json!({"target": target, "tools": tools, "operation": "cut", "name": format!("{target} holes")});
             commands.push(("solid.combine", args));
         }
+        commands.extend(rows);
         let features: Vec<&Value> = commands
             .iter()
             .filter(|c| {

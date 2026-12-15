@@ -514,16 +514,20 @@ fn a_parameter_value_is_found_in_the_reply_text() {
 }
 
 #[test]
-fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
+fn holes_drilled_into_a_board_are_cut_by_one_combine_before_the_pin_rows() {
     let kit = Kit::new(&json!({"name": "A"})).unwrap();
     let cylinder = |name: &str| ("solid.cylinder", json!({"name": name, "body_name": name}));
     for (board, tool) in [("A Side L", "h1"), ("A Door", "c1"), ("A Side L", "h2")] {
         kit.push(cylinder(tool));
         kit.drill(board.into(), tool.into());
     }
-    let last = vec![("solid.pattern.rectangular", json!({"name": "pins"}))];
+    let last = vec![
+        ("solid.cylinder", json!({"name": "A joint dowels"})),
+        ("solid.cylinder", json!({"name": "A Side L pins"})),
+        ("solid.pattern.rectangular", json!({"name": "A pin rows"})),
+    ];
     let (commands, _) = kit.finish(last, [0.0; 3]);
-    // two holes: one combine, after everything else but the history folder
+    // two holes: one combine, after the joints
     let combines: Vec<&Value> = (commands.iter())
         .filter(|c| c.0 == "solid.combine")
         .map(|c| &c.1)
@@ -532,7 +536,19 @@ fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
     assert_eq!(combines[0]["target"], "A Side L");
     assert_eq!(combines[0]["tools"], json!(["h1", "h2"]));
     assert_eq!(combines[0]["name"], "A Side L holes");
-    assert_eq!(commands[commands.len() - 2].0, "solid.combine");
+    // before the pins: hinge plate holes that are all pin holes too would cut nothing after
+    // them, which SolidCraft 0.65 warns about in the history
+    let order: Vec<&Value> = commands[3..].iter().map(|c| &c.1["name"]).collect();
+    assert_eq!(
+        order,
+        [
+            "A joint dowels",
+            "A Side L holes",
+            "A Side L pins",
+            "A pin rows",
+            "A"
+        ]
+    );
     // one hole: cut where it is made, into its own board only
     let c1 = &commands.iter().find(|c| c.1["name"] == "c1").unwrap().1;
     assert_eq!(
