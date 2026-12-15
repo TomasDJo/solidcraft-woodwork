@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Confirmat screws</title>
-  <path d="M6 4L24 4L24 60L6 60Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M24 21L62 21L62 43L24 43Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M6 23L12 26L26 26L26 29L56 29L56 35L26 35L26 38L12 38L6 41Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M34 27L32 37" fill="none" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M41 27L39 37" fill="none" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M48 27L46 37" fill="none" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M55 27L53 37" fill="none" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 8L8 8L8 56L0 56Z" fill="currentColor"/>
+  <path d="M8 20L28 20L28 44L8 44Z" fill="currentColor"/>
+  <path d="M28 28L64 28L64 36L28 36Z" fill="currentColor"/>
+  <path d="M32 20L36 20L36 44L32 44Z" fill="currentColor"/>
+  <path d="M40 20L44 20L44 44L40 44Z" fill="currentColor"/>
+  <path d="M48 20L52 20L52 44L48 44Z" fill="currentColor"/>
+  <path d="M56 20L60 20L60 44L56 44Z" fill="currentColor"/>
 </svg>

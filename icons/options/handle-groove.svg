@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Finger groove</title>
-  <path d="M18 5L45 5L45 59L18 59L18 40A13 13 0 0 0 18 14Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M18 40A13 13 0 0 0 18 14" fill="none" stroke="#236ead" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M18 2L50 2L50 62L18 62L18 46A14 14 0 0 0 18 18Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M18 46A14 14 0 0 0 18 18" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

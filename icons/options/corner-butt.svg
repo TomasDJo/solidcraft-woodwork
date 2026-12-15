@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Butt</title>
-  <path d="M6 6L58 6L58 28L6 28Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M6 28L28 28L28 58L6 58Z" fill="#b9ddf8" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 0L64 0L64 24L0 24Z" fill="currentColor"/>
+  <path d="M0 28L24 28L24 64L0 64Z" fill="currentColor"/>
 </svg>

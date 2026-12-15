@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Biscuits</title>
-  <path d="M6 4L24 4L24 60L6 60Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M24 4L62 4L62 60L24 60Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M21 10L27 10C40 22 40 42 27 54L21 54C8 42 8 22 21 10Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M6 32C18 12 46 12 58 32C46 52 18 52 6 32Z" fill="currentColor"/>
+  <path d="M0 28L64 28L64 36L0 36Z" fill="currentColor"/>
 </svg>

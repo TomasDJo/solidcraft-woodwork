@@ -15,7 +15,7 @@ ICON = "x-solidcraft-icon"
 PICTURED = {
     "cabinet": ("shape", "back", "top", "bottom", "fronts", "front_style", "handles", "door_handles", "plinth_type", "wall_mount"),
     "base": ("under",),
-    "worktop": ("joint", "construction"),
+    "worktop": ("joint", "construction", "dog_holes"),
     "settings-general": ("back",),
     "settings-fronts": ("fronts", "front_style"),
     "settings-doors": ("door_handles",),
@@ -182,6 +182,9 @@ def test_shape_choices_have_pictures(approval):
                 at = (entry["name"], name, value)
                 assert icon and icon.startswith("icons/options/") and (PKG / icon).is_file(), (at, icon)
                 assert same.setdefault((name, value), icon) == icon, (at, icon)
+                # The app paints them in one colour: a second one would only look right in a browser.
+                paints = set(re.findall(r'(?:fill|stroke)="([^"]*)"', (PKG / icon).read_text(encoding="utf-8")))
+                assert paints <= {"none", "currentColor"}, (icon, paints)
                 if value in ("keep", "auto", "none"):
                     assert icon == f"icons/options/{'none' if value == 'none' else 'keep'}.svg", (at, icon)
             # Keep and Auto share one; no other two options of a field look the same.

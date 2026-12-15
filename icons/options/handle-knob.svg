@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Knob</title>
-  <path d="M34 5L52 5L52 59L34 59Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M24 28L34 28L34 36L24 36Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M7 32A10 10 0 1 1 27 32A10 10 0 1 1 7 32Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M42 2L58 2L58 62L42 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M24 28L40 28L40 36L24 36Z" fill="currentColor"/>
+  <circle cx="16" cy="32" r="12" fill="currentColor"/>
 </svg>
