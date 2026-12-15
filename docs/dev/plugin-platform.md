@@ -124,6 +124,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 - **Preview (0.44).** While the dialog is open the app runs an edit entry as a dry run on a
   copy of the design each time a field changes, and draws the result. So plugin code runs
   before OK, without folder grants; nothing a run does may depend on being the only run.
+  An entry that writes a file would be refused its folder there as soon as Save as is filled in
+  (`permission denied: files.write:cutlists`, #438), so Cut list has `x-solidcraft-preview: false` (0.55).
 - **The selection is a field (0.44).** Every entry that works on the selected cabinet has a
   `selection` array (`maxItems: 1`; Material takes several). The app reserves that name for
   bodies, faces and edges: it draws a pick control, fills it with what is selected when the

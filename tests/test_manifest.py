@@ -269,3 +269,12 @@ def test_a_torsion_box_shows_nothing_it_refuses(approval):
     rule = fields["material"]["x-solidcraft-defaults"][0]
     assert holds(rule["when"], torsion) and rule["value"] == "Birch plywood"
     assert not holds(rule["when"], solid) and fields["material"]["default"] == "Oak"
+
+
+def test_an_entry_that_saves_a_file_has_no_preview(approval):
+    # #438: a Preview runs without the approved folders, so with Save as filled in the app refused
+    # it: "permission denied: files.write:cutlists", whatever folder was chosen.
+    entries = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["runtime"]["entries"]
+    saving = [e for e in entries if "file" in e["input_schema"]["properties"]]
+    assert [e["name"] for e in saving] == ["cutlist"], saving
+    assert all(e["input_schema"].get("x-solidcraft-preview") is False for e in saving), saving
