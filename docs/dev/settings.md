@@ -81,7 +81,8 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
     the form is checked.
   - The settings' defaults are `settings::INCHES` in a design Woodwork started in inches:
     `settings::start` notes `{"defaults": "in"}` beside our stored `settings` at the first run
-    that finds nothing of ours. A design with settings or files from before has no note and keeps
+    that finds nothing of ours: nothing stored, and no body named as a cabinet's (`_made`,
+    `settings::made`: one from before 0.5.0 has no file; `tests/fixtures/inches-0.4.0.sc`). A design with settings or files from before has no note and keeps
     the metric defaults, as 0.8.0 stored only what differed from them.
   - Messages and hints are written in mm (`kit::length`), and `execute` and `dialog` turn them
     (`units::text`). So a number in a message needs its ` mm`; a name is safe between backticks.

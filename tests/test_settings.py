@@ -482,3 +482,23 @@ def test_a_design_started_in_inches(approval):
     made = {p["name"]: p["expression"] for p in listed}
     assert made["Cabinet_strip_height"] == "0.75 in" and made["Cabinet_strip_thickness"] == "6 mm", made
     assert made["Cabinet_back_thickness"] == "0.25 in", made
+
+
+def test_cabinets_from_before_0_5_0_in_an_inch_design_keep_their_sizes(approval):
+    # #408: tests/fixtures/inches-0.4.0.sc was made by Woodwork 0.4.0 with Units Inches, at its
+    # metric defaults: Old (a door, a 100 mm plinth), no file or settings of ours in the design.
+    # A new cabinet, or Plinth settings run as shown, does not bring it the round inch defaults.
+    design = str(ROOT / "tests" / "fixtures" / "inches-0.4.0.sc")
+    listed = {"command": "parameters.list", "params": {}}
+    def sizes(reply):
+        return {p["name"]: p["value"] for p in reply.get("result", reply)["parameters"]
+                if p["name"].startswith("Old_")}
+    for first in [("cabinet", {"mode": "new", "name": "New"}), ("settings-plinth", {})]:
+        results = cli([listed, entry_step(approval, *first),
+                       entry_step(approval, "rebuild", {"with": "settings", "selection": []}),
+                       {"command": "storage.get", "params": {"plugin": "woodwork"}}, listed], "--in", design)
+        assert "defaults" not in (results[3].get("result", results[3])["document"] or {}), results[3]
+        before, after = sizes(results[0]), sizes(results[4])
+        assert round(before["Old_plinth"], 3) == 100 and set(before) <= set(after), before
+        for name in set(before) - {"Old_dowels"}:  # a count: today's builder puts dowels in the plinth too
+            assert abs(after[name] - before[name]) < 1e-3, (first[0], name, before[name], after[name])

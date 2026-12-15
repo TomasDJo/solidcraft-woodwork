@@ -184,6 +184,47 @@ pub fn started(entry: &str, values: &Value) -> Value {
     out
 }
 
+/// The bounds in mm of the fields that start at what a part remembers or measures: entry, field,
+/// minimum, maximum, as plugin.json has them (a test compares them). A base's were mm in every
+/// release, Woodwork settings' are in `settings::table`.
+#[rustfmt::skip]
+const LIMITS: [(&str, &str, f64, f64); 41] = [
+    ("cabinet", "width", 50.0, 5000.0), ("cabinet", "return", 50.0, 5000.0),
+    ("cabinet", "depth", 50.0, 5000.0), ("cabinet", "height", 50.0, 5000.0),
+    ("cabinet", "thickness", 3.0, 50.0), ("cabinet", "drawer_height", 0.0, 1000.0),
+    ("cabinet", "drawer_width", 50.0, 5000.0), ("cabinet", "drawer_depth", 50.0, 5000.0),
+    ("cabinet", "reveal", 0.5, 6.0), ("cabinet", "offset", -5000.0, 5000.0),
+    ("drawers", "front", 10.0, 1000.0), ("worktop", "box_height", 25.0, 1000.0),
+    ("worktop", "opening_margin", 0.0, 200.0), ("worktop", "front_overhang", 0.0, 1000.0),
+    ("worktop", "back_overhang", 0.0, 1000.0), ("worktop", "left_overhang", 0.0, 2000.0),
+    ("worktop", "right_overhang", 0.0, 2000.0), ("worktop", "dog_d", 5.0, 100.0),
+    ("worktop", "dog_spacing", 76.2, 1000.0), ("worktop", "zone_x", 0.0, 10000.0),
+    ("worktop", "zone_y", 0.0, 10000.0), ("worktop", "zone_length", 10.0, 10000.0),
+    ("worktop", "zone_width", 10.0, 10000.0), ("worktop", "cutout_length", 10.0, 5000.0),
+    ("worktop", "cutout_width", 10.0, 5000.0), ("worktop", "cutout_x", 0.0, 10000.0),
+    ("worktop", "cutout_y", 0.0, 10000.0), ("worktop", "rebate_width", 1.0, 200.0),
+    ("worktop", "rebate_depth", 1.0, 100.0), ("worktop", "tool_width", 10.0, 3000.0),
+    ("worktop", "tool_depth", 10.0, 3000.0), ("worktop", "tool_height", 10.0, 2000.0),
+    ("worktop", "tool_x", 0.0, 10000.0), ("worktop", "tool_y", 0.0, 10000.0),
+    ("worktop", "tool_clearance", 0.0, 50.0), ("worktop", "bolt_x", 0.0, 2000.0),
+    ("worktop", "bolt_y", 0.0, 2000.0), ("worktop", "wing_length", 10.0, 3000.0),
+    ("worktop", "thickness", 3.0, 200.0), ("worktop", "stock_depth", 100.0, 3000.0),
+    ("worktop", "stock_length", 300.0, 10000.0),
+];
+
+/// Brings each default in the dialog hook's `reply` to its field's nearest bound: 0.8.0 took
+/// other sizes in inches (`stock_depth` 610 in, 3.93 in), and a parameter takes any.
+pub fn within(entry: &str, reply: &mut Value) {
+    for (_, field, low, high) in LIMITS.iter().filter(|l| l.0 == entry) {
+        let default = reply.get_mut(*field).and_then(|f| f.get_mut("default"));
+        if let Some((default, mm)) = default.and_then(|d| d.as_f64().map(|mm| (d, mm))) {
+            if !(*low..=*high).contains(&mm) {
+                *default = json!(mm.clamp(*low, *high));
+            }
+        }
+    }
+}
+
 /// The remembered values a release up to 0.8.0 kept in inches with `units: in`. Others were mm
 /// in every unit: the reveal, a base's lift, a drawer stack's fronts.
 #[rustfmt::skip]
@@ -297,6 +338,27 @@ mod tests {
             assert_eq!(expression(mm, true), inches);
         }
         assert_eq!(expression(609.6, false), "609.6 mm");
+    }
+
+    #[test]
+    fn the_limits_are_the_fields() {
+        let manifest: Value = serde_json::from_str(include_str!("../plugin.json")).unwrap();
+        let mut fields = Vec::new();
+        for entry in manifest["runtime"]["entries"].as_array().unwrap() {
+            let name = entry["name"].as_str().unwrap();
+            let all = entry["input_schema"]["properties"].as_object().unwrap();
+            for (key, field) in all.iter().filter(|f| f.1["type"] == "number") {
+                if ["cabinet", "drawers", "worktop"].contains(&name) {
+                    let bound = |b: &str| field[b].as_f64().unwrap();
+                    fields.push((name, key.as_str(), bound("minimum"), bound("maximum")));
+                }
+            }
+        }
+        let sorted = |mut all: Vec<(_, _, _, _)>| {
+            all.sort_by_key(|l: &(&str, &str, f64, f64)| (l.0.to_string(), l.1.to_string()));
+            format!("{all:?}")
+        };
+        assert_eq!(sorted(LIMITS.to_vec()), sorted(fields));
     }
 
     #[test]

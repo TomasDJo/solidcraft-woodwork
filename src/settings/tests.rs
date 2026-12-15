@@ -85,9 +85,13 @@ fn settings_dialog_starts_at_stored_values_or_cabinet_defaults() {
 
 #[test]
 fn a_design_started_in_inches_has_round_inch_defaults() {
+    let mut new = |_: &str, _: Value| Ok(json!(false));
     let mut stored = json!({"document": null, "blobs": []});
-    assert_eq!(start(&mut stored, false), None, "a design in mm");
-    assert_eq!(start(&mut stored, true), Some(json!({"defaults": "in"})));
+    assert_eq!(start(&mut stored, false, &mut new), None, "a design in mm");
+    assert_eq!(
+        start(&mut stored, true, &mut new),
+        Some(json!({"defaults": "in"}))
+    );
     let dialog = fields("settings", &stored, true);
     assert_eq!(dialog["thickness"]["default"], 19.05);
     assert_eq!(dialog["joint_spacing"]["default"], 254.0);
@@ -101,7 +105,7 @@ fn a_design_started_in_inches_has_round_inch_defaults() {
         (&json!(101.6), &json!(6.35))
     );
     // noted once, and the settings stored later leave it
-    assert_eq!(start(&mut stored, true), None);
+    assert_eq!(start(&mut stored, true, &mut new), None);
     stored["document"]["settings"] = json!({"plinth": 90});
     assert_eq!(mm(&stored, "plinth"), 90.0);
     assert_eq!(mm(&stored, "plinth_setback"), 50.8);
@@ -111,7 +115,7 @@ fn a_design_started_in_inches_has_round_inch_defaults() {
         json!({"document": null, "blobs": [{"name": "edit/A.json"}]}),
     ] {
         let mut stored = old.clone();
-        assert_eq!(start(&mut stored, true), None);
+        assert_eq!(start(&mut stored, true, &mut new), None);
         assert_eq!(stored, old);
         assert_eq!(mm(&stored, "plinth"), 100.0);
     }
@@ -120,6 +124,16 @@ fn a_design_started_in_inches_has_round_inch_defaults() {
         let (low, high) = bounds(key).unwrap();
         assert!((low..=high).contains(&(inches * 25.4)), "{key}");
     }
+}
+
+#[test]
+fn cabinets_without_a_file_are_seen_by_their_bodies() {
+    // what Apply settings finds a cabinet from before 0.5.0 by
+    assert!(made(r#"{"bodies":["Old Side L","Old Top"],"params":[]}"#));
+    assert!(made(r#"{"bodies":["Left","HW hinge (Old:1/HW hinge:2)"]}"#));
+    assert!(!made(
+        r#"{"bodies":["Wall","Side L"],"params":[{"name":"HW_pitch"}]}"#
+    ));
 }
 
 #[test]

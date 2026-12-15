@@ -180,9 +180,6 @@ fn bounds(key: &str) -> Option<(f64, f64)> {
 
 /// Whether the design holds nothing of ours yet, from `storage.get`'s reply: no settings and no
 /// cabinet's or worktop's file.
-/// ponytail: a design whose only cabinets are from before those files (before 0.5.0) reads as
-/// fresh, and Apply settings may then give them inch defaults; a read of the components' metadata
-/// would tell, if anyone has one.
 fn fresh(stored: &Value) -> bool {
     let none = |v: &Value| match v {
         Value::Object(all) => all.is_empty(),
@@ -192,12 +189,23 @@ fn fresh(stored: &Value) -> bool {
     none(&stored["document"]) && none(&stored["blobs"])
 }
 
+/// Whether a design with nothing of ours stored has cabinets all the same: those from before
+/// 0.5.0 have no file. `names` is the text of `document.inspect`'s reply with its body names, not
+/// parsed (the hook's fuel). A `<cabinet> Side L` and a hinge or slide model (`HW ...`) are what
+/// Apply settings finds a cabinet by (`select::cabinets_of`). By name, as the hook may not read
+/// the components' metadata and has to say what the run takes.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn made(names: &str) -> bool {
+    names.contains(" Side L\"") || names.contains("\"HW ")
+}
+
 /// Notes in `storage.get`'s reply `stored` that a design set to inches starts with Woodwork now,
 /// so its defaults are `INCHES`; the patch that keeps it, for a run to send. One with settings
 /// or cabinets from before keeps the metric defaults they were made with (0.8.0 stored only what
-/// differs from the default), and so does a design whose units change later.
-pub fn start(stored: &mut Value, inches: bool) -> Option<Value> {
-    if !inches || !fresh(stored) {
+/// differs from the default), and so does a design whose units change later. Called before the
+/// run makes anything.
+pub fn start(stored: &mut Value, inches: bool, run: crate::Run) -> Option<Value> {
+    if !inches || !fresh(stored) || run("_made", json!({})).map_or(true, |made| made == true) {
         return None;
     }
     stored["document"]["defaults"] = json!("in");

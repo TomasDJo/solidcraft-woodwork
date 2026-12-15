@@ -1664,7 +1664,7 @@ fn executed(entry: &str, params: &Value, inches: bool, run: Run) -> Result<Value
         false => Value::Null,
     };
     // The first of these in a design set to inches: its defaults are round inches from now on.
-    if let Some(patch) = settings::start(&mut stored, inches).filter(|_| keeps) {
+    if let Some(patch) = settings::start(&mut stored, inches, run).filter(|_| keeps) {
         run("storage.patch", json!({ "patch": patch }))?;
     }
     let summary = entries(entry, params, &stored, run)?;
@@ -3369,6 +3369,8 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
     };
     let inches = units::imperial(&run("_units", json!({})).unwrap_or_default());
     let mut reply = form(entry, values, inches, &mut run)?;
+    // the app drops the whole reply for one default outside its field
+    units::within(entry, &mut reply);
     // the app draws the sizes in the design's units; the hints are ours to turn
     for (_, field) in (reply.as_object_mut().into_iter().flatten()).filter(|_| inches) {
         if let Some(hint) = field["hint"].as_str().map(units::text) {
@@ -3645,7 +3647,7 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
     }
     let mut stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // as the run will note it, so that the dialog shows what the run takes
-    settings::start(&mut stored, inches);
+    settings::start(&mut stored, inches, run);
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,
     // small: no design read for the 10M fuel), as the run resolves them.
     if entry == "rebuild" {
@@ -3796,6 +3798,13 @@ mod guest {
                 .map_err(|e| format!("{command}: {e:?}"))?;
             let at = reply.rfind("\"units\"").ok_or("no units")?;
             return Ok(reply[at + 7..].split('"').nth(1).into());
+        }
+        // Whether the design has cabinets, by its body names (`settings::made`), not parsed.
+        if command == "_made" {
+            let args = serde_json::json!({"bodies": "names", "timeline": false});
+            let reply = craft::plugin::commands::run("document.inspect", &args.to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(crate::settings::made(&reply).into());
         }
         // Some parameters' values (mm) by name, from `document.inspect`'s reply without parsing it.
         if command == "_params" {

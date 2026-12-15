@@ -338,6 +338,66 @@ fn a_cabinet_in_an_inch_design_is_made_in_clean_inches() {
 }
 
 #[test]
+fn an_inch_design_with_older_cabinets_keeps_the_metric_defaults() {
+    // Cabinets from before 0.5.0 have no file of ours: the design's bodies say they are there
+    // (`_made`). Nothing is noted, so Apply settings leaves their sizes, and Woodwork settings
+    // does not offer other ones.
+    let mut noted = false;
+    let mut run = |command: &str, args: Value| {
+        noted |= command == "storage.patch";
+        match command {
+            "_made" => Ok(json!(true)),
+            _ => inch_design(&mut Vec::new())(command, args),
+        }
+    };
+    let plinth = dialog("settings-plinth", &json!({}), &mut run).unwrap();
+    assert_eq!(plinth["plinth"]["default"], 100.0);
+    execute("cabinet", &json!({"width": 609.6}), &mut run).unwrap();
+    assert!(!noted);
+}
+
+#[test]
+fn a_remembered_size_outside_its_field_leaves_the_others() {
+    // The app drops the hook's whole reply for one default outside its field's bounds: the
+    // worktop would be made again as a new one, or an edited cabinet at 600 x 720.
+    let kept = json!({"name": "Bench", "units": "in", "thickness": 1.5, "stock_depth": 610,
+        "stock_length": 11.81, "front_overhang": 1});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "_units" => json!("in"),
+            "storage.get" => json!({"blobs": [{"name": "worktop/Bench.json"}]}),
+            "document.inspect" => json!({"bodies": ["Bench"]}),
+            "_get_blob" => kept.clone(),
+            _ => json!({}),
+        })
+    };
+    let values = json!({"selection": [{"type": "body", "name": "Bench"}]});
+    let reply = dialog("worktop", &values, &mut run).unwrap();
+    let default = |key: &str| reply[key]["default"].clone();
+    assert_eq!(default("name"), "Bench");
+    assert_eq!(default("thickness"), 38.1);
+    assert_eq!(default("front_overhang"), 25.4);
+    assert_eq!(
+        [default("stock_depth"), default("stock_length")],
+        [3000.0, 300.0]
+    );
+    // Edit: a cabinet's height from the design's parameters
+    let shown = json!({"entry": "cabinet", "shown": {"width": 700, "height": 900}});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
+            "_get_blob" => shown.clone(),
+            "_params" => json!({"A_height": 6000}),
+            _ => json!({}),
+        })
+    };
+    let values = json!({"mode": "edit", "selection": [{"type": "body", "name": "A Top"}]});
+    let reply = dialog("cabinet", &values, &mut run).unwrap();
+    assert_eq!(reply["height"]["default"], 5000.0);
+    assert_eq!(reply["width"]["default"], 700);
+}
+
+#[test]
 fn the_dialogs_of_an_inch_design_start_at_round_inches() {
     let ask = |entry: &str, values: Value| {
         let mut sent = Vec::new();
