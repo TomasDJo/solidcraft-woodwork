@@ -3645,6 +3645,14 @@ fn a_sled_on_strips_is_checked_by_its_bottom_and_a_framed_front_takes_its_dado()
         checked(&stacked(drawers, strips.clone())).is_ok()
     };
     assert!(over(98.0) && !over(97.0));
+    // a lowest box with too little room names its front, as a stack's fronts do not grow with
+    // the cabinet
+    let tall = json!({"slide_type": "strips", "strip_height": 30});
+    let error = checked(&stacked(json!([{"front": 102, "kind": "box"}]), tall)).unwrap_err();
+    assert!(
+        error.contains("3 mm short") && error.contains("or raise the drawer front height"),
+        "{error}"
+    );
     // a stack's top drawer on strips never reaches into the top
     let full = stacked(json!([{"front": 300, "kind": "box"}]), strips);
     let (commands, _) = build(&full).unwrap();

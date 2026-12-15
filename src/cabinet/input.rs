@@ -827,9 +827,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         None => side_room(0, front_h),
     };
     // What the user can change: the strip height always, and the drawer front height when the
-    // drawers are with the doors (every front alike), or the cabinet's height when they are
-    // alone (their fronts share what is left of the top one's).
-    let lower_lever = match mixed {
+    // drawers are with the doors (every front alike) or a stack's (each its own), or the
+    // cabinet's height when they are alone (their fronts share what is left of the top one's).
+    let lower_lever = match mixed || stack.is_some() {
         true => "raise the drawer front height",
         false => "make the cabinet taller",
     };
