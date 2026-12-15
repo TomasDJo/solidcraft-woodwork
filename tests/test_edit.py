@@ -273,8 +273,8 @@ def test_an_edit_off_a_base_builds_at_the_cabinets_own_height(approval):
 def test_an_inch_design_of_0_8_0_keeps_its_sizes(approval):
     # #408: tests/fixtures/inches-0.8.0.sc was made by Woodwork 0.8.0 with Units Inches: what it
     # remembers is in inches. Cabinet A (a door, a drawer, a 2 in filler), B sized by its drawers'
-    # inside (20 x 18 in) and a worktop Bench 1 1/2 in thick, its stock_depth 610 in (a script's
-    # mm default, more than the field takes), are built again as they were; then
+    # inside (20 x 18 in) and a worktop Bench 1 1/2 in thick, 84 in past its end with a wing
+    # of 144 in, its stock_depth 610 in (a script's mm default, more than the field takes), are built again as they were; then
     # A is edited and Bench made again, from the same remembered values.
     design = str(ROOT / "tests" / "fixtures" / "inches-0.8.0.sc")
     listed = {"command": "parameters.list", "params": {}}
@@ -303,4 +303,6 @@ def test_an_inch_design_of_0_8_0_keeps_its_sizes(approval):
     assert same["applied"] == [], same
     edited = boxes(results[8])
     assert "A Shelf 2" in edited and near(edited["A Side R"], before["A Side R"]), edited["A Side R"]
-    assert near(boxes(results[11])["Bench"], before["Bench"]), boxes(results[11])["Bench"]
+    again = boxes(results[11])
+    for name in ["Bench", "Bench Wing", "Bench Wing Leg 1", "Bench Wing Leg 2"]:
+        assert near(again[name], before[name]), (name, before[name], again[name])

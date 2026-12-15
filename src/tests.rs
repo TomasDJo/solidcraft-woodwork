@@ -379,8 +379,16 @@ fn a_remembered_size_outside_its_field_leaves_the_others() {
     assert_eq!(default("front_overhang"), 25.4);
     assert_eq!(
         [default("stock_depth"), default("stock_length")],
-        [3000.0, 300.0]
+        [5000.0, 300.0]
     );
+    // and the field says so, in the design's units
+    let hint = |key: &str| reply[key]["hint"].as_str().unwrap_or_default().to_string();
+    assert_eq!(
+        hint("stock_depth"),
+        "It was 610 in, over the most this field takes (196.85 in): a run makes it that"
+    );
+    assert!(hint("stock_length").starts_with("It was 11.81 in, under the least"));
+    assert_eq!(hint("thickness"), "");
     // Edit: a cabinet's height from the design's parameters
     let shown = json!({"entry": "cabinet", "shown": {"width": 700, "height": 900}});
     let mut run = |command: &str, _: Value| {
@@ -395,6 +403,16 @@ fn a_remembered_size_outside_its_field_leaves_the_others() {
     let reply = dialog("cabinet", &values, &mut run).unwrap();
     assert_eq!(reply["height"]["default"], 5000.0);
     assert_eq!(reply["width"]["default"], 700);
+    let hint = reply["height"]["hint"].as_str().unwrap();
+    assert!(hint.starts_with("It was 6000 mm, over the most"), "{hint}");
+    // after the hint the field has
+    let mut reply = json!({"height": {"default": 6000, "hint": "Match selected takes it from A"}});
+    units::within("cabinet", &mut reply);
+    let hint = reply["height"]["hint"].as_str().unwrap();
+    assert!(
+        hint.starts_with("Match selected takes it from A. It was 6000 mm"),
+        "{hint}"
+    );
 }
 
 #[test]

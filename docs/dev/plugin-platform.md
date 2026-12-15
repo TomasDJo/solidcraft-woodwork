@@ -67,7 +67,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   the design's units, it takes fractions and arithmetic, and the plugin always gets mm. Its
   `default`, `minimum` and `maximum` are in mm; a typed value is clamped to them, an untouched
   one is not changed. The app drops the hook's whole reply for one default outside them, so
-  `units::within` brings a remembered size to its field's nearest bound. The unit is not in the title. The hook's reply cannot change a
+  `units::within` brings a remembered size to its field's nearest bound and says the old one in
+  the field's hint. The unit is not in the title. The hook's reply cannot change a
   `description`, so a size in one is given in both units.
   **Choices from the hook (0.61).** `"x-solidcraft-choices": "hook"` on a plain `string` field: the
   reply lists them as `choices: [{const, title}]` every time, and the app refuses another value.

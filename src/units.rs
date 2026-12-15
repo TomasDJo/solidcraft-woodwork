@@ -193,11 +193,11 @@ const LIMITS: [(&str, &str, f64, f64); 41] = [
     ("cabinet", "depth", 50.0, 5000.0), ("cabinet", "height", 50.0, 5000.0),
     ("cabinet", "thickness", 3.0, 50.0), ("cabinet", "drawer_height", 0.0, 1000.0),
     ("cabinet", "drawer_width", 50.0, 5000.0), ("cabinet", "drawer_depth", 50.0, 5000.0),
-    ("cabinet", "reveal", 0.5, 6.0), ("cabinet", "offset", -5000.0, 5000.0),
+    ("cabinet", "reveal", 0.5, 6.0), ("cabinet", "offset", -10000.0, 10000.0),
     ("drawers", "front", 10.0, 1000.0), ("worktop", "box_height", 25.0, 1000.0),
-    ("worktop", "opening_margin", 0.0, 200.0), ("worktop", "front_overhang", 0.0, 1000.0),
-    ("worktop", "back_overhang", 0.0, 1000.0), ("worktop", "left_overhang", 0.0, 2000.0),
-    ("worktop", "right_overhang", 0.0, 2000.0), ("worktop", "dog_d", 5.0, 100.0),
+    ("worktop", "opening_margin", 0.0, 200.0), ("worktop", "front_overhang", 0.0, 5000.0),
+    ("worktop", "back_overhang", 0.0, 5000.0), ("worktop", "left_overhang", 0.0, 5000.0),
+    ("worktop", "right_overhang", 0.0, 5000.0), ("worktop", "dog_d", 5.0, 100.0),
     ("worktop", "dog_spacing", 76.2, 1000.0), ("worktop", "zone_x", 0.0, 10000.0),
     ("worktop", "zone_y", 0.0, 10000.0), ("worktop", "zone_length", 10.0, 10000.0),
     ("worktop", "zone_width", 10.0, 10000.0), ("worktop", "cutout_length", 10.0, 5000.0),
@@ -206,20 +206,35 @@ const LIMITS: [(&str, &str, f64, f64); 41] = [
     ("worktop", "rebate_depth", 1.0, 100.0), ("worktop", "tool_width", 10.0, 3000.0),
     ("worktop", "tool_depth", 10.0, 3000.0), ("worktop", "tool_height", 10.0, 2000.0),
     ("worktop", "tool_x", 0.0, 10000.0), ("worktop", "tool_y", 0.0, 10000.0),
-    ("worktop", "tool_clearance", 0.0, 50.0), ("worktop", "bolt_x", 0.0, 2000.0),
-    ("worktop", "bolt_y", 0.0, 2000.0), ("worktop", "wing_length", 10.0, 3000.0),
-    ("worktop", "thickness", 3.0, 200.0), ("worktop", "stock_depth", 100.0, 3000.0),
+    ("worktop", "tool_clearance", 0.0, 100.0), ("worktop", "bolt_x", 0.0, 2000.0),
+    ("worktop", "bolt_y", 0.0, 2000.0), ("worktop", "wing_length", 10.0, 10000.0),
+    ("worktop", "thickness", 3.0, 200.0), ("worktop", "stock_depth", 100.0, 5000.0),
     ("worktop", "stock_length", 300.0, 10000.0),
 ];
 
 /// Brings each default in the dialog hook's `reply` to its field's nearest bound: 0.8.0 took
-/// other sizes in inches (`stock_depth` 610 in, 3.93 in), and a parameter takes any.
+/// other sizes in inches (`stock_depth` 610 in, 3.93 in), and a parameter takes any. The field's
+/// hint says so, after the one it has.
 pub fn within(entry: &str, reply: &mut Value) {
     for (_, field, low, high) in LIMITS.iter().filter(|l| l.0 == entry) {
         let default = reply.get_mut(*field).and_then(|f| f.get_mut("default"));
         if let Some((default, mm)) = default.and_then(|d| d.as_f64().map(|mm| (d, mm))) {
             if !(*low..=*high).contains(&mm) {
-                *default = json!(mm.clamp(*low, *high));
+                let bound = mm.clamp(*low, *high);
+                *default = json!(bound);
+                let side = if mm > *high {
+                    "over the most"
+                } else {
+                    "under the least"
+                };
+                let was = format!(
+                    "It was {} mm, {side} this field takes ({bound} mm): a run makes it that",
+                    round(mm)
+                );
+                reply[*field]["hint"] = json!(match reply[*field]["hint"].as_str() {
+                    Some(hint) => format!("{hint}. {was}"),
+                    None => was,
+                });
             }
         }
     }
