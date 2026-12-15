@@ -525,8 +525,8 @@ their sizes for new cabinets. Each joint is a cut in the cabinet's history folde
 dowels`, `... confirmat` and `... confirmat pilot`), repeated along it by a pattern; the joints
 that run the same way with the same count share one (`Name joint Side L Bottom dowels row`).
 The hinge cup, hinge plate, handle and slide screw holes are features of their own (`Name Side L
-hinge plate 1.1`), and a board with more than one of them has them cut together at the end of the
-folder (`Name Side L holes`); a board with one has it cut directly.
+hinge plate 1.1`), and a board with more than one of them has them cut together near the end of
+the folder, before the shelf pin holes (`Name Side L holes`); a board with one has it cut directly.
 
 ### Wall mount
 

@@ -63,6 +63,20 @@ def test_plate_holes_go_into_the_pin_holes_or_clear_of_them(approval):
             assert len(plates) < 4, plates  # over the rail too, some of them are pin holes
 
 
+def test_plate_holes_that_are_all_pin_holes_give_no_warning(approval):
+    # 720 high, every plate hole of both sides is a pin hole: SolidCraft 0.65 warns in the
+    # history about a cut that removes nothing, so the plates are cut before the pins. A new
+    # height moves the upper plates, at 800 clear of the pins' top row, at 900 in pin holes again.
+    looked = [{"command": "document.inspect", "params": {"bodies": False, "timeline": True}}, faces("Cabinet Side L")]
+    results = cli([plugin(approval, "cabinet", {"doors": 2, "shelf_pins": True}), *looked,
+                   change("Cabinet_height", "800 mm"), *looked, change("Cabinet_height", "900 mm"), *looked])
+    for height, at, clear in ((720, 1, 0), (800, 4, 1), (900, 7, 0)):
+        warned = [(f["name"], f["warning"]) for f in results[at]["timeline"] if f["warning"]]
+        assert not warned, (height, warned)
+        plates = [h for h in holes(results[at + 1], 2.5) if h[0] == -287]  # 10 deep, a pin hole 12
+        assert len(plates) == clear, (height, plates)
+
+
 def test_three_doors_and_a_right_hung_one(approval):
     # Three doors over two dividers (#157): the end doors hinge on the sides (plate holes in
     # both), so only the middle one hinges on a divider, which it covers half of: half overlay

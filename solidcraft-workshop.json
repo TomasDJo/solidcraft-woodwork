@@ -5,7 +5,7 @@
   "kind": "plugin",
   "version": "0.8.0",
   "licence": "MIT",
-  "min_app_version": "0.59.0",
+  "min_app_version": "0.65.0",
   "summary": "Parametric kitchen and furniture cabinets with joinery, hardware, cut lists and shop drawings.",
   "description": "README.md",
   "category": "generators",
