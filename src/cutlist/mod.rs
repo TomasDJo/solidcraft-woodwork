@@ -712,6 +712,14 @@ pub const GROOVED: &str = "grooved for the drawer runners";
 /// The folder grant in `plugin.json` that a cut list is saved into.
 pub const FOLDER: &str = "cutlists";
 
+/// A size in tenths of a mm, as the cut list groups boards by. It is rounded to a hundredth
+/// first, so that the noise a body's measure carries can't split one board in two: a 3/4 in
+/// board is 19.05 mm, on the half, and is measured 19.049999999999955 on one part and
+/// 19.050000000000004 on another; rounded straight to a tenth, they were 19.0 and 19.1 (#455).
+fn in_tenths(mm: f64) -> i64 {
+    ((mm * 100.0).round() / 10.0).round() as i64
+}
+
 /// The file the cut list is to be saved as, from its `file` field (none when that is empty)
 /// and its `format`, `pdf` (the default), `csv`, `labels` (a PDF too) or `dxf` (`save` writes one
 /// file per sheet from it), which gives the ending. A name only, since
@@ -931,7 +939,7 @@ pub fn cutlist(
     let mut corners: BTreeMap<String, [f64; 2]> = BTreeMap::new(); // L boards' open corners
     for &body in &bodies {
         let name = body["name"].as_str().unwrap_or("?").to_string();
-        let tenths = size(body)?.map(|mm| (mm * 10.0).round() as i64);
+        let tenths = size(body)?.map(in_tenths);
         let material = body["material"].as_str().unwrap_or("").to_string();
         // A drawer box's front with no `Drawer <n> Front` is the front (integrated, #163).
         let front = format!("{} Front", name.strip_suffix(" Box front").unwrap_or(&name));
