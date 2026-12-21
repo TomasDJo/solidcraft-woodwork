@@ -2230,8 +2230,8 @@ fn undermount_slides_make_the_box_to_fit_them() {
 
 #[test]
 fn undermount_slides_screw_a_profile_to_the_carcass_sides() {
-    // #400: two lengths, the holes where a side-mount slide's are, 14 mm over the box's lower
-    // edge (the flange's middle)
+    // #400: two lengths, the holes where a side-mount slide's are, 14.5 mm over the box's
+    // lower edge (the flange's middle)
     for depth in [560, 400] {
         let p = |kind: &str| json!({"drawers": 1, "depth": depth, "slide_type": kind});
         let (under, _) = build(&p("under_full")).unwrap();
@@ -2253,7 +2253,10 @@ fn undermount_slides_screw_a_profile_to_the_carcass_sides() {
             for (u, s) in u.iter().zip(&s) {
                 assert_eq!(u["base"][0], s["base"][0]);
                 assert_eq!(u["base"][1], s["base"][1]);
-                assert!(u["base"][2].as_str().unwrap().ends_with(" + 14 mm"), "{u}");
+                assert!(
+                    u["base"][2].as_str().unwrap().ends_with(" + 14.5 mm"),
+                    "{u}"
+                );
                 assert_eq!(u["diameter"], "HW_screw_d");
             }
         }

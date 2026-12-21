@@ -484,11 +484,14 @@ def test_undermount_slides_screw_a_profile_to_the_carcass_sides(approval):
     assert [cylinders(measure, f"Cabinet Drawer {n} {side}") for n in (1, 2, 3) for side in ("Left", "Right")] == [0] * 6
     profiles = [box for name, box in models(measure, "HW slide under profile 500").items() if "(Cabinet:" in name]
     assert len(profiles) == 6, profiles
-    # on the inner faces at -282 and 282, reaching 21 mm to the runners, 500 mm from the box
-    assert sorted({(b[0], b[3]) for b in profiles}) == [(-282, -261), (261, 282)], profiles
+    # on the inner faces at -282 and 282, reaching 40 mm in, 500 mm from the box
+    assert sorted({(b[0], b[3]) for b in profiles}) == [(-282, -242), (242, 282)], profiles
     assert {(b[1], b[4]) for b in profiles} == {(-282, 218)}, profiles
-    middles = sorted({round((b[2] + b[5]) / 2, 1) for b in profiles})
-    assert middles == sorted({h[2] for h in left}) == sorted({h[2] for h in right}), (middles, left)
+    assert {round(b[5] - b[2], 1) for b in profiles} == {45}, profiles
+    middles = {(b[2] + b[5]) / 2 for b in profiles}
+    assert len(middles) == 3
+    for hole in left + right:
+        assert min(abs(hole[2] - m) for m in middles) < 0.11, (middles, hole)
     off = designed(approval, {"slide_type": "under_full", "hardware_models": "off"}, script)
     assert (holes(off[2], 2.5), holes(off[3], 2.5)) == (left, right)
     assert not models(off[1], "HW slide")

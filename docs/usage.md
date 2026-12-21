@@ -236,7 +236,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   with 3 mm behind it, or the one Edit picks. Its bottom sits 13 mm up, the back is notched
   35 mm in from each side and 13 mm high for the runner, with a 6 mm hole 10 mm deep for its
   rear hook beside each notch, and a runner model (12 x 14 mm) under each side. Each runner
-  hangs on a cabinet profile on the carcass side (a 30 mm flange as long as the slide), and the
+  hangs on a cabinet profile on the carcass side (a 45 mm flange as long as the slide), and the
   side is drilled behind it as for a side-mount slide, two holes level with the flange's
   middle. No holes in the box sides. The sizes come from the makers' sheets and are not all confirmed:
   check yours. Partial pulls out three quarters of the length, full all of it; the cut list
