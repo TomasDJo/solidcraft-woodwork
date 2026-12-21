@@ -579,6 +579,34 @@ fn the_grip_gap_comes_from_its_parameter() {
 }
 
 #[test]
+fn the_hand_hole_comes_from_its_parameters() {
+    // the slot's sizes as the design has them now, not as remembered, in the cabinet's unit
+    for (units, remembered, scale) in [
+        ("mm", [100.0, 30.0, 0.0], 1.0),
+        ("in", [4.0, 1.25, 0.0], 25.4),
+    ] {
+        let [length, height, radius] = remembered;
+        let made = remember(
+            "cabinet",
+            &json!({"units": units, "handles": "hand", "hole_length": length,
+                    "hole_height": height, "hole_radius": radius}),
+            "A",
+        );
+        let design = json!({"params": [{"name": "A_hole_length", "value": 127.0},
+            {"name": "A_hole_height", "value": 50.8}, {"name": "A_hole_radius", "value": 6.35}]});
+        let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+        for (key, mm) in [
+            ("hole_length", 127.0),
+            ("hole_height", 50.8),
+            ("hole_radius", 6.35),
+        ] {
+            assert_eq!(params[key], json!(mm / scale), "{units} {key}");
+            assert_eq!(params["_existing"][key], mm, "{units} {key}");
+        }
+    }
+}
+
+#[test]
 fn the_false_back_comes_from_its_parameter() {
     // an inch cabinet: the distance as the design has it now (0 when taken away), in its unit
     let made = remember(

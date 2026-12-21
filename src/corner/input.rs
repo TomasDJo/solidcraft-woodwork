@@ -123,12 +123,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => Some(crate::fittings::hand_hole_sizes(size)?),
         false => None,
     };
-    if let Some(sizes) = hand {
-        // ponytail: by the same guess at the doors' least size as the Shaker frame's
-        let at = crate::fittings::slot(handle_at, handle_edge, true);
-        let fw = frame.map(|f| f[0]);
-        crate::fittings::hand_hole_fits(sizes, at, [a.min(b) - d, h - plinth], fw)?;
-    }
     let grip_gap = match doors {
         true => crate::fittings::grip_gap(handles, handle_at, size, h - plinth)?,
         false => None,
@@ -145,6 +139,25 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
+    if let (Some(sizes), Some(on_return)) = (hand, on_return) {
+        // the door with the handle, as `doors::build` and `diagonal::door` make it
+        let width = if diagonal {
+            let end = match inset {
+                false => t + 2.0 * reveal,
+                true => t / std::f64::consts::SQRT_2 + reveal,
+            };
+            std::f64::consts::SQRT_2 * (b - d) - 2.0 * end
+        } else {
+            // the pair folds at the inner corner: a panel and two or three reveals off its leg
+            let leg = if on_return { a } else { b };
+            leg - d - t - if inset { 2.0 } else { 3.0 } * reveal
+        };
+        let edge = if inset { t + reveal } else { reveal };
+        let at = crate::fittings::slot(handle_at, handle_edge, true);
+        let fw = frame.map(|f| f[0]);
+        let size = [width, h - plinth - 2.0 * edge];
+        crate::fittings::hand_hole_fits(sizes, at, size, fw)?;
+    }
     check(
         (0.0..=20.0).contains(&shelves) && shelves.fract() == 0.0,
         "shelves must be 0 to 20",

@@ -453,6 +453,13 @@ pub fn apply(
             all.remove("runner_pitch");
         }
     }
+    // A hand hole's sizes are for a cabinet that gets one: on another they cut nothing, and
+    // writing them would list it as changed and build it again (one made before them has none).
+    let hand =
+        wanted["door_handles"] == "hand" || entry == "cabinet" && wanted["handles"] == "hand";
+    if let Some(all) = wanted.as_object_mut().filter(|_| !hand) {
+        all.retain(|key, _| !key.starts_with("hole_"));
+    }
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {

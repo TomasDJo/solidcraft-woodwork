@@ -91,15 +91,17 @@ front, centred across its width: for workshop drawers and doors, where a pull ca
 **Hand hole length**, **height** and **radius** (Woodwork settings, Fronts; 100, 30 and 0 mm)
 size it: radius 0 gives fully round ends, a smaller radius than half the height a rounded
 rectangle. On a front narrower than the length plus 60 mm it is shortened to leave 30 mm on
-each side. Apply settings changes the slots of cabinets already made.
+each side; if that leaves it no longer than it is high, the front is refused as too narrow (use a
+lower hole or a wider front). Apply settings changes the slots of cabinets already made.
 
 **Handle position** places it: **Top edge** and **Bottom edge** cut half a slot, a notch open at
 that edge; **Top** and **Bottom** a whole slot 25 mm in from the edge; **Middle** a whole slot
 in the middle. **Auto** is Top on a drawer front and Middle on a door. A front needs 10 mm left
 above or below the slot, else the cabinet is refused ("pick Top edge or Bottom edge"). A Shaker
 or Glass front takes the notch only, at Top edge or Bottom edge. A drawer stack's drawers all
-take the cabinet's handle. The slot is cut through the front only: behind a drawer's front
-stands its box, which closes a slot lower than the box's front.
+take the cabinet's handle. The slot is cut through the front only: behind a separate drawer
+front stands its box, which closes a slot lower than the box's front. An integrated front is
+the box's own front, so its slot is open into the drawer.
 
 ![Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.](images/grip-edges.png)
 

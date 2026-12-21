@@ -576,6 +576,18 @@ fn a_refusal_names_the_field_it_is_about() {
         "wall_mount"
     );
     assert_eq!(problem("depth is too small", false).1, "Depth is too small");
+    // a hand hole's: its sizes are settings, its place and the front's size dialog fields
+    for size in ["length", "height", "radius"] {
+        let why = format!("the hand hole {size} must be 1 to 2 mm");
+        assert_eq!(field(&why, false), format!("hole_{size}"));
+        assert_eq!(on_cabinet(field(&why, false)), "shape");
+    }
+    let low = "Hand hole: the front is too low for the slot; pick Top edge or Bottom edge";
+    assert_eq!(field(low, false), "handle_position");
+    let framed = "Hand hole: a Shaker front takes it at Top edge or Bottom edge only";
+    assert_eq!(field(framed, true), "handle_position");
+    let narrow = "Hand hole: the front is too narrow for the slot";
+    assert_eq!(field(narrow, false), "width");
     // a size out of bounds is said on its own field
     let (f, _) = trouble(&json!({"thickness": 60}), &json!({})).unwrap();
     assert_eq!(f, "thickness");
@@ -842,4 +854,34 @@ fn a_torsion_box_takes_the_stored_panel_thickness() {
     // out of its bounds: the default
     let odd = json!({"document": {"settings": {"thickness": 90.0}}});
     assert_eq!(panel_thickness(&odd), 18.0);
+}
+
+#[test]
+fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
+    let sizes = ["hole_length", "hole_height", "hole_radius"];
+    for entry in ["cabinet", "corner"] {
+        // made before hand holes: as built now, without their sizes
+        let mut made = json!({"units": "mm", "plinth": "yes"});
+        design(entry, &mut made, &json!({}));
+        made["_defaults"] = defaults(entry, &json!("mm"), &json!({}));
+        for key in sizes {
+            made.as_object_mut().unwrap().remove(key);
+        }
+        let settled = apply(entry, &made, &json!({}), false).map_or(made.clone(), |a| a.0);
+        assert!(
+            sizes.iter().all(|k| settled.get(k).is_none()),
+            "{entry}: {settled}"
+        );
+        // another length in the settings is nothing to it either
+        let longer = json!({"document": {"settings": {"hole_length": 127}}});
+        assert_eq!(apply(entry, &settled, &longer, false), None, "{entry}");
+        // until it gets the hand hole, with the settings' sizes
+        let hand = json!({"document": {"settings": {"door_handles": "hand", "hole_length": 127}}});
+        let (params, changed) = apply(entry, &settled, &hand, false).unwrap();
+        assert!(
+            changed.iter().any(|k| k == "hole_length"),
+            "{entry}: {changed:?}"
+        );
+        assert_eq!(params["hole_length"], json!(127.0));
+    }
 }

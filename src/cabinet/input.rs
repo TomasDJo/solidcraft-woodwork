@@ -1019,7 +1019,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         use crate::fittings::{hand_hole_fits, slot};
         if hand_doors {
             let at = slot(handle_at, handle_edge, true);
-            hand_hole_fits(sizes, at, [door_w, door_h], frame.map(|f| f[0]))?;
+            // inset doors one a compartment are each their compartment wide (`doors::build`)
+            let width = match inset && dividers > 0.0 && doors == dividers + 1.0 {
+                true => cell_w - 2.0 * g,
+                false => door_w,
+            };
+            hand_hole_fits(sizes, at, [width, door_h], frame.map(|f| f[0]))?;
         }
         if hand_drawers {
             let at = slot(handle_at, handle_edge, false);

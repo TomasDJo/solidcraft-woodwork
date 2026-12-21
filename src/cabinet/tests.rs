@@ -4756,3 +4756,33 @@ fn what_a_hand_hole_refuses() {
     let p = json!({"doors": 1, "door_handles": "hand", "hole_length": 40, "hole_height": 40});
     assert_eq!(why(p), "the hand hole length must be more than its height");
 }
+
+#[test]
+fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
+    // three inset doors on two double-counted boards: each 134 mm, not the 150 the front splits
+    // into, so an 80 mm slot would shorten to under its height
+    let mut p = json!({"width": 494, "thickness": 18, "dividers": 2, "doors": 3, "fronts": "inset",
+                       "door_handles": "hand", "hole_height": 80});
+    let narrow = "Hand hole: the front is too narrow for the slot";
+    assert_eq!(build(&p).unwrap_err(), narrow);
+    p["hole_height"] = json!(60);
+    build(&p).unwrap();
+}
+
+#[test]
+fn a_hand_holes_bounds_survive_inches() {
+    // 40, 15 and 40 mm as an inch dialog gives them, six decimals
+    let p = |height: f64| {
+        json!({"units": "in", "width": 24, "height": 34, "depth": 22, "thickness": 0.75,
+               "doors": 1, "door_handles": "hand", "hole_length": 1.574803,
+               "hole_height": height, "hole_radius": 1.574803})
+    };
+    build(&p(0.590551)).unwrap();
+    let mm = json!({"doors": 1, "door_handles": "hand", "hole_length": 40, "hole_height": 15});
+    build(&mm).unwrap();
+    let under = "the hand hole height must be 15 to 80 mm";
+    assert_eq!(build(&p(0.59)).unwrap_err(), under);
+    let mut low = mm;
+    low["hole_height"] = json!(14.99);
+    assert_eq!(build(&low).unwrap_err(), under);
+}
