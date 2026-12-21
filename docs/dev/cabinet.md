@@ -609,8 +609,12 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   (`hardware::UNDER`, `under_length` against the inside depth), bottom `UNDER_RECESS` 13 mm up,
   `<Box back> notch 1/2` (35 x 13), a 6 x 10 mm hook hole by each (the left one named
   `... Left slide 1 (<length>, <type>)`, which the hardware list counts), and `HW slide under
-  <length>` (`UNDER_SIZE` 12 x 14) under each side in the drawer's component; no side holes.
-  Sizes unconfirmed, from Blum's sheets. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
+  <length>` (`UNDER_SIZE` 12 x 14) under each side in the drawer's component; no box side
+  holes. On each carcass side, in the cabinet's component, `HW slide under profile <length>` (a
+  `PROFILE_FLANGE` 3 x 30 flange from the runner's lower face and a ledge `PROFILE_REACH` 21 to
+  the runner; the right one turned half round), and behind it the side-mount slide's holes
+  (`carcass_holes`, at `PROFILE_SCREWS`, the flange's middle). Sizes unconfirmed, from Blum's
+  sheets. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
   **Fastener models** (`fastener_models`, Woodwork settings, `off` by default by the user's
   decision: they are for looking, with See-through boards; remembered, absent is off; none
   with `hardware_models: off`; `Joinery::fasteners`): after a joint's

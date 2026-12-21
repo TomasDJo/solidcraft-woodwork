@@ -178,6 +178,18 @@ pub const SLIDE_UNDER: &str = "HW slide under";
 /// bottom stands above the sides' lower edge for it.
 pub const UNDER_SIZE: [f64; 2] = [12.0, 14.0];
 pub const UNDER_RECESS: f64 = 13.0;
+/// The runner's cabinet profile on each carcass side (`HW slide under profile 450 mm`): an
+/// upright flange on the side's face and a thin ledge from it, under the box's side, to the
+/// runner.
+pub const SLIDE_PROFILE: &str = "HW slide under profile";
+/// The flange's thickness and height, and the ledge's reach from the carcass side to the
+/// runner (Blum's 42 mm narrower box, half of it).
+pub const PROFILE_FLANGE: [f64; 2] = [3.0, 30.0];
+pub const PROFILE_REACH: f64 = 21.0;
+/// The flange's lower edge and middle, from the box's lower edge: it starts at the runner's
+/// lower face, and its screws go through its middle.
+pub const PROFILE_FOOT: f64 = UNDER_RECESS - UNDER_SIZE[1];
+pub const PROFILE_SCREWS: f64 = PROFILE_FOOT + PROFILE_FLANGE[1] / 2.0;
 /// Where `HOME` stands, hidden (`lib.rs` `component`). An older design's stood under the floor.
 const ORIGIN: [f64; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
@@ -426,6 +438,23 @@ fn shape(model: &str) -> Commands {
             "body_name": model, "name": model,
         })
     };
+    if let Some(length) = model.strip_prefix(SLIDE_PROFILE) {
+        // its origin on the carcass side's face, level with the box's lower edge, +X off it
+        let [t, height] = PROFILE_FLANGE;
+        let flange = block(
+            [&mm(0.0), &mm(0.0), &mm(PROFILE_FOOT)],
+            [&mm(t), length.trim(), &mm(height)],
+        );
+        let mut ledge = block(
+            [&mm(0.0), &mm(0.0), &mm(PROFILE_FOOT)],
+            [&mm(PROFILE_REACH), length.trim(), &mm(-PROFILE_FOOT)],
+        );
+        ledge["operation"] = json!("join");
+        ledge["targets"] = json!([model]);
+        ledge["name"] = json!(format!("{model} ledge"));
+        ledge.as_object_mut().map(|a| a.remove("body_name"));
+        return vec![("solid.box", flange), ("solid.box", ledge)];
+    }
     if let Some(length) = model.strip_prefix(SLIDE_UNDER) {
         // the runner: a bar centred on X, its top 1 mm over the bottom's lower face
         let [w, h] = UNDER_SIZE;

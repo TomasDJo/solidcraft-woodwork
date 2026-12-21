@@ -2229,6 +2229,44 @@ fn undermount_slides_make_the_box_to_fit_them() {
 }
 
 #[test]
+fn undermount_slides_screw_a_profile_to_the_carcass_sides() {
+    // #400: two lengths, the holes where a side-mount slide's are, 14 mm over the box's lower
+    // edge (the flange's middle)
+    for depth in [560, 400] {
+        let p = |kind: &str| json!({"drawers": 1, "depth": depth, "slide_type": kind});
+        let (under, _) = build(&p("under_full")).unwrap();
+        let (side, _) = build(&p("full")).unwrap();
+        for side_name in ["Side L", "Side R"] {
+            let holes = |commands: &[(&str, serde_json::Value)]| -> Vec<serde_json::Value> {
+                (commands.iter())
+                    .filter(|c| {
+                        c.1["name"]
+                            .as_str()
+                            .is_some_and(|n| n.contains("Drawer 1 slide"))
+                    })
+                    .filter(|c| c.1["name"].as_str().is_some_and(|n| n.contains(side_name)))
+                    .map(|c| c.1.clone())
+                    .collect()
+            };
+            let (u, s) = (holes(&under), holes(&side));
+            assert_eq!((u.len(), s.len()), (2, 2), "{u:?}");
+            for (u, s) in u.iter().zip(&s) {
+                assert_eq!(u["base"][0], s["base"][0]);
+                assert_eq!(u["base"][1], s["base"][1]);
+                assert!(u["base"][2].as_str().unwrap().ends_with(" + 14 mm"), "{u}");
+                assert_eq!(u["diameter"], "HW_screw_d");
+            }
+        }
+        let length = if depth == 560 { 500 } else { 350 };
+        let model = format!("HW slide under profile {length} mm");
+        let profiles = (under.iter())
+            .filter(|c| c.0 == "occurrence.copy" && c.1["component"] == model.as_str())
+            .count();
+        assert_eq!(profiles, 2);
+    }
+}
+
+#[test]
 fn drawer_boxes_take_finger_joints() {
     let p = json!({"drawers": 2, "drawer_joints": "finger"});
     let (commands, _) = build(&p).unwrap();
