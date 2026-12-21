@@ -411,11 +411,11 @@ pub fn hand_hole(
             &format!("min({radius}, {height}/2 - 0.01 mm)"),
         );
     } else {
-        let end = format!("({long} - {height})/2");
-        kit.push((
-            "sketch.slot.center_to_center",
-            json!({"p0": [format!("-{end}"), "0 mm"], "p1": [end, "0 mm"], "width": height}),
-        ));
+        stadium(
+            kit,
+            &format!("({long} - {height})/2"),
+            &format!("{height}/2"),
+        );
     }
     kit.push(("sketch.finish", json!({})));
     kit.push((
@@ -423,6 +423,22 @@ pub fn hand_hole(
         json!({"sketch": sketch, "distance": format!("{} + 1 mm", size[across]),
             "operation": "cut", "targets": kit.targets(part), "name": name}),
     ));
+}
+
+/// A slot about the sketch's origin with round ends of radius `b`, their centres `a` either
+/// side, in the open sketch: two lines and two arcs, every point an expression.
+fn stadium(kit: &Kit, a: &str, b: &str) {
+    let (left, low) = (format!("-({a})"), format!("-({b})"));
+    for y in [b, &low] {
+        kit.push(("sketch.line", json!({"points": [[left, y], [a, y]]})));
+    }
+    // each arc counter-clockwise: the right one from below, the left one from above
+    for (x, from, to) in [(a, &low[..], b), (&left[..], b, &low[..])] {
+        kit.push((
+            "sketch.arc.center_point",
+            json!({"center": [x, "0 mm"], "start": [x, from], "end": [x, to]}),
+        ));
+    }
 }
 
 /// A `2a` by `2b` rectangle about the sketch's origin with corners of radius `r`, in the open

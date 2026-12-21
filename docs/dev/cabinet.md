@@ -343,7 +343,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `Cabinet::gripped`), a drawer's box with it, so a finger fits behind the bevel. `fittings::profile_fits`
   refuses a front too thin for it. Both run a millimetre past the front's ends.
   **Hand hole** (`handles` `hand`, #399, `fittings::hand_hole`): a sketch on the front's back
-  face (`<cut> sketch`: a centre to centre slot, or four lines and four arcs with a radius under
+  face (`<cut> sketch`: two lines and two arcs, or four of each with a radius under
   half the height) and one `solid.extrude` cut into `Kit::targets`, so a Shaker frame's boards
   too. Sizes are `hole_length`, `hole_height`, `hole_radius` (Fronts settings, parameters
   `<Prefix>_hole_*`); the length follows the front (`min(length, width - 60 mm)`). Its place is

@@ -4651,14 +4651,16 @@ fn hand_hole<'a>(commands: &'a [(&str, Value)], part: &str) -> [&'a Value; 3] {
 fn a_hand_hole_is_a_slot_through_the_front() {
     let p = json!({"drawers": 2, "handles": "hand"});
     let (commands, _) = build(&p).unwrap();
-    let [origin, slot, cut] = hand_hole(&commands, "Drawer 1 Front");
+    let [origin, line, cut] = hand_hole(&commands, "Drawer 1 Front");
     // auto on a drawer: a whole slot 25 mm below the top edge
     let z = origin[2].as_str().unwrap();
     assert!(z.ends_with("- 25 mm - Cabinet_hole_height/2"), "{z}");
-    assert_eq!(count(&commands, "sketch.slot.center_to_center"), 2);
-    assert_eq!(slot["width"], "Cabinet_hole_height");
+    // two lines and two arcs a drawer
+    assert_eq!(count(&commands, "sketch.line"), 4);
+    assert_eq!(count(&commands, "sketch.arc.center_point"), 4);
+    assert_eq!(line["points"][0][1], "Cabinet_hole_height/2");
     // a narrow front shortens it: 30 mm of front stay on each side
-    let end = slot["p1"][0].as_str().unwrap();
+    let end = line["points"][1][0].as_str().unwrap();
     assert!(end.starts_with("(min(Cabinet_hole_length, "), "{end}");
     assert!(end.contains(" - 60 mm) - Cabinet_hole_height)/2"), "{end}");
     assert_eq!(cut["operation"], "cut");
@@ -4717,19 +4719,17 @@ fn the_hand_hole_goes_by_the_handle_position() {
 #[test]
 fn a_hand_hole_radius_makes_a_rounded_rectangle() {
     let p = |radius: f64| json!({"doors": 1, "door_handles": "hand", "hole_radius": radius});
-    let (commands, _) = build(&p(5.0)).unwrap();
-    assert_eq!(count(&commands, "sketch.slot.center_to_center"), 0);
-    assert_eq!(count(&commands, "sketch.line"), 4);
-    assert_eq!(count(&commands, "sketch.arc.center_point"), 4);
-    // half the height or more is fully round: the plain slot
-    for radius in [0.0, 15.0, 40.0] {
+    let drawn = |radius: f64| {
         let (commands, _) = build(&p(radius)).unwrap();
-        assert_eq!(
-            count(&commands, "sketch.slot.center_to_center"),
-            1,
-            "{radius}"
-        );
-        assert_eq!(count(&commands, "sketch.arc.center_point"), 0, "{radius}");
+        [
+            count(&commands, "sketch.line"),
+            count(&commands, "sketch.arc.center_point"),
+        ]
+    };
+    assert_eq!(drawn(5.0), [4, 4]);
+    // half the height or more is fully round: two lines and two arcs
+    for radius in [0.0, 15.0, 40.0] {
+        assert_eq!(drawn(radius), [2, 2], "{radius}");
     }
 }
 
