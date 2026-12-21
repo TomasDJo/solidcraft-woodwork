@@ -1,4 +1,5 @@
 """Drawers, handle holes, and the joints doors and drawers move on."""
+import math
 import subprocess
 
 from helpers import *
@@ -891,3 +892,27 @@ def test_drawer_bottom_in_a_groove(approval):
     parts = results[2]["result"]["parts"]
     sizes = [sorted([round(p["length"], 1), round(p["width"], 1)]) for p in parts if "Drawer 1 Bottom" in " ".join(p["parts"])]
     assert sorted([round(bottom[3] - bottom[0], 1), round(bottom[4] - bottom[1], 1)]) in sizes, sizes
+
+
+def test_hand_holes(approval):
+    # A Hand hole (#399) is a 100 x 30 mm slot with round ends, 2806.86 mm2, through an 18 mm
+    # front: all of it in the middle, half of it as a notch at the top edge. Against the same
+    # cabinet with no handles, on a drawer front and a door; Apply settings changes Pull to it.
+    area = 70 * 30 + math.pi * 15 ** 2
+
+    def cut(handles, position, key, front):
+        made = [plugin(approval, "cabinet", {**key, handles: kind, "handle_position": position}) for kind in ("none", "hand")]
+        plain, slotted = (volume(cli([m, MEASURE])[1], front) for m in made)
+        return plain - slotted
+
+    drawers = {"drawers": 2}
+    assert abs(cut("handles", "top edge", drawers, "Cabinet Drawer 1 Front") - area / 2 * 18) <= 2
+    assert abs(cut("handles", "middle", drawers, "Cabinet Drawer 1 Front") - area * 18) <= 2
+    assert abs(cut("door_handles", "auto", {"doors": 1}, "Cabinet Door") - area * 18) <= 2
+    results = cli([plugin(approval, "cabinet", {"drawers": 2, "handles": "pull"}), MEASURE,
+                   setting(approval, {"handles": "hand"}), plugin(approval, "rebuild", {}), MEASURE])
+    assert cylinders(results[1], "Cabinet Drawer 1 Front") == 2
+    assert results[3]["result"]["applied"] == ["Cabinet"], results[3]
+    # the pull's two holes are gone, and the slot's two round ends are there
+    assert cylinders(results[4], "Cabinet Drawer 1 Front") == 2
+    assert volume(results[4], "Cabinet Drawer 1 Front") < volume(results[1], "Cabinet Drawer 1 Front") - area * 17

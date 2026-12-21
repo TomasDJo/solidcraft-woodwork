@@ -53,6 +53,8 @@ struct Cabinet<'a> {
     eframe: Option<[String; 2]>,
     /// A grip edge's gap, the parameter `<Prefix>_grip_gap` (#230).
     egap: Option<String>,
+    /// A hand hole's parameters, on a cabinet with a front that has one.
+    ehand: Option<fittings::HandHole>,
     ein: String,
     efront: String,
     eback: String,
@@ -478,6 +480,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let egrooves = (input.grooves).map(|g| fittings::groove_sizes(&kit, &g));
     let eframe = (input.frame).map(|f| fittings::frame_sizes(&kit, f));
     let egap = (input.grip_gap).map(|g| kit.parameter("grip_gap", g, "grip edge gap"));
+    let ehand = (input.hand).map(|mm| fittings::hand_hole_parameters(&kit, mm));
     let (ein, efront, eback) = match input.inset {
         true => (et.clone(), mm(0.0), et.clone()),
         false => (mm(0.0), format!("-{er} - {et}"), format!("-{er}")),
@@ -552,6 +555,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         egrooves,
         eframe,
         egap,
+        ehand,
         ein,
         efront,
         eback,
@@ -2199,6 +2203,18 @@ impl Cabinet<'_> {
             true => self.input.door_handles,
             false => self.input.handles,
         }
+    }
+
+    /// A hand hole through a front that has one by its handles (`fittings::hand_hole`), the
+    /// front as for `grip`.
+    fn hand_hole(&self, body: &str, lo: [&str; 3], size: [&str; 3]) {
+        let Some(hole) = self.ehand.as_ref().filter(|_| self.handles(body) == "hand") else {
+            return;
+        };
+        let door = body.starts_with("Door");
+        let slot = fittings::slot(self.input.handle_at, self.input.handle_edge, door);
+        let at = |x: &str, y: &str, z: &str| self.kit.at(x, y, z);
+        fittings::hand_hole(self.kit, body, hole, slot, at, lo, size, 0, 1);
     }
 
     /// Grooves in a front's face (`fittings::front_grooves`), the front as for `grip`.

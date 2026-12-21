@@ -29,6 +29,8 @@ pub struct Input<'a> {
     pub grooves: Option<crate::fittings::Grooves<'a>>,
     pub frame: Option<[f64; 2]>,
     pub grip_gap: Option<f64>,
+    pub handle_edge: bool,
+    pub hand: Option<[f64; 3]>,
     pub glass: bool,
     pub right: bool,
     pub diagonal: bool,
@@ -99,9 +101,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         matches!(
             handles,
-            "none" | "knob" | "pull" | "grip" | "groove" | "tab"
+            "none" | "knob" | "pull" | "grip" | "groove" | "tab" | "hand"
         ),
-        "handles must be none, knob, pull, grip, groove or tab",
+        "handles must be none, knob, pull, grip, groove, tab or hand",
     )?;
     // only doors: they take the doors' handles
     let handles = crate::fittings::door_handles(p)?;
@@ -116,7 +118,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::frame(p, size, t, Some(smallest), false)?,
         false => None,
     };
-    let handle_at = crate::fittings::handle_position(p)?;
+    let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
+    let hand = match doors && handles == "hand" {
+        true => Some(crate::fittings::hand_hole_sizes(size)?),
+        false => None,
+    };
+    if let Some(sizes) = hand {
+        // ponytail: by the same guess at the doors' least size as the Shaker frame's
+        let at = crate::fittings::slot(handle_at, handle_edge, true);
+        let fw = frame.map(|f| f[0]);
+        crate::fittings::hand_hole_fits(sizes, at, [a.min(b) - d, h - plinth], fw)?;
+    }
     let grip_gap = match doors {
         true => crate::fittings::grip_gap(handles, handle_at, size, h - plinth)?,
         false => None,
@@ -206,6 +218,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         grooves,
         frame,
         grip_gap,
+        handle_edge,
+        hand,
         glass: p.get("front_style").and_then(Value::as_str) == Some("glass"),
         right,
         diagonal,

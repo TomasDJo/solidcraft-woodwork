@@ -15,6 +15,8 @@ pub fn build(corner: &Corner, on_return: bool) {
         kit,
         handles,
         handle_at,
+        handle_edge,
+        hand,
         ea,
         eb,
         ed,
@@ -69,6 +71,10 @@ pub fn build(corner: &Corner, on_return: bool) {
         if second {
             let top = fittings::grip_on_top(handle_at, floor);
             fittings::grip(kit, part, handles, at, lo, size, along, back, top);
+            if let Some(hole) = hand {
+                let slot = fittings::slot(handle_at, *handle_edge, true);
+                fittings::hand_hole(kit, part, hole, slot, at, lo, size, along, back);
+            }
         }
     };
     // The second door's height: with a grip edge the grip gap short of its grip edge (#230).

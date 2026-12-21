@@ -43,6 +43,8 @@ pub fn door(corner: &Corner, on_return: bool) {
         kit,
         handles,
         handle_at,
+        handle_edge,
+        hand,
         eh,
         et,
         epl,
@@ -128,6 +130,10 @@ pub fn door(corner: &Corner, on_return: bool) {
     // A grip edge or groove instead, along its top or bottom: the door is still square here.
     let at = |x: &str, y: &str, z: &str| json!([x, y, z]);
     fittings::grip(kit, "Door", handles, at, lo, [&len, et, &gh], 0, 1, top);
+    if let Some(hole) = hand {
+        let slot = fittings::slot(handle_at, *handle_edge, true);
+        fittings::hand_hole(kit, "Door", hole, slot, at, lo, [&len, et, &gh], 0, 1);
+    }
     if let Some((g, sizes)) = &corner.grooves {
         fittings::front_grooves(kit, "Door", g, sizes, at, lo, [&len, et, &gh], 0, 1);
     }

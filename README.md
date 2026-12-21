@@ -23,7 +23,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     rails instead of a panel), a bottom board or bottom rails, and a plinth / toe kick (a board,
     notched sides, legs or casters).
   - Doors, drawers, or drawers above or below doors, overlay or inset, that open on their
-    joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, or no handles at all:
+    joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, hand holes, or no handles at all:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
     bottom, middle or top of the box side, or undermount), dado runners (on a runner pitch grid

@@ -404,6 +404,7 @@ pub fn build(cabinet: &Cabinet) {
         cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
         cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
         cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
+        cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
         // The box touches the back of the front. Its sides run the full depth; front, back
         // and bottom sit between them.
         let (x, y, z) = (

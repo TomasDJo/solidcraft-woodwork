@@ -189,7 +189,7 @@ const HINGES: [f64; 3] = [900.0, 1600.0, 2000.0];
 /// Where the screws of a knob (one) or a pull (two) sit, from the handle's middle.
 pub fn screw_offsets(handles: &str) -> &'static [f64] {
     match handles {
-        "none" | "grip" | "groove" | "tab" => &[],
+        "none" | "grip" | "groove" | "tab" | "hand" => &[],
         "knob" => &[0.0],
         _ => &[-PULL / 2.0, PULL / 2.0],
     }
@@ -217,8 +217,8 @@ pub fn door_handles(p: &Value) -> Result<&str, String> {
         .and_then(Value::as_str)
         .unwrap_or("none")
     {
-        h @ ("none" | "knob" | "pull" | "grip" | "groove") => Ok(h),
-        _ => Err("door_handles must be none, knob, pull, grip or groove".into()),
+        h @ ("none" | "knob" | "pull" | "grip" | "groove" | "hand") => Ok(h),
+        _ => Err("door_handles must be none, knob, pull, grip, groove or hand".into()),
     }
 }
 
@@ -235,12 +235,219 @@ pub fn profile_fits(handles: &str, t: f64) -> Result<(), String> {
     }
 }
 
-/// The `handle_position` field: where on a door its handle sits.
-pub fn handle_position(p: &Value) -> Result<&str, String> {
+/// The `handle_position` field: where on a door its handle sits (auto, top, middle or bottom),
+/// and whether it is at that edge itself (`top edge`, `bottom edge`), which only a hand hole
+/// tells apart: every other handle takes them as top and bottom.
+pub fn handle_position(p: &Value) -> Result<(&str, bool), String> {
     let at = p.get("handle_position").and_then(Value::as_str);
     match at.unwrap_or("auto") {
-        at @ ("auto" | "top" | "middle" | "bottom") => Ok(at),
-        _ => Err("handle_position must be auto, top, middle or bottom".into()),
+        at @ ("auto" | "top" | "middle" | "bottom") => Ok((at, false)),
+        "top edge" => Ok(("top", true)),
+        "bottom edge" => Ok(("bottom", true)),
+        _ => {
+            Err("handle_position must be auto, top, middle, bottom, top edge or bottom edge".into())
+        }
+    }
+}
+
+pub const HOLE_INSET: f64 = 25.0; // a hand hole at Top or Bottom: in from that edge
+const HOLE_SIDE: f64 = 30.0; // the least front left beside a hand hole, on each side
+const HOLE_WALL: f64 = 10.0; // the least front left above or below a hand hole
+
+/// Where on a front a hand hole goes: a whole slot, or half of one open at an edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Slot {
+    TopEdge,
+    Top,
+    Middle,
+    Bottom,
+    BottomEdge,
+}
+
+/// The slot's place from `handle_position` (`at`, `edge`): auto is the top of a drawer front
+/// and the middle of a door.
+pub fn slot(at: &str, edge: bool, door: bool) -> Slot {
+    match (at, edge) {
+        ("top", true) => Slot::TopEdge,
+        ("bottom", true) => Slot::BottomEdge,
+        ("top", _) => Slot::Top,
+        ("bottom", _) => Slot::Bottom,
+        ("auto", _) if !door => Slot::Top,
+        _ => Slot::Middle,
+    }
+}
+
+/// The hand hole's length, height and corner radius in mm (`hole_length`, `hole_height`,
+/// `hole_radius`, design-wide settings); radius 0 is fully round ends.
+pub fn hand_hole_sizes(
+    size: impl Fn(&str, f64) -> Result<f64, String>,
+) -> Result<[f64; 3], String> {
+    let length = size("hole_length", 100.0)?;
+    let height = size("hole_height", 30.0)?;
+    let radius = size("hole_radius", 0.0)?;
+    if !(40.0..=600.0).contains(&length) {
+        return Err("the hand hole length must be 40 to 600 mm".into());
+    }
+    if !(15.0..=80.0).contains(&height) {
+        return Err("the hand hole height must be 15 to 80 mm".into());
+    }
+    if !(0.0..=40.0).contains(&radius) {
+        return Err("the hand hole radius must be 0 to 40 mm".into());
+    }
+    if length <= height {
+        return Err("the hand hole length must be more than its height".into());
+    }
+    Ok([length, height, radius])
+}
+
+/// Whether a front `w` by `h` mm takes the hand hole at `slot`. `frame` is the frame's width on
+/// a Shaker or Glass front.
+pub fn hand_hole_fits(
+    [length, height, _]: [f64; 3],
+    slot: Slot,
+    [w, h]: [f64; 2],
+    frame: Option<f64>,
+) -> Result<(), String> {
+    // a narrow front shortens the slot, but never to less than its height
+    if length.min(w - 2.0 * HOLE_SIDE) <= height {
+        return Err("Hand hole: the front is too narrow for the slot".into());
+    }
+    let need = match slot {
+        Slot::TopEdge | Slot::BottomEdge => height / 2.0 + HOLE_WALL,
+        Slot::Top | Slot::Bottom => HOLE_INSET + height + HOLE_WALL,
+        Slot::Middle => height + 2.0 * HOLE_WALL,
+    };
+    if h < need {
+        return Err(
+            "Hand hole: the front is too low for the slot; pick Top edge or Bottom edge".into(),
+        );
+    }
+    // half a slot stays in a rail, clear of the panel's groove
+    let in_rail = |fw: f64| {
+        matches!(slot, Slot::TopEdge | Slot::BottomEdge) && height / 2.0 <= fw - PANEL_GROOVE
+    };
+    if frame.is_some_and(|fw| !in_rail(fw)) {
+        return Err("Hand hole: a Shaker front takes it at Top edge or Bottom edge only".into());
+    }
+    Ok(())
+}
+
+/// The hand hole's sizes as the cabinet's parameters, made once a build, and in mm.
+pub struct HandHole {
+    mm: [f64; 3],
+    length: String,
+    height: String,
+    radius: String,
+}
+
+pub fn hand_hole_parameters(kit: &Kit, mm: [f64; 3]) -> HandHole {
+    HandHole {
+        mm,
+        length: kit.parameter("hole_length", mm[0], "hand hole length"),
+        height: kit.parameter("hole_height", mm[1], "hand hole height"),
+        radius: kit.parameter(
+            "hole_radius",
+            mm[2],
+            "hand hole corner radius (0: round ends)",
+        ),
+    }
+}
+
+/// A hand hole through a front, centred across its width: an oblong slot with round ends, or a
+/// rounded rectangle with a radius under half its height, sketched on the back face and cut
+/// through. At an edge it is centred on the edge, so half of it is the notch. The front as for
+/// `grip`.
+#[allow(clippy::too_many_arguments)]
+pub fn hand_hole(
+    kit: &Kit,
+    part: &str,
+    hole: &HandHole,
+    slot: Slot,
+    at: impl Fn(&str, &str, &str) -> Value,
+    lo: [&str; 3],
+    size: [&str; 3],
+    along: usize,
+    back: i32,
+) {
+    let across = 1 - along;
+    let [_, height_mm, radius_mm] = hole.mm;
+    let HandHole {
+        length,
+        height,
+        radius,
+        ..
+    } = hole;
+    let top = format!("{} + {}", lo[2], size[2]);
+    let z = match slot {
+        Slot::TopEdge => top,
+        Slot::Top => format!("{top} - {} - {height}/2", mm(HOLE_INSET)),
+        Slot::Middle => format!("{} + ({})/2", lo[2], size[2]),
+        Slot::Bottom => format!("{} + {} + {height}/2", lo[2], mm(HOLE_INSET)),
+        Slot::BottomEdge => lo[2].to_string(),
+    };
+    let mut p = [String::new(), String::new(), z];
+    p[along] = format!("{} + ({})/2", lo[along], size[along]);
+    p[across] = match back == 1 {
+        true => format!("{} + {}", lo[across], size[across]),
+        false => lo[across].to_string(),
+    };
+    // the sketch's x along the front, its y up, its normal from the back face into the front
+    let mut x = [0, 0, 0];
+    x[along] = if along == 0 { back } else { -back };
+    let name = format!("{} {part} hand hole", kit.name);
+    let sketch = format!("{name} sketch");
+    kit.push((
+        "sketch.create",
+        json!({"plane": {"origin": at(&p[0], &p[1], &p[2]), "x_dir": x, "y_dir": [0, 0, 1]},
+            "name": sketch}),
+    ));
+    // a narrow front shortens the slot
+    let long = format!("min({length}, {} - {})", size[along], mm(2.0 * HOLE_SIDE));
+    if radius_mm > 0.0 && radius_mm < height_mm / 2.0 {
+        rounded_rectangle(
+            kit,
+            &format!("({long})/2"),
+            &format!("{height}/2"),
+            &format!("min({radius}, {height}/2 - 0.01 mm)"),
+        );
+    } else {
+        let end = format!("({long} - {height})/2");
+        kit.push((
+            "sketch.slot.center_to_center",
+            json!({"p0": [format!("-{end}"), "0 mm"], "p1": [end, "0 mm"], "width": height}),
+        ));
+    }
+    kit.push(("sketch.finish", json!({})));
+    kit.push((
+        "solid.extrude",
+        json!({"sketch": sketch, "distance": format!("{} + 1 mm", size[across]),
+            "operation": "cut", "targets": kit.targets(part), "name": name}),
+    ));
+}
+
+/// A `2a` by `2b` rectangle about the sketch's origin with corners of radius `r`, in the open
+/// sketch: four lines and four arcs, every point an expression.
+fn rounded_rectangle(kit: &Kit, a: &str, b: &str, r: &str) {
+    let (ai, bi) = (format!("{a} - {r}"), format!("{b} - {r}"));
+    let signed = |v: &str, sign: i32| match sign {
+        1 => v.to_string(),
+        _ => format!("-({v})"),
+    };
+    let point = |x: &str, sx: i32, y: &str, sy: i32| json!([signed(x, sx), signed(y, sy)]);
+    for (sx, sy) in [(1, 1), (-1, -1)] {
+        let across = [point(&ai, -1, b, sy), point(&ai, 1, b, sy)];
+        let up = [point(a, sx, &bi, -1), point(a, sx, &bi, 1)];
+        kit.push(("sketch.line", json!({"points": across})));
+        kit.push(("sketch.line", json!({"points": up})));
+    }
+    // counter-clockwise, from the right round to the bottom
+    for (sx, sy) in [(1, 1), (-1, 1), (-1, -1), (1, -1)] {
+        let (side, end) = (point(a, sx, &bi, sy), point(&ai, sx, b, sy));
+        let (start, end) = if sx == sy { (side, end) } else { (end, side) };
+        kit.push((
+            "sketch.arc.center_point",
+            json!({"center": point(&ai, sx, &bi, sy), "start": start, "end": end}),
+        ));
     }
 }
 

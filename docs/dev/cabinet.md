@@ -342,6 +342,16 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   that `MIN_GRIPPED` of the lowest front is left) shorter at its grip edge (`fittings::gripped`,
   `Cabinet::gripped`), a drawer's box with it, so a finger fits behind the bevel. `fittings::profile_fits`
   refuses a front too thin for it. Both run a millimetre past the front's ends.
+  **Hand hole** (`handles` `hand`, #399, `fittings::hand_hole`): a sketch on the front's back
+  face (`<cut> sketch`: a centre to centre slot, or four lines and four arcs with a radius under
+  half the height) and one `solid.extrude` cut into `Kit::targets`, so a Shaker frame's boards
+  too. Sizes are `hole_length`, `hole_height`, `hole_radius` (Fronts settings, parameters
+  `<Prefix>_hole_*`); the length follows the front (`min(length, width - 60 mm)`). Its place is
+  `handle_position` through `fittings::slot`: `handle_position` returns `top`/`bottom` plus an
+  edge flag, so other handles never see `top edge`/`bottom edge`. At an edge the slot is centred
+  on it. `fittings::hand_hole_fits` refuses a front too low or narrow, or a whole slot in a
+  framed one. ponytail: it chooses round or rounded at build time, so `_hole_radius` changed
+  from 0 in Parameters takes a rebuild; the drawer box behind is not notched.
   Handles are two Woodwork settings, no Cabinet field: `handles` (Drawer handles, Drawers
   section, with `tab`) and `door_handles` (Door handles, Doors section, no `tab`; `none` by
   default; `fittings::door_handles`, `Input::door_handles`, a corner's doors' `handles`), both

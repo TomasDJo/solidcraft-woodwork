@@ -78,6 +78,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
         ("grip_gap", "", Length(20.0, 5.0, 50.0), Cabinets),
+        ("hole_length", "", Length(100.0, 40.0, 600.0), Cabinets),
+        ("hole_height", "", Length(30.0, 15.0, 80.0), Cabinets),
+        ("hole_radius", "", Length(0.0, 0.0, 40.0), Cabinets),
         ("front_style", "", Choice("flat"), Cabinets),
         ("groove_shape", "", Choice("square"), Cabinets),
         ("groove_spacing", "", Length(50.0, 10.0, 300.0), Cabinets),
@@ -549,6 +552,13 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("drawer box", "drawer_thickness"),
         ("front grooves", "groove_depth"),
         ("grip gap", "grip_gap"),
+        ("hand hole length", "hole_length"),
+        ("hand hole height", "hole_height"),
+        ("hand hole radius", "hole_radius"),
+        // the front's size or the Handle position, both fields of the dialog
+        ("hand hole: the front is too low", "handle_position"),
+        ("hand hole: a shaker", "handle_position"),
+        ("hand hole: the front is too narrow", "width"),
         ("glass drawer", "handles"),
         ("shaker", "frame_width"),
         ("cleat thickness", "cleat_thickness"),
@@ -596,7 +606,7 @@ pub fn on_cabinet(field: &'static str) -> &'static str {
     match field {
         "cleat_height" | "cleat_thickness" => "wall_mount",
         "back_thickness" | "drawer_thickness" | "sled_bottom" | "groove_depth" | "frame_width"
-        | "grip_gap" => "shape",
+        | "grip_gap" | "hole_length" | "hole_height" | "hole_radius" => "shape",
         f => f,
     }
 }
@@ -737,6 +747,9 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "reveal",
             "handle_position",
             "grip_gap",
+            "hole_length",
+            "hole_height",
+            "hole_radius",
             "front_style",
             "groove_shape",
             "groove_spacing",

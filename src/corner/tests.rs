@@ -952,3 +952,17 @@ fn the_corner_strip_by_the_opening_clears_the_hinge_plates() {
         assert_eq!(faces, 8, "{corner}");
     }
 }
+
+#[test]
+fn a_corner_hand_hole_is_on_the_door_that_folds() {
+    for shape in ["L-shaped", "diagonal"] {
+        let p = json!({"shape": shape, "doors": "hinged left", "door_handles": "hand"});
+        let (commands, _) = build(&p).unwrap();
+        let cuts: Vec<&str> = (commands.iter())
+            .filter(|c| c.0 == "solid.extrude")
+            .filter_map(|c| c.1["name"].as_str())
+            .filter(|n| n.ends_with("hand hole"))
+            .collect();
+        assert_eq!(cuts.len(), 1, "{shape}: {cuts:?}");
+    }
+}
