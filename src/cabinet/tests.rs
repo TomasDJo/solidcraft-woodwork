@@ -2270,6 +2270,22 @@ fn undermount_slides_screw_a_profile_to_the_carcass_sides() {
 }
 
 #[test]
+fn many_undermount_drawers_keep_their_holes_without_the_models() {
+    // #400: the carcass holes take commands, so a full cabinet loses its hardware models, not
+    // the holes, and the run says so
+    let p = json!({"drawers": 8, "height": 1400, "slide_type": "under_full"});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hardware_models"],
+        "left out: too many parts for one run"
+    );
+    let holes = (commands.iter())
+        .filter(|c| c.1["diameter"] == "HW_screw_d")
+        .count();
+    assert_eq!(holes, 8 * 4);
+}
+
+#[test]
 fn drawer_boxes_take_finger_joints() {
     let p = json!({"drawers": 2, "drawer_joints": "finger"});
     let (commands, _) = build(&p).unwrap();
