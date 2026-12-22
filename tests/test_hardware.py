@@ -488,6 +488,9 @@ def test_undermount_slides_screw_a_profile_to_the_carcass_sides(approval):
     assert sorted({(b[0], b[3]) for b in profiles}) == [(-282, -242), (242, 282)], profiles
     assert {(b[1], b[4]) for b in profiles} == {(-282, 218)}, profiles
     assert {round(b[5] - b[2], 1) for b in profiles} == {45}, profiles
+    # flange 3 x 45, floor 40 x 2 (3 x 2 of it in the flange) and web 2 x 5, all 500 long
+    bodies = [b for b in measure["bodies"] if b["name"].startswith("HW slide under profile 500")]
+    assert {round(b["volume_mm3"]) for b in bodies} == {219 * 500}, bodies
     middles = {(b[2] + b[5]) / 2 for b in profiles}
     assert len(middles) == 3
     for hole in left + right:
