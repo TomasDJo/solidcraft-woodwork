@@ -594,6 +594,9 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
         ("drawer front height", "drawer_height"),
+        ("blind width", "blind_width"),
+        ("blind side", "blind"),
+        ("a reveal of", "reveal"),
         // the sled's (#393), before the generic words
         ("sled bottom", "sled_bottom"),
         // Woodwork settings' own fields

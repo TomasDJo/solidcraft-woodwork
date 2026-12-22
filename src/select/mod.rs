@@ -189,6 +189,7 @@ pub fn auto<'a>(names: &'a Value, picked: &[String]) -> Auto<'a> {
         "Drawer" => "a drawer",
         "Shelf" => "a shelf",
         "Divider" => "a divider",
+        "Blind" => "a blind panel",
         _ => "a part",
     };
     Auto::Edit(cabinet, what)
@@ -251,9 +252,9 @@ pub fn cabinets_of(
 }
 
 /// The first words of a cabinet's boards and parts after the cabinet's name.
-const BOARD_WORDS: [&str; 16] = [
+const BOARD_WORDS: [&str; 17] = [
     "Side", "Top", "Bottom", "Back", "Door", "Drawer", "Shelf", "Plinth", "Rail", "Divider",
-    "Cleat", "Wall", "Leg", "Filler", "End", "Caster",
+    "Cleat", "Wall", "Leg", "Filler", "End", "Caster", "Blind",
 ];
 
 /// The cabinet a body belongs to by its name alone: what comes before its first board word.

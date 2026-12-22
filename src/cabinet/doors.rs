@@ -4,6 +4,7 @@ use super::input::Input;
 use super::Cabinet;
 use crate::fittings;
 use crate::hardware;
+use crate::kit::mm;
 
 /// Equal doors across the front. They hinge left, right, left..., or right, left, right...
 /// when the first is asked to hinge on its right; with three or more the end doors hinge on
@@ -18,7 +19,8 @@ pub fn build(cabinet: &Cabinet) {
         ew,
         et,
         er,
-        ein,
+        eopen: ein,
+        eblind,
         ecell,
         efront,
         eback,
@@ -35,16 +37,29 @@ pub fn build(cabinet: &Cabinet) {
         hinge_right,
         inset,
         double,
+        blind,
+        blind_on_panel,
         door_h: door_h_mm,
         ..
     } = cabinet.input;
     let count = doors as usize;
     let first = usize::from(hinge_right && count != 2); // 1: the first door hinges on its right
     let per_cell = inset && dividers > 0.0 && doors == dividers + 1.0;
+    // Between the blind ends (#461), where a stile's face stands as a side's does.
+    let blinds = blind.iter().filter(|b| **b).count();
+    let across = match blinds {
+        0 => ew.clone(),
+        1 => format!("({ew} - {eblind})"),
+        _ => format!("({ew} - 2*{eblind})"),
+    };
+    let from = match blind[0] {
+        true => format!("{eblind} + "),
+        false => String::new(),
+    };
     let door_w = match per_cell {
         true => format!("({ecell} - 2*{er})"),
         false => format!(
-            "(({ew} - 2*{ein} - 2*{er} - {}*{er}) / {count})",
+            "(({across} - 2*{ein} - 2*{er} - {}*{er}) / {count})",
             count.max(1) - 1
         ),
     };
@@ -64,7 +79,7 @@ pub fn build(cabinet: &Cabinet) {
         };
         let x0 = match per_cell {
             true => format!("{} + {er}", cabinet.cell_x(i as u32)),
-            false => format!("{ein} + {er} + ({door_w} + {er}) * {i}"),
+            false => format!("{from}{ein} + {er} + ({door_w} + {er}) * {i}"),
         };
         kit.open(&part);
         // a shaker door's own name is its hinge stile's, which takes the cups
@@ -90,7 +105,12 @@ pub fn build(cabinet: &Cabinet) {
             (false, false) if !double => hardware::HALF_OVERLAY,
             (false, _) => 0.0,
         };
-        hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], Some(crank), &cups);
+        // at a blind end, on a blind corner hinge: its plate is on the back of the blind panel
+        let on_panel = on_side && blind_on_panel && blind[usize::from(!left)];
+        match on_panel {
+            true => hardware::blind_cups(kit, &part, at, &cups),
+            false => hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], Some(crank), &cups),
+        }
         // The handle is on the side away from the hinges.
         let edge = fittings::handle_edge(cabinet.eframe.as_ref());
         let handle_x = match left {
@@ -110,13 +130,38 @@ pub fn build(cabinet: &Cabinet) {
         };
         let line = kit.at(&x, efront, z0);
         let line = [0, 1].map(|i| line[i].as_str().unwrap_or_default());
-        kit.hinge(&part, None, "hinge", line, None, turn, kit.hinge_angle);
+        let limit = match on_panel {
+            true => kit.hinge_angle.min(hardware::BLIND_ANGLE),
+            false => kit.hinge_angle,
+        };
+        kit.hinge(&part, None, "hinge", line, None, turn, limit);
+        if on_panel {
+            let back = mm(match inset {
+                true => hardware::BLIND_PLATE_INSET,
+                false => hardware::BLIND_PLATE,
+            });
+            let run = cabinet.blind_run(true);
+            let (board, x) = match left {
+                true => ("Blind panel L", format!("{et} + {run} - {back}")),
+                false => ("Blind panel R", format!("{ew} - {et} - {run} + {back}")),
+            };
+            let at = |z: &str| kit.at(&x, et, z);
+            hardware::plate_screws(kit, board, at, [0, -1, 0], &cups, et);
+            continue;
+        }
         // The plates' screw holes in the side the door hangs on: `HW_pitch` apart about each
         // cup's height, `HW_setback` behind the front of the opening (the shelf pins' line).
         // ponytail: a hinge edge on a single divider (three doors or more) gets no plate holes:
         // the next door's hinges could want the same place. A double divider's board is the
         // door's own (#176): door i hangs on divider i's right board or divider i + 1's left.
         let side = match (left, i == 0, i + 1 == count) {
+            (true, true, _) if blind[0] => {
+                Some(("Blind stile L".to_string(), format!("{eblind} + {et}"), -1))
+            }
+            (false, _, true) if blind[1] => {
+                let x = format!("{ew} - {eblind} - {et}");
+                Some(("Blind stile R".to_string(), x, 1))
+            }
             (true, true, _) => Some(("Side L".to_string(), et.clone(), -1)),
             (false, _, true) => Some(("Side R".to_string(), format!("{ew} - {et}"), 1)),
             (true, ..) if double => Some((format!("Divider {i} R"), cabinet.cell_x(i as u32), -1)),

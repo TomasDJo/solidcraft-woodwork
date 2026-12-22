@@ -46,6 +46,25 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
+- **Blind corner** (#461; `blind` none / left / right / both, `blind_width`, box only, New and
+  Edit, `Input::blind`): `Cabinet::blinds` makes `Blind panel <L|R>` between the bottom and top,
+  its front at y = 0, from the side's inner face to a panel's thickness past the blind width, and
+  `Blind stile <L|R>` (`BLIND_STILE` 60 mm deep) behind its end only where a door hinges
+  (`input::hung_at_blind`). The stile's face stands where a side's would on a cabinet that began
+  at the blind width, so `doors` only lays the doors over `<width> - <blind>` and names the stile
+  for the plates; standard hinges. `blind_hinge` panel (default stile) leaves the stile out: the cups
+  are `<Door> hinge cup n (blind corner)` (`hardware::blind_cups`, counted apart, no model), the
+  plate's screws go into the panel's back (`plate_screws`), `BLIND_PLATE` from its end
+  (`BLIND_PLATE_INSET` inset), and an overlay door's panel ends where the door laps it
+  `HW_cup_inset - HW_cup_d/2 + BLIND_LAP` (`Cabinet::blind_run`), as such a hinge wants. `blind_width` 0 is Auto, the expression
+  `<Prefix>_depth + 75 mm` (`BLIND_GAP`) and no parameter; else `<Prefix>_blind_width`, set to 0
+  when an edit goes back to Auto, as `drawer_height`. `ein` (the shelves' and pin rows' start) is
+  then behind the stile, or `BLIND_SHELF` (`BLIND_ARM` with hinges on it) behind the panel, and no longer the fronts' `eopen`.
+  Joined by `joints_inner`: the panel to the side, bottom and top (one fastener in the middle when
+  it is too narrow for a row) and the stile to the panel's back; in a dado the panel only to the
+  side, so its corner does not meet the bottom's tongue. Refused: drawers, dividers, less than 150
+  mm between the stiles. ponytail: those checks run at build; a later change in Parameters is not
+  checked.
 - **Drawer stack** (#393): the Drawers entry (`woodwork.drawers`: a drawer's or a cabinet's
   board, Action change / above / below / remove / top, Front height in the cabinet's unit, Kind
   box / sled) runs as an Edit of the picked board's cabinet (`execute` turns it into `edit` with

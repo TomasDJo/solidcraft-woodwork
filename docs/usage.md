@@ -88,6 +88,7 @@ component can hold its cabinets.
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
 | **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top-and-bottom-rails). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Bottom** | A full bottom board, or bottom rails on a cabinet with only drawers: see [Bottom](#top-and-bottom-rails). The field shows only then, and bottom rails need Plinth No. |
+| **Blind side**, **Blind width**, **Blind door hinged on** | For a straight cabinet that runs into a corner, where the next run butts against its front: that end closed by a fixed panel, the doors over the rest. See [Blind corner cabinets](#blind-corner-cabinets). |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
@@ -186,6 +187,45 @@ Yes (the default): the plinth set in Woodwork settings, its height (100 mm unles
 *Fronts: overlay (left) cover the carcass edges, inset (right) sit inside it.*
 
 Overlay: the doors and drawer fronts cover the carcass edges. Inset: they sit inside the opening between the panels, their faces flush with the carcass front; the shelves, dividers and drawer boxes stand back behind them. Inset doors in a cabinet with one door per compartment each fill their own compartment.
+
+### Blind corner cabinets
+
+A blind corner cabinet is a straight cabinet that runs into the corner of a room, with the next
+run butting against its front, so part of that front cannot open. **Blind side** says which end
+that is, seen from the front: Left, Right or Both (a run on each side). **Blind width** is how
+much of the front the next run takes, from the cabinet's end to where the doors start; with Both
+it is each end's. It has to cover the next run's depth, its doors or drawer fronts, and a filler
+that keeps them and their handles clear in the corner. 0 is Auto: this cabinet's depth and 75 mm,
+which follows the depth when it changes. For a next run of another depth, set it: 12 in side
+cabinets take about 15 in. A width of your own is the parameter `Name_blind_width`.
+
+The blind end is closed by a fixed panel, `Name Blind panel L` or `R`, flush with the carcass
+front, and **Doors** (0, 1 or 2) are laid out over what is left. The panel ends a board's
+thickness past the blind width, so an overlay door closes over its edge as it does over a side;
+an inset one stands beside it. Where a door is hinged at the blind end, a narrow upright,
+`Name Blind stile L` or `R`, 60 mm deep, stands behind the panel for its hinge plates: the hinges
+are the same as on a side, and the blind space stays open behind it. A door hinged on the other
+side (**First door hinged**) needs no stile.
+
+**Blind door hinged on** Blind panel leaves the upright out: the door hangs on the panel itself, on
+blind corner hinges, their plates screwed to the panel's back. An overlay door then laps the panel
+14 mm, not a board less the reveal, and the panel ends there. The holes are for a common 95 degree
+hinge with a 35 mm cup: two screws 32 mm apart about each cup's height, 37 mm from the panel's end,
+or 21.5 mm beside an inset door. The plate's height and the hinge itself differ by panel thickness
+and for overlay and inset doors, so check them on your maker's sheet before you drill. The door
+opens 95 degrees at most, the hinge is not modelled, and the cut list has it on a line of its own
+("Hinge, cup, blind corner"). It takes panels of 16 to 22 mm, and beside an inset door a reveal
+of 1 to 5 mm.
+
+The panel is joined to the side, the bottom and the
+top, and the stile to the panel, by Joinery inside (in a dado only to the side, and the stile to
+the panel).
+
+Shelves run the whole inside, behind the panel (25 mm, or 30 mm with hinges on it) and the stile. A movable shelf is then
+longer than the door opening: put it in before the back. A blind side takes no drawers and no
+dividers, and a width too small for the panel and the doors is refused with a message that says
+how much is left. The filler strip in the corner is not made: it belongs to the next run (see
+[Panel](#panel)).
 
 ### Doors and drawers move
 
@@ -861,8 +901,8 @@ Drawers at; no plinth: no plinth type). Change what should change; with nothing 
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
 corner's return), the top (full or top rails) and the bottom (full or bottom rails) or a
 corner's shape, doors and the side the first door is hinged on, drawers, drawer front height
-and where the drawers go beside doors, shelves, shelf pin holes, dividers, fronts (overlay or
-inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
+and where the drawers go beside doors, shelves, shelf pin holes, dividers, the blind side, its
+width and what its door hinges on, fronts (overlay or inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
 one the height of Woodwork settings; No takes it away), plinth type, wall mount and labels; a
 drawer at a time is [Drawers](#drawers). What is the
 same for the

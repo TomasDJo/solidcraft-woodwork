@@ -4693,3 +4693,197 @@ fn a_runner_pitch_keeps_its_rules_without_drawers_and_in_inches() {
     let (_, summary) = build(&p).unwrap();
     assert_eq!(summary["drawer_stack"][0]["front"], 278.0);
 }
+
+#[test]
+fn a_blind_side_is_closed_by_a_panel_and_the_doors_take_the_rest() {
+    // Auto: the blind width follows the depth, no parameter of its own (#461)
+    let p = json!({"width": 1200, "blind": "left", "doors": 1});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!has(&commands, "Cabinet_blind_width"));
+    let blind = "(Cabinet_depth + 75 mm)";
+    let panel = named(&commands, "Cabinet Blind panel L");
+    assert_eq!(panel["length"], blind);
+    assert_eq!(panel["corner"][1], "0 mm - Cabinet_depth/2"); // flush with the carcass
+    let door = named(&commands, "Cabinet Door");
+    assert_eq!(
+        door["length"],
+        format!("(((Cabinet_width - {blind}) - 2*0 mm - 2*Cabinet_reveal - 0*Cabinet_reveal) / 1)")
+    );
+    // hinged on its left: the plates go into the stile behind the panel
+    assert!(has(&commands, "Cabinet Blind stile L"));
+    assert!(has(&commands, "Cabinet Blind stile L hinge plate 1.1"));
+    assert!(!has(&commands, "Cabinet Side L hinge plate 1.1"));
+    // the shelf stands behind the stile
+    let shelf = named(&commands, "Cabinet Shelf 1");
+    assert_eq!(
+        shelf["corner"][1],
+        "(Cabinet_thickness + 62 mm) - Cabinet_depth/2"
+    );
+    // hinged on the other side: no stile, the shelf closer behind the panel
+    let p = json!({"width": 1200, "blind": "left", "doors": 1, "door_hinge": "right"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!has(&commands, "Cabinet Blind stile L"));
+    assert!(has(&commands, "Cabinet Side R hinge plate 1.1"));
+    assert_eq!(
+        named(&commands, "Cabinet Shelf 1")["corner"][1],
+        "(Cabinet_thickness + 25 mm) - Cabinet_depth/2"
+    );
+}
+
+#[test]
+fn both_ends_blind_at_a_width_of_their_own() {
+    let p = json!({"unit": "in", "width": 1651, "height": 762, "depth": 558.8, "thickness": 19.05,
+                   "back_thickness": 6.35, "blind": "both", "blind_width": 381, "doors": 2});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!(input.blind_w, 15.0 * 25.4);
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet_blind_width")["expression"],
+        "15 in"
+    );
+    for side in ["L", "R"] {
+        assert!(has(&commands, &format!("Cabinet Blind panel {side}")));
+        assert!(has(
+            &commands,
+            &format!("Cabinet Blind stile {side} hinge plate 1.1")
+        ));
+        assert!(!has(
+            &commands,
+            &format!("Cabinet Side {side} hinge plate 1.1")
+        ));
+    }
+    assert_eq!(
+        named(&commands, "Cabinet Door L")["length"],
+        "(((Cabinet_width - 2*Cabinet_blind_width) - 2*0 mm - 2*Cabinet_reveal - 1*Cabinet_reveal) / 2)"
+    );
+    // back to Auto on an edit: the parameter goes to 0, as the drawer front height's
+    let mut p = p;
+    p["blind_width"] = json!(0);
+    p["width"] = json!(2032);
+    p["_existing"] = json!({"blind_width": 381.0});
+    let (commands, _) = build(&p).unwrap();
+    let change = (commands.iter())
+        .find(|c| c.0 == "parameters.change" && c.1.to_string().contains("Cabinet_blind_width"));
+    assert!(change.unwrap().1.to_string().contains("\"0 in\""));
+}
+
+#[test]
+fn a_blind_panel_is_joined_by_the_insides_method() {
+    let base = json!({"width": 1200, "blind": "left", "doors": 1});
+    for method in ["dowels", "confirmat", "screws", "cam", "pocket", "biscuit"] {
+        let mut p = base.clone();
+        p["joints_inner"] = json!(method);
+        let (commands, _) = build(&p).unwrap();
+        for joint in [
+            "Side L Blind panel L",
+            "Bottom Blind panel L",
+            "Top Blind panel L",
+            "Blind panel L Blind stile L",
+        ] {
+            let name = format!("Cabinet joint {joint}");
+            assert!(
+                commands
+                    .iter()
+                    .any(|c| c.1["name"].as_str().is_some_and(|n| n.starts_with(&name))),
+                "{method}: {joint}"
+            );
+        }
+    }
+    // in a dado the panel reaches into the side, the stile into the panel
+    let mut p = base;
+    p["joints_inner"] = json!("dado");
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Blind panel L")["length"],
+        "(Cabinet_depth + 75 mm) + Cabinet_dado_depth"
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Blind stile L")["width"],
+        "60 mm + Cabinet_dado_depth"
+    );
+}
+
+#[test]
+fn what_a_blind_side_refuses() {
+    let why = |p: Value| build(&p).unwrap_err();
+    // Auto on the default width leaves nothing for the doors
+    let said = why(json!({"blind": "right", "doors": 1}));
+    assert!(said.contains("635 mm a side, leaves 0 mm"), "{said}");
+    assert_eq!(crate::settings::problem(&said, false).0, "blind_width");
+    let said = why(json!({"width": 1200, "blind": "left", "drawers": 2}));
+    assert_eq!(crate::settings::problem(&said, false).0, "blind");
+    assert!(why(json!({"width": 1800, "blind": "left", "dividers": 1})).contains("dividers"));
+    assert!(why(json!({"width": 1200, "blind": "left", "blind_width": 40})).contains("50 mm more"));
+    assert!(
+        why(json!({"width": 1200, "depth": 170, "blind": "left", "doors": 1})).contains("shallow")
+    );
+    assert!(why(json!({"width": 1200, "blind": "top"})).contains("blind must be"));
+    // a stale blind width on a cabinet with no blind side is not used
+    assert!(build(&json!({"blind": "none", "blind_width": 5000})).is_ok());
+}
+
+#[test]
+fn a_door_can_hinge_on_the_blind_panel() {
+    let base = json!({"width": 1200, "blind": "left", "doors": 1, "blind_hinge": "panel"});
+    let with = |more: Value| {
+        let mut p = base.clone();
+        (p.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        build(&p)
+    };
+    let (commands, _) = with(json!({})).unwrap();
+    assert!(!has(&commands, "Cabinet Blind stile L"));
+    // the door laps the panel by its cup's edge distance and 9 mm, whatever the reveal
+    let run = "((Cabinet_depth + 75 mm) - Cabinet_thickness + Cabinet_reveal + HW_cup_inset - HW_cup_d/2 + 9 mm)";
+    assert_eq!(named(&commands, "Cabinet Blind panel L")["length"], run);
+    // its cups are a blind corner hinge's, without the model, and the plate's screws go into the
+    // panel's back, 37 mm from its end
+    assert!(has(&commands, "Cabinet Door hinge cup 1 (blind corner)"));
+    let copied = |commands: &Commands| commands.iter().any(|c| c.0 == "occurrence.copy");
+    assert!(!copied(&commands));
+    let plate = named(&commands, "Cabinet Blind panel L hinge plate 1.1").to_string();
+    assert!(
+        plate.contains(&format!("Cabinet_thickness + {run} - 37 mm")),
+        "{plate}"
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Shelf 1")["corner"][1],
+        "(Cabinet_thickness + 30 mm) - Cabinet_depth/2"
+    );
+    // inset, beside the panel, which keeps its size
+    let (commands, _) = with(json!({"fronts": "inset"})).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Blind panel L")["length"],
+        "(Cabinet_depth + 75 mm)"
+    );
+    let plate = named(&commands, "Cabinet Blind panel L hinge plate 1.1").to_string();
+    assert!(plate.contains("- 21.5 mm"), "{plate}");
+    // hinged on the other side it is on the side, with the usual hinges
+    let (commands, _) = with(json!({"door_hinge": "right"})).unwrap();
+    assert!(has(&commands, "Cabinet Side R hinge plate 1.1") && copied(&commands));
+    assert!(!has(&commands, "Cabinet Blind panel L hinge plate 1.1"));
+    assert!(has(&commands, "Cabinet Door hinge cup 1"));
+    // a pair between two blind ends
+    let (commands, _) = with(json!({"width": 1800, "blind": "both", "doors": 2})).unwrap();
+    for side in ["L", "R"] {
+        assert!(has(
+            &commands,
+            &format!("Cabinet Blind panel {side} hinge plate 2.2")
+        ));
+    }
+    // what the hinge does not take
+    let said = with(json!({"thickness": 25})).unwrap_err();
+    assert_eq!(
+        crate::settings::problem(&said, false).0,
+        "thickness",
+        "{said}"
+    );
+    let said = with(json!({"blind_width": 80})).unwrap_err();
+    assert_eq!(
+        crate::settings::problem(&said, false).0,
+        "blind_width",
+        "{said}"
+    );
+    let said = with(json!({"fronts": "inset", "reveal": 6})).unwrap_err();
+    assert_eq!(crate::settings::problem(&said, false).0, "reveal", "{said}");
+    assert!(with(json!({"blind_hinge": "divider"})).is_err());
+}

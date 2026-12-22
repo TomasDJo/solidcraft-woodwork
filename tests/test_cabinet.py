@@ -2,6 +2,10 @@
 from helpers import *
 
 
+def change(name, expression):
+    return {"command": "parameters.change", "params": {"name": name, "expression": expression}}
+
+
 def test_carcass_pins_and_doors(approval):
     cabinet = {"width": 800, "height": 900, "depth": 400, "shelves": 2, "plinth": 100,
                "shelf_pins": True, "doors": 2}
@@ -483,3 +487,85 @@ def test_an_inch_design_starts_at_round_inches(approval):
     assert round(wide, 1) == 914.4, wide
     error = refused([inches, run("cabinet", mode="new", drawers=2, drawer_height=50)])
     assert "at least 4 1/8 in" in error and " mm" not in error, error
+
+
+def test_a_blind_corner_cabinet(approval):
+    # 1200 wide, 560 deep, blind on the left (#461). Auto: 560 + 75 = 635 from the left end to the
+    # doors, so the panel ends a board further, 653, at the stile's face, which the door overlaps.
+    blind = {"width": 1200, "blind": "left", "doors": 1, "handles": "knob"}
+    results = cli([plugin(approval, "cabinet", blind), MEASURE, drive("Cabinet Door hinge", 90), MEASURE,
+                   drive("Cabinet Door hinge", 0),
+                   select("Cabinet Top"), plugin(approval, "edit", {"blind": "both", "blind_width": 400, "doors": 2, "width": 1500}), MEASURE,
+                   change("Cabinet_blind_width", "450 mm"), MEASURE,
+                   plugin(approval, "cutlist")],
+                  "--save", str(ROOT / "dist" / "blind.sc"))
+    box = boxes(results[1])
+    assert box["Cabinet Blind panel L"][:2] + box["Cabinet Blind panel L"][3:5] == [-582, -280, 53, -262], box
+    assert box["Cabinet Blind stile L"][:2] + box["Cabinet Blind stile L"][3:5] == [35, -262, 53, -202], box
+    assert (box["Cabinet Door"][0], box["Cabinet Door"][3]) == (37, 598), box["Cabinet Door"]
+    # the shelf runs the whole inside, behind the stile
+    assert (box["Cabinet Shelf 1"][0], box["Cabinet Shelf 1"][1], box["Cabinet Shelf 1"][3]) == (-582, -200, 582), box
+    # the hinge plates are screwed to the stile: 2 hinges, 2 holes each
+    assert cylinders(results[1], "Cabinet Blind stile L") >= 4
+    # open, the door stands over the stile's edge, out of the blind part
+    opened = boxes(results[3])["Cabinet Door"]
+    assert (opened[0], opened[3]) == (37, 55), opened
+    # Edit: both ends, 400 each. 700 left for a pair, then 600 when the parameter changes
+    for step, start in ((7, -350), (9, -300)):
+        box = boxes(results[step])
+        assert (box["Cabinet Door L"][0], box["Cabinet Door R"][3]) == (start + 2, -start - 2), box
+        assert (box["Cabinet Blind panel L"][3], box["Cabinet Blind panel R"][0]) == (start + 18, -start - 18), box
+        assert (box["Cabinet Blind stile L"][3], box["Cabinet Blind stile R"][0]) == (start + 18, -start - 18), box
+    csv = results[10]["result"]["csv"]
+    assert "Cabinet Blind panel L, Cabinet Blind panel R" in csv, csv
+
+
+def test_a_blind_corner_cabinet_with_every_joint(approval):
+    # Each inside joint cuts its boards (a cut that misses would warn), overlay and inset, with top
+    # rails and movable shelves too
+    for joint in ("dowels", "confirmat", "cam", "pocket", "biscuit", "dado"):
+        for extra in ({"fronts": "overlay", "top": "rails"}, {"fronts": "inset", "top": "full", "shelf_pins": True}):
+            params = {"width": 1300, "blind": "right", "doors": 1, "door_hinge": "right", **extra}
+            made = designed(approval, {"joints_inner": joint}, [plugin(approval, "cabinet", params), MEASURE,
+                            {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}])
+            assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, extra)
+            box = boxes(made[1])
+            stile, door = box["Cabinet Blind stile R"], box["Cabinet Door"]
+            assert (stile[0], stile[3]) == (-3, 15), (joint, box)
+            assert door[3] == (13 if extra["fronts"] == "overlay" else -5), (joint, door)
+
+
+def test_a_door_hinged_on_the_blind_panel(approval):
+    # Blind corner hinges (#461): no stile, the plates' screws in the panel's back. Auto: the doors
+    # start at 635 from the left end, 35, so the door is at 37 and laps the panel 14: it ends at 51.
+    blind = {"width": 1200, "blind": "left", "doors": 1, "blind_hinge": "panel"}
+    results = cli([plugin(approval, "cabinet", blind), MEASURE, drive("Cabinet Door hinge", 95), MEASURE,
+                   drive("Cabinet Door hinge", 0),
+                   change("Cabinet_reveal", "3 mm"), MEASURE,
+                   {"command": "document.inspect", "params": {"bodies": False, "timeline": True}},
+                   plugin(approval, "cutlist"),
+                   select("Cabinet Top"), plugin(approval, "edit", {"blind": "left", "doors": 1, "blind_hinge": "stile"}), MEASURE],
+                  "--save", str(ROOT / "dist" / "blind-panel.sc"))
+    box = boxes(results[1])
+    assert "Cabinet Blind stile L" not in box, box
+    assert (box["Cabinet Blind panel L"][0], box["Cabinet Blind panel L"][3]) == (-582, 51), box
+    assert box["Cabinet Door"][0] == 37, box
+    # the lap stays with another reveal
+    box = boxes(results[6])
+    assert (box["Cabinet Blind panel L"][3], box["Cabinet Door"][0]) == (52, 38), box
+    names = {f["name"]: f["warning"] for f in results[7]["timeline"]}
+    assert not any(names.values()), names
+    assert all(f"Cabinet Blind panel L hinge plate {n}.{k}" in names for n in (1, 2) for k in (1, 2)), names
+    assert "Hinge, cup, blind corner" in str(results[8]), results[8]
+    # Edit puts the upright back
+    box = boxes(results[11])
+    assert box["Cabinet Blind stile L"][3] == box["Cabinet Blind panel L"][3] == 53, box
+    # fastened and grooved in, overlay and inset, on the right
+    for joint in ("confirmat", "dado"):
+        for fronts in ("overlay", "inset"):
+            params = {**blind, "width": 1300, "blind": "right", "door_hinge": "right", "fronts": fronts}
+            made = designed(approval, {"joints_inner": joint}, [plugin(approval, "cabinet", params), MEASURE,
+                            {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}])
+            assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, fronts)
+            panel, door = (boxes(made[1])[f"Cabinet {part}"] for part in ("Blind panel R", "Door"))
+            assert (panel[0], door[3]) == ((-1, 13) if fronts == "overlay" else (-3, -5)), (joint, panel, door)
