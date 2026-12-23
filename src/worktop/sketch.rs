@@ -51,6 +51,19 @@ pub struct Sketch {
 }
 
 impl Sketch {
+    /// Whether every point of the outline is inside one of the pieces, clear of its edge: an
+    /// outline on the worktop's own edge (the face's projected lines, #470) is the top's border,
+    /// and cutting it would remove the top but for what is inside it.
+    pub fn inside(&self, pieces: &[Piece]) -> bool {
+        const CLEAR: f64 = 1e-3;
+        self.points.iter().all(|p| {
+            pieces.iter().any(|piece| {
+                let (at, size) = piece.world_box([0.0, 0.0, piece.length(), piece.depth]);
+                (0..2).all(|i| p[i] > at[i] + CLEAR && p[i] < at[i] + size[i] - CLEAR)
+            })
+        })
+    }
+
     /// Whether the outline crosses the piece: a segment of it goes into the piece's box. The
     /// outline's box would answer the same question for a convex outline, and wrongly for a
     /// concave one (a piece the box reaches but the outline does not).

@@ -1441,6 +1441,27 @@ fn a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin() {
 }
 
 #[test]
+fn an_outline_on_the_worktops_own_edge_is_refused() {
+    // the face's projected lines (#470): the picked profile is the top's border, and its cut
+    // would take the whole skin but for what is inside it
+    let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
+    let (p, mut reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -500.0);
+    // the sketch's first four lines are the top's edges: x 0..1000, y -600..0 (40 mm overhang)
+    let edge = |id: &str, a: V, b: V| line_curve(id, &format!("{id}.s"), &format!("{id}.e"), a, b);
+    reply["curves"] = json!([
+        edge("l1", [0.0, 0.0], [0.0, -600.0]),
+        edge("l2", [0.0, -600.0], [1000.0, -600.0]),
+        edge("l3", [1000.0, -600.0], [1000.0, 0.0]),
+        edge("l4", [1000.0, 0.0], [0.0, 0.0]),
+    ]);
+    reply["profiles"] = json!([{"index": 0, "curves": ["l1", "l2", "l3", "l4"], "holes": []}]);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let why = refused(p, &["A"], &m);
+    assert!(why.contains("not the worktop's edge"), "{why}");
+}
+
+#[test]
 fn a_sketch_below_the_top_cuts_it_too() {
     // on the XY plane at 0, far under the top (720 + 38): the cut still reaches the whole top
     let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 0.0, 50.0, -800.0);
@@ -1845,7 +1866,7 @@ fn a_cut_out_from_a_sketch_cuts_the_pieces_its_outline_crosses() {
 fn the_pick_is_read_in_either_spelling() {
     // the app's selection item is a `sketch_curve`, the cabinet's line field an
     // `external_sketch_curve`: the code reads the sketch and the curve, not the spelling
-    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -200.0);
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -500.0);
     let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
     for kind in ["sketch_curve", "external_sketch_curve"] {
         let mut p = p.clone();

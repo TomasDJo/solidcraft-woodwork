@@ -479,6 +479,22 @@ def test_a_sketch_drawn_the_other_way_round_is_cut_down(approval):
     assert abs((600 * 600 * 38 - cut) - area * 38) < 100, cut
 
 
+def test_a_line_of_the_worktops_own_edge_is_refused(approval):
+    # a sketch drawn on the top's face shows its edges as l1..l4; cutting that profile would take
+    # the whole top: refused, naming the fix (#470)
+    steps = [plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop"),
+             {"command": "sketch.create", "params": {"name": "Sink", "plane": {"face": [0, 0, 758]}}},
+             {"command": "sketch.rectangle.center", "params": {"center": [0, 0], "corner": [50, 50]}},
+             {"command": "sketch.finish", "params": {}},
+             {"command": "select.clear", "params": {}},
+             plugin(approval, "worktop", {"cutout": "sketch",
+                                          "cutout_sketch": [{"type": "sketch_curve", "sketch": "Sink", "id": "l1"}]})]
+    script = ROOT / "dist" / "refused-edge.json"
+    script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+    done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+    assert done.returncode and "pick a line of your own outline, not the worktop's edge" in done.stderr, done.stderr
+
+
 def test_a_sketch_on_the_floor_plane_cuts_the_top(approval):
     # the sketch far below the top (on XY at 0) cuts it straight down all the same, and only it
     outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}

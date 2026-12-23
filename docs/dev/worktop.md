@@ -51,7 +51,7 @@ Worktop over selected cabinets, and boards bought to length.
   the cut goes through the top skin only (`<piece> box Top`), as the rectangular cut-out's does,
   and is made last, after the boxes moved into place, as the sketch is in the world's frame. The cut is one `solid.extrude` of the sketch itself (`operation: cut`),
   both ways from the plane it is drawn on (`direction: symmetric`, `distance` twice the reach to the far face of the top, plus 2 mm, so it passes the whole top however the app counts it), into every piece the
-  outline crosses (`Worktop cut-out`), naming the profile the picked curve is in by the reply's
+  outline crosses (`Worktop cut-out`), refused unless every point of the outline lies inside a piece, clear of its edge (`Sketch::inside`: a line of the face's projected edges would cut the whole skin), naming the profile the picked curve is in by the reply's
   own number: a sketch with two separate closed profiles cuts only that one (the app extrudes
   all of them by default), and a pick in no profile names none, so the curve alone is cut. A
   sketch drawn on the old top's face (#470) is anchored on that body and its feature, so it would
