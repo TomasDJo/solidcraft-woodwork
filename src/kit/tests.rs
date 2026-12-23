@@ -130,16 +130,16 @@ fn a_rebuilt_size_from_a_line_keeps_its_expression() {
     // Apply settings in an inch design: the line's width read again, rounded to 1e-6 in, is
     // 1e-5 mm off the parameter already over the line's dimension: left as it is
     let line = json!({"width": "Wall_l1 - 2 in"});
-    let p = json!({"name": "B", "units": "in", "width": 45.244094, "_line": line,
-        "_existing": {"width": 1149.2}});
+    let p = crate::units::inches(json!({"name": "B", "width": 45.244094, "_line": line,
+        "_existing": {"width": 1149.2}}));
     let commands = crate::cabinet::build(&p).unwrap().0;
     assert!(
         !commands.iter().any(|c| c.1["name"] == "B_width"),
         "{commands:?}"
     );
     // a line read longer (an undimensioned one): the line's expression, not a number
-    let p = json!({"name": "B", "units": "in", "width": 50, "_line": line,
-        "_existing": {"width": 1149.2}});
+    let p = crate::units::inches(json!({"name": "B", "width": 50, "_line": line,
+        "_existing": {"width": 1149.2}}));
     let commands = crate::cabinet::build(&p).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "B_width").unwrap();
     assert_eq!(change.1["expression"], "Wall_l1 - 2 in");
@@ -350,12 +350,12 @@ fn an_inch_design_keeps_its_run_after_an_edit() {
     ]});
     let remembered =
         json!({"entry": "cabinet", "params": {"name": "B", "units": "in", "base_lift": 170}});
-    // the height as the dialog shows it: 28.7402 in
+    // the height as a script gives it back
     let (_, params) =
-        crate::edit::merge(&remembered, &json!({"height": 28.7402}), &design).unwrap();
+        crate::edit::merge(&remembered, &json!({"height": 730.0007}), &design).unwrap();
     assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
     // a height of its own: the cabinet leaves the run
-    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 30.0}), &design).unwrap();
+    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 762.0}), &design).unwrap();
     assert_eq!(params["_run"], json!(null));
 }
 
@@ -403,7 +403,8 @@ fn a_taken_name_gets_the_next_free_number() {
 #[test]
 fn a_cabinet_built_again_keeps_its_parameters() {
     // `_existing` has the parameters the design already holds, in mm.
-    let p = json!({"name": "A", "units": "in", "_existing": {"width": 609.6, "plinth": 100.0}});
+    let p =
+        crate::units::inches(json!({"name": "A", "_existing": {"width": 609.6, "plinth": 100.0}}));
     let kit = Kit::new(&p).unwrap();
     assert_eq!(kit.parameter("width", 609.6, "w"), "A_width"); // as it is: left alone
     kit.parameter("plinth", 127.0, "p"); // another value: changed, not added again
@@ -514,16 +515,20 @@ fn a_parameter_value_is_found_in_the_reply_text() {
 }
 
 #[test]
-fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
+fn holes_drilled_into_a_board_are_cut_by_one_combine_before_the_pin_rows() {
     let kit = Kit::new(&json!({"name": "A"})).unwrap();
     let cylinder = |name: &str| ("solid.cylinder", json!({"name": name, "body_name": name}));
     for (board, tool) in [("A Side L", "h1"), ("A Door", "c1"), ("A Side L", "h2")] {
         kit.push(cylinder(tool));
         kit.drill(board.into(), tool.into());
     }
-    let last = vec![("solid.pattern.rectangular", json!({"name": "pins"}))];
+    let last = vec![
+        ("solid.cylinder", json!({"name": "A joint dowels"})),
+        ("solid.cylinder", json!({"name": "A Side L pins"})),
+        ("solid.pattern.rectangular", json!({"name": "A pin rows"})),
+    ];
     let (commands, _) = kit.finish(last, [0.0; 3]);
-    // two holes: one combine, after everything else but the history folder
+    // two holes: one combine, after the joints
     let combines: Vec<&Value> = (commands.iter())
         .filter(|c| c.0 == "solid.combine")
         .map(|c| &c.1)
@@ -532,7 +537,19 @@ fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
     assert_eq!(combines[0]["target"], "A Side L");
     assert_eq!(combines[0]["tools"], json!(["h1", "h2"]));
     assert_eq!(combines[0]["name"], "A Side L holes");
-    assert_eq!(commands[commands.len() - 2].0, "solid.combine");
+    // before the pins: hinge plate holes that are all pin holes too would cut nothing after
+    // them, which SolidCraft 0.65 warns about in the history
+    let order: Vec<&Value> = commands[3..].iter().map(|c| &c.1["name"]).collect();
+    assert_eq!(
+        order,
+        [
+            "A joint dowels",
+            "A Side L holes",
+            "A Side L pins",
+            "A pin rows",
+            "A"
+        ]
+    );
     // one hole: cut where it is made, into its own board only
     let c1 = &commands.iter().find(|c| c.1["name"] == "c1").unwrap().1;
     assert_eq!(

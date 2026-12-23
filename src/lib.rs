@@ -20,6 +20,7 @@ mod panel;
 mod pdf;
 mod select;
 mod settings;
+mod units;
 mod worktop;
 
 use kit::{check, num};
@@ -1579,15 +1580,35 @@ fn picked_measure(picked: &[String], run: Run) -> Result<Value, String> {
 }
 
 pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
-    // The hardware models are not boards nor part of a footprint: no function sees them.
+    // The hardware models are not boards nor part of a footprint: no function sees them. Nor
+    // what 0.8.0 remembered in inches: it is read in mm.
     let mut run = |command: &str, args: Value| {
         let mut reply = run(command, args)?;
         if command == "inspect.measure" {
             hardware::hide(&mut reply);
         }
+        units::remembered(command, &mut reply);
         Ok(reply)
     };
-    let run: Run = &mut run;
+    // the design's units, only for what its messages or its parts' expressions are in
+    let inches = !matches!(entry, "drawing" | "material")
+        && units::imperial(&run("_units", json!({})).unwrap_or_default());
+    let mut result = executed(entry, params, inches, &mut run);
+    if inches {
+        result = result.map_err(|e| units::text(&e));
+        if let Ok(summary) = &mut result {
+            for key in ["message", "line", "base"] {
+                if let Some(text) = summary[key].as_str().map(units::text) {
+                    summary[key] = json!(text);
+                }
+            }
+        }
+    }
+    result
+}
+
+/// `execute`'s run, its messages in mm, in a design set to inches or not (`inches`).
+fn executed(entry: &str, params: &Value, inches: bool, run: Run) -> Result<Value, String> {
     // Cabinet's Mode Edit picked is Edit (one dialog for a new cabinet and a change to one);
     // Auto goes by what is picked (`select::auto`, as the dialog hook does).
     let mut params = params.clone();
@@ -1628,13 +1649,24 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
             edit::DRAWER: change});
         entry = "edit";
     }
+    // A part made in a design set to inches has its sizes written in them, and keeps that. One
+    // made again from what it remembers (`_remake`) stays as it was made.
+    let new = matches!(entry, "cabinet" | "corner" | "panel" | "worktop");
+    if inches && new && params["_remake"] != true {
+        params["unit"] = json!("in");
+    }
     let params = &params;
     // Woodwork settings: the design-wide joinery and hardware of a new cabinet, and the camera.
     let ends = matches!(entry, "cabinet" | "corner" | "edit" | "worktop");
-    let stored = match ends || entry == "cutlist" {
+    let keeps = ends || inches && entry.starts_with("settings");
+    let mut stored = match keeps || entry == "cutlist" {
         true => run("storage.get", json!({}))?,
         false => Value::Null,
     };
+    // The first of these in a design set to inches: its defaults are round inches from now on.
+    if let Some(patch) = settings::start(&mut stored, inches, run).filter(|_| keeps) {
+        run("storage.patch", json!({ "patch": patch }))?;
+    }
     let summary = entries(entry, params, &stored, run)?;
     // A run that added or rebuilt a cabinet frames the model in the window (0.45; the
     // preview's dry runs leave the camera alone). Fit frames the selection when there is one,
@@ -1648,15 +1680,6 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
         }
     }
     Ok(summary)
-}
-
-/// mm per unit of the dialog's `units`.
-fn unit_mm(params: &Value) -> f64 {
-    if params["units"] == "in" {
-        25.4
-    } else {
-        1.0
-    }
 }
 
 /// Keeps where a picked edge (`field`'s first) is on its body (`line::relative`) and its index
@@ -1731,8 +1754,7 @@ fn along_line(
         matches!(start.as_str(), "left" | "right" | "middle"),
         "start_at must be left, right or middle",
     )?;
-    let scale = unit_mm(params);
-    let unit = if scale == 1.0 { "mm" } else { "in" };
+    let inches = params["unit"] == "in";
     let offset = num(params, "offset", 0.0)?;
     let mut said = Vec::new();
     if params["width_from_line"] == true {
@@ -1741,9 +1763,9 @@ fn along_line(
             params["sizing"] != "drawer",
             "Width from line and Size by the drawers' inside don't go together: pick one",
         )?;
-        let width = line::width(&line, &start, offset * scale);
+        let width = line::width(&line, &start, offset);
         check(width > 0.0, "the line is shorter than the offset")?;
-        params["width"] = json!((width / scale * 1e6).round() / 1e6);
+        params["width"] = json!(kit::round(width));
         params["sizing"] = json!("outside");
         match follow(line.dimension.clone(), sketch, design, run)? {
             Some(name) => {
@@ -1754,7 +1776,7 @@ fn along_line(
                 };
                 params["_line"]["width"] = json!(match off == 0.0 {
                     true => name.clone(),
-                    false => format!("{name} - {off} {unit}"),
+                    false => format!("{name} - {}", units::expression(off, inches)),
                 });
                 said.push(format!("width follows {name}"));
             }
@@ -1796,12 +1818,12 @@ fn along_line(
             "height" => params["base_lift"].as_f64().unwrap_or(0.0),
             _ => 0.0,
         };
-        let value = ((length - lift) / scale * 1e6).round() / 1e6;
+        let value = kit::round(length - lift);
         params[key] = json!(value);
         match follow(dimension, sketch, design, run)? {
             Some(name) => {
                 params["_line"][key] = json!(match lift > 0.0 {
-                    true => format!("{name} - {lift} mm"),
+                    true => format!("{name} - {}", units::expression(lift, inches)),
                     false => name.clone(),
                 });
                 said.push(format!("{key} follows {name}"));
@@ -1811,7 +1833,7 @@ fn along_line(
                 // dimensioned): the size follows no parameter, so it is the number the line
                 // is read at (#332). The run's expression must not take its place: the size
                 // would stop following the line.
-                params["_line"][key] = json!(format!("{value} {unit}"));
+                params["_line"][key] = json!(units::expression(value, inches));
                 said.push(format!("{key} read from the line"));
             }
         }
@@ -1859,9 +1881,8 @@ fn follow(
     Ok(Some(name))
 }
 
-/// Whether an Edit gave a size another value, and not just the dialog's rounding of the one it
-/// showed (three decimals, so 15.748 for 15.748031 in): a size from a line is only detached by
-/// the first.
+/// Whether an Edit gave a size another value, and not just a rounding of the one it had: a size
+/// from a line is only detached by the first.
 fn overridden(params: &Value, base: &Value, key: &str) -> bool {
     match (params[key].as_f64(), base[key].as_f64()) {
         (Some(a), Some(b)) => (a - b).abs() > 0.0006,
@@ -1910,7 +1931,7 @@ fn place_along(
 ) -> Result<(), String> {
     let (line, front, message) = found;
     let start = params["start_at"].as_str().unwrap_or("left");
-    let offset = num(params, "offset", 0.0)? * unit_mm(params);
+    let offset = num(params, "offset", 0.0)?;
     let centre = &summary["centre"];
     let size = [0, 1].map(|i| centre[i].as_str().unwrap_or("0 mm").to_string());
     let (at, degrees) = line::translate(line, *front, start, offset, [&size[0], &size[1]]);
@@ -1971,7 +1992,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             settings::design(entry, &mut params, stored);
             // The settings' defaults for its per-cabinet fields now, which it remembers: Apply
             // settings later changes only those it still has (`settings::apply`).
-            params["_defaults"] = settings::defaults(entry, &params["units"], stored);
+            params["_defaults"] = settings::defaults(entry, stored);
             let design = run(
                 "document.inspect",
                 json!({"bodies": false, "timeline": false}),
@@ -2204,7 +2225,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             for key in ["width", "height", "depth"] {
                 if following(&before, key) && !following(&params, key) {
                     if let Some(mm) = params["_existing"][key].as_f64() {
-                        let args = json!({"name": format!("{prefix}_{key}"), "expression": format!("{mm} mm")});
+                        let value = units::expression(mm, params["unit"] == "in");
+                        let args = json!({"name": format!("{prefix}_{key}"), "expression": value});
                         run("parameters.change", args)?;
                     }
                 }
@@ -2829,7 +2851,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let mut params = match (kept, any_cabinet) {
                 (Some(mut values), false) => {
                     for (key, value) in params.as_object().into_iter().flatten() {
-                        if key != "selection" {
+                        // (`unit`: what it was made in)
+                        if key != "selection" && key != "unit" {
                             values[key] = value.clone();
                         }
                     }
@@ -2886,20 +2909,20 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A top in a sheet material is split to fit the sheet the cut list lays out (#295):
             // its size less the trim each side, in mm, as the settings are now, also
             // over remembered values.
-            let cut = &stored["document"]["settings"];
+            let chosen = settings::sheet(stored);
             let sheet = cutlist::SHEETS
                 .iter()
-                .find(|(n, _)| cut["sheet"] == *n)
-                .map_or([2440.0, 1220.0], |(_, size)| *size);
-            let trim = cut["trim"].as_f64().unwrap_or(10.0);
+                .find(|(n, ..)| chosen == *n)
+                .map_or([2440.0, 1220.0], |(_, size, _)| *size);
+            let trim = settings::mm(stored, "trim");
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
             // in mm, and the design's parameters, which a box made again keeps.
             if params["construction"] == "torsion" {
-                let mut cabinet = json!({"units": "mm"});
+                let mut cabinet = json!({"unit": params["unit"]});
                 settings::design("cabinet", &mut cabinet, stored);
                 // Panel thickness is the Cabinet dialog's (a hook setting): the stored one
-                cabinet["thickness"] = json!(settings::panel_thickness(stored));
+                cabinet["thickness"] = json!(settings::mm(stored, "thickness"));
                 params["_cabinet"] = cabinet;
                 params["_params"] = design["params"].clone();
             }
@@ -3026,7 +3049,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "document.inspect",
                 json!({"bodies": false, "timeline": "summary"}),
             )?;
-            let imperial = matches!(design["units"].as_str(), Some("in" | "ft"));
+            let imperial = units::imperial(&design["units"]);
             let measure = run("inspect.measure", json!({}))?;
             // The boards are Woodwork's own: a body the user added (a stand-in for a table saw)
             // is none of ours and is not listed (#334). A cabinet's parts are ours by their
@@ -3161,6 +3184,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             measure["notched"] = json!(cutlist::notched(&design));
             measure["grooved"] = json!(cutlist::grooved(&design));
             measure["fingered"] = json!(cutlist::fingered(&design));
+            // the board list in inches in a design set to them, as the dimensions
+            let inches = units::imperial(&design["units"]);
+            measure["inches"] = json!(inches);
             let names = match params["scope"].as_str().unwrap_or("selected") {
                 "selected" => {
                     vec![select::cabinet(&select::picked(params, &design), &measure)?.name]
@@ -3190,19 +3216,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let list = run("drawing.list", json!({}))?;
             let found = (list["drawings"].as_array().into_iter().flatten())
                 .find(|d| d["name"] == drawing::DRAWING);
-            // In mm, as the board list, also in a design in inches (a drawing follows its
-            // template's units, and the user may have changed them).
+            // In the design's units, as the board list (a drawing follows its template's units,
+            // and the user may have changed them): inches as fractions to 1/32, as the cut list.
+            let unit = if inches { "in" } else { "mm" };
             let opened = match found {
-                Some(found) => {
-                    let opened = run("drawing.open", json!({"drawing": found["id"]}))?;
-                    run("drawing.set", json!({"units": "mm"}))?;
-                    opened
-                }
+                Some(found) => run("drawing.open", json!({"drawing": found["id"]}))?,
                 None => run(
                     "drawing.create",
-                    json!({"name": drawing::DRAWING, "template": "iso-a3-assembly", "units": "mm"}),
+                    json!({"name": drawing::DRAWING, "template": "iso-a3-assembly", "units": unit}),
                 )?,
             };
+            let format = match inches {
+                true => {
+                    json!({"units": unit, "length_format": "fractional_inch", "fraction_denominator": 32})
+                }
+                false => json!({"units": unit, "length_format": "decimal"}),
+            };
+            run("drawing.set", format)?;
             let all = params["scope"] == "all";
             let mut todo = (names.iter().zip(sheets))
                 .map(|(name, steps)| (name, drawing::fingerprint(&steps), steps))
@@ -3338,6 +3368,35 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
 pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
+    // what 0.8.0 remembered in inches is read in mm, as a run reads it
+    let mut run = |command: &str, args: Value| {
+        let mut reply = run(command, args)?;
+        units::remembered(command, &mut reply);
+        Ok(reply)
+    };
+    let inches = units::imperial(&run("_units", json!({})).unwrap_or_default());
+    let mut reply = form(entry, values, inches, &mut run)?;
+    // the app drops the whole reply for one default outside its field
+    units::within(entry, &mut reply);
+    // the app draws the sizes in the design's units; the hints are ours to turn
+    for (_, field) in (reply.as_object_mut().into_iter().flatten()).filter(|_| inches) {
+        if let Some(hint) = field["hint"].as_str().map(units::text) {
+            field["hint"] = json!(hint);
+        }
+    }
+    Ok(reply)
+}
+
+/// `dialog`'s reply, its hints in mm. With `inches` (the design's units) a new part starts at
+/// round inches.
+fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, String> {
+    // `reply`, with the sizes of a new part it does not give
+    let new = |mut reply: Value| {
+        if inches {
+            units::start(entry, values, &mut reply);
+        }
+        Ok(reply)
+    };
     // Mode Auto with a door, front, shelf... picked: Edit picked's fields, the new cabinet's
     // hidden (`select::auto`, as the run decides).
     let mut read = None;
@@ -3351,7 +3410,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         if let select::Auto::Edit(..) = auto {
             let mut edit = values.clone();
             edit["mode"] = json!("edit");
-            let mut reply = dialog("cabinet", &edit, run)?;
+            let mut reply = form("cabinet", &edit, inches, run)?;
             for key in edit::NEW_ONLY {
                 reply[key] = json!({"visible": false});
             }
@@ -3361,14 +3420,18 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         read = Some(design.clone()); // read once: the new cabinet's fields below use it too
     }
     if entry == "cabinet" && values["mode"] == "edit" {
-        let mut reply = dialog("edit", values, run)?;
+        let mut reply = form("edit", values, inches, run)?;
         // Cabinet's Shape: a box stays a box (greyed), a corner a corner
         if reply["corner_doors"]["visible"] == false {
             reply["shape"] = json!({"default": "box", "enabled": false});
         }
         return Ok(reply);
     }
-    // Drawers (#393): the picked drawer's front height (its cabinet's units) and kind, to
+    // Panel: nothing but where a new one starts.
+    if entry == "panel" {
+        return new(json!({}));
+    }
+    // Drawers (#393): the picked drawer's front height and kind, to
     // change it; with a cabinet picked (no drawer), Add on top. Its stack from the cabinet's
     // file when it has one, else the front's measured height (all are box drawers then).
     // ponytail: a grip edge's front is measured that much lower than the drawer's height
@@ -3380,19 +3443,18 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             p => p,
         };
         let Some(body) = picked.first() else {
-            return Ok(json!({}));
+            return new(json!({}));
         };
         let names = body_names(run)?;
         let Some(cabinet) = select::owner(&names, body) else {
-            return Ok(json!({}));
+            return new(json!({}));
         };
         let n: Option<usize> = (body.strip_prefix(&format!("{cabinet} Drawer ")))
             .and_then(|rest| rest.split(' ').next()?.parse().ok());
         let Some(n) = n else {
-            return Ok(json!({"action": {"default": "top"}}));
+            return new(json!({"action": {"default": "top"}}));
         };
         let file = run("_get_blob", json!({"name": edit::blob(cabinet)})).unwrap_or_default();
-        let scale = if file["units"] == "in" { 25.4 } else { 1.0 };
         let kept = &file["shown"]["drawer_stack"][n - 1];
         let (front, kind) = match kept["front"].as_f64() {
             Some(mm) => (mm, kept["kind"].as_str().unwrap_or("box")),
@@ -3413,7 +3475,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 (h, "box")
             }
         };
-        let front = (front / scale * 1e3).round() / 1e3;
+        let front = kit::round(front);
         return Ok(
             json!({"action": {"default": "change"}, "front": {"default": front},
             "kind": {"default": kind}}),
@@ -3474,16 +3536,15 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         if let Some((f, ours)) = owner {
             if let (Some(entry), Some(shown)) = (ours["entry"].as_str(), ours["shown"].as_object())
             {
-                // its sizes as they are in the design now, in the cabinet's units
+                // its sizes as they are in the design now
                 let names: Vec<String> = (edit::SHOWN_SIZES.iter())
                     .map(|k| format!("{f}_{k}"))
                     .collect();
                 let found = run("_params", json!({ "names": names })).unwrap_or_default();
-                let scale = if ours["units"] == "in" { 25.4 } else { 1.0 };
                 let mut sizes = Map::new();
                 for (key, name) in edit::SHOWN_SIZES.iter().zip(&names) {
                     if let Some(mm) = found[name].as_f64() {
-                        sizes.insert(key.to_string(), json!((mm / scale * 1e4).round() / 1e4));
+                        sizes.insert(key.to_string(), json!(kit::round(mm)));
                     }
                 }
                 let mut reply = edit::fields(entry, shown, &sizes, edit::spec(&ours));
@@ -3493,7 +3554,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 let mut now = shown.clone();
                 now.extend(sizes);
                 now.insert("name".into(), json!(f));
-                now.insert("units".into(), ours["units"].clone());
+                now.insert("unit".into(), ours["unit"].clone());
                 let remembered = json!({"entry": entry, "spec": edit::spec(&ours), "params": now});
                 let checked = |changes: &Value| {
                     let (entry, p) = edit::merge(&remembered, changes, &json!({}))?;
@@ -3533,10 +3594,10 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             .filter(|n| n.starts_with("base/"))
             .collect();
         let Some(base) = picked.iter().find_map(|b| base::owner(b, &files)) else {
-            return Ok(json!({}));
+            return new(json!({}));
         };
         let kept = run("_get_blob", json!({"name": format!("base/{base}.json")}));
-        return Ok(kept.map_or(json!({}), |k| base::fields(&k)));
+        return kept.map_or_else(|_| new(json!({})), |k| Ok(base::fields(&k)));
     }
     // Worktop: a piece of a worktop picked fills the dialog with that worktop's values.
     if entry == "worktop" {
@@ -3547,15 +3608,21 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 .unwrap_or_default(),
             false => field,
         };
-        let stored = run("storage.get", json!({"plugin": "woodwork"})).unwrap_or_default();
+        let mut stored = run("storage.get", json!({"plugin": "woodwork"})).unwrap_or_default();
+        // the material, thickness and stock as Woodwork settings stored them before #397, which
+        // a worktop saved before then made with
+        let legacy = settings::worktop_fields(values, &stored);
+        // a new worktop starts at round inches also where the cabinets' settings are metric
+        if inches {
+            stored["document"]["defaults"] = json!("in");
+        }
         let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
             .filter_map(|b| b["name"].as_str())
             .filter(|n| n.starts_with("worktop/"))
             .collect();
-        // the material, thickness and stock as Woodwork settings stored them before #397
-        let mut reply = settings::worktop_fields(values, &stored);
+        let reply = settings::worktop_fields(values, &stored);
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
-            return Ok(reply);
+            return new(reply);
         };
         // only a worktop that is still in the design (a deleted or renamed one leaves its
         // file): its body, or its first piece, is there, or their torsion box's top (#380)
@@ -3580,13 +3647,17 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         let kept = run("_get_blob", json!({"name": file}));
         // a worktop saved before #397 has none of those: the stored ones stand for them
         if let Some(k) = kept.ok().filter(|k| k["name"].as_str().is_some_and(live)) {
+            let mut reply = legacy;
             for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
                 reply[key] = field.clone();
             }
+            return Ok(reply);
         }
-        return Ok(reply);
+        return new(reply);
     }
-    let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
+    let mut stored = run("storage.get", json!({"plugin": "woodwork"}))?;
+    // as the run will note it, so that the dialog shows what the run takes
+    settings::start(&mut stored, inches, run);
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,
     // small: no design read for the 10M fuel), as the run resolves them.
     if entry == "rebuild" {
@@ -3602,12 +3673,16 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         let picked = select::picked(values, &Value::Null);
         return Ok(json!({"selection": {"hint": select::applies_to(&files, &picked)}}));
     }
-    let mut reply = settings::fields(entry, values, &stored);
+    let mut reply = settings::fields(entry, &stored, inches);
     // A combination the build refuses (Doors 3 without dividers, ...), said at once on its
     // field, as the preview then shows nothing: the build's own checks of the fields, with the
     // design-wide settings filled in as the run does (no design read).
     if entry == "cabinet" {
-        if let Some((field, why)) = form_problem(values, &stored) {
+        let shown = match inches {
+            true => units::started(entry, values),
+            false => values.clone(),
+        };
+        if let Some((field, why)) = form_problem(&shown, &stored) {
             reply[field]["hint"] = json!(format!(
                 "{why}: nothing is made or previewed until this is changed"
             ));
@@ -3657,6 +3732,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                 }
             }
         }
+        return new(reply);
     }
     Ok(reply)
 }
@@ -3724,6 +3800,21 @@ mod guest {
                 .ok_or("no selection")?
                 .map_err(|e| e.to_string())?;
             return Ok(serde_json::json!({ "selection": selection }));
+        }
+        // The design's units, from the end of `document.inspect`'s reply, read as `_selection`.
+        if command == "_units" {
+            let args = serde_json::json!({"bodies": false, "timeline": false});
+            let reply = craft::plugin::commands::run("document.inspect", &args.to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            let at = reply.rfind("\"units\"").ok_or("no units")?;
+            return Ok(reply[at + 7..].split('"').nth(1).into());
+        }
+        // Whether the design has cabinets, by its body names (`settings::made`), not parsed.
+        if command == "_made" {
+            let args = serde_json::json!({"bodies": "names", "timeline": false});
+            let reply = craft::plugin::commands::run("document.inspect", &args.to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(crate::settings::made(&reply).into());
         }
         // Some parameters' values (mm) by name, from `document.inspect`'s reply without parsing it.
         if command == "_params" {

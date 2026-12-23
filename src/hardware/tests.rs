@@ -540,3 +540,21 @@ fn undermount_lengths_fit_the_inside_depth() {
     assert_eq!(travel("under_partial", 500.0), 375.0);
     assert_eq!(travel("under_full", 500.0), 500.0);
 }
+
+#[test]
+fn the_undermount_profile_has_a_web_up_to_the_runner() {
+    // #400: a web 2 mm thick, 21 mm in from the carcass side, from the floor's upper face
+    // (6 mm below the box) to the runner's lower face (1 mm below), joined to the flange
+    let model = format!("{SLIDE_PROFILE} 500 mm");
+    let commands = shape(&model);
+    let web = format!("{model} web");
+    let (command, args) = (commands.iter())
+        .find(|c| c.1["name"] == web.as_str())
+        .unwrap();
+    assert_eq!(*command, "solid.box");
+    assert_eq!(args["corner"], json!(["21 mm", "0 mm", "-6 mm"]));
+    let size = ["length", "width", "height"].map(|k| args[k].as_str().unwrap());
+    assert_eq!(size, ["2 mm", "500 mm", "5 mm"]);
+    assert_eq!(args["operation"], "join");
+    assert_eq!(args["targets"], json!([model]));
+}

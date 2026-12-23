@@ -8,21 +8,29 @@ use serde_json::{json, Map, Value};
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
 const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
 
-/// The last decimal the hook shows a length with, in the dialog's unit: a value that comes back
-/// is that much under the bound it was shown at, so it is taken as the bound (#323).
-const SHOWN_DECIMAL: f64 = 1e-6;
+/// The defaults of a design Woodwork started in inches (`in_inches`), in inches: the round size
+/// nearest in use to the metric one in `table`. A setting that is not here has the same default
+/// in both (0, or hardware that only comes in mm: the cam locks).
+#[rustfmt::skip]
+const INCHES: [(&str, f64); 31] = [
+    ("thickness", 0.75), ("reveal", 0.09375), ("back_thickness", 0.25),
+    ("drawer_thickness", 0.5), ("drawer_bottom", 0.25), ("tab_width", 4.75),
+    ("strip_thickness", 0.5), ("strip_height", 0.75), ("false_back", 4.75),
+    ("sled_bottom", 0.75), ("grip_gap", 0.75), ("groove_spacing", 2.0), ("groove_depth", 0.125),
+    ("frame_width", 2.25), ("panel_thickness", 0.25), ("plinth", 4.0), ("plinth_setback", 2.0),
+    ("cleat_height", 3.5), ("cleat_thickness", 0.75), ("kerf", 0.125), ("trim", 0.375),
+    ("worktop_thickness", 1.5), ("worktop_stock_depth", 24.0), ("worktop_stock_length", 120.0),
+    ("joint_spacing", 10.0), ("joint_edge", 2.0), ("dowel_d", 0.3125), ("dowel_length", 1.375),
+    ("dado_depth", 0.25), ("hole_length", 4.0), ("hole_height", 1.25),
+];
 
-/// What a setting is: a choice and its default, a length (kept in mm, shown and given in the
-/// dialog's unit) or a number in mm in every unit, with its default and bounds in mm. A
-/// length's bounds are what both units of its field allow (0.125 in to 50 mm for a board): a
-/// default outside them makes the app drop the hook's whole reply. The dialog's field shows
-/// its bounds in the design's unit, so its minimum is the least the setting allows in inches
-/// (6 mm as 0.23 for the strip runners' thickness), or an inch design cannot set it (#323).
+/// What a setting is: a choice and its default, or a length with its default and bounds, in mm
+/// as its field has them (`test_manifest` checks that they agree: a default outside a field's
+/// bounds makes the app drop the hook's whole reply).
 #[derive(Clone, Copy)]
 enum Def {
     Choice(&'static str),
     Length(f64, f64, f64),
-    Mm(f64, f64, f64),
 }
 
 /// Who takes a setting: only the Cabinet and Corner dialogs' hook, new box cabinets, new box and
@@ -37,14 +45,42 @@ enum To {
     Nothing,
 }
 
+/// The choices that name a size, which the hook lists with their titles in the design's units
+/// (`x-solidcraft-choices`): key, and each value with its title in mm and in inches.
+type Choices = &'static [(&'static str, &'static str, &'static str)];
+const LISTED: [(&str, Choices); 2] = [
+    (
+        "banding",
+        &[
+            ("keep", "Keep", "Keep"),
+            ("none", "None", "None"),
+            ("0.4", "0.4 mm", "0.016 in"),
+            ("1", "1 mm", "0.039 in"),
+            ("2", "2 mm", "0.079 in"),
+        ],
+    ),
+    (
+        "sheet",
+        &[
+            ("keep", "Keep", "Keep"),
+            ("2440x1220", "2440 x 1220 mm", "96 x 48 in"),
+            ("2500x1250", "2500 x 1250 mm", "98.4 x 49.2 in"),
+            ("2800x2070", "2800 x 2070 mm", "110.2 x 81.5 in"),
+            ("3050x1530", "3050 x 1530 mm", "120 x 60 in"),
+            ("48x96in", "4 x 8 ft", "4 x 8 ft"),
+            ("49x97in", "49 x 97 in", "49 x 97 in"),
+        ],
+    ),
+];
+
 /// The settings with a default: key, the entry's field it fills (`""`: the same), what it is
 /// and who takes it. The defaults are the dialogs' from before the fields moved here.
 fn table() -> Vec<(&'static str, &'static str, Def, To)> {
     use Def::*;
     use To::*;
     let mut all = vec![
-        ("thickness", "", Length(18.0, 3.175, 50.0), Hook),
-        ("reveal", "", Mm(2.0, 0.5, 6.0), Hook),
+        ("thickness", "", Length(18.0, 3.0, 50.0), Hook),
+        ("reveal", "", Length(2.0, 0.5, 6.0), Hook),
         // the Cabinet dialog's defaults, so Settings starts at them (not Keep) when none is stored
         ("material", "", Choice("Birch plywood"), Hook),
         ("handles", "", Choice("none"), Cabinets),
@@ -63,9 +99,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("drawer_front", "", Choice("separate"), Box),
         ("fastener_models", "", Choice("off"), Cabinets),
         ("back", "", Choice("groove"), Box),
-        ("back_thickness", "", Length(6.0, 3.175, 50.0), Box),
+        ("back_thickness", "", Length(6.0, 3.0, 50.0), Box),
         ("drawer_thickness", "", Length(12.0, 10.0, 25.0), Box),
-        ("drawer_bottom", "", Length(6.0, 3.175, 19.0), Box),
+        ("drawer_bottom", "", Length(6.0, 3.0, 19.0), Box),
         ("drawer_side_height", "", Length(0.0, 0.0, 1000.0), Box),
         ("drawer_back_height", "", Length(0.0, 0.0, 1000.0), Box),
         ("tab_width", "", Length(120.0, 40.0, 600.0), Box),
@@ -92,13 +128,13 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("plinth_type", "", Choice("board"), Cabinets),
         ("plinth_setback", "", Length(50.0, 0.0, 200.0), Cabinets),
         ("labels", "", Choice("no"), Cabinets),
-        ("cleat_height", "", Length(90.0, 3.175, 500.0), Cabinets),
-        ("cleat_thickness", "", Length(18.0, 3.175, 50.0), Cabinets),
+        ("cleat_height", "", Length(90.0, 3.0, 500.0), Cabinets),
+        ("cleat_thickness", "", Length(18.0, 3.0, 50.0), Cabinets),
         ("banding", "", Choice("1"), Cutlist),
         ("cut_sizes", "size", Choice("finished"), Cutlist),
         ("sheet", "", Choice("2440x1220"), Cutlist),
-        ("kerf", "", Mm(4.0, 0.0, 10.0), Cutlist),
-        ("trim", "", Mm(10.0, 0.0, 50.0), Cutlist),
+        ("kerf", "", Length(4.0, 0.0, 10.0), Cutlist),
+        ("trim", "", Length(10.0, 0.0, 50.0), Cutlist),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
         // No section's since #397 (General's material, the cut list's worktop fields): what an
@@ -108,7 +144,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         (
             "worktop_thickness",
             "thickness",
-            Length(38.0, 3.175, 200.0),
+            Length(38.0, 3.0, 200.0),
             Worktop,
         ),
         // the worktop stock an island top is split to fit (#295); sheet materials go by `sheet`
@@ -127,8 +163,6 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         // no cabinet's: our board materials' opacity (`material::see_through`)
         ("see_through", "", Choice("off"), Nothing),
         ("camera", "", Choice("fit"), Nothing),
-        // the unit Settings' sizes are given in, set in General and used by the other sections
-        ("units", "", Choice("mm"), Nothing),
     ];
     for (key, mm) in joint::SIZES {
         let (low, high) = joint::range(key);
@@ -141,20 +175,61 @@ fn def(key: &str) -> Option<Def> {
     table().into_iter().find(|s| s.0 == key).map(|s| s.2)
 }
 
-/// A number's bounds in mm, and whether it is shown in the dialog's unit.
-fn bounds(key: &str) -> Option<(f64, f64, bool)> {
+/// A length's bounds in mm.
+fn bounds(key: &str) -> Option<(f64, f64)> {
     match def(key)? {
-        Def::Length(_, low, high) => Some((low, high, true)),
-        Def::Mm(_, low, high) => Some((low, high, false)),
+        Def::Length(_, low, high) => Some((low, high)),
         Def::Choice(_) => None,
     }
 }
 
-/// The default of a setting that has one.
-fn default(key: &str) -> Option<Value> {
-    Some(match def(key)? {
-        Def::Choice(c) => json!(c),
-        Def::Length(mm, ..) | Def::Mm(mm, ..) => json!(mm),
+/// Whether the design holds nothing of ours yet, from `storage.get`'s reply: no settings and no
+/// cabinet's or worktop's file.
+fn fresh(stored: &Value) -> bool {
+    let none = |v: &Value| match v {
+        Value::Object(all) => all.is_empty(),
+        Value::Array(all) => all.is_empty(),
+        _ => true,
+    };
+    none(&stored["document"]) && none(&stored["blobs"])
+}
+
+/// Whether a design with nothing of ours stored has cabinets all the same: those from before
+/// 0.5.0 have no file. `names` is the text of `document.inspect`'s reply with its body names, not
+/// parsed (the hook's fuel). A `<cabinet> Side L` and a hinge or slide model (`HW ...`) are what
+/// Apply settings finds a cabinet by (`select::cabinets_of`). By name, as the hook may not read
+/// the components' metadata and has to say what the run takes.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn made(names: &str) -> bool {
+    names.contains(" Side L\"") || names.contains("\"HW ")
+}
+
+/// Notes in `storage.get`'s reply `stored` that a design set to inches starts with Woodwork now,
+/// so its defaults are `INCHES`; the patch that keeps it, for a run to send. One with settings
+/// or cabinets from before keeps the metric defaults they were made with (0.8.0 stored only what
+/// differs from the default), and so does a design whose units change later. Called before the
+/// run makes anything.
+pub fn start(stored: &mut Value, inches: bool, run: crate::Run) -> Option<Value> {
+    if !inches || !fresh(stored) || run("_made", json!({})).map_or(true, |made| made == true) {
+        return None;
+    }
+    stored["document"]["defaults"] = json!("in");
+    Some(json!({"defaults": "in"}))
+}
+
+/// Whether the design's defaults are the ones in inches (`start`).
+fn in_inches(stored: &Value) -> bool {
+    stored["document"]["defaults"] == "in"
+}
+
+/// The default of a setting that has one, lengths in mm.
+fn default(key: &str, stored: &Value) -> Option<Value> {
+    let inches = INCHES.iter().find(|d| d.0 == key && in_inches(stored));
+    Some(match (def(key)?, inches) {
+        (Def::Choice(_), _) if key == "sheet" && in_inches(stored) => json!("48x96in"),
+        (Def::Choice(c), _) => json!(c),
+        (_, Some((_, inches))) => json!(kit::round(inches * 25.4)),
+        (Def::Length(mm, ..), _) => json!(mm),
     })
 }
 
@@ -167,10 +242,6 @@ fn kept() -> Vec<&'static str> {
 /// set (empty or `keep` leaves the stored value), lengths in mm. A value the same as the
 /// stored one, or the default when none is, is left out: the hook fills omitted keys.
 pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
-    // a dialog without Units (a section other than General) gives its sizes in the stored one
-    let units = params["units"].as_str();
-    let units = units.or(stored["document"]["settings"]["units"].as_str());
-    let unit = if units == Some("in") { 25.4 } else { 1.0 };
     let mut set = Map::new();
     for key in kept() {
         let value = &params[key];
@@ -178,22 +249,9 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
             continue;
         }
         let value = match bounds(key) {
-            Some((min, max, scaled)) => {
+            Some((min, max)) => {
                 let v = value.as_f64().ok_or(format!("`{key}` must be a number"))?;
-                let scale = if scaled { unit } else { 1.0 };
-                let mm = (v * scale * 1e6).round() / 1e6;
-                // The hook shows the length with six decimals in the dialog's unit, so the value
-                // that comes back is a hair under the bound it was shown at: it is taken as the
-                // bound, and the user can save the dialog as it is (#323). A value further under
-                // it is still refused: the bound is what the setting allows.
-                let tolerance = SHOWN_DECIMAL * scale;
-                let mm = if mm < min && min - mm <= tolerance {
-                    min
-                } else if mm > max && mm - max <= tolerance {
-                    max
-                } else {
-                    mm
-                };
+                let mm = kit::round(v);
                 if !(min..=max).contains(&mm) {
                     return Err(format!("`{key}` must be {min} to {max} mm"));
                 }
@@ -209,12 +267,12 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
         };
         let was = &stored["document"]["settings"][key];
         let was = if was.is_null() {
-            default(key)
+            default(key, stored)
         } else {
             Some(was.clone())
         };
         let same = match (&was, value.as_f64()) {
-            // 1e-3 mm: an inch value shown with 6 decimals comes back off by a little
+            // 1e-3 mm: an inch value typed again comes back off by a little
             (Some(was), Some(mm)) => was.as_f64().is_some_and(|was| (was - mm).abs() < 1e-3),
             (Some(was), None) => *was == value,
             _ => false,
@@ -231,31 +289,42 @@ pub fn fits(stored: &Value) -> bool {
     stored["document"]["settings"]["camera"] != "leave"
 }
 
-/// A stored setting within its bounds, else its default, in mm.
-fn mm(settings: &Value, key: &str) -> f64 {
-    let Some((low, high, _)) = bounds(key) else {
+/// A setting of `storage.get`'s reply within its bounds, else its default, in mm.
+pub fn mm(stored: &Value, key: &str) -> f64 {
+    let Some((low, high)) = bounds(key) else {
         return 0.0;
     };
-    let stored = settings[key].as_f64().filter(|v| (low..=high).contains(v));
-    stored
-        .or(default(key).and_then(|d| d.as_f64()))
+    let kept = stored["document"]["settings"][key].as_f64();
+    kept.filter(|v| (low..=high).contains(v))
+        .or(default(key, stored).and_then(|d| d.as_f64()))
         .unwrap_or(0.0)
 }
 
-fn rounded(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
+/// The sheet the cut list uses: the stored one, else the default of the design (4 x 8 ft in a
+/// design started in inches).
+pub fn sheet(stored: &Value) -> String {
+    let kept = stored["document"]["settings"]["sheet"].as_str();
+    kept.map_or_else(
+        || {
+            default("sheet", stored)
+                .unwrap_or_default()
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        },
+        String::from,
+    )
 }
 
 /// Fills the `params` of a new box or corner cabinet (`entry` cabinet or corner), the cut list
 /// or a worktop with what Woodwork settings keep for the whole design, from `storage.get`'s
-/// reply, or the defaults, lengths in its `units`: they are no field of its dialog, and so a
+/// reply, or the defaults: they are no field of its dialog, and so a
 /// cabinet remembers them for Edit. A corner cabinet has nothing inside to join, no drawers, no
 /// back choice and no dado (it takes the default instead). Cabinet's Plinth Yes takes the
 /// height from here, No none. A key already given is kept: the dialogs have none, but the
 /// unit tests and a worktop's remembered values give them.
 pub fn design(entry: &str, params: &mut Value, stored: &Value) {
     let settings = &stored["document"]["settings"];
-    let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
     let takes = |to: To| match entry {
         "cabinet" => matches!(to, To::Box | To::Cabinets),
         "corner" => to == To::Cabinets,
@@ -267,7 +336,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
         let plinth = match &params["plinth"] {
             Value::String(no) if no == "no" => Some(0.0),
             Value::Number(_) => None,
-            _ => Some(rounded(mm(settings, "plinth") / unit)),
+            _ => Some(mm(stored, "plinth")),
         };
         if let Some(plinth) = plinth {
             params["plinth"] = json!(plinth);
@@ -283,6 +352,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
                 let v = match settings[key].as_str() {
                     Some("dado") if entry == "corner" => default,
                     Some(v) => v,
+                    None if key == "sheet" && in_inches(stored) => "48x96in",
                     None => default,
                 };
                 match key {
@@ -290,8 +360,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
                     _ => json!(v),
                 }
             }
-            Def::Length(..) => json!(rounded(mm(settings, key) / unit)),
-            Def::Mm(..) => json!(mm(settings, key)),
+            Def::Length(..) => json!(mm(stored, key)),
         };
     }
 }
@@ -317,8 +386,7 @@ pub fn edit_plinth(changes: &Value, remembered: &Value, design: &Value, stored: 
             let found = all.into_iter().find(|q| q["name"] == id.as_str());
             if found.and_then(|q| q["value"].as_f64()).unwrap_or(0.0) <= 0.0 {
                 let settings = &stored["document"]["settings"];
-                let unit = if p["units"] == "in" { 25.4 } else { 1.0 };
-                changes["plinth"] = json!(rounded(mm(settings, "plinth") / unit));
+                changes["plinth"] = json!(mm(stored, "plinth"));
                 if changes["plinth_type"].as_str().is_none_or(|t| t == "keep") {
                     let kind = settings["plinth_type"].as_str().unwrap_or("board");
                     changes["plinth_type"] = json!(kind);
@@ -349,8 +417,8 @@ pub const PER_CABINET: [&str; 9] = [
 /// hold them (labels a flag, the plinth a height).
 /// A cabinet remembers it as `_defaults` (`lib.rs`), so Apply settings knows later which of its
 /// values were the defaults then.
-pub fn defaults(entry: &str, units: &Value, stored: &Value) -> Value {
-    let mut fresh = json!({"units": units});
+pub fn defaults(entry: &str, stored: &Value) -> Value {
+    let mut fresh = json!({});
     design(entry, &mut fresh, stored);
     let mut out = Map::new();
     for key in PER_CABINET {
@@ -364,7 +432,7 @@ pub fn defaults(entry: &str, units: &Value, stored: &Value) -> Value {
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => {
-            (a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0)).abs() < 1e-6
+            (a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0)).abs() < kit::ROUNDING
         }
         (a, b) => a == b,
     }
@@ -389,20 +457,16 @@ pub fn apply(
     let settings = &stored["document"]["settings"];
     let before = match params.get("_defaults") {
         Some(d) if d.is_object() => d.clone(),
-        _ => defaults(entry, &params["units"], &json!({})),
+        _ => defaults(entry, &json!({})),
     };
-    let now = defaults(entry, &params["units"], stored);
-    let mut wanted = json!({"units": params["units"]});
+    let now = defaults(entry, stored);
+    let mut wanted = json!({});
     if settings["material"].is_string() {
         wanted["material"] = settings["material"].clone();
     }
-    for (key, field, def, to) in table() {
-        let field = if field.is_empty() { key } else { field };
+    for (key, _, _, to) in table() {
         if to == To::Hook && settings[key].is_number() {
-            wanted[field] = match def {
-                Def::Length(..) => json!(rounded(mm(settings, key) / unit(params))),
-                _ => json!(mm(settings, key)),
-            };
+            wanted[key] = json!(mm(stored, key));
         }
     }
     let on = |v: &Value| v.as_f64().unwrap_or(0.0) > 0.0;
@@ -483,14 +547,6 @@ pub fn apply(
     (!changed.is_empty()).then_some((out, changed))
 }
 
-fn unit(params: &Value) -> f64 {
-    if params["units"] == "in" {
-        25.4
-    } else {
-        1.0
-    }
-}
-
 /// The Cabinet hook's reply for Match selected, from the dialog's `values` and
 /// `document.inspect`'s reply with body names: Yes and shown when the picked board (the field,
 /// else the design's selection) is a box or corner cabinet's, hidden otherwise.
@@ -511,7 +567,7 @@ pub fn matching(values: &Value, design: &Value) -> Value {
 
 /// The sizes Match selected takes from the picked cabinet, as the Cabinet hook's patch for those
 /// fields (greyed while it is on, `x-solidcraft-enabled-when`): its height, depth, thickness
-/// (its parameters, in the dialog's unit) and plinth (Yes when it has one), with a hint naming
+/// (its parameters) and plinth (Yes when it has one), with a hint naming
 /// it. Nothing when no cabinet is picked. `design` as for `matching`.
 pub fn matched_sizes(values: &Value, design: &Value) -> Map<String, Value> {
     let mut reply = Map::new();
@@ -527,14 +583,10 @@ pub fn matched_sizes(values: &Value, design: &Value) -> Map<String, Value> {
             .find(|p| p["name"] == id.as_str())
             .and_then(|p| p["value"].as_f64())
     };
-    let unit = if values["units"] == "in" { 25.4 } else { 1.0 };
     let hint = format!("Match selected takes it from {cabinet}");
     for key in ["height", "depth", "thickness"] {
         if let Some(mm) = param(key) {
-            reply.insert(
-                key.into(),
-                json!({"default": rounded(mm / unit), "hint": hint}),
-            );
+            reply.insert(key.into(), json!({"default": kit::round(mm), "hint": hint}));
         }
     }
     if let Some(mm) = param("plinth") {
@@ -625,7 +677,7 @@ pub fn trouble(values: &Value, stored: &Value) -> Option<(String, String)> {
     let patched = match patch(values, stored) {
         Ok(p) => p,
         Err(why) => {
-            let field = why.split('`').nth(1).unwrap_or("units").to_string();
+            let field = why.split('`').nth(1).unwrap_or("thickness").to_string();
             return Some((field, why));
         }
     };
@@ -637,16 +689,19 @@ pub fn trouble(values: &Value, stored: &Value) -> Option<(String, String)> {
         after[k] = v.clone();
     }
     let mut p = json!({"plinth": "yes"});
-    design("cabinet", &mut p, &json!({"document": {"settings": after}}));
+    let mut now = stored.clone();
+    now["document"]["settings"] = after;
+    design("cabinet", &mut p, &now);
     let why = crate::cabinet::checked(&p).err()?;
     let (field, why) = problem(&why, false);
     Some((field.to_string(), why))
 }
 
 /// The dialog hook's reply for `entry` with the dialog's `values`, from `storage.get`'s
-/// reply: each stored setting as the field's default, lengths in the dialog's unit. The
-/// Settings dialog gets every setting with a default, stored or the default, and no hint.
-pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
+/// reply: each stored setting as the field's default. The Settings dialog gets every setting
+/// with a default, stored or the default, and no hint; Edge banding and Sheet size their choices
+/// too, with their sizes in inches for a design set to them (`inches`).
+pub fn fields(entry: &str, stored: &Value, inches: bool) -> Value {
     let mut reply = Map::new();
     // Settings is a dialog per section (`settings-<section>`): the hook answers that section's
     // fields only, as a reply naming another field is ignored whole.
@@ -660,43 +715,40 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
         .cloned()
         .unwrap_or_default();
     if own {
-        settings.retain(|key, _| default(key).is_some());
+        settings.retain(|key, _| def(key).is_some());
         for (key, ..) in table() {
-            if let Some(d) = default(key) {
+            if let Some(d) = default(key, stored) {
                 settings.entry(key).or_insert(d);
             }
         }
     } else {
         settings.retain(|key, _| FIELDS.contains(&key.as_str()));
+        // the dialog's own defaults are the metric ones
+        for key in ["thickness", "reveal"].iter().filter(|_| in_inches(stored)) {
+            settings.entry(*key).or_insert(json!(mm(stored, key)));
+        }
     }
-    // Settings' sizes are in Units, which only General (and the scripts' entry) has; the other
-    // sections use the stored one, said in each size's hint
-    let with_units = matches!(section, None | Some("general"));
-    let stored_units = stored["document"]["settings"]["units"]
-        .as_str()
-        .unwrap_or("mm");
-    let units = match with_units {
-        true => values["units"].as_str().unwrap_or(stored_units),
-        false => stored_units,
-    };
-    let unit = if units == "in" { 25.4 } else { 1.0 };
     for (key, value) in &settings {
         let value = match (bounds(key), value.as_f64()) {
-            (Some((min, max, scaled)), Some(mm)) if (min..=max).contains(&mm) => {
-                json!(rounded(mm / if scaled { unit } else { 1.0 }))
-            }
+            (Some((min, max)), Some(mm)) if (min..=max).contains(&mm) => json!(mm),
             // stored before the bounds were checked
             (Some(_), _) => continue,
             _ => value.clone(),
         };
-        let field = if own && !with_units && bounds(key).is_some_and(|b| b.2) {
-            let name = if units == "in" { "inches" } else { "mm" };
-            json!({ "default": value, "hint": format!("In {name}, as set in General") })
-        } else if own {
-            json!({ "default": value })
-        } else {
-            json!({"default": value, "hint": "From Woodwork settings"})
+        let mut field = match own {
+            true => json!({ "default": value }),
+            false => json!({"default": value, "hint": "From Woodwork settings"}),
         };
+        if let Some((_, choices)) = LISTED.iter().find(|l| own && l.0 == key) {
+            let titled = |(value, mm, inch): &(&str, &str, &str)| json!({"const": value, "title": if inches { inch } else { mm }});
+            // in an inch design the inch sheets come first, after Keep
+            let at = |c: &&(&str, &str, &str)| inches && c.0.ends_with("in");
+            let (inch, rest): (Vec<&(&str, &str, &str)>, Vec<_>) = choices.iter().partition(at);
+            let first = rest.iter().position(|c| c.0 == "keep").map_or(0, |i| i + 1);
+            let mut ordered = rest;
+            ordered.splice(first..first, inch);
+            field["choices"] = ordered.into_iter().map(titled).collect();
+        }
         reply.insert(key.clone(), field);
     }
     if let Some(section) = section {
@@ -716,17 +768,10 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
     Value::Object(reply)
 }
 
-/// Panel thickness as Woodwork settings keep it, in mm (its default without one): a torsion
-/// box's boards (#380), which no Cabinet dialog gives.
-pub fn panel_thickness(stored: &Value) -> f64 {
-    mm(&stored["document"]["settings"], "thickness")
-}
-
 /// The Worktop dialog's material, thickness and stock sizes (#397): what Woodwork settings stored
-/// before they moved into it, else their defaults, in the dialog's `units`, as the hook's
-/// defaults.
+/// before they moved into it, else their defaults, as the hook's defaults.
 pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
-    let mut filled = json!({"units": values["units"].as_str().unwrap_or("mm")});
+    let mut filled = json!({});
     design("worktop", &mut filled, stored);
     // a torsion box is sheet: its own default, as the dialog's (#380)
     let sheet = |m: &Value| crate::material::SHEETS.iter().any(|s| m == s);
@@ -745,7 +790,7 @@ pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
 pub const SECTIONS: [(&str, &[&str]); 8] = [
     (
         "general",
-        &["units", "thickness", "back", "back_thickness", "labels"],
+        &["thickness", "back", "back_thickness", "labels"],
     ),
     (
         "fronts",

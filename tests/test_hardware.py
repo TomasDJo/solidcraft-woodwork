@@ -63,6 +63,20 @@ def test_plate_holes_go_into_the_pin_holes_or_clear_of_them(approval):
             assert len(plates) < 4, plates  # over the rail too, some of them are pin holes
 
 
+def test_plate_holes_that_are_all_pin_holes_give_no_warning(approval):
+    # 720 high, every plate hole of both sides is a pin hole: SolidCraft 0.65 warns in the
+    # history about a cut that removes nothing, so the plates are cut before the pins. A new
+    # height moves the upper plates, at 800 clear of the pins' top row, at 900 in pin holes again.
+    looked = [{"command": "document.inspect", "params": {"bodies": False, "timeline": True}}, faces("Cabinet Side L")]
+    results = cli([plugin(approval, "cabinet", {"doors": 2, "shelf_pins": True}), *looked,
+                   change("Cabinet_height", "800 mm"), *looked, change("Cabinet_height", "900 mm"), *looked])
+    for height, at, clear in ((720, 1, 0), (800, 4, 1), (900, 7, 0)):
+        warned = [(f["name"], f["warning"]) for f in results[at]["timeline"] if f["warning"]]
+        assert not warned, (height, warned)
+        plates = [h for h in holes(results[at + 1], 2.5) if h[0] == -287]  # 10 deep, a pin hole 12
+        assert len(plates) == clear, (height, plates)
+
+
 def test_three_doors_and_a_right_hung_one(approval):
     # Three doors over two dividers (#157): the end doors hinge on the sides (plate holes in
     # both), so only the middle one hinges on a divider, which it covers half of: half overlay
@@ -71,8 +85,8 @@ def test_three_doors_and_a_right_hung_one(approval):
     # the third hangs on a divider, so Side R gets no plate holes. A single door hinged right:
     # the plate on Side R. Inches.
     results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "T", "width": 900, "dividers": 2, "doors": 3}),
-                   plugin(approval, "cabinet", {"name": "R", "units": "in", "width": 18, "height": 30, "depth": 12,
-                                                "thickness": 0.75, "back_thickness": 0.25, "doors": 1, "door_hinge": "right"}),
+                   plugin(approval, "cabinet", {"name": "R", "width": 18 * 25.4, "height": 30 * 25.4, "depth": 12 * 25.4,
+                                                "thickness": 0.75 * 25.4, "back_thickness": 0.25 * 25.4, "doors": 1, "door_hinge": "right"}),
                    plugin(approval, "cabinet", {"name": "I", "width": 900, "dividers": 2, "doors": 3, "fronts": "inset"}),
                    MEASURE, faces("R Door"), faces("R Side R"), plugin(approval, "cutlist")])
     measure = results[3]
@@ -462,12 +476,42 @@ def test_undermount_slides(approval):
     assert round(box["Cabinet Drawer 1 Bottom"][2] - left[2], 3) == 13, box["Cabinet Drawer 1 Bottom"]
     back = next(b for b in results[2]["bodies"] if b["name"] == "Cabinet Drawer 1 Box back")
     assert back["face_types"]["cylinder"] == 2, back
-    runners = [n for n in models(results[2], "HW slide under") if "(Cabinet:" in n]
+    runners = [n for n in models(results[2], "HW slide under 500") if "(Cabinet:" in n]
     assert len(runners) == 4 and not models(results[2], "HW slide drawer"), runners
     out = boxes(results[4])
     assert abs(out["Cabinet Drawer 1 Front"][1] - (box["Cabinet Drawer 1 Front"][1] - 500)) < 0.01
     hardware = {h["item"]: h["qty"] for h in results[5]["result"]["hardware"]}
     assert hardware.get("Drawer slide, undermount full extension, 500 mm, pair") == 2, hardware
+
+
+def test_undermount_slides_screw_a_profile_to_the_carcass_sides(approval):
+    # #400: 3 drawers. Each carcass side has a slide's two 5 mm screw holes per drawer where a
+    # side-mount slide's are (37 and 453 mm behind the front), a profile on its inner face as
+    # long as the slide, the holes level with the flange's middle; the box sides have none.
+    # Hardware models off: the same holes, no models.
+    script = [plugin(approval, "cabinet", {"drawers": 3}), MEASURE,
+              faces("Cabinet Side L"), faces("Cabinet Side R")]
+    results = designed(approval, {"slide_type": "under_full"}, script)
+    measure, left, right = results[1], holes(results[2], 2.5), holes(results[3], 2.5)
+    assert len(left) == 6 and len(right) == 6, (left, right)
+    assert {h[1] for h in left} == {-243, 173} == {h[1] for h in right}, (left, right)
+    assert [cylinders(measure, f"Cabinet Drawer {n} {side}") for n in (1, 2, 3) for side in ("Left", "Right")] == [0] * 6
+    profiles = [box for name, box in models(measure, "HW slide under profile 500").items() if "(Cabinet:" in name]
+    assert len(profiles) == 6, profiles
+    # on the inner faces at -282 and 282, reaching 40 mm in, 500 mm from the box
+    assert sorted({(b[0], b[3]) for b in profiles}) == [(-282, -242), (242, 282)], profiles
+    assert {(b[1], b[4]) for b in profiles} == {(-282, 218)}, profiles
+    assert {round(b[5] - b[2], 1) for b in profiles} == {45}, profiles
+    # flange 3 x 45, floor 40 x 2 (3 x 2 of it in the flange) and web 2 x 5, all 500 long
+    bodies = [b for b in measure["bodies"] if b["name"].startswith("HW slide under profile 500")]
+    assert {round(b["volume_mm3"]) for b in bodies} == {219 * 500}, bodies
+    middles = {(b[2] + b[5]) / 2 for b in profiles}
+    assert len(middles) == 3
+    for hole in left + right:
+        assert min(abs(hole[2] - m) for m in middles) < 0.11, (middles, hole)
+    off = designed(approval, {"slide_type": "under_full", "hardware_models": "off"}, script)
+    assert (holes(off[2], 2.5), holes(off[3], 2.5)) == (left, right)
+    assert not models(off[1], "HW slide")
 
 
 def test_pilaster_strips_clear_the_hinge_plates(approval):

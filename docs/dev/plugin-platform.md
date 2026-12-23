@@ -11,7 +11,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   control, files, clock, storage; exports entry and dialog-provider). wit-bindgen 0.63 parses it.
 - The manifest lists the entries, a JSON schema per entry, and every command id the plugin
   calls. A command that is not listed is refused. Entry names: lowercase letters, digits,
-  hyphens (no underscores).
+  hyphens (no underscores). `min_host_version` is the oldest SolidCraft that may install it: the
+  version CI tests on (`SOLIDCRAFT` in `build.yml`; `tests/test_manifest.py` checks they agree).
 - The app draws each entry's dialog from its schema and shows the entry under the Plugins menu
   (a Woodwork submenu, and one button per entry in a Woodwork group on the Plugins ribbon tab;
   a `ribbon` slot named after a host tab such as Model would put it there instead).
@@ -27,6 +28,17 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   `build.py` packs the manifest without white space: the app
   refuses one over 128 KiB (0.59; 64 KiB before). A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
   bare values, and 0.42 cannot draw `oneOf`). `tests/test_manifest.py` checks all of this.
+  **Pictures beside options (#451).** An option's `x-solidcraft-icon` is drawn beside its title, only
+  when every option of the field has a valid one; so Keep and Auto share `keep.svg` and None has
+  `none.svg`. Only choices that are a shape have them (`PICTURED` in `tests/test_manifest.py`). A
+  package may name 64 distinct images: 11 functions and 46 options use 57, so reuse a file for
+  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). Slide type
+  has none: at 16 px its options differed by a few pixels. A missing or invalid image is only a
+  warning in `plugin check`;
+  the test fails on it. The app paints an option's icon in one colour, the form's text colour, at
+  16 px (0.65's source: `paint_dropdown_icon`): it keeps only how opaque each pixel is,
+  so every fill, grey or blue alike, becomes one solid silhouette. So they are line art in
+  `currentColor`; judge a new one by its shape alone at 16 px, not by the SVG in a browser.
   **A selection a call may leave out (#335).** Every entry's selection but Apply settings' may be
   left out: a new cabinet needs none, and the other entries' plugins say what is missing ("select
   a part of a cabinet first", "pick a board of each cabinet to bolt together"). Apply settings' is
@@ -48,9 +60,19 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   absent, and a hidden field still has a default (it is in `required`, for the order). A hidden
   controller matches neither `eq` nor `in`, so `not` over a field that can hide is true: say
   "drawers 1 to 8" as an `in` list. Mutual conditions are a cycle and refused (drawers and
-  doors cannot hide each other). No stored values. `x-solidcraft-defaults` gives each size an
-  inch default when Units is Inches (`{when: {field: units, eq: in}, value}`), shown until the
+  doors cannot hide each other). No stored values. `x-solidcraft-defaults` gives a
+  field another default while a sibling has a value (a corner cabinet's width), shown until the
   user changes the field; `build.plugin` applies it as the dialog does. `x-solidcraft-when` exists but is not used.
+  **Lengths (0.60, #408).** A `number` with `"unit": "mm"` is the app's own length field: drawn in
+  the design's units, it takes fractions and arithmetic, and the plugin always gets mm. Its
+  `default`, `minimum` and `maximum` are in mm; a typed value is clamped to them, an untouched
+  one is not changed. The app drops the hook's whole reply for one default outside them, so
+  `units::within` brings a remembered size to its field's nearest bound and says the old one in
+  the field's hint. The unit is not in the title. The hook's reply cannot change a
+  `description`, so a size in one is given in both units.
+  **Choices from the hook (0.61).** `"x-solidcraft-choices": "hook"` on a plain `string` field: the
+  reply lists them as `choices: [{const, title}]` every time, and the app refuses another value.
+  Edge banding and Sheet size, for their titles in inches (`settings::LISTED`).
   A field's `description` (and an option's) is its hover tooltip: every field has one, one or two
   plain sentences for a hobbyist who does not know the trade words.
   **A refused combination is said at once (0.5.0):** the Cabinet hook runs the build's checks of

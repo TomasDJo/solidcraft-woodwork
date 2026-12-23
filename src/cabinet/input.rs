@@ -3,7 +3,7 @@
 use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
 use super::{BACK_RAIL_H, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
-use crate::kit::{check, num, Kit};
+use crate::kit::{check, length, num, Kit};
 use serde_json::Value;
 
 // ponytail: the shortest slide for the default `HW_` sizes; a slide's holes changed in
@@ -292,7 +292,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "inset" => true,
         _ => return Err("fronts must be overlay or inset".into()),
     };
-    let g = num(p, "reveal", DOOR_GAP)?; // mm, whatever the units
+    let g = num(p, "reveal", DOOR_GAP)?;
     check((0.5..=6.0).contains(&g), "the reveal must be 0.5 to 6 mm")?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
@@ -411,15 +411,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     }
     if grid {
         let whole = |count: f64| (count - count.round()).abs() < 1e-4;
-        // A number in the cabinet's unit, without the unit: the message names it once.
-        let amount = |mm_value: f64| {
-            let length = kit.length(mm_value);
-            length.split(' ').next().unwrap_or_default().to_string()
-        };
+        // A number without the unit: the message names it once.
+        let amount = crate::kit::round;
         let many = drawers as u32;
         let too_low = format!(
             "too low for that many drawers: each needs {k_min} pitches of {} here",
-            kit.length(pitch)
+            length(pitch)
         );
         match (stack, drawer_h > 0.0 && many > 1) {
             // a remembered stack: each front a whole number of pitches less the reveal
@@ -443,9 +440,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
                     whole(exact) && exact.round() >= k_min as f64,
                     &format!(
                         "with a runner pitch of {} the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as {} or {}",
-                        kit.length(pitch),
+                        length(pitch),
                         amount(below as f64 * pitch - g),
-                        kit.length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
+                        length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
                     ),
                 )?;
                 let top = exact.round() as u32;
@@ -571,7 +568,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         grid || dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
         &format!(
             "the drawer front height must be 0 (Auto) or at least {}",
-            kit.length(floor)
+            length(floor)
         ),
     )?;
     // A stack (#393): the drawer just added at least `floor` (the others, kept as they were, at
@@ -582,7 +579,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let least = least_of(&sled)[i];
         check(
             *front >= least - 1e-6,
-            &format!("Front height: at least {}", kit.length(least)),
+            &format!("Front height: at least {}", length(least)),
         )?;
     }
     let open = open_above(room, g, &fronts);
@@ -595,8 +592,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         };
         return Err(format!(
             "Front height: {} doesn't fit; {} is left",
-            kit.length(front),
-            kit.length(left.max(0.0))
+            length(front),
+            length(left.max(0.0))
         ));
     }
     // A remembered stack that no longer fits, or that filled the room before it grew, is fitted
@@ -607,7 +604,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let leasts = least_of(&sled);
         fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
             "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            kit.length(leasts[0])
+            length(leasts[0])
         ))?;
         sled.truncate(fronts.len());
         front_h = box_low(&fronts, &sled).min(room);
@@ -655,7 +652,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             drawers == 0.0 || *value == 0.0 || *value >= MIN_BOX_SIDE,
             &format!(
                 "the drawer {what} height must be 0 or at least {}",
-                kit.length(MIN_BOX_SIDE)
+                length(MIN_BOX_SIDE)
             ),
         )?;
     }
@@ -843,8 +840,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || lower >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
-            kit.length((MIN_BOX_SIDE - lower).max(0.0)),
-            kit.length(MIN_BOX_SIDE)
+            length((MIN_BOX_SIDE - lower).max(0.0)),
+            length(MIN_BOX_SIDE)
         ),
     )?;
     // The top drawer's box reaches up to just under the top, or under the rail between the
@@ -887,8 +884,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !strips || drawers == 0.0 || stack.is_some() || room >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower the strip height or {lever}",
-            kit.length((MIN_BOX_SIDE - room).max(0.0)),
-            kit.length(MIN_BOX_SIDE)
+            length((MIN_BOX_SIDE - room).max(0.0)),
+            length(MIN_BOX_SIDE)
         ),
     )?;
     // Dado runners (`wood`), and strip runners in the same way but on strips, not in grooves:
@@ -921,7 +918,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             !sled || *front >= least - 1e-6,
             &format!(
                 "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
-                kit.length(*least)
+                length(*least)
             ),
         )?;
     }
@@ -935,8 +932,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !(grid && sleds) || lift >= sled_bottom - box_t[1] - 1e-6,
         &format!(
             "on the runner grid a sled's bottom stands {} lower than a box drawer's, more than the {} under it: use a thinner sled bottom or overlay fronts",
-            kit.length(sled_bottom - box_t[1]),
-            kit.length(lift)
+            length(sled_bottom - box_t[1]),
+            length(lift)
         ),
     )?;
     // Undermount (Blum's rule): the box 42 mm narrower inside than the opening, which leaves

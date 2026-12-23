@@ -178,6 +178,21 @@ pub const SLIDE_UNDER: &str = "HW slide under";
 /// bottom stands above the sides' lower edge for it.
 pub const UNDER_SIZE: [f64; 2] = [12.0, 14.0];
 pub const UNDER_RECESS: f64 = 13.0;
+/// The runner's cabinet profile on each carcass side (`HW slide under profile 450 mm`): an
+/// upright flange on the side's face, a floor from its lower edge in under the drawer, and a
+/// web from the floor up to the runner. It only shows, so its sizes are plain round ones.
+pub const SLIDE_PROFILE: &str = "HW slide under profile";
+/// The flange's thickness off the side and height.
+pub const PROFILE_FLANGE: [f64; 2] = [3.0, 45.0];
+/// The floor's reach from the carcass side, and its thickness, the web's too.
+pub const PROFILE_FLOOR: [f64; 2] = [40.0, 2.0];
+/// The web's place off the carcass side: under the runner's outer edge (Blum's 42 mm narrower
+/// box, half of it).
+pub const PROFILE_REACH: f64 = 21.0;
+/// The flange's lower edge and middle, from the box's lower edge: it stands on what is under
+/// the lowest box (`drawers::BOX_CLEAR` below it), and its screws go through its middle.
+pub const PROFILE_FOOT: f64 = -8.0;
+pub const PROFILE_SCREWS: f64 = PROFILE_FOOT + PROFILE_FLANGE[1] / 2.0;
 /// Where `HOME` stands, hidden (`lib.rs` `component`). An older design's stood under the floor.
 const ORIGIN: [f64; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
@@ -311,15 +326,15 @@ fn lengths(
         let shortest = ours.clone().next().map_or("", |s| s.0);
         let fits = ours.rfind(|(_, v)| *v <= room + 1e-9);
         return fits.map(|&(label, v)| (v, label)).ok_or(format!(
-            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is {shortest}, with {SLIDE_CLEAR} mm behind it)"
+            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is `{shortest}`, with {SLIDE_CLEAR} mm behind it)"
         ));
     }
     let &(label, v) = (all.iter())
         .find(|(label, _)| *label == field)
-        .ok_or("slide_length must be auto or a standard length such as 450 mm or 18 in")?;
+        .ok_or("slide_length must be auto or a standard length such as `450 mm` or `18 in`")?;
     check(
         v <= room + 1e-9,
-        &format!("a {label} slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
+        &format!("a `{label}` slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
     )?;
     Ok((v, label))
 }
@@ -426,6 +441,35 @@ fn shape(model: &str) -> Commands {
             "body_name": model, "name": model,
         })
     };
+    if let Some(length) = model.strip_prefix(SLIDE_PROFILE) {
+        // its origin on the carcass side's face, level with the box's lower edge, +X off it
+        let [t, height] = PROFILE_FLANGE;
+        let flange = block(
+            [&mm(0.0), &mm(0.0), &mm(PROFILE_FOOT)],
+            [&mm(t), length.trim(), &mm(height)],
+        );
+        let [reach, sheet] = PROFILE_FLOOR;
+        let mut floor = block(
+            [&mm(0.0), &mm(0.0), &mm(PROFILE_FOOT)],
+            [&mm(reach), length.trim(), &mm(sheet)],
+        );
+        floor["operation"] = json!("join");
+        floor["targets"] = json!([model]);
+        floor["name"] = json!(format!("{model} floor"));
+        floor.as_object_mut().map(|a| a.remove("body_name"));
+        // up to the runner's lower face
+        let top = UNDER_RECESS - UNDER_SIZE[1];
+        let mut web = floor.clone();
+        web["corner"] = json!([mm(PROFILE_REACH), mm(0.0), mm(PROFILE_FOOT + sheet)]);
+        web["length"] = json!(mm(sheet));
+        web["height"] = json!(mm(top - PROFILE_FOOT - sheet));
+        web["name"] = json!(format!("{model} web"));
+        return vec![
+            ("solid.box", flange),
+            ("solid.box", floor),
+            ("solid.box", web),
+        ];
+    }
     if let Some(length) = model.strip_prefix(SLIDE_UNDER) {
         // the runner: a bar centred on X, its top 1 mm over the bottom's lower face
         let [w, h] = UNDER_SIZE;

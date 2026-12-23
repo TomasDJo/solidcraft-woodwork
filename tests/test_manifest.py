@@ -1,14 +1,28 @@
-"""The dialogs in plugin.json: only what SolidCraft 0.46 can draw, and every choice with a title."""
+"""The dialogs in plugin.json: only what SolidCraft can draw, and every choice with a title."""
 import json
 import re
+import zipfile
 
 from helpers import *
 
-DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
+DRAWN = {"type", "unit", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
          "x-solidcraft-enabled-when",
-         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
+         "x-solidcraft-defaults", "x-solidcraft-choices", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
+ICON = "x-solidcraft-icon"
+# The choices that are a shape (#451): a picture beside each option.
+PICTURED = {
+    "cabinet": ("shape", "back", "top", "bottom", "fronts", "front_style", "handles", "door_handles", "plinth_type", "wall_mount"),
+    "base": ("under",),
+    "worktop": ("joint", "construction", "dog_holes"),
+    "settings-general": ("back",),
+    "settings-fronts": ("fronts", "front_style"),
+    "settings-doors": ("door_handles",),
+    "settings-drawers": ("handles",),
+    "settings-plinth": ("plinth_type",),
+    "settings-joinery": ("joints", "joints_inner"),
+}
 # The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
 # call the tool without it. Every other entry's selection may be left out too, except Apply
 # settings': an empty one there means every cabinet. Every other field is required, as the
@@ -83,14 +97,25 @@ def test_choices_have_titles(approval):
                 controller = schema["properties"][leaf["field"]]
                 values = [leaf["eq"]] if "eq" in leaf else leaf["in"]
                 assert leaf["field"] != name and all(fits(controller, v) for v in values), (at, leaf)
-            # A conditional default (0.46): a size's inch default when Units is Inches, a corner
-            # cabinet's when Shape is a corner, or a base's Keep overall height by Under the
+            # A conditional default (0.46): a corner cabinet's width when Shape is a corner, or a base's Keep overall height by Under the
             # frame, until the field is changed. Each rule a sound condition over sibling fields,
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
+            # A length is a number in mm that the app draws in the design's units (0.60, #408): so
+            # no unit in its title, and every `number` is one (a count is an `integer`).
+            assert (field["type"] == "number") == (field.get("unit") == "mm"), at
+            assert "mm" not in field["title"] and name != "units", at
+            # A size a text does name is there in both, as the text stays the same in an inch
+            # design: the app takes no other from the hook.
+            texts = [field["description"], *(o.get("description", "") for o in field.get("oneOf", []))]
+            for text in texts:
+                assert len(re.findall(r"\d mm", text.replace("32 mm system", ""))) <= len(re.findall(r"\d in\b", text)), (at, text)
+            # Choices the hook lists (0.61), their sizes in the design's units.
+            if "x-solidcraft-choices" in field:
+                assert field["x-solidcraft-choices"] == "hook" and entry.get("dialog_hook") and field["type"] == "string", at
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
             # The lists the dialog draws: `selection`, picked in the viewport (0.44). The app
@@ -114,8 +139,8 @@ def test_choices_have_titles(approval):
             assert field["type"] == "string" and options and len(set(values)) == len(values), at
             assert field["default"] in values, at
             for o in options:
-                assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 83, choices
+                assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
+    assert choices == 77, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -147,6 +172,44 @@ def test_choices_have_titles(approval):
     # The plugin still gets the value, not the title.
     results = cli([plugin(approval, "corner", {"shape": "diagonal", "doors": "hinged right"}), MEASURE])
     assert "Cabinet Door" in boxes(results[1]), boxes(results[1])
+
+
+def test_shape_choices_have_pictures(approval):
+    """#451: SolidCraft shows a choice's pictures only when every option names a valid one, and
+    reads at most 64 a package. An option means the same, so has the same picture, in a dialog
+    and in Woodwork settings."""
+    manifest = json.loads((PKG / "plugin.json").read_text(encoding="utf-8"))
+    images = {group["icon"] for group in manifest["runtime"]["ribbon_groups"]}
+    pictured, same = {}, {}
+    for entry in manifest["runtime"]["entries"]:
+        schema = entry["input_schema"]
+        images.add(schema[ICON])
+        for name, field in schema["properties"].items():
+            icons = {o["const"]: o.get(ICON) for o in field.get("oneOf", [])}
+            if not any(icons.values()):
+                continue
+            pictured.setdefault(entry["name"], []).append(name)
+            for value, icon in icons.items():
+                at = (entry["name"], name, value)
+                assert icon and icon.startswith("icons/options/") and (PKG / icon).is_file(), (at, icon)
+                assert same.setdefault((name, value), icon) == icon, (at, icon)
+                # The app paints them in one colour: a second one would only look right in a browser.
+                paints = set(re.findall(r'(?:fill|stroke)="([^"]*)"', (PKG / icon).read_text(encoding="utf-8")))
+                assert paints <= {"none", "currentColor"}, (icon, paints)
+                if value in ("keep", "auto", "none"):
+                    assert icon == f"icons/options/{'none' if value == 'none' else 'keep'}.svg", (at, icon)
+            # Keep and Auto share one; no other two options of a field look the same.
+            assert len(set(icons.values())) == len(icons), (entry["name"], name)
+            images.update(icons.values())
+    assert {entry: set(names) for entry, names in pictured.items()} == {e: set(n) for e, n in PICTURED.items()}, pictured
+    assert len(images) <= 64, len(images)
+    # None is drawn for nothing, and the zip has each one.
+    assert images == {p.relative_to(PKG).as_posix() for p in (PKG / "icons").rglob("*.svg")}
+    with zipfile.ZipFile(ROOT / "dist" / f"woodwork-{manifest['version']}.zip") as package:
+        assert {f"woodwork/{image}" for image in images} <= set(package.namelist())
+    # The app's own check of each image: element, path and colour rules.
+    check = cli([{"command": "plugin.check", "params": {"path": str(PKG)}}])[0]
+    assert check["ok"] and check["problems"] == [], check["problems"]
 
 
 def test_the_cabinet_needs_no_selection(approval):
@@ -238,6 +301,13 @@ def test_workshop_listing_matches_the_plugin(approval):
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
     # SolidCraft offers the next release on the plugin's card, however it was installed
     assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
+
+
+def test_the_oldest_app_is_the_one_ci_tests_on(approval):
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    ci = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    tested = re.search(r"^  SOLIDCRAFT: (\S+)", ci, re.M)[1]
+    assert manifest["min_host_version"] == tested, (manifest["min_host_version"], tested)
 
 
 def test_fuel_covers_apply_settings_on_a_bench(approval):

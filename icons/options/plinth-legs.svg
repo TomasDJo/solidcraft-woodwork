@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Legs</title>
+  <path d="M2 6L62 6L62 38L2 38Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M8 40L16 40L16 60L8 60Z" fill="currentColor"/>
+  <path d="M48 40L56 40L56 60L48 60Z" fill="currentColor"/>
+</svg>

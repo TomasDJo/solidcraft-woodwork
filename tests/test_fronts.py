@@ -689,9 +689,9 @@ def test_v_grooved_fronts(approval):
     # in an inch design the same 3 mm V (Groove depth 1/8 in), and a deeper Groove depth makes
     # the V deeper too: 4 mm, 16 mm2 in section
     inch = cli([{"command": "document.units", "params": {"units": "in"}},
-                plugin(approval, "cabinet", {"name": "V", "units": "in", "doors": 1, "front_style": "vertical",
-                                             "groove_shape": "v", "groove_depth": 0.125}),
-                plugin(approval, "cabinet", {"name": "N", "units": "in", "doors": 1}),
+                plugin(approval, "cabinet", {"name": "V", "doors": 1, "front_style": "vertical",
+                                             "groove_shape": "v", "groove_depth": 0.125 * 25.4}),
+                plugin(approval, "cabinet", {"name": "N", "doors": 1}),
                 MEASURE,
                 {"command": "parameters.change", "params": {"name": "V_groove_depth", "expression": "4 mm"}},
                 MEASURE])

@@ -16,9 +16,7 @@ A new kind of cabinet is a new module that builds on `Kit` and a new entry with 
 `lib.rs` runs `cabinet` and `corner` through the same steps (component, material,
 place, ground), so a builder only returns its commands and `Kit`'s summary.
 
-- The gap round the fronts is the field `reveal`, 0.5 to 6 mm, always in mm whatever `units`
-  says (read with `num`, made with `Kit::parameter_as` as `2 mm`; `edit::merge` does not
-  scale it). It is the parameter `<Prefix>_reveal` on a cabinet with doors or drawers (kept
+- The gap round the fronts is the field `reveal`, 0.5 to 6 mm. It is the parameter `<Prefix>_reveal` on a cabinet with doors or drawers (kept
   once made, so an edit that puts fronts back takes it up: `Kit::has`). `fittings::DOOR_GAP` is
   only its default.
 - `fronts: inset` (box and corner cabinets; the corner's dialog shows it with doors, and
@@ -314,8 +312,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the board (0.51.2, measured on a 2000 mm board): one at a time, a board's holes cost the square
   of their number. So `fittings::hole` (hinge cups and plates, handles, slide screws) makes
   each cylinder a body named as its feature and `Kit::finish` cuts each board's in one
-  `solid.combine` (`<Board> holes`), after the joints and pins, whose many cuts are cheaper on
-  a board without them; a board with one such hole gets the plain cut back (a combine is a
+  `solid.combine` (`<Board> holes`), after the joints, whose many cuts are cheaper on a board
+  without them, and before the pin rows: a hinge plate's holes may all be pin holes too (720 high),
+  and SolidCraft 0.65 warns in the history about a cut that removes nothing; a board with one such hole gets the plain cut back (a combine is a
   command more, and each command costs more the bigger the design). A 2100 mm cabinet with two
   doors (four hinges each) went from 3.0 to 2.0 s. Measured in the sample kitchen: a box cabinet 3-7 s, the corner cabinets 7-8 s (about
   4 without joinery). `finish` adds
@@ -619,8 +618,13 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   (`hardware::UNDER`, `under_length` against the inside depth), bottom `UNDER_RECESS` 13 mm up,
   `<Box back> notch 1/2` (35 x 13), a 6 x 10 mm hook hole by each (the left one named
   `... Left slide 1 (<length>, <type>)`, which the hardware list counts), and `HW slide under
-  <length>` (`UNDER_SIZE` 12 x 14) under each side in the drawer's component; no side holes.
-  Sizes unconfirmed, from Blum's sheets. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
+  <length>` (`UNDER_SIZE` 12 x 14) under each side in the drawer's component; no box side
+  holes. On each carcass side, in the cabinet's component, `HW slide under profile <length>` (a
+  `PROFILE_FLANGE` 3 x 45 flange, a floor `PROFILE_FLOOR` 40 x 2 in under the drawer and a web
+  up to the runner, plain sizes, not a maker's; its foot `BOX_CLEAR` under the box; the right
+  one turned half round), and behind it the side-mount slide's holes (`carcass_holes`, at
+  `PROFILE_SCREWS`, the flange's middle). Runner sizes unconfirmed, from Blum's
+  sheets. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
   **Fastener models** (`fastener_models`, Woodwork settings, `off` by default by the user's
   decision: they are for looking, with See-through boards; remembered, absent is off; none
   with `hardware_models: off`; `Joinery::fasteners`): after a joint's

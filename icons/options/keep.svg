@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Keep or Auto</title>
+  <path d="M4 28L16 28L16 40L4 40Z" fill="currentColor"/>
+  <path d="M24 28L36 28L36 40L24 40Z" fill="currentColor"/>
+  <path d="M44 28L56 28L56 40L44 40Z" fill="currentColor"/>
+</svg>

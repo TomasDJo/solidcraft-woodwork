@@ -2,7 +2,7 @@
 
 The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels, a mesh over the plugin budget, a design made by a newer version.
 
-- The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
+- The dialog cannot remember the last values (only Woodwork settings' stored defaults).
 - `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
   a cabinet that is rotated off the axes.
 - A cabinet with doors or drawers cannot be made inside a component that has been moved:
@@ -32,10 +32,10 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   not this one: its height keeps the old lift until it is matched or edited again. A run's
   owner whose height Edit made a number of its own still names the run, so a cabinet matched to
   it joins that run.
-- A setting's size is in the design's unit, but the bounds of its field are one number for both
-  units. The grip gap's least is 5 mm (0.197 in) and its field's least is 0.2 in (5.08 mm), so an
-  inch design cannot set 5 mm; the joinery sizes are the same, all but the finger width (whose
-  least is 0). Every other size's least can be set in inches.
+- A field's tooltip does not follow the design's units (the dialog hook cannot change it), so a
+  size in one is given in mm and inches.
+- A design set to inches after Woodwork was first run in it keeps the metric defaults of Woodwork
+  settings (a 100 mm plinth), so that Apply settings changes no cabinet.
 - A board's label (`Kit::label`, the `labels` field) is its name only, not its size: text built
   from parameters takes whole parameters (`number(Width)`), not expressions. A board is told
   from its one size that is a thickness parameter, so the drawer boxes' 12 mm boards get

@@ -88,10 +88,10 @@ def test_plinth_setback(approval):
                    plugin(approval, "cabinet", {"name": "B", "plinth": 100, "plinth_type": "notch",
                                                 "plinth_setback": 80, "place": "right"}),
                    select("B Side R"),
-                   plugin(approval, "cabinet", {"name": "C", "units": "in", "plinth": 4, "plinth_type": "notch",
-                                                "plinth_setback": 3, "place": "right"}),
+                   plugin(approval, "cabinet", {"name": "C", "thickness": 19.05, "plinth": 4 * 25.4, "plinth_type": "notch",
+                                                "plinth_setback": 3 * 25.4, "place": "right"}),
                    select("C Side R"),
-                   plugin(approval, "cabinet", {"name": "D", "units": "in", "plinth": 4, "plinth_setback": 3,
+                   plugin(approval, "cabinet", {"name": "D", "thickness": 19.05, "plinth": 4 * 25.4, "plinth_setback": 3 * 25.4,
                                                 "place": "right"}),
                    MEASURE,
                    select("A Side L"),
@@ -447,3 +447,39 @@ def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):
     # as the bounds' messages have it, so the dialog's hint lands on Runner pitch.
     error = refused([plugin(approval, "settings", {"slide_type": "wood", "runner_pitch": 20})])
     assert "`runner_pitch` must be 0 (off) or 32 mm or more" in error, error
+
+
+def test_an_inch_design_starts_at_round_inches(approval):
+    # #408: a cabinet, a panel and a worktop given no sizes in a design set to inches: 24 x 22 x
+    # 28 1/2 in of 3/4 in boards, and every parameter a clean number of inches. A run takes mm
+    # whatever the design's units, and a refusal gives inches.
+    def run(entry, **params):
+        return {"command": "plugin.run", "params": {
+            "path": str(PKG), "approval": approval, "entry": entry, "params": params}}
+    inches = {"command": "document.units", "params": {"units": "in"}}
+    results = cli([inches, run("cabinet", mode="new", name="K", doors=1), MEASURE,
+                   {"command": "parameters.list", "params": {}},
+                   select("K Side R"), run("panel", kind="filler", side="right"),
+                   select("K Side L"), run("worktop"), MEASURE,
+                   {"command": "select.clear", "params": {}},
+                   run("cabinet", mode="new", name="L", shape="L-shaped"), MEASURE])
+    box = boxes(results[2])
+    size = [max(b[i + 3] for b in box.values()) - min(b[i] for b in box.values()) for i in (0, 2)]
+    assert [round(v, 2) for v in size] == [609.6, 723.9], size
+    side = box["K Side L"]
+    assert round(side[3] - side[0], 3) == 19.05 and round(side[4] - side[1], 2) == 558.8, side
+    listed = results[3].get("result", results[3])["parameters"]
+    made = {p["name"]: p["expression"] for p in listed if p["name"].startswith("K_")}
+    assert (made["K_width"], made["K_depth"], made["K_height"], made["K_thickness"]) == ("24 in", "22 in", "28.5 in", "0.75 in"), made
+    for name, expression in made.items():
+        value = re.fullmatch(r"([\d.]+) in", expression)
+        assert not value or len(value[1].partition(".")[2]) <= 5, (name, expression)
+    box = boxes(results[8])
+    assert round(box["K Filler R"][3] - box["K Filler R"][0], 1) == 50.8, box["K Filler R"]
+    top = box["Worktop"]
+    assert round(top[5] - top[2], 2) == 38.1, top
+    corner = boxes(results[11])
+    wide = max(b[3] for n, b in corner.items() if n.startswith("L ")) - min(b[0] for n, b in corner.items() if n.startswith("L "))
+    assert round(wide, 1) == 914.4, wide
+    error = refused([inches, run("cabinet", mode="new", drawers=2, drawer_height=50)])
+    assert "at least 4 1/8 in" in error and " mm" not in error, error

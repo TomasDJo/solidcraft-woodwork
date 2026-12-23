@@ -219,11 +219,11 @@ fn corner(p: [f64; 3], path: &[u64]) -> Value {
 /// The board list: a note per column (part, size, material, quantity) at the top right, the
 /// boards as the cut list groups them. `measure` holds the cabinet's bodies only (and
 /// `notched`, the sides `cutlist::notched` found), `local` the
-/// sizes of its turned boards (`cutlist::cutlist`). Each note's text and the middle of its column.
+/// sizes of its turned boards (`cutlist::cutlist`). Each note's text and the left of its column.
 fn board_list(measure: &Value, local: &Local, name: &str) -> Result<Vec<(String, f64)>, String> {
     let notched = json!({"_notched": measure["notched"], "_grooved": measure["grooved"],
                          "_fingered": measure["fingered"]});
-    let list = crate::cutlist::cutlist(measure, local, false, &notched)?;
+    let list = crate::cutlist::cutlist(measure, local, measure["inches"] == true, &notched)?;
     let mut columns = [
         vec!["Qty".to_string()],
         vec!["Part".into()],
@@ -270,9 +270,9 @@ fn board_list(measure: &Value, local: &Local, name: &str) -> Result<Vec<(String,
     let mut notes = Vec::new();
     for column in columns.into_iter().chain([material]) {
         let width = (column.iter()).fold(0.0, |w: f64, l| w.max(crate::pdf::width(l, SIZE)));
-        // without blank lines at the end, which would move the column's middle
+        // without blank lines at the end, which would move the column's middle line
         let text = column.join("\n").trim_end_matches('\n').to_string();
-        notes.push((text, x + width / 2.0));
+        notes.push((text, x));
         x += width + 5.0;
     }
     Ok(notes)
@@ -339,7 +339,7 @@ pub fn sheet(
     let own: Vec<&Value> = bodies
         .filter(|b| parts.iter().any(|p| b["name"] == p.as_str()))
         .collect();
-    let own = json!({ "bodies": own, "notched": measure["notched"] });
+    let own = json!({ "bodies": own, "notched": measure["notched"], "inches": measure["inches"] });
     let notes = board_list(&own, local, name)?;
     let (view, room) = (views(f).0, [RIGHT - VIEWS[0] - GAP, TOP - VIEWS[1]]);
     // Front and right views side by side, in the middle of their room.
@@ -454,7 +454,7 @@ pub fn sheet(
         ]);
     }
     for (content, x) in notes {
-        // A note's `at` is the middle of its text: the columns' first lines line up.
+        // A note's `at` is the left of its text, halfway down: the columns' first lines line up.
         let y = TOP + 2.0 - content.lines().count() as f64 * PITCH / 2.0;
         steps.push((
             "drawing.note.add",

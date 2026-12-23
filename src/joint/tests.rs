@@ -161,9 +161,9 @@ fn sizes_are_checked() {
         json!({"joints": "dowels", "depth": 250, "joint_edge": 120}),
         "joint_edge",
     );
-    // inches: the sizes in the dialog's unit
-    let p = json!({"name": "I", "units": "in", "width": 24, "height": 30, "depth": 22,
-        "thickness": 0.75, "joints": "dowels", "dowel_d": 0.3125, "dowel_length": 1.5});
+    // a cabinet made in inches: the sizes written in them
+    let p = crate::units::inches(json!({"name": "I", "width": 24, "height": 30, "depth": 22,
+        "thickness": 0.75, "joints": "dowels", "dowel_d": 0.3125, "dowel_length": 1.5}));
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     let d = commands
         .iter()

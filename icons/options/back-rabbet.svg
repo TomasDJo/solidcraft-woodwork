@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Back in a rabbet</title>
+  <path d="M2 26L42 26L42 46L58 46L58 62L2 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M48 0L60 0L60 40L48 40Z" fill="currentColor"/>
+</svg>

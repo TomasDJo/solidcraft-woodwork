@@ -30,8 +30,8 @@ fn a_run_that_builds_a_cabinet_frames_the_model() {
         Ok(json!({"document": {"settings": {"camera": "leave"}}}))
     };
     let _ = execute("cabinet", &json!({}), &mut run);
-    // read once, first: it also holds the design-wide joinery and hardware
-    assert_eq!(called[0], "storage.get");
+    // read once, after the design's units: it also holds the design-wide joinery and hardware
+    assert_eq!(called[..2], ["_units", "storage.get"]);
     assert_eq!(called.last().unwrap(), "select.clear");
     // Material and the cut list change nothing worth framing.
     assert!(!calls("material").contains(&"view.fit".to_string()));
@@ -104,8 +104,11 @@ fn drawing_fills_in_ids_and_replaces_the_old_sheet() {
     );
     let find = |command: &str| called.iter().find(|c| c.0 == command).unwrap().1.clone();
     assert_eq!(find("drawing.open"), json!({"drawing": "d1"}));
-    // in mm, whatever the design's units or what the drawing was set to
-    assert_eq!(find("drawing.set"), json!({"units": "mm"}));
+    // in the design's units (mm here), whatever the drawing was set to
+    assert_eq!(
+        find("drawing.set"),
+        json!({"units": "mm", "length_format": "decimal"})
+    );
     assert_eq!(
         find("drawing.sheet.add")["documents"],
         json!({"source": "src", "component": 3})
@@ -268,7 +271,7 @@ fn a_panel_is_made_in_its_cabinet_and_kept() {
     assert_eq!(extras.len(), 1);
     assert_eq!(extras[0]["entry"], "panel");
     assert_eq!(extras[0]["params"]["kind"], "end");
-    assert_eq!(extras[0]["params"]["units"], "mm");
+    assert_eq!(extras[0]["params"].get("unit"), None);
     assert!(kept.get("panels").is_none(), "{kept}");
     // a cabinet placed against a side that carries a panel stands beyond it, not linked
     let mut moved = json!(null);
@@ -291,6 +294,168 @@ fn a_panel_is_made_in_its_cabinet_and_kept() {
     assert_eq!(moved["translate"][0], json!(318.0 + 300.0));
 }
 
+/// An empty design set to inches, as the commands a new cabinet or a dialog asks answer; what
+/// was sent goes to `sent`.
+fn inch_design(
+    sent: &mut Vec<(String, Value)>,
+) -> impl FnMut(&str, Value) -> Result<Value, String> + '_ {
+    |command, args| {
+        sent.push((command.to_string(), args));
+        Ok(match command {
+            "_units" => json!("in"),
+            "storage.get" => json!({"document": null, "blobs": []}),
+            "document.inspect" => json!({"units": "in", "params": [], "bodies": []}),
+            _ => json!({}),
+        })
+    }
+}
+
+#[test]
+fn a_cabinet_in_an_inch_design_is_made_in_clean_inches() {
+    // #408: the dialog gives mm; what goes to the design's parameters is round inches, also
+    // the sizes no dialog field gave, from the settings
+    let mut sent = Vec::new();
+    let params = json!({"width": 609.6, "height": 723.9, "depth": 558.8, "thickness": 19.05,
+        "doors": 1, "reveal": 2.38125});
+    let mut run = inch_design(&mut sent);
+    execute("cabinet", &params, &mut run).unwrap();
+    drop(run);
+    let found = |name: &str| {
+        let of = |c: &&(String, Value)| c.0 == "parameters.add" && c.1["name"] == name;
+        sent.iter().find(of).map(|c| c.1["expression"].clone())
+    };
+    for (name, expression) in [
+        ("Cabinet_width", "24 in"),
+        ("Cabinet_height", "28.5 in"),
+        ("Cabinet_thickness", "0.75 in"),
+        ("Cabinet_reveal", "0.09375 in"),
+        ("Cabinet_plinth", "4 in"),
+        ("Cabinet_joint_spacing", "10 in"),
+        ("Cabinet_back_thickness", "0.25 in"),
+    ] {
+        assert_eq!(found(name), Some(json!(expression)), "{name}");
+    }
+    // the design notes that it started in inches
+    let note = sent.iter().find(|c| c.0 == "storage.patch").unwrap();
+    assert_eq!(note.1, json!({"patch": {"defaults": "in"}}));
+}
+
+#[test]
+fn an_inch_design_with_older_cabinets_keeps_the_metric_defaults() {
+    // Cabinets from before 0.5.0 have no file of ours: the design's bodies say they are there
+    // (`_made`). Nothing is noted, so Apply settings leaves their sizes, and Woodwork settings
+    // does not offer other ones.
+    let mut noted = false;
+    let mut run = |command: &str, args: Value| {
+        noted |= command == "storage.patch";
+        match command {
+            "_made" => Ok(json!(true)),
+            _ => inch_design(&mut Vec::new())(command, args),
+        }
+    };
+    let plinth = dialog("settings-plinth", &json!({}), &mut run).unwrap();
+    assert_eq!(plinth["plinth"]["default"], 100.0);
+    execute("cabinet", &json!({"width": 609.6}), &mut run).unwrap();
+    assert!(!noted);
+}
+
+#[test]
+fn a_remembered_size_outside_its_field_leaves_the_others() {
+    // The app drops the hook's whole reply for one default outside its field's bounds: the
+    // worktop would be made again as a new one, or an edited cabinet at 600 x 720.
+    let kept = json!({"name": "Bench", "units": "in", "thickness": 1.5, "stock_depth": 610,
+        "stock_length": 11.81, "front_overhang": 1});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "_units" => json!("in"),
+            "storage.get" => json!({"blobs": [{"name": "worktop/Bench.json"}]}),
+            "document.inspect" => json!({"bodies": ["Bench"]}),
+            "_get_blob" => kept.clone(),
+            _ => json!({}),
+        })
+    };
+    let values = json!({"selection": [{"type": "body", "name": "Bench"}]});
+    let reply = dialog("worktop", &values, &mut run).unwrap();
+    let default = |key: &str| reply[key]["default"].clone();
+    assert_eq!(default("name"), "Bench");
+    assert_eq!(default("thickness"), 38.1);
+    assert_eq!(default("front_overhang"), 25.4);
+    assert_eq!(
+        [default("stock_depth"), default("stock_length")],
+        [5000.0, 300.0]
+    );
+    // and the field says so, in the design's units
+    let hint = |key: &str| reply[key]["hint"].as_str().unwrap_or_default().to_string();
+    assert_eq!(
+        hint("stock_depth"),
+        "It was 610 in, over the most this field takes (196.85 in): a run makes it that"
+    );
+    assert!(hint("stock_length").starts_with("It was 11.81 in, under the least"));
+    assert_eq!(hint("thickness"), "");
+    // Edit: a cabinet's height from the design's parameters
+    let shown = json!({"entry": "cabinet", "shown": {"width": 700, "height": 900}});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
+            "_get_blob" => shown.clone(),
+            "_params" => json!({"A_height": 6000}),
+            _ => json!({}),
+        })
+    };
+    let values = json!({"mode": "edit", "selection": [{"type": "body", "name": "A Top"}]});
+    let reply = dialog("cabinet", &values, &mut run).unwrap();
+    assert_eq!(reply["height"]["default"], 5000.0);
+    assert_eq!(reply["width"]["default"], 700);
+    let hint = reply["height"]["hint"].as_str().unwrap();
+    assert!(hint.starts_with("It was 6000 mm, over the most"), "{hint}");
+    // after the hint the field has
+    let mut reply = json!({"height": {"default": 6000, "hint": "Match selected takes it from A"}});
+    units::within("cabinet", &mut reply);
+    let hint = reply["height"]["hint"].as_str().unwrap();
+    assert!(
+        hint.starts_with("Match selected takes it from A. It was 6000 mm"),
+        "{hint}"
+    );
+}
+
+#[test]
+fn the_dialogs_of_an_inch_design_start_at_round_inches() {
+    let ask = |entry: &str, values: Value| {
+        let mut sent = Vec::new();
+        let mut run = inch_design(&mut sent);
+        dialog(entry, &values, &mut run).unwrap()
+    };
+    let cabinet = ask("cabinet", json!({"mode": "new", "shape": "box"}));
+    assert_eq!(cabinet["width"]["default"], 609.6);
+    assert_eq!(cabinet["thickness"]["default"], 19.05);
+    assert_eq!(cabinet["reveal"]["default"], 2.38125);
+    let corner = ask("cabinet", json!({"mode": "new", "shape": "L-shaped"}));
+    assert_eq!(corner["width"]["default"], 914.4);
+    assert_eq!(ask("panel", json!({}))["width"]["default"], 50.8);
+    assert_eq!(ask("drawers", json!({}))["front"]["default"], 139.7);
+    assert_eq!(ask("base", json!({}))["caster_height"]["default"], 101.6);
+    let worktop = ask("worktop", json!({"construction": "solid"}));
+    assert_eq!(worktop["thickness"]["default"], 38.1);
+    assert_eq!(worktop["front_overhang"]["default"], 38.1);
+    let settings = ask("settings-plinth", json!({}));
+    assert_eq!(settings["plinth"]["default"], 101.6);
+    // a hint names its sizes in inches, and is about the values the dialog shows (the hook
+    // gets an untouched field's default in mm)
+    let values = json!({"mode": "new", "shape": "box", "width": 600, "height": 720,
+        "depth": 560, "thickness": 18, "reveal": 10});
+    let hint = ask("cabinet", values)["reveal"]["hint"].clone();
+    let hint = hint.as_str().unwrap();
+    assert!(hint.contains("0.02 to 0.236 in"), "{hint}");
+}
+
+#[test]
+fn a_refusal_in_an_inch_design_is_in_inches() {
+    let mut sent = Vec::new();
+    let mut run = inch_design(&mut sent);
+    let error = execute("cabinet", &json!({"thickness": 60}), &mut run).unwrap_err();
+    assert!(error.contains("0.118 to 1.969 in"), "{error}");
+}
+
 #[test]
 fn settings_patch_then_show_and_the_hook_names_our_data() {
     // the internal entry and every section's (Doors since #211)
@@ -303,6 +468,7 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
         assert_eq!(
             calls(entry),
             [
+                "_units",
                 "storage.get",
                 "storage.patch",
                 "storage.get",
@@ -317,10 +483,10 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
         Ok(json!({"document": {"settings": {"material": "MDF"}}}))
     };
     let reply = dialog("cabinet", &json!({}), &mut run).unwrap();
-    // our data, then the body names for Match selected: two reads
-    assert_eq!(asked[0], json!(["storage.get", {"plugin": "woodwork"}]));
-    assert_eq!(asked[1][0], "document.inspect");
-    assert_eq!(asked.len(), 2);
+    // the design's units, our data, then the body names for Match selected
+    assert_eq!(asked[1], json!(["storage.get", {"plugin": "woodwork"}]));
+    assert_eq!(asked[2][0], "document.inspect");
+    assert_eq!(asked.len(), 3);
     assert_eq!(reply["material"]["default"], "MDF");
     assert_eq!(reply["match"], json!({"visible": false}));
 }
@@ -373,6 +539,7 @@ fn the_edit_hook_reads_body_names_and_the_picked_cabinets_and_never_fails() {
     assert_eq!(
         asked,
         [
+            json!(["_units", {}]),
             json!(["_selection", {}]),
             json!(["storage.get", {"plugin": "woodwork"}]),
             json!(["document.inspect", {"bodies": "names", "timeline": false}])
@@ -464,7 +631,7 @@ fn a_cabinet_keeps_its_edit_values_in_a_small_file_not_in_our_document() {
     };
     let pick = json!({"selection": [{"type": "body", "name": "K12 Side L"}]});
     let reply = dialog("edit", &pick, &mut run).unwrap();
-    assert_eq!(asked, ["storage.get", "_get_blob", "_params"]);
+    assert_eq!(asked, ["_units", "storage.get", "_get_blob", "_params"]);
     assert_eq!(reply["doors"], json!({"default": 1}));
 }
 
@@ -1128,7 +1295,7 @@ fn edit_picked_says_a_refused_change_on_its_field() {
     let mut run = |command: &str, _: Value| {
         Ok(match command {
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
-            "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side"],
+            "_get_blob" => json!({"entry": "cabinet", "parts": ["Side"],
                 "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
@@ -1155,7 +1322,7 @@ fn mode_auto_says_a_refused_change_when_editing_and_when_new() {
             "document.inspect" => json!({"bodies": [{"name": "A Side L"}, {"name": "A Side R"},
                 {"name": "A Door 1"}]}),
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
-            "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side", "Door"],
+            "_get_blob" => json!({"entry": "cabinet", "parts": ["Side", "Door"],
                 "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
@@ -1211,8 +1378,10 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
         called.push((command.to_string(), args));
         Ok(sketch.clone())
     };
-    let mut params = json!({"units": "in", "offset": 2, "start_at": "left", "width_from_line": true,
-        "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]});
+    let mut params = crate::units::inches(
+        json!({"offset": 2, "start_at": "left", "width_from_line": true,
+        "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]}),
+    );
     let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
     let (_, front, follows) = along_line(&mut params, &design, &mut run).unwrap();
     assert_eq!(front, [0.0, -1.0]);
@@ -1226,8 +1395,7 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
         )
     );
     assert_eq!(params["_line"]["width"], "Wall_line_l1 - 2 in");
-    // (1200 mm - 2 in) in inches, rounded
-    assert_eq!(params["width"], json!(45.244094));
+    assert_eq!(params["width"], json!(1149.2));
     // a dimension already named is used as it is; no pick, or drawer sizing, is refused
     let mut named = sketch.clone();
     named["constraints"][0]["param"] = json!("Run");
@@ -2059,7 +2227,7 @@ fn rebuild_drills_the_connector_bolts_it_remembers_after_placing_the_cabinet() {
 fn rebuild_makes_the_end_panel_it_remembers_again() {
     // #299: a panel extra is today's panel, made before the cabinet is placed, and remembered
     let extras = json!([{"entry": "panel",
-        "params": {"kind": "end", "side": "left", "units": "mm"}}]);
+        "params": {"kind": "end", "side": "left"}}]);
     let (_, called) = rebuilt_with(extras.clone(), Vec::new(), true);
     assert!(
         called
@@ -2438,11 +2606,11 @@ fn height_from_a_line_on_a_base_is_the_line_less_the_lift() {
     let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
     let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
     let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
-    for (units, height) in [("mm", 1098.4), ("in", 43.244094)] {
-        let mut p = json!({"units": units, "line": line, "height_line": tall, "base_lift": 101.6});
+    for (unit, over) in [("mm", "Run - 101.6 mm"), ("in", "Run - 4 in")] {
+        let mut p = json!({"unit": unit, "line": line, "height_line": tall, "base_lift": 101.6});
         along_line(&mut p, &design, &mut run).unwrap();
-        assert_eq!(p["height"], json!(height), "{units}");
-        assert_eq!(p["_line"]["height"], "Run - 101.6 mm", "{units}");
+        assert_eq!(p["height"], json!(1098.4), "{unit}");
+        assert_eq!(p["_line"]["height"], over);
     }
 }
 
@@ -2461,14 +2629,15 @@ fn a_height_from_a_line_without_a_driving_dimension_is_a_number() {
     let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
     let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
     let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
-    for (units, height, number) in [("mm", 900.0, "900 mm"), ("in", 35.433071, "35.433071 in")] {
-        let mut p = json!({"units": units, "line": line, "height_line": tall});
+    // (900 mm is a round number of mm, whatever the cabinet's unit)
+    for unit in ["mm", "in"] {
+        let mut p = json!({"unit": unit, "line": line, "height_line": tall});
         along_line(&mut p, &design, &mut run).unwrap();
-        assert_eq!(p["height"], json!(height), "{units}");
-        assert_eq!(p["_line"]["height"], number, "{units}");
+        assert_eq!(p["height"], json!(900.0), "{unit}");
+        assert_eq!(p["_line"]["height"], "900 mm", "{unit}");
     }
     // on a base that keeps the overall height: the number is the line less the lift
-    let mut p = json!({"units": "mm", "line": line, "height_line": tall, "base_lift": 170});
+    let mut p = json!({"line": line, "height_line": tall, "base_lift": 170});
     along_line(&mut p, &design, &mut run).unwrap();
     assert_eq!(p["height"], json!(730.0));
     assert_eq!(p["_line"]["height"], "730 mm");
@@ -2534,6 +2703,11 @@ fn a_worktop_made_again_by_a_base_ignores_what_is_selected() {
 
 /// The Worktop hook's reply for bodies picked in its field, with these files stored.
 fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
+    worktop_hook_in(files, picks, "mm")
+}
+
+/// `worktop_hook` in a design in `units`.
+fn worktop_hook_in(files: &[(&str, Value)], picks: &[&str], units: &str) -> Value {
     let picks: Vec<Value> = (picks.iter())
         .map(|b| json!({"type": "body", "name": b}))
         .collect();
@@ -2555,6 +2729,7 @@ fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
                 .collect();
             Ok(json!({"bodies": live, "selection": []}))
         }
+        "_units" => Ok(json!(units)),
         _ => Ok(json!({"bodies": [], "selection": []})),
     };
     dialog("worktop", &json!({"selection": picks}), &mut run).unwrap()
@@ -2597,6 +2772,27 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     assert_eq!(
         worktop_hook(&mdf, &["Bench 1"])["material"]["default"],
         "MDF"
+    );
+}
+
+#[test]
+fn a_worktop_from_before_397_keeps_its_metric_sizes_in_an_inch_design() {
+    // #466: it saved no thickness or stock; only a new worktop starts at round inches
+    let files = [("worktop/Bench.json", json!({"name": "Bench"}))];
+    let sizes = |reply: &Value| {
+        ["thickness", "stock_depth", "stock_length"].map(|k| reply[k]["default"].as_f64())
+    };
+    let old = worktop_hook_in(&files, &["Bench 1"], "in");
+    assert_eq!(
+        sizes(&old),
+        [Some(38.0), Some(610.0), Some(3000.0)],
+        "{old}"
+    );
+    let new = worktop_hook_in(&files, &[], "in");
+    assert_eq!(
+        sizes(&new),
+        [Some(38.1), Some(609.6), Some(3048.0)],
+        "{new}"
     );
 }
 
@@ -2720,7 +2916,7 @@ fn drawers_runs_an_edit_of_the_picked_drawers_cabinet() {
     assert_eq!(reply["edited"], true, "{reply}");
     assert_eq!(
         reply["message"],
-        "Drawers from the bottom: 357 box; 359 mm open above."
+        "Drawers from the bottom: 357 mm box; 359 mm open above."
     );
     // the cabinet picked: only Add on top
     let refused = drawers("remove", "A Side L").unwrap_err();
@@ -2733,7 +2929,7 @@ fn drawers_runs_an_edit_of_the_picked_drawers_cabinet() {
 #[test]
 fn the_drawers_hook_starts_at_the_picked_drawer() {
     // #393: its height and kind from the cabinet's stack; a cabinet's board: Add on top
-    let file = json!({"units": "mm", "shown": {"drawer_stack": [
+    let file = json!({"shown": {"drawer_stack": [
         {"front": 240, "kind": "box"}, {"front": 160, "kind": "sled"}]}});
     let mut run = |command: &str, _: Value| {
         Ok(match command {

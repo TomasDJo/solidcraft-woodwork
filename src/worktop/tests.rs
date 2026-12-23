@@ -129,7 +129,7 @@ fn a_straight_run_with_a_gap_is_one_piece() {
 #[test]
 fn inches() {
     let m = measure(vec![base("A", 0.0, 600.0, 720.0)]);
-    let p = json!({"units": "in", "thickness": 1.5, "front_overhang": 1, "name": "Top"});
+    let p = crate::units::inches(json!({"thickness": 1.5, "front_overhang": 1, "name": "Top"}));
     let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
     let top = named(&commands, "Top");
     assert_eq!(top["height"], "38.1 mm");
@@ -1279,7 +1279,7 @@ fn torsion(more: Value) -> (Value, Value) {
     let mut p = json!({
         "construction": "torsion", "material": "Birch plywood", "front_overhang": 640,
         "compartments": 6, "compartments_y": 3,
-        "_cabinet": {"units": "mm", "thickness": 18, "joints": "dowels", "joints_inner": "dowels"},
+        "_cabinet": {"thickness": 18, "joints": "dowels", "joints_inner": "dowels"},
     });
     for (k, v) in more.as_object().unwrap() {
         p[k] = v.clone();
@@ -1581,9 +1581,9 @@ fn a_torsion_box_board_is_a_piece_of_its_worktop() {
 
 #[test]
 fn a_torsion_box_in_inches() {
-    // the dialog's inch defaults: 4.75 in high, ribs 7.5 in apart; the box's sizes in mm
-    let (mut p, m) = torsion(json!({"units": "in", "box_height": 4.75,
-                                    "front_overhang": 25.196850393700785}));
+    // the dialog starts in inches: 4.75 in high, ribs 7.5 in apart; the box's sizes in mm
+    let (mut p, m) = torsion(crate::units::inches(json!({"box_height": 4.75,
+                                    "front_overhang": 25.196850393700785})));
     p["thickness"] = json!(1.5);
     let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
     assert_eq!(summary["thickness"], 120.65);
@@ -1611,7 +1611,9 @@ fn a_worktops_stock_and_its_boards_own_materials() {
         Some([3600.0, 650.0])
     );
     assert_eq!(
-        stock(&json!({"units": "in", "stock_length": 120, "stock_depth": 24})),
+        stock(&crate::units::inches(
+            json!({"stock_length": 120, "stock_depth": 24})
+        )),
         Some([3048.0, 609.6])
     );
     assert_eq!(stock(&json!({"name": "Old"})), None);
@@ -1709,11 +1711,8 @@ fn dog_holes_of_another_size_and_spacing() {
     // stand between
     let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 4}));
     assert_eq!(refused(p, &["A"], &m), "Dog hole diameter: at least 5 mm");
-    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 79}));
-    assert_eq!(
-        refused(p, &["A"], &m),
-        "Dog hole spacing: at least 80 mm (3 in)"
-    );
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 76}));
+    assert_eq!(refused(p, &["A"], &m), "Dog hole spacing: at least 76.2 mm");
     let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 75, "dog_spacing": 82}));
     assert_eq!(
         refused(p, &["A"], &m),
@@ -1724,11 +1723,11 @@ fn dog_holes_of_another_size_and_spacing() {
         refused(p, &["A"], &m),
         "Dog hole spacing: at least 88 mm for a torsion box's ribs to stand clear between the rows"
     );
-    // 3 in in an inch design
-    let mut inch = torsion(
-        json!({"dog_holes": "all", "units": "in", "dog_spacing": 3, "dog_d": 0.75,
+    // 3 in
+    let mut inch = torsion(crate::units::inches(
+        json!({"dog_holes": "all", "dog_spacing": 3, "dog_d": 0.75,
                                   "box_height": 4.75, "front_overhang": 25.196850393700785}),
-    )
+    ))
     .0;
     inch["thickness"] = json!(1.5);
     assert!(build(&inch, &names(&["A"]), &torsion(json!({})).1).is_ok());

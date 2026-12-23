@@ -132,7 +132,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "inset" => doors,
         _ => return Err("fronts must be overlay or inset".into()),
     };
-    let reveal = num(p, "reveal", crate::fittings::DOOR_GAP)?; // mm, whatever the units
+    let reveal = num(p, "reveal", crate::fittings::DOOR_GAP)?;
     check(
         (0.5..=6.0).contains(&reveal),
         "the reveal must be 0.5 to 6 mm",

@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// Millimetres as inches to the nearest 1/32: `23 1/4`, `3/4`, `24`.
-fn inches(mm: f64) -> String {
+pub(crate) fn inches(mm: f64) -> String {
     let n = (mm / 25.4 * 32.0).round() as i64;
     let (whole, mut num, mut den) = (n / 32, n % 32, 32);
     while num != 0 && num % 2 == 0 {
@@ -712,6 +712,14 @@ pub const GROOVED: &str = "grooved for the drawer runners";
 /// The folder grant in `plugin.json` that a cut list is saved into.
 pub const FOLDER: &str = "cutlists";
 
+/// A size in tenths of a mm, as the cut list groups boards by. It is rounded to a hundredth
+/// first, so that the noise a body's measure carries can't split one board in two: a 3/4 in
+/// board is 19.05 mm, on the half, and is measured 19.049999999999955 on one part and
+/// 19.050000000000004 on another; rounded straight to a tenth, they were 19.0 and 19.1 (#455).
+fn in_tenths(mm: f64) -> i64 {
+    ((mm * 100.0).round() / 10.0).round() as i64
+}
+
 /// The file the cut list is to be saved as, from its `file` field (none when that is empty)
 /// and its `format`, `pdf` (the default), `csv`, `labels` (a PDF too) or `dxf` (`save` writes one
 /// file per sheet from it), which gives the ending. A name only, since
@@ -814,12 +822,15 @@ pub fn mark(length: u64, width: u64) -> String {
 
 const BANDING_WASTE: f64 = 0.10; // ends trimmed off each edge
 
-/// The sheet sizes the dialog offers, length and width in mm.
-pub const SHEETS: [(&str, [f64; 2]); 4] = [
-    ("2440x1220", [2440.0, 1220.0]),
-    ("2500x1250", [2500.0, 1250.0]),
-    ("2800x2070", [2800.0, 2070.0]),
-    ("3050x1530", [3050.0, 1530.0]),
+/// The sheet sizes the dialog offers: name, length and width in mm, and the title the PDF
+/// calls an inch sheet by (empty for a metric one: its size in mm says it).
+pub const SHEETS: [(&str, [f64; 2], &str); 6] = [
+    ("2440x1220", [2440.0, 1220.0], ""),
+    ("2500x1250", [2500.0, 1250.0], ""),
+    ("2800x2070", [2800.0, 2070.0], ""),
+    ("3050x1530", [3050.0, 1530.0], ""),
+    ("48x96in", [2438.4, 1219.2], "4 x 8 ft"),
+    ("49x97in", [2463.8, 1244.6], "49 x 97 in"),
 ];
 
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
@@ -849,9 +860,14 @@ pub fn cutlist(
         _ => return Err("size must be finished or cut".into()),
     };
     let sheet_name = params["sheet"].as_str().unwrap_or("2440x1220");
-    let sheet = match SHEETS.iter().find(|(name, _)| *name == sheet_name) {
-        Some((_, size)) => *size,
-        None => return Err("sheet must be 2440x1220, 2500x1250, 2800x2070 or 3050x1530".into()),
+    let (sheet, sheet_title) = match SHEETS.iter().find(|(name, ..)| *name == sheet_name) {
+        Some((_, size, title)) => (*size, *title),
+        None => {
+            return Err(
+                "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
+                    .into(),
+            )
+        }
     };
     let millimetres = |key: &str, default: f64, max: f64| match &params[key] {
         Value::Null => Ok(default),
@@ -931,7 +947,7 @@ pub fn cutlist(
     let mut corners: BTreeMap<String, [f64; 2]> = BTreeMap::new(); // L boards' open corners
     for &body in &bodies {
         let name = body["name"].as_str().unwrap_or("?").to_string();
-        let tenths = size(body)?.map(|mm| (mm * 10.0).round() as i64);
+        let tenths = size(body)?.map(in_tenths);
         let material = body["material"].as_str().unwrap_or("").to_string();
         // A drawer box's front with no `Drawer <n> Front` is the front (integrated, #163).
         let front = format!("{} Front", name.strip_suffix(" Box front").unwrap_or(&name));
@@ -1148,10 +1164,13 @@ pub fn cutlist(
         .collect();
     if !banding.is_empty() {
         let length = if imperial { "Feet" } else { "Metres" };
-        csv += &format!(
-            "\nEdge banding {} mm,Thickness ({units}),{length} with 10 % waste\n",
-            mm(band)
-        );
+        let tape = format!("Edge banding {} mm", mm(band));
+        let tape = if imperial {
+            crate::units::listed(&tape)
+        } else {
+            tape
+        };
+        csv += &format!("\n{tape},Thickness ({units}),{length} with 10 % waste\n");
         for total in &banding {
             let figure = if imperial {
                 &total["feet"]
@@ -1174,13 +1193,17 @@ pub fn cutlist(
                    "thickness_mm": mm(*t), "width_mm": mm(*w), "metres": round(*m)})
         })
         .collect();
+    let said = |text: &str| match imperial {
+        true => crate::units::listed(text),
+        false => text.to_string(),
+    };
     if !lengths.is_empty() {
         csv += "\nTimber,Section,Metres\n";
         for total in &lengths {
             csv += &format!(
                 "{},{},{}\n",
                 quoted(total["material"].as_str().unwrap_or("")),
-                total["section"].as_str().unwrap_or(""),
+                said(total["section"].as_str().unwrap_or("")),
                 text(&total["metres"])
             );
         }
@@ -1194,16 +1217,17 @@ pub fn cutlist(
         })
         .collect();
     if !worktop_stock.is_empty() {
-        csv += "
-Worktop stock,Thickness (mm),Length (mm),Count
-";
+        csv += &format!("\nWorktop stock,Thickness ({units}),Length ({units}),Count\n");
+        let size = |v: &Value| match imperial {
+            true => inches(v.as_f64().unwrap_or(0.0)),
+            false => text(v),
+        };
         for s in &worktop_stock {
             csv += &format!(
-                "{},{},{},{}
-",
+                "{},{},{},{}\n",
                 quoted(s["material"].as_str().unwrap_or("")),
-                text(&s["thickness_mm"]),
-                text(&s["length_mm"]),
+                size(&s["thickness_mm"]),
+                size(&s["length_mm"]),
                 s["count"]
             );
         }
@@ -1217,6 +1241,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "banding_mm": mm(band),
         "sheets": sheets,
         "sheet_mm": sheet,
+        "sheet_title": sheet_title,
         "kerf_mm": kerf,
         "trim_mm": trim,
         "layout_units": "mm",

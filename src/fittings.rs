@@ -282,15 +282,9 @@ pub fn slot(at: &str, edge: bool, door: bool) -> Slot {
 pub fn hand_hole_sizes(
     size: impl Fn(&str, f64) -> Result<f64, String>,
 ) -> Result<[f64; 3], String> {
-    // a bound given in inches comes back a hair off it: 40 mm is 1.574803 in, 39.999996 mm
-    let within = |key: &str, default: f64, bounds: [f64; 2]| {
-        let v = size(key, default)?;
-        let near = bounds.into_iter().find(|b| (v - b).abs() < 1e-4);
-        Ok::<f64, String>(near.unwrap_or(v))
-    };
-    let length = within("hole_length", 100.0, [40.0, 600.0])?;
-    let height = within("hole_height", 30.0, [15.0, 80.0])?;
-    let radius = within("hole_radius", 0.0, [0.0, 40.0])?;
+    let length = size("hole_length", 100.0)?;
+    let height = size("hole_height", 30.0)?;
+    let radius = size("hole_radius", 0.0)?;
     if !(40.0..=600.0).contains(&length) {
         return Err("the hand hole length must be 40 to 600 mm".into());
     }

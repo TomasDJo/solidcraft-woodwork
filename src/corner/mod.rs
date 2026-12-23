@@ -153,7 +153,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     };
     // Only with doors, or when an edit took them off (as on the box cabinet).
     let er = match on_return.is_some() || kit.has("reveal") {
-        true => kit.parameter_as("reveal", reveal, "gap around the doors", mm(reveal)),
+        true => kit.parameter("reveal", reveal, "gap around the doors"),
         false => mm(reveal),
     };
     let grooves = grooves.map(|g| (g, fittings::groove_sizes(&kit, &g)));

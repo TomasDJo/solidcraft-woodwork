@@ -5,14 +5,14 @@ Shop drawings (`drawing::sheet`).
 - Drawing (`drawing::sheet`): the drawing commands (0.45) run inside a plugin run; while a
   drawing is open the model's commands wait, so `lib.rs` reads everything first, then opens or
   makes `Woodwork`, draws, deletes the replaced sheets and closes it. The board list is four notes
-  (a note's `at` is the middle of its text, so a column's left edge comes from our Helvetica
-  widths), not a native parts list, which lists components only. A dimension's corner must be a
+  (a note's `at` is the left of its text, halfway down; the next column starts 5 mm past the
+  widest line by our Helvetica widths, which the app's font runs about 2 % over), not a native parts list, which lists components only. A dimension's corner must be a
   corner of one body (sides and back, with the cabinet's occurrence `path`), or the whole run
   fails. Layout: front and right views left of `RIGHT`, centred; the iso view at its own scale
   (`fit`, from `SCALES`, 1:4, 1:8, 1:15 and 1:25 included) under the board list's longest column
   and over the title block, so a list reaching the title block leaves it 1:50. A corner cabinet
   (`corner_views`) is drawn from the side of its open corner, the iso along that corner's
-  diagonal. Corner cabinets get no dimensions; quarter turns only; A3 and mm only. 12 commands a
+  diagonal. Corner cabinets get no dimensions; quarter turns only; A3 only. 12 commands a
   sheet. **Runs:** scope all skips a cabinet whose sheet is up to date: each sheet's
   `drawing::fingerprint` (FNV-1a over its steps, component and occurrence ids in) is noted in
   the drawing's property `io.github.tomasdjo.woodwork` (`{sheet id: fingerprint}`, written once
@@ -31,8 +31,10 @@ Shop drawings (`drawing::sheet`).
   without those two cells): 2.7 ms for all 11. A sheet drawn before keeps its block until it is
   drawn again (it has no fingerprint, so the next All does). `inspect.measure` 1 s, a sheet
   about 0.15 s; CI is about three times slower. Doors are closed by a `pose` of the
-  cabinet's ` hinge`, ` fold` and ` slide` joints at 0. The drawing is set to mm (create and
-  `drawing.set`), also in an inch design. A sheet points at the cabinet's component and bodies:
+  cabinet's ` hinge`, ` fold` and ` slide` joints at 0. The drawing is set to the design's units
+  at each run (create and `drawing.set`): mm, or in with `length_format: fractional_inch` and
+  `fraction_denominator: 32` (0.65), so the app writes `23 1/4`; the board list takes
+  `cutlist::cutlist`'s inches (`measure["inches"]`), so the fingerprint changes with the units. A sheet points at the cabinet's component and bodies:
   after Edit (which builds a new component) its views are blank and its dimensions lost until it
   is drawn again, and a deleted cabinet's sheet stays. The board list is text, so it does not
   follow a resize either.

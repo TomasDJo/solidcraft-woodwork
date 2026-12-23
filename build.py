@@ -134,7 +134,7 @@ def plugin(approval, entry, params=None):
                 wide.setdefault("plinth_type", "board")
             reset = {k: DESIGN_WIDE.get(k, "board") for k in wide}
             again = {"with": "settings"}  # no cabinets picked in its field: all of them
-            steps = settings_steps(approval, wide | {"units": "mm"})
+            steps = settings_steps(approval, wide)
             if set(params) - {"selection"}:
                 steps.append(entry_step(approval, "edit", params))
             steps.append(entry_step(approval, "rebuild", again))
@@ -161,8 +161,7 @@ def plugin(approval, entry, params=None):
     reset = {key: default for key, default in moved.values() if key in setting}
     if "plinth" in setting:
         reset["plinth"] = 100
-    units = params.get("units", "mm")
-    return (*settings_steps(approval, setting | {"units": units}), step, *resetting(approval, reset, setting))
+    return (*settings_steps(approval, setting), step, *resetting(approval, reset, setting))
 
 
 def resetting(approval, reset, given):
@@ -180,14 +179,12 @@ def resetting(approval, reset, given):
         if controller in given or controller in reset:
             first[controller] = given.get(controller, reset.get(controller))
     rest = {k: v for k, v in reset.items() if k not in shows}
-    # Units with both: a length default (mm) must not be read in the inches an inch cabinet left.
-    mm = {"units": "mm"}
-    return (*(settings_steps(approval, first | mm) if first else ()), *settings_steps(approval, rest | mm))
+    return (*(settings_steps(approval, first) if first else ()), *(settings_steps(approval, rest) if rest else ()))
 
 
 def settings_steps(approval, settings):
     """Woodwork settings as runs of their section entries (`settings-general`, ...), each with
-    its own fields, General (with the units) first; none given is one General run."""
+    its own fields; none given is one General run."""
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     sections = [e for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     steps, left = [], dict(settings)
@@ -225,8 +222,8 @@ def entry_step(approval, entry, params=None):
     # but these, which start at Keep.
     defaults = {key: field.get("default", []) for key, field in schema["properties"].items()
                 if ("default" in field or field["type"] == "array")
-                and (not entry.startswith("settings-") or key in ("units", "material", "handles", "camera"))}
-    # Each field's conditional default when its rule holds, as the dialog does (sizes in inches).
+                and (not entry.startswith("settings-") or key in ("material", "handles", "camera"))}
+    # Each field's conditional default when its rule holds, as the dialog does (a corner's width).
     given = defaults | (params or {})
     for key, field in schema["properties"].items():
         for rule in field.get("x-solidcraft-defaults", []):
@@ -283,7 +280,8 @@ def build():
     (PKG / "plugin.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)
-    shutil.copytree(ROOT / "icons", PKG / "icons", dirs_exist_ok=True)
+    shutil.rmtree(PKG / "icons", ignore_errors=True)  # a renamed icon must not linger
+    shutil.copytree(ROOT / "icons", PKG / "icons")
     # SolidCraft's own plugin test reads the cases, and the design they run on, from the
     # package's tests folder (tests/cases/*.json and tests/fixtures/*.sc). They stay out of the
     # zip: users get the plugin, not its tests. An old case must not linger in the folder.
@@ -297,7 +295,7 @@ def build():
     workshop()
     archive = ROOT / "dist" / f"woodwork-{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-        icons = sorted(f"icons/{icon.name}" for icon in (ROOT / "icons").glob("*.svg"))
+        icons = sorted(f"icons/{icon.relative_to(ROOT / 'icons').as_posix()}" for icon in (ROOT / "icons").rglob("*.svg"))
         for name in ("plugin.json", "woodwork.wasm", "LICENSE", *icons):
             z.write(PKG / name, f"woodwork/{name}")
     # What Install would refuse: an error stops the build, a warning is only printed.
