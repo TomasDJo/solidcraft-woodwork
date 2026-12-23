@@ -470,8 +470,8 @@ are drilled as the cabinet is made:
   of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
 - **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
-  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
-  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  (**Pocket face**: Outside, under the bottom and over the top; or Inside, the opposite
+  faces. The plinth board's pockets are always in its back face, as its front shows), at 15 degrees to it, aimed at the middle of its
   end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is

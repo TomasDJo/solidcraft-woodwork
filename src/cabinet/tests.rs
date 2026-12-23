@@ -251,6 +251,26 @@ fn the_plinth_set_back_is_a_parameter() {
 }
 
 #[test]
+fn the_plinth_boards_pocket_is_in_its_back_face_whatever_pocket_face_says() {
+    // The plinth's front shows: its pockets are in the back face, so the screw rises toward
+    // the front (-Y) from the pocket (#469). Under the bottom, the pocket is in the face that
+    // faces away from the toe kick's front too, with Pocket face outside or inside.
+    for face in ["outside", "inside"] {
+        let p = json!({"plinth": 100, "joints": "pocket", "pocket_face": face});
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L", "Side R"] {
+            let pocket = named(&commands, &format!("Cabinet joint {side} Plinth pocket"));
+            let axis = pocket["axis"].as_array().unwrap();
+            assert!(axis[1].as_f64().unwrap() < 0.0, "{face} {side}: {axis:?}");
+        }
+        // the bottom keeps Pocket face: under it for outside, over it for inside
+        let bottom = named(&commands, "Cabinet joint Side L Bottom pocket");
+        let up = bottom["axis"][2].as_f64().unwrap();
+        assert_eq!(up > 0.0, face == "outside", "{face}: {up}");
+    }
+}
+
+#[test]
 fn the_plinth_board_is_joined_to_the_sides() {
     // #402: the toekick board's ends meet the sides' inner faces. A domino goes in the middle
     // of its height, half in each board, centred on its thickness.

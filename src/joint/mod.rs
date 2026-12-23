@@ -128,6 +128,9 @@ pub struct Joint {
     /// along from `at` in mm, how many, their pitch in mm, and the stretch's number (named
     /// apart after the first). None: the row the run gives, as always.
     pub fixed: Option<(f64, u32, f64, usize)>,
+    /// The pocket goes in the face opposite `out`, whatever Pocket face says: for a board whose
+    /// outside face shows (the plinth's front), so the pocket is in the face that does not.
+    pub inward: bool,
 }
 
 /// A cabinet's joinery: a method for the carcass (sides to bottom and top) and one for the
@@ -621,7 +624,11 @@ impl<'a> Joinery<'a> {
                 // A screw at 15 degrees to the end board's face, from a pocket in its outside
                 // (or inside) face out through the middle of its end into the face board.
                 let (cos, sin) = (0.965926, 0.258819);
-                let side = if self.pocket_inside { 1.0 } else { -1.0 };
+                let side = if self.pocket_inside || j.inward {
+                    1.0
+                } else {
+                    -1.0
+                };
                 let axis: Vec<f64> = (0..3)
                     .map(|i| -cos * j.into[i] as f64 + side * sin * j.out[i] as f64 + 0.0)
                     .collect();

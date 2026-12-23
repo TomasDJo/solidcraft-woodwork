@@ -226,6 +226,20 @@ def test_cam_locks_and_pocket_screws(approval):
     assert not [f["name"] for f in results[6]["timeline"] if f["warning"] or f["error"]]
 
 
+def test_a_plinth_boards_pockets_are_in_its_back_face(approval):
+    # The toe kick's front shows: the 9.5 mm pockets of its pocket screws are in its back face,
+    # whatever Pocket face says (#469).
+    for face in ("outside", "inside"):
+        results = designed(approval, {"joints": "pocket", "pocket_face": face}, [
+            plugin(approval, "cabinet", {"name": "P", "shelves": 0, "plinth": 100, "plinth_type": "board",
+                                         "place": "origin"}),
+            MEASURE, faces("P Plinth")])
+        box = boxes(results[1])["P Plinth"]
+        middle = (box[1] + box[4]) / 2
+        pockets = holes(results[2], 4.75)
+        assert len(pockets) == 2 and all(p[1] > middle for p in pockets), (face, box, pockets)
+
+
 def test_without_pins_the_shelves_are_fixed_and_joined(approval):
     # F: no shelf pins, so two compartments of two fixed shelves, doweled (the inside's method)
     # to the sides and the divider: 3 a joint, the shelves right of the divider 2, between the
