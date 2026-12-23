@@ -11,7 +11,8 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   control, files, clock, storage; exports entry and dialog-provider). wit-bindgen 0.63 parses it.
 - The manifest lists the entries, a JSON schema per entry, and every command id the plugin
   calls. A command that is not listed is refused. Entry names: lowercase letters, digits,
-  hyphens (no underscores).
+  hyphens (no underscores). `min_host_version` is the oldest SolidCraft that may install it: the
+  version CI tests on (`SOLIDCRAFT` in `build.yml`; `tests/test_manifest.py` checks they agree).
 - The app draws each entry's dialog from its schema and shows the entry under the Plugins menu
   (a Woodwork submenu, and one button per entry in a Woodwork group on the Plugins ribbon tab;
   a `ribbon` slot named after a host tab such as Model would put it there instead).

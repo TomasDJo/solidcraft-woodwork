@@ -292,6 +292,13 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
 
 
+def test_the_oldest_app_is_the_one_ci_tests_on(approval):
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    ci = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    tested = re.search(r"^  SOLIDCRAFT: (\S+)", ci, re.M)[1]
+    assert manifest["min_host_version"] == tested, (manifest["min_host_version"], tested)
+
+
 def test_fuel_covers_apply_settings_on_a_bench(approval):
     """Apply settings rebuilds every cabinet and then runs Base and Worktop again, which used up
     500 million fuel on a back-to-back bench. Ask for 20 billion, well under SolidCraft's default
