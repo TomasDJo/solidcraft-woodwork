@@ -3300,12 +3300,15 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
     let measure = json!({"bodies": [
         side("A Side L", json!([-300.0, -280.0, 0.0]), json!([-282.0, 280.0, 720.0])),
         side("A Side R", json!([282.0, -280.0, 0.0]), json!([300.0, 280.0, 720.0]))]});
+    // the sizes it has now
+    let was = json!({"width": 600, "depth": 560, "height": 720});
     let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
     let (left, right) = sides_as_built(
         &measure,
         "A",
         &square,
         &json!({"width": 400, "depth": 600, "height": 800, "units": "mm"}),
+        &was,
     )
     .unwrap();
     assert_eq!(
@@ -3324,6 +3327,7 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
         "A",
         &square,
         &json!({"width": 700, "depth": 500, "height": 600, "units": "mm"}),
+        &was,
     )
     .unwrap();
     assert_eq!(
@@ -3342,6 +3346,7 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
         "A",
         &square,
         &json!({"width": 600, "depth": 560, "height": 720, "units": "mm"}),
+        &was,
     )
     .unwrap();
     assert_eq!(
@@ -3364,6 +3369,7 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
         "A",
         &turn,
         &json!({"width": 400, "depth": 560, "height": 720, "units": "mm"}),
+        &was,
     )
     .unwrap();
     assert_eq!(
@@ -3382,8 +3388,62 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
         "A",
         &square,
         &json!({"width": "A_width", "depth": 560, "height": 720, "units": "mm"}),
+        &was,
     )
     .is_none());
+}
+
+#[test]
+fn a_neighbours_filler_and_its_return_hide_no_side_but_its_end_panel_does() {
+    // B stands beyond a filler of A's (A's right side, B's left side 0.5 mm from the filler's
+    // return): the return is a full-depth upright board against A's side, and #305 says a
+    // filler hides nothing.
+    let board = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
+    let with = |board_name: &str| {
+        json!({"bodies": [
+        board("A Side L", -300.0), board("A Side R", 282.0), board("B Side L", 400.0),
+        board(board_name, 300.5)]})
+    };
+    assert_eq!(
+        touching(&with("A Filler R return"), "A", None),
+        (false, false)
+    );
+    assert_eq!(touching(&with("A Filler R"), "A", None), (false, false));
+    // another cabinet's end panel, or any board of it, still hides it
+    assert_eq!(touching(&with("B End panel L"), "A", None), (false, true));
+    assert_eq!(touching(&with("B Side R"), "A", None), (false, true));
+}
+
+#[test]
+fn a_side_shorter_than_the_cabinet_keeps_its_box_when_the_sizes_did_not_change() {
+    // On legs the side stands 100 mm up and an overlay back makes it 6 mm shallower than the
+    // 600 x 560 x 720 cabinet: unchanged sizes leave the measured boxes as they are, and a
+    // taller cabinet grows the side by the difference, not to the cabinet's outside (#361).
+    let side = |name: &str, min: Value, max: Value| json!({"name": name, "bbox": {"min": min, "max": max}});
+    let measure = json!({"bodies": [
+        side("A Side L", json!([-300.0, -280.0, 100.0]), json!([-282.0, 274.0, 720.0])),
+        side("A Side R", json!([282.0, -280.0, 100.0]), json!([300.0, 274.0, 720.0]))]});
+    let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]);
+    let was = json!({"width": 600, "depth": 560, "height": 720});
+    let (left, right) = sides_as_built(&measure, "A", &square, &was, &was).unwrap();
+    assert_eq!(
+        left,
+        [-300.0, -280.0, 100.0, -282.0, 274.0, 720.0],
+        "{left:?}"
+    );
+    assert_eq!(
+        right,
+        [282.0, -280.0, 100.0, 300.0, 274.0, 720.0],
+        "{right:?}"
+    );
+    // 80 mm taller and 40 mm deeper: the top rises 80, the depth grows 20 each way
+    let more = json!({"width": 600, "depth": 600, "height": 800});
+    let (left, _) = sides_as_built(&measure, "A", &square, &more, &was).unwrap();
+    assert_eq!(
+        left,
+        [-300.0, -300.0, 100.0, -282.0, 294.0, 800.0],
+        "{left:?}"
+    );
 }
 
 #[test]

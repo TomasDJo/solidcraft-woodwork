@@ -630,16 +630,20 @@ fn bounds(body: &Value) -> Option<[f64; 6]> {
 }
 
 /// The boxes of the cabinet `name`'s two sides as it is about to be built with `params`, from
-/// the `measure` it was last measured at and the occurrence's `placed` matrix (#361): a side is
-/// a full-depth, full-height board of the thickness it has, its outer face at half the cabinet's
-/// width, and the cabinet is centred on its component's origin and stands on Z = 0. A dimension
-/// that did not change keeps its box, so the result is the measured one when nothing changed.
-/// None when a size is not a number (a line's, say) or the occurrence is turned off the axes.
+/// the `measure` it was last measured at and the occurrence's `placed` matrix (#361): the cabinet
+/// is centred on its component's origin and stands on Z = 0, its sides' outer faces at half the
+/// width. `was` holds the sizes it has now (the design's, from `edit::merge`): a side's depth and
+/// height move by how much the depth and the height change, not by the cabinet's outside sizes,
+/// since a plinth on legs or casters or an overlay back make a side shorter or shallower than
+/// those (#361). A dimension that did not change keeps its box, so the result is the measured one
+/// when nothing changed. None when a size is not a number (a line's, say) or the occurrence is
+/// turned off the axes.
 fn sides_as_built(
     measure: &Value,
     name: &str,
     placed: &Value,
     params: &Value,
+    was: &Value,
 ) -> Option<([f64; 6], [f64; 6])> {
     let side = |which: &str| -> Option<[f64; 6]> {
         let wanted = format!("{name} {which}");
@@ -665,23 +669,25 @@ fn sides_as_built(
         false => b[kx],
     };
     let width = (outer(right, 1.0) - outer(left, -1.0)) * sx;
-    let depth = right[jy + 3] - right[jy];
-    let height = right[iz + 3] - right[iz];
     let (w, d, h) = (size("width")?, size("depth")?, size("height")?);
+    let (grown_d, grown_h) = (
+        d - was["depth"].as_f64().filter(|v| *v > 0.0)?,
+        h - was["height"].as_f64().filter(|v| *v > 0.0)?,
+    );
     for (b, mine) in [(&mut left, -1.0), (&mut right, 1.0)] {
         // the width: the side's whole box moves in or out with the outer face
         let shift = mine * (w - width) / 2.0 * sx;
         b[kx] += shift;
         b[kx + 3] += shift;
         // the depth: the side grows about the cabinet's middle
-        b[jy] -= (d - depth) / 2.0;
-        b[jy + 3] += (d - depth) / 2.0;
+        b[jy] -= grown_d / 2.0;
+        b[jy + 3] += grown_d / 2.0;
         // the height: the top moves, the foot stands
         let top = match sz > 0.0 {
             true => iz + 3,
             false => iz,
         };
-        b[top] += (h - height) * sz;
+        b[top] += grown_h * sz;
     }
     Some((left, right))
 }
@@ -1022,7 +1028,8 @@ fn rebuild(
     // built: a cabinet resized in this run moves its own outer faces, and the boards it stands
     // against are read as they are (#361).
     if joint::screw_hidden(&params) {
-        let built = sides_as_built(measure, &name, &matrix, &params);
+        let (_, was) = edit::merge(&about["metadata"][edit::KEY], &json!({}), design)?;
+        let built = sides_as_built(measure, &name, &matrix, &params, &was);
         params["_hidden"] = hidden(&name, about, &tree, &joints, measure, built, run)?;
     }
     let params = &params;
@@ -1490,7 +1497,9 @@ fn touching(measure: &Value, name: &str, sides: Option<([f64; 6], [f64; 6])>) ->
             // a board of another cabinet, not ours and not the user's own. A cabinet is what
             // `select::owner` says: the longest name that owns a ` Side L` body.
             match select::owner(measure, n) {
-                Some(owner) if owner != name => {}
+                // a filler and its return are no cover (#305)
+                Some(owner)
+                    if owner != name && !n[owner.len()..].trim_start().starts_with("Filler ") => {}
                 _ => return false,
             }
             let (m, f) = thin(*b);
@@ -2343,9 +2352,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // that neighbour; the other side shows. A panel on that side puts the cabinet
                 // beyond it, not against it. Only written when the setting needs it (#305).
                 if joint::screw_hidden(&params) {
+                    // beyond an end panel the panel still covers the side; beyond a filler it
+                    // does not
+                    let covered = !beyond
+                        || beside
+                            .as_ref()
+                            .is_some_and(|found| found.has_end_panel(&measure, place));
                     params["_hidden"] = json!({
-                        "left": place == "right" && !beyond,
-                        "right": place == "left" && !beyond,
+                        "left": place == "right" && covered,
+                        "right": place == "left" && covered,
                     });
                 }
             }
@@ -3302,6 +3317,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             if params["construction"] == "torsion" {
                 let mut cabinet = json!({"unit": params["unit"]});
                 settings::design("cabinet", &mut cabinet, stored);
+                // its frame boards have no side a neighbour hides (#469)
+                if let Some(all) = cabinet.as_object_mut() {
+                    all.remove("screw_hidden");
+                }
                 // Panel thickness is the Cabinet dialog's (a hook setting): the stored one
                 cabinet["thickness"] = json!(settings::mm(stored, "thickness"));
                 params["_cabinet"] = cabinet;

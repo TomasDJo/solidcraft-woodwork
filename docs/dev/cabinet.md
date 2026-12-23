@@ -347,7 +347,12 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   at its own origin and only then placed, so a board it lands beside by coincidence (At the
   origin, or Along a line) is not seen: its own sides and those of the cabinet it stands
   against follow at the next Edit or Apply settings, which work them out even when no field
-  changed. The inside joints (`joints_inner`) never change: the boards inside have no side to
+  changed. A neighbour's filler and its return hide nothing (`touching` leaves them out); its end
+  panel does, and so does one a new cabinet is placed beyond (`Cabinet::has_end_panel`). A
+  resized cabinet's sides are predicted from how much its depth and height change
+  (`sides_as_built`, against the design's current sizes), not from its outside sizes, as a side
+  is shorter on legs or casters and shallower behind an overlay back. A torsion box's cabinet
+  never gets the flag. The inside joints (`joints_inner`) never change: the boards inside have no side to
   hide. A corner cabinet ignores the flag.
   The boxes are measured once for a run, as they are everywhere else: a cabinet rebuilt
   earlier in the same Apply settings run is measured as it was, so the touching rule reads

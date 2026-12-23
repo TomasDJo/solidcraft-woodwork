@@ -3593,6 +3593,36 @@ fn screws_on_hidden_sides_screws_a_hidden_side_and_keeps_the_joint_of_a_shown_on
         && !c.1["name"].as_str().is_some_and(|n| n.ends_with(" screws"))));
 }
 
+#[test]
+fn screws_on_hidden_sides_changes_only_the_carcass_sides() {
+    // The bottom and back rails and the plinth board keep the chosen joint, whatever the
+    // sides' neighbours hide (#305, #469).
+    let hidden = json!({"left": true, "right": true});
+    let plinth = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 100,
+        "back": "rails", "_hidden": hidden});
+    let rails = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 0,
+        "bottom": "rails", "drawers": 2, "doors": 0, "_hidden": hidden});
+    for (p, part) in [
+        (&plinth, "Plinth"),
+        (&plinth, "Rail back top"),
+        (&rails, "Rail bottom front"),
+    ] {
+        let (commands, _) = build(p).unwrap();
+        for side in ["Side L", "Side R"] {
+            named(&commands, &format!("K joint {side} {part} pocket"));
+            assert!(
+                commands
+                    .iter()
+                    .all(|c| c.1["name"] != format!("K joint {side} {part} screws").as_str()),
+                "{side} {part}"
+            );
+        }
+    }
+    let (commands, _) = build(&plinth).unwrap();
+    // the sides into the bottom are the ones that change
+    named(&commands, "K joint Side L Bottom screws");
+}
+
 fn stacked(stack: Value, more: Value) -> Value {
     let mut p = json!({"shelves": 0, "slide_type": "wood", "drawer_stack": stack});
     p.as_object_mut()

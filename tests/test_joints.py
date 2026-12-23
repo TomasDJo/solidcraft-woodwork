@@ -373,6 +373,19 @@ def test_a_cabinet_made_beside_another_with_the_box_ticked_says_what_follows(app
     assert "Its side against `K` is screwed through." in message and "after Edit" not in message, message
 
 
+def test_a_cabinet_placed_beyond_an_end_panel_is_screwed_through_at_once_but_not_beyond_a_filler(approval):
+    # A has an end panel (or a filler) on its right and B is placed right of A, so B stands
+    # beyond it, unlinked. The end panel covers B's left side, the filler does not (#305, #469).
+    for kind, radius in (("end", 2.25), ("filler", 1.75)):
+        extra = {"width": 50} if kind == "filler" else {}
+        results = designed(approval, {"joints": "pocket", "screw_hidden": True}, [
+            plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+            select("A Side R"), plugin(approval, "panel", {"kind": kind, **extra}),
+            select("A Side R"), plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"}),
+            faces("B Side L")])
+        assert len(holes(results[5], radius)) == 6, (kind, holes(results[5], radius))
+
+
 def test_screws_on_hidden_sides_between_turned_cabinets(approval):
     # A and C both turned a quarter turn, C 0.5 mm from A's right side: a turned cabinet's side
     # has its thickness along Y and its depth along X, and it still hides the side (#305, #361).
