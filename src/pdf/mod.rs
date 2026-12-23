@@ -263,9 +263,13 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["sheet_mm"][1])
     );
     let sheet_size = sheet_size(&list["sheet_mm"], imperial);
-    let sheets_label = match imperial {
-        true => format!("sheets {sheet_size}"),
-        false => format!("sheets {size}"),
+    // an inch sheet is named by its title (4 x 8 ft)
+    let title = list["sheet_title"].as_str().filter(|t| !t.is_empty());
+    let sheet_size = title.map_or(sheet_size, str::to_string);
+    let sheets_label = match (title, imperial) {
+        (Some(title), _) => format!("sheets {title}"),
+        (None, true) => format!("sheets {sheet_size}"),
+        (None, false) => format!("sheets {size}"),
     };
     let tiles = [
         (shown(&list["boards"]), "pieces to cut"),

@@ -179,7 +179,7 @@ fn edge_banding_and_sheets_are_listed_in_the_designs_units() {
         json!({"const": "2440x1220", "title": "2440 x 1220 mm"})
     );
     assert_eq!(
-        listed(true, "sheet")[1],
+        listed(true, "sheet")[3],
         json!({"const": "2440x1220", "title": "96 x 48 in"})
     );
     // the values the settings and the cut list take
@@ -868,4 +868,39 @@ fn a_torsion_box_takes_the_stored_panel_thickness() {
     // out of its bounds: the default
     let odd = json!({"document": {"settings": {"thickness": 90.0}}});
     assert_eq!(mm(&odd, "thickness"), 18.0);
+}
+
+#[test]
+fn an_inch_design_lists_the_inch_sheets_first_and_starts_at_4_x_8_ft() {
+    let sheet = |settings: Value, inches: bool| {
+        let stored = json!({"document": {"defaults": if inches { "in" } else { "mm" }, "settings": settings}});
+        let reply = fields("settings-cutlist", &stored, inches)["sheet"].clone();
+        let mut cut = json!({});
+        design("cutlist", &mut cut, &stored);
+        (reply, cut["sheet"].clone())
+    };
+    let (inch, cut) = sheet(json!({}), true);
+    let consts: Vec<&str> = (inch["choices"].as_array().unwrap().iter())
+        .map(|c| c["const"].as_str().unwrap())
+        .collect();
+    assert_eq!(consts[..3], ["keep", "48x96in", "49x97in"]);
+    assert_eq!(consts.len(), 7);
+    assert_eq!(inch["choices"][1]["title"], "4 x 8 ft");
+    // the dialog and the cut list agree
+    assert_eq!(
+        (&inch["default"], &cut),
+        (&json!("48x96in"), &json!("48x96in"))
+    );
+    // a stored sheet stays; a metric design is as before
+    let (kept, cut) = sheet(json!({"sheet": "2500x1250"}), true);
+    assert_eq!(
+        (&kept["default"], &cut),
+        (&json!("2500x1250"), &json!("2500x1250"))
+    );
+    let (metric, cut) = sheet(json!({}), false);
+    assert_eq!(
+        (&metric["default"], &cut),
+        (&json!("2440x1220"), &json!("2440x1220"))
+    );
+    assert_eq!(metric["choices"][1]["const"], "2440x1220");
 }

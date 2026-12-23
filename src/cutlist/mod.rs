@@ -814,12 +814,15 @@ pub fn mark(length: u64, width: u64) -> String {
 
 const BANDING_WASTE: f64 = 0.10; // ends trimmed off each edge
 
-/// The sheet sizes the dialog offers, length and width in mm.
-pub const SHEETS: [(&str, [f64; 2]); 4] = [
-    ("2440x1220", [2440.0, 1220.0]),
-    ("2500x1250", [2500.0, 1250.0]),
-    ("2800x2070", [2800.0, 2070.0]),
-    ("3050x1530", [3050.0, 1530.0]),
+/// The sheet sizes the dialog offers: name, length and width in mm, and the title the PDF
+/// calls an inch sheet by (empty for a metric one: its size in mm says it).
+pub const SHEETS: [(&str, [f64; 2], &str); 6] = [
+    ("2440x1220", [2440.0, 1220.0], ""),
+    ("2500x1250", [2500.0, 1250.0], ""),
+    ("2800x2070", [2800.0, 2070.0], ""),
+    ("3050x1530", [3050.0, 1530.0], ""),
+    ("48x96in", [2438.4, 1219.2], "4 x 8 ft"),
+    ("49x97in", [2463.8, 1244.6], "49 x 97 in"),
 ];
 
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
@@ -849,9 +852,14 @@ pub fn cutlist(
         _ => return Err("size must be finished or cut".into()),
     };
     let sheet_name = params["sheet"].as_str().unwrap_or("2440x1220");
-    let sheet = match SHEETS.iter().find(|(name, _)| *name == sheet_name) {
-        Some((_, size)) => *size,
-        None => return Err("sheet must be 2440x1220, 2500x1250, 2800x2070 or 3050x1530".into()),
+    let (sheet, sheet_title) = match SHEETS.iter().find(|(name, ..)| *name == sheet_name) {
+        Some((_, size, title)) => (*size, *title),
+        None => {
+            return Err(
+                "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
+                    .into(),
+            )
+        }
     };
     let millimetres = |key: &str, default: f64, max: f64| match &params[key] {
         Value::Null => Ok(default),
@@ -1225,6 +1233,7 @@ pub fn cutlist(
         "banding_mm": mm(band),
         "sheets": sheets,
         "sheet_mm": sheet,
+        "sheet_title": sheet_title,
         "kerf_mm": kerf,
         "trim_mm": trim,
         "layout_units": "mm",

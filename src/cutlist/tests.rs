@@ -1397,3 +1397,18 @@ fn stock_lengths_longest_first_into_the_first_with_room() {
     // longer than the stock: as many lengths as cover it
     assert_eq!(stock_count(&[3300.0, 500.0], 3000.0, 4.0), 3);
 }
+
+#[test]
+fn inch_sheets_are_exact_and_an_unknown_one_is_refused() {
+    let size = |sheet: &str| {
+        let options = json!({"sheet": sheet});
+        cutlist(&measure(), &BTreeMap::new(), true, &options).map(|l| l["sheet_mm"].clone())
+    };
+    assert_eq!(size("48x96in"), Ok(json!([2438.4, 1219.2])));
+    assert_eq!(size("49x97in"), Ok(json!([2463.8, 1244.6])));
+    let refused = size("1x1").unwrap_err();
+    assert_eq!(
+        refused,
+        "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
+    );
+}

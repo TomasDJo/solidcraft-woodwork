@@ -2909,11 +2909,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A top in a sheet material is split to fit the sheet the cut list lays out (#295):
             // its size less the trim each side, in mm, as the settings are now, also
             // over remembered values.
-            let cut = &stored["document"]["settings"];
+            let chosen = settings::sheet(stored);
             let sheet = cutlist::SHEETS
                 .iter()
-                .find(|(n, _)| cut["sheet"] == *n)
-                .map_or([2440.0, 1220.0], |(_, size)| *size);
+                .find(|(n, ..)| chosen == *n)
+                .map_or([2440.0, 1220.0], |(_, size, _)| *size);
             let trim = settings::mm(stored, "trim");
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,

@@ -1598,15 +1598,18 @@ length, and a timber base's caster blocks are not priced.
 ### Cutting layouts
 
 The parts are laid out on sheets of the **Sheet size** chosen (2440 x 1220, the default,
-2500 x 1250, 2800 x 2070 or 3050 x 1530 mm), with the **Saw kerf** (4 mm) left between parts
+2500 x 1250, 2800 x 2070 or 3050 x 1530 mm, or the American 4 x 8 ft, 2438.4 x 1219.2 mm, and 49 x 97 in, 2463.8 x 1244.6 mm), with the **Saw kerf** (4 mm) left between parts
 and the **Edge trim** (10 mm) cut off every edge of the sheet. Each layout can be cut on a panel
 saw: every cut runs right across the piece it is made in. A part of a material with a grain
 keeps its length along the sheet's length; any other part may be turned. Parts are laid out at
 the size the list shows, so at the cut size when **Sizes** is Cut. A corner cabinet's one-piece L-shaped bottom, top and shelves take their whole square, as they are cut on a panel saw, but the PDF's diagrams and the DXF draw their real L outline, the open corner at the part's far corner (turn or flip the board to match): it is cut out with a jigsaw or track saw afterwards, and nothing else is laid out there. An L board bigger than the sheet stays in the oversize list; Split in two makes it fit. The diagonal corner's boards are drawn whole. A part that is too big for
 the sheet less its trim (or fits only with its grain across the sheet) is not laid out: the
 reply lists it under `oversize` with the reason, and the PDF names it under the sheets to buy.
-The sheets are metric, also where an inch design lists them in inches (96 x 48 in is 2440 x
-1220 mm): a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick that one and leave the trim on.
+The sheets are listed in mm, or in inches in an inch design (96 x 48 in is 2440 x 1220 mm). Besides
+the metric sheets there are the American 4 x 8 ft (2438.4 x 1219.2 mm) and 49 x 97 in (2463.8 x
+1244.6 mm). In an inch design the list begins with those two; in a design started in inches,
+with no sheet chosen yet, 4 x 8 ft is offered and used. Every sheet is in both lists. The PDF names an inch
+sheet as 4 x 8 ft or 49 x 97 in.
 
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it

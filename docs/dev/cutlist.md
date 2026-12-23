@@ -75,7 +75,11 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   all open sheets: eight tries (four orders, best area or best short side fit, each piece split
   along its shorter leftover), the fewest sheets wins, then the emptiest last sheet. Free
   pieces are never joined again, so a cutting optimiser may save a sheet on a big job (the
-  sample kitchen's 18 mm melamine: 13 sheets for 10.4 sheets of area). A part bigger than the
+  sample kitchen's 18 mm melamine: 13 sheets for 10.4 sheets of area). `cutlist::SHEETS` holds six sheets in exact mm (`48x96in`, `49x97in` are the American ones; the reply's
+  `sheet_title` names them for the PDF, empty for metric). The Cut list settings hook lists them
+  with `settings::LISTED`; in an inch design it puts the two inch sheets first, and a design started in
+  inches (`settings::in_inches`) has `48x96in` as its sheet until one is stored, for the dialog and, through
+  `settings::sheet`, the cut list and a sheet-material worktop's split. A part bigger than the
   sheet is only reported (`oversize`), not split. A corner's one-piece L board (`cutlist::l_boards`: its `<Board> notch` cut) is laid out
   as its square; `lib.rs` reads its open corner from the `model.mesh` it already takes (it fills
   no box: `turned`), `cutlist::open_corner` (the box corner no point reaches), passed as
