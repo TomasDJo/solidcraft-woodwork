@@ -489,8 +489,7 @@ are drilled as the cabinet is made:
   changed). A new cabinet is built at its own origin and only then placed (Along a line, or
   against the cabinet it is placed against), so one made **At the origin** or **Along a line**
   that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
-  next Edit or Apply settings too. A corner cabinet ignores the checkbox: its ends are its
-  run's visible ends.
+  next Edit or Apply settings too. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
