@@ -3004,6 +3004,22 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 None => Value::Null,
             };
             let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
+            // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
+            // and feature: it would fail once the top is gone, and the run with it. It is set
+            // on its plane as it stands instead, where the new top is made again.
+            for sketch in design["sketches"].as_array().into_iter().flatten() {
+                let Some(id) = sketch["id"].as_u64() else {
+                    continue;
+                };
+                let about = run("timeline.inspect", json!({"feature": id}))?;
+                let on = about["definition"]["plane"]["anchor"]["target"]["body"].as_str();
+                if on.is_some_and(|b| theirs.iter().any(|t| t == b)) {
+                    run(
+                        "timeline.edit",
+                        json!({"feature": id, "set": {"plane.type": "custom"}}),
+                    )?;
+                }
+            }
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }

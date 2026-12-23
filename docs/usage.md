@@ -1374,6 +1374,11 @@ instead). Every piece the outline crosses is cut, so an outline over the corner 
 of its pieces, and on an island the outline may lie over the joint between pieces: it cuts each of
 them. On a torsion box the outline is cut through the top skin, as the rectangular cut-out is.
 
+You may draw the sketch on the worktop's own top face. When the worktop is made again (Worktop run
+again, a base, Apply settings) that sketch is kept and set on its plane as it stands: it no longer
+follows the face, so redraw it if the top's height changes. Drawn on a face, the sketch also
+shows the face's edges as lines: pick a line of your own outline, not one of those.
+
 The worktop remembers the sketch and reads it again each time it is made again, so an edited
 sketch gives an edited cut: **run Worktop again**, or let a [base](#base) or **Apply settings**
 make the top again. If the sketch is gone, the top is made without the cut-out and the reply says

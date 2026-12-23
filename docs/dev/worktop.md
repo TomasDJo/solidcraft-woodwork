@@ -54,7 +54,12 @@ Worktop over selected cabinets, and boards bought to length.
   outline crosses (`Worktop cut-out`), naming the profile the picked curve is in by the reply's
   own number: a sketch with two separate closed profiles cuts only that one (the app extrudes
   all of them by default), and a pick in no profile names none, so the curve alone is cut. A
-  sketch that is gone makes the top without the cut-out and
+  sketch drawn on the old top's face (#470) is anchored on that body and its feature, so it would
+  fail once the top is deleted and the run with it: before the old top is deleted, each such sketch
+  (`timeline.inspect`: `plane.anchor.target.body` is one of its bodies) is set to a `custom` plane
+  where it stands (`timeline.edit`). Moving the new top earlier in the history (`timeline.roll_to`)
+  does not help: the anchor names the old component and feature, which the new top does not have.
+  A sketch that is gone makes the top without the cut-out and
   says so in the reply (`sketch_gone`), which the base and Apply settings carry up in their own
   reply (`worktops`). The outline is a **sample** of the curve: the arcs are chorded, so the box
   can be half a millimetre smaller than the curve and a piece the curve only just touches may be

@@ -585,6 +585,21 @@ def within(x0, y0, x1, y1, z0=738, z1=822):
     return {"command": "inspect.measure", "params": {"within": {"min": [x0, y0, z0], "max": [x1, y1, z1]}, "names_only": True}}
 
 
+def test_a_sketch_drawn_on_the_worktop_survives_making_it_again(approval):
+    # #470: the sketch is anchored on the top's body, so the new top goes before it in the
+    # history; the top made again is cut by that very sketch
+    outline = {"type": "sketch_curve", "sketch": "Sink", "id": "l5"}
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop"), MEASURE,
+                   {"command": "sketch.create", "params": {"name": "Sink", "plane": {"face": [0, 0, 758]}}},
+                   {"command": "sketch.rectangle.center", "params": {"center": [0, 0], "corner": [50, 50]}},
+                   {"command": "sketch.finish", "params": {}},
+                   plugin(approval, "worktop", {"name": "Worktop"}), MEASURE,
+                   pick("Worktop"), plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}), MEASURE])
+    whole = volume(results[3], "Worktop")
+    assert volume(results[-4], "Worktop") == whole, (volume(results[-4], "Worktop"), whole)
+    assert abs(whole - volume(results[-1], "Worktop") - 100 * 100 * 38) < 100, (whole, volume(results[-1], "Worktop"))
+
+
 def test_a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin(approval):
     # the sink outline (500 by 400, 30 mm corners) cut out of the top skin only, as the
     # rectangular cut-out is: the top is at 840
