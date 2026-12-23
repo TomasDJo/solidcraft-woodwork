@@ -56,6 +56,12 @@ In a design set to inches the fields show inches and take them as SolidCraft's o
 | ![A drawer over two doors, on a rail.](images/drawers-doors.png) | |
 | *A drawer over two doors, on a rail.* | |
 
+**Folded sections (SolidCraft 0.65).** The seldom-changed fields fold under a heading you click open;
+the values stay and are still used. **Fronts and handles** and **Plinth, top and back** start folded,
+**Place** open, and a line separates it from Name. Worktop, Base and Drawer settings fold the same way:
+Worktop's Dog holes, Cut-out, Benchtop tool and Side wing (Overhangs stay open), Base's Set-backs and
+kick board and Stiffeners, Drawer settings' Box sizes. A folded field with an error opens by itself.
+
 **A combination that cannot be made is said at once.** When the fields do not go together (three
 doors without the two dividers behind them, more drawers than the height holds, a depth too
 small), the preview shows nothing and the field it is about says why in its tooltip, such as Doors:
@@ -1038,6 +1044,7 @@ see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
 is stored. Their sizes are in the design's units (see [Sizes in mm or inches](#sizes-in-mm-or-inches)).
+The button's menu has lines between General, the four groups Fronts to Joinery, Cut list and Display.
 A script runs the same entries (`woodwork.settings-general`, `woodwork.settings-joinery`, ...),
 each with its own settings, its sizes in mm.
 
