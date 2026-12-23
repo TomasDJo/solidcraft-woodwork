@@ -3007,10 +3007,37 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
             // and feature: it would fail once the top is gone, and the run with it. It is set
             // on its plane as it stands instead, where the new top is made again.
+            // Only a sketch made after the old top can be anchored on it, and not Woodwork's own
+            // (labels, outlines): each one inspected is a command of the run's 256.
+            let first = match theirs.is_empty() {
+                true => None,
+                false => {
+                    let all = run(
+                        "document.inspect",
+                        json!({"bodies": false, "timeline": true}),
+                    )?;
+                    (all["timeline"].as_array().into_iter().flatten())
+                        .filter(|f| {
+                            let name = f["name"].as_str().unwrap_or_default();
+                            old.iter().any(|w| name.starts_with(w.as_str()))
+                        })
+                        .filter_map(|f| f["id"].as_u64())
+                        .min()
+                }
+            };
+            let ours = |name: &str| {
+                [" label", " outline", " V"]
+                    .iter()
+                    .any(|s| name.ends_with(s))
+            };
             for sketch in design["sketches"].as_array().into_iter().flatten() {
                 let Some(id) = sketch["id"].as_u64() else {
                     continue;
                 };
+                if first.is_none_or(|f| id < f) || ours(sketch["name"].as_str().unwrap_or_default())
+                {
+                    continue;
+                }
                 let about = run("timeline.inspect", json!({"feature": id}))?;
                 let on = about["definition"]["plane"]["anchor"]["target"]["body"].as_str();
                 if on.is_some_and(|b| theirs.iter().any(|t| t == b)) {
