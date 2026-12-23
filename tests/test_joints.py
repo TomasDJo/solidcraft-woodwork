@@ -364,6 +364,13 @@ def test_a_cabinet_made_beside_another_with_the_box_ticked_says_what_follows(app
     assert len(holes(results[3], 1.75)) == 6 and len(holes(results[3], 2.25)) == 0
     assert len(holes(results[4], 2.25)) == 6
     assert len(holes(results[7], 2.25)) == 6, results[6]
+    # beside a corner cabinet, which never screws its sides through: only its own side is said
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True}, [
+        plugin(approval, "corner", {"name": "K", "place": "origin"}),
+        select("K Side R"),
+        plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"})])
+    message = results[2]["result"]["message"]
+    assert "Its side against `K` is screwed through." in message and "after Edit" not in message, message
 
 
 def test_screws_on_hidden_sides_between_turned_cabinets(approval):

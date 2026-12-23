@@ -1054,7 +1054,7 @@ shown, 110 degrees, full extension). Every new cabinet takes them and remembers 
 them later leaves the cabinets made before as they are, and Apply settings gives them the
 methods, the models, the hinge opening, the slide type and the slide position stored. A corner cabinet takes the
 carcass method (dowels for a dado). A script cannot give them to `woodwork.cabinet` (an unknown field is refused): it runs `woodwork.settings-joinery` first, such as
-`{"joints": "confirmat", "joint_spacing": 300}`. A size that shows only with a choice needs the
+`{"joints": "confirmat", "joint_spacing": 300}`. A script that ticks `screw_hidden` sends `joints` too: a run with only `screw_hidden` is refused. A size that shows only with a choice needs the
 choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `back`,
 `plinth_setback` with `plinth_type`).
 

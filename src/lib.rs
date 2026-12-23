@@ -2360,9 +2360,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 let said = summary["message"]
                     .as_str()
                     .map_or(String::new(), |m| format!("{m} "));
+                // a corner cabinet never screws its sides through: nothing follows there
+                let about = run("component.metadata", json!({"component": other.name}))?;
+                let follows = match about["metadata"][edit::KEY]["entry"] == "cabinet" {
+                    true => format!(
+                        "; `{}`'s side against it is, after Edit or Apply settings",
+                        other.name
+                    ),
+                    false => String::new(),
+                };
                 summary["message"] = json!(format!(
-                    "{said}Its side against `{}` is screwed through; `{}`'s side against it is, after Edit or Apply settings.",
-                    other.name, other.name
+                    "{said}Its side against `{}` is screwed through{follows}.",
+                    other.name
                 ));
             }
             let mut held = false;
