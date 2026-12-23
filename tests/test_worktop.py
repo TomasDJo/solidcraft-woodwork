@@ -479,6 +479,18 @@ def test_a_sketch_drawn_the_other_way_round_is_cut_down(approval):
     assert abs((600 * 600 * 38 - cut) - area * 38) < 100, cut
 
 
+def test_a_sketch_on_the_floor_plane_cuts_the_top(approval):
+    # the sketch far below the top (on XY at 0) cuts it straight down all the same, and only it
+    outline = {"type": "sketch_curve", "sketch": 1, "id": "l1"}
+    sink = sketch("Sink", 0, -250, -300, 500, 400, 30)
+    results = cli([*sink, plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}), MEASURE])
+    area = 500 * 400 - (4 - math.pi) * 30 ** 2
+    cut = volume(results[-1], "Worktop")
+    assert abs((600 * 600 * 38 - cut) - area * 38) < 100, cut
+    assert volume(results[-1], "A Side L") == volume(results[-1], "A Side R")
+
+
 def test_a_sketch_with_two_profiles_cuts_only_the_picked_one(approval):
     # Two separate closed profiles in one sketch: the app extrudes every profile of the sketch
     # by default, so the cut names the one the picked curve is in — the other stays whole.

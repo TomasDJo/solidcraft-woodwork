@@ -14,7 +14,7 @@ use crate::kit::{check, Kit};
 use crate::select::{self, owner, Plan};
 use crate::Commands;
 use serde_json::{json, Value};
-pub use sketch::{sketch, sketch_pick, Sketch};
+pub use sketch::{sketch, sketch_pick};
 
 const TOLERANCE: f64 = 0.5; // mm
                             // The dog holes' diameter and spacing (`dog_d`, `dog_spacing`) default to 20 mm on the MFT
@@ -794,21 +794,6 @@ pub fn file_owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
-/// That the cut-out's sketch is drawn on or above the top face of a worktop whose underside is
-/// at `top` and which is `thickness` thick: a pocket in the top is the later step (#328).
-fn above(outline: Option<&Sketch>, top: f64, thickness: f64) -> Result<(), String> {
-    let Some(sketch) = outline else {
-        return Ok(());
-    };
-    check(
-        sketch.z >= top + thickness - 1e-6,
-        &format!(
-            "the cut-out's sketch is below the worktop's top face ({}): draw it on or above the top",
-            mm(top + thickness)
-        ),
-    )
-}
-
 /// What a worktop's file keeps of its `params`: the dialog's fields (not the pick, or the `_`
 /// values the run adds).
 pub fn kept(params: &Value) -> Value {
@@ -1430,7 +1415,6 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 max[0] > 0.0 && max[1] > 0.0,
                 "the worktop stock's length and depth must be more than 0",
             )?;
-            above(outline.as_ref(), found.top, thickness)?;
             whole = Some(found.piece.clone());
             (
                 split(&found.piece, &found.edges, max, &openings)?,
@@ -1439,7 +1423,6 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         }
         _ => {
             let (pieces, top) = plan(measure, cabinets, &joint, overhangs)?;
-            above(outline.as_ref(), top, thickness)?;
             (pieces, top)
         }
     };
@@ -1795,14 +1778,10 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         )?;
         let mut cut = json!({
             "sketch": drawn.id,
-            "distance": mm(match skin {
-                Some(t) => drawn.z - (top + thickness - t),
-                None => drawn.z - top + 1.0,
-            }),
-            "direction": match drawn.down {
-                true => "positive",
-                false => "negative",
-            },
+            // both ways from the sketch's plane, wherever it is: far enough to pass the whole
+            // top whichever way the distance is counted. The cut only takes the targets.
+            "distance": mm(2.0 * ((drawn.z - top).abs() + thickness) + 2.0),
+            "direction": "symmetric",
             "operation": "cut", "targets": crossed,
             "name": format!("{name} cut-out"),
         });

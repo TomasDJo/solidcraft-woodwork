@@ -44,13 +44,13 @@ Worktop over selected cabinets, and boards bought to length.
   along the piece, numbered front to back then left to right. The cut-out (with its ledge) and the tool's opening are the forbidden
   rectangles. A cut-out **from a sketch** (#328, `worktop::sketch`): the picked sketch is read
   again on every run (`sketch.inspect`, as for a line) and put in `_sketch`; its plane must be
-  level and on or above the top face; its outline is the arcs chorded so that no chord is
+  horizontal, at any height; its outline is the arcs chorded so that no chord is
   more than 0.5 mm off the arc (at most 512 chords, which holds for every radius a worktop
   cut-out can have). Unlike the plain cut-out's opening it is not a forbidden rectangle: an
   island's joint may run through it, and the cut takes every piece it crosses. On a torsion box
   the cut goes through the top skin only (`<piece> box Top`), as the rectangular cut-out's does,
   and is made last, after the boxes moved into place, as the sketch is in the world's frame. The cut is one `solid.extrude` of the sketch itself (`operation: cut`),
-  from the plane it is drawn on down to 1 mm under the top's underside, into every piece the
+  both ways from the plane it is drawn on (`direction: symmetric`, `distance` twice the reach to the far face of the top, plus 2 mm, so it passes the whole top however the app counts it), into every piece the
   outline crosses (`Worktop cut-out`), naming the profile the picked curve is in by the reply's
   own number: a sketch with two separate closed profiles cuts only that one (the app extrudes
   all of them by default), and a pick in no profile names none, so the curve alone is cut. A

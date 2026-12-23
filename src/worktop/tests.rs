@@ -1366,7 +1366,7 @@ fn reply(z: f64, curves: Vec<Value>, loop_of: &[&str]) -> Value {
 }
 
 /// The outline's box in the world: x0, y0, x1, y1.
-fn bounds(s: &Sketch) -> [f64; 4] {
+fn bounds(s: &super::sketch::Sketch) -> [f64; 4] {
     let at =
         |i: usize, f: fn(f64, f64) -> f64, init: f64| s.points.iter().fold(init, |m, p| f(m, p[i]));
     [
@@ -1432,11 +1432,25 @@ fn a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin() {
     let cut = named(&commands, "Worktop cut-out");
     // the top skin of the box, as the rectangular cut-out's is, and nothing else
     assert_eq!(cut["targets"], json!(["Worktop box Top"]));
-    // from the sketch's plane down through the skin (18 mm): the top is at 720 + 120
-    assert_eq!(cut["distance"], "18 mm");
+    // both ways from the sketch's plane, far enough to pass the whole top (at 720, 120 thick)
+    assert_eq!(cut["distance"], "482 mm");
+    assert_eq!(cut["direction"], "symmetric");
     // made after the box moved into place: the sketch is in the world's frame
     let at = |name: &str| commands.iter().position(|c| c.0 == name).unwrap();
     assert!(at("occurrence.move") < at("solid.extrude"));
+}
+
+#[test]
+fn a_sketch_below_the_top_cuts_it_too() {
+    // on the XY plane at 0, far under the top (720 + 38): the cut still reaches the whole top
+    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 0.0, 50.0, -800.0);
+    let mut p = p;
+    p["_sketch"] = reply;
+    let (commands, _) = build(&p, &names(&["K", "A", "B", "C"]), &kitchen()).unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["distance"], "1518 mm");
+    assert_eq!(cut["direction"], "symmetric");
+    assert_eq!(cut["targets"], json!(["Worktop 1", "Worktop 2"]));
 }
 
 #[test]
@@ -1445,7 +1459,6 @@ fn a_sketchs_outline_is_its_own_box_with_its_arcs_chorded() {
     let found = sketch(&reply, "l1").unwrap();
     assert_eq!(found.id, 7);
     assert_eq!(found.z, 758.0);
-    assert!(!found.down);
     // the box is the rectangle's: the corner arcs are inside it, and are chorded finely
     // enough that the box is the rectangle's to a hair
     assert!(
@@ -1458,7 +1471,6 @@ fn a_sketchs_outline_is_its_own_box_with_its_arcs_chorded() {
     flipped["world_plane"]["y_dir"] = json!([0.0, -1.0, 0.0]);
     flipped["plane"]["y_dir"] = json!([0.0, -1.0, 0.0]);
     let found = sketch(&flipped, "l1").unwrap();
-    assert!(found.down);
     // its points are mirrored, so its box is the rectangle's the other way round
     assert!(
         close(bounds(&found), [100.0, -600.0, 600.0, -200.0]),
@@ -1823,8 +1835,8 @@ fn a_cut_out_from_a_sketch_cuts_the_pieces_its_outline_crosses() {
     let cut = named(&commands, "Worktop cut-out");
     assert_eq!(cut["sketch"], 7);
     assert_eq!(cut["operation"], "cut");
-    assert_eq!(cut["distance"], "39 mm");
-    assert_eq!(cut["direction"], "negative");
+    assert_eq!(cut["distance"], "154 mm");
+    assert_eq!(cut["direction"], "symmetric");
     // every piece the outline crosses is cut
     assert_eq!(cut["targets"], json!(["Worktop 1", "Worktop 2"]));
 }
@@ -1889,15 +1901,9 @@ fn what_a_cut_out_from_a_sketch_refuses() {
     let mut p = p;
     p["_sketch"] = reply;
     let why = refused(p, &["A"], &m);
-    assert_eq!(why, "the cut-out's sketch must be drawn on a level plane");
-    // below the top face (720 + 38)
-    let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 700.0, 100.0, -200.0);
-    let mut p = p;
-    p["_sketch"] = reply;
-    let why = refused(p, &["A"], &m);
     assert_eq!(
         why,
-        "the cut-out's sketch is below the worktop's top face (758 mm): draw it on or above the top"
+        "the cut-out's sketch must be drawn on a horizontal plane"
     );
     // not over the worktop
     let (p, reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 5000.0, 5000.0);

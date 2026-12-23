@@ -39,8 +39,6 @@ pub struct Sketch {
     pub id: u64,
     /// The plane's height in the world, mm.
     pub z: f64,
-    /// Whether the sketch's normal points down: the cut is then extruded forwards.
-    pub down: bool,
     /// The profile the picked curve is in, by the reply's own number, for `solid.extrude`.
     /// `None` when the curve is in no profile: the curve alone is what is cut.
     pub profile: Option<usize>,
@@ -197,11 +195,9 @@ pub fn sketch(reply: &Value, curve: &str) -> Result<Sketch, String> {
     };
     check(
         x[2].abs() < 1e-6 && y[2].abs() < 1e-6,
-        "the cut-out's sketch must be drawn on a level plane",
+        "the cut-out's sketch must be drawn on a horizontal plane",
     )?;
     let plane = Plane { origin, x, y };
-    // the sketch's normal, and so the way its extrusions go: up or down
-    let up = x[0] * y[1] - x[1] * y[0];
     let curves = reply["curves"].as_array().cloned().unwrap_or_default();
     let curve_of = |id: &str| {
         curves
@@ -394,7 +390,6 @@ pub fn sketch(reply: &Value, curve: &str) -> Result<Sketch, String> {
     Ok(Sketch {
         id,
         z: origin[2],
-        down: up < 0.0,
         profile,
         points: world,
         breaks,
