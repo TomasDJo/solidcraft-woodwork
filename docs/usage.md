@@ -1510,7 +1510,14 @@ body you added yourself (a plain box for a stand-in for a table saw) is not one 
 not listed: the reply names the bodies it left out (`left_out`), so that nothing disappears
 without notice. A design with none of Woodwork's own boards has no boards to list: the reply is
 empty and names the bodies it left out all the same. In a design set to inches or feet it lists
-inches as fractions to 1/32. It also:
+inches as fractions to 1/32.
+
+Boards of the same material and size share one row. To compare them, each size is rounded to a
+hundredth of a mm and then to a tenth, so the tiny differences in how SolidCraft measures equal
+parts don't split them: every 3/4 in board, 19.05 mm, counts as 19.1 mm, with one row per size,
+one sheet count and one banding line, not some as 19.0 and some as 19.1.
+
+The cut list also:
 
 - lays the parts out on sheets per material and thickness, and counts the sheets to buy from
   those layouts (see [Cutting layouts](#cutting-layouts));

@@ -49,6 +49,12 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
   the whole run (measured on 0.51.2 and 0.53.0), so no fallback in the plugin can rescue it: a
   board denser than about 810 20 mm holes still stops the cut list (#392).
+- Boards are grouped by their sizes in tenths of a mm (`cutlist::in_tenths`), rounded to a
+  hundredth first: a 3/4 in board, 19.05 mm, lies on the half, and the measure gives
+  19.049999999999955 on one part and 19.050000000000004 on another, which rounded straight to a
+  tenth split one board into a 19.0 and a 19.1 row, with two sheet counts and two banding lines
+  (#455).
+
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within

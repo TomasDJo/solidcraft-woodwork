@@ -33,6 +33,36 @@ fn groups_equal_boards() {
     );
 }
 
+#[test]
+fn a_board_on_the_half_is_one_thickness_whatever_its_measure() {
+    // a 3/4 in board as SolidCraft measures it on two parts of one cabinet (#455)
+    assert_eq!(in_tenths(19.049999999999955), 191);
+    assert_eq!(in_tenths(19.050000000000004), 191);
+    assert_eq!(in_tenths(19.05), 191);
+    assert_eq!(in_tenths(18.0), 180);
+    assert_eq!(in_tenths(558.8), 5588);
+    let body = |name: &str, x: f64| json!({"name": name, "material": "Birch plywood", "bbox": {"min": [0, 0, 0], "max": [x, 558.8, 762.0]}});
+    let design = json!({"bodies": [body("Base Side L", 19.049999999999955), body("Base Side R", 19.050000000000004)]});
+    let list = cutlist(&design, &BTreeMap::new(), true, &json!({})).unwrap();
+    // one row, one sheet group, one banding line
+    let parts = list["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1, "{parts:?}");
+    assert_eq!(parts[0]["qty"], 2);
+    assert_eq!(parts[0]["thickness"], "3/4");
+    assert_eq!(
+        list["sheets"].as_array().unwrap().len(),
+        1,
+        "{}",
+        list["sheets"]
+    );
+    assert_eq!(
+        list["banding"].as_array().unwrap().len(),
+        1,
+        "{}",
+        list["banding"]
+    );
+}
+
 /// The names of the bodies, in the order they are given.
 fn names_of<'a>(bodies: &'a [&'a Value]) -> Vec<&'a str> {
     bodies.iter().filter_map(|b| b["name"].as_str()).collect()
