@@ -1445,7 +1445,7 @@ fn an_outline_on_the_worktops_own_edge_is_refused() {
     // the face's projected lines (#470): the picked profile is the top's border, and its cut
     // would take the whole skin but for what is inside it
     let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
-    let (p, mut reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -500.0);
+    let (p, mut reply) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 0.0, 0.0);
     // the sketch's first four lines are the top's edges: x 0..1000, y -600..0 (40 mm overhang)
     let edge = |id: &str, a: V, b: V| line_curve(id, &format!("{id}.s"), &format!("{id}.e"), a, b);
     reply["curves"] = json!([
@@ -1459,6 +1459,35 @@ fn an_outline_on_the_worktops_own_edge_is_refused() {
     p["_sketch"] = reply;
     let why = refused(p, &["A"], &m);
     assert!(why.contains("not the worktop's edge"), "{why}");
+}
+
+#[test]
+fn a_circle_on_the_islands_joint_and_a_notch_past_the_edge_are_cut() {
+    // a circle centred on the joint (y = 0): its first vertex is on it
+    let circle = json!({"id": "c1", "type": "circle", "center": "c1.c", "center_at": [400.0, 0.0], "radius": 100.0});
+    let mut p = island_sketch();
+    p["_sketch"] = reply(758.0, vec![circle], &["c1"]);
+    p["cutout_sketch"] = json!([{"type": "sketch_curve", "sketch": 7, "id": "c1"}]);
+    let (commands, _) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["targets"], json!(["Worktop 1", "Worktop 2"]));
+    // a notch open at the back: past the top's back edge (y = 0)
+    let m = measure(vec![base("A", 0.0, 1000.0, 720.0)]);
+    let line = |i: usize, a: V, b: V| line_curve(&format!("l{i}"), "s", "e", a, b);
+    let curves = vec![
+        line(1, [400.0, -100.0], [600.0, -100.0]),
+        line(2, [600.0, -100.0], [600.0, 100.0]),
+        line(3, [600.0, 100.0], [400.0, 100.0]),
+        line(4, [400.0, 100.0], [400.0, -100.0]),
+    ];
+    let (p, _) = cut_out("l1", 500.0, 400.0, 30.0, 758.0, 100.0, -500.0);
+    let mut p = p;
+    p["_sketch"] = reply(758.0, curves, &["l1", "l2", "l3", "l4"]);
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(
+        named(&commands, "Worktop cut-out")["targets"],
+        json!(["Worktop"])
+    );
 }
 
 #[test]

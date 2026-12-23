@@ -51,17 +51,47 @@ pub struct Sketch {
 }
 
 impl Sketch {
-    /// Whether every point of the outline is inside one of the pieces, clear of its edge: an
-    /// outline on the worktop's own edge (the face's projected lines, #470) is the top's border,
-    /// and cutting it would remove the top but for what is inside it.
-    pub fn inside(&self, pieces: &[Piece]) -> bool {
-        const CLEAR: f64 = 1e-3;
-        self.points.iter().all(|p| {
-            pieces.iter().any(|piece| {
-                let (at, size) = piece.world_box([0.0, 0.0, piece.length(), piece.depth]);
-                (0..2).all(|i| p[i] > at[i] + CLEAR && p[i] < at[i] + size[i] - CLEAR)
-            })
+    /// Whether the outline would remove a whole piece: it holds all four corners of one. That is
+    /// the outline of the top's own edges (the face's projected lines, #470), which cutting
+    /// would take whole. A notch past an edge, or one over a joint, does not.
+    pub fn swallows(&self, pieces: &[Piece]) -> bool {
+        pieces.iter().any(|piece| {
+            let (at, size) = piece.world_box([0.0, 0.0, piece.length(), piece.depth]);
+            [
+                [0.0, 0.0],
+                [size[0], 0.0],
+                [size[0], size[1]],
+                [0.0, size[1]],
+            ]
+            .iter()
+            .all(|c| self.holds([at[0] + c[0], at[1] + c[1]]))
         })
+    }
+
+    /// Whether the outline holds the point, on its edge too: a crossing count, with a point
+    /// within a hair of an edge held.
+    fn holds(&self, p: V) -> bool {
+        let n = self.points.len();
+        let mut inside = false;
+        for i in 0..n {
+            let (a, b) = (self.points[i], self.points[(i + 1) % n]);
+            let (d, e) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+            let len2 = d[0] * d[0] + d[1] * d[1];
+            let t = match len2 > 0.0 {
+                true => ((e[0] * d[0] + e[1] * d[1]) / len2).clamp(0.0, 1.0),
+                false => 0.0,
+            };
+            let off = [e[0] - t * d[0], e[1] - t * d[1]];
+            if off[0] * off[0] + off[1] * off[1] < 1e-6 {
+                return true;
+            }
+            if (a[1] > p[1]) != (b[1] > p[1])
+                && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+            {
+                inside = !inside;
+            }
+        }
+        inside
     }
 
     /// Whether the outline crosses the piece: a segment of it goes into the piece's box. The

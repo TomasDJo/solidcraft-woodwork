@@ -1777,8 +1777,8 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             "the cut-out's sketch is not over the worktop",
         )?;
         check(
-            drawn.inside(&pieces),
-            "the cut-out's sketch must lie inside the worktop's top: pick a line of your own outline, not the worktop's edge",
+            !drawn.swallows(&pieces),
+            "the cut-out's sketch would cut away a whole piece of the top: pick a line of your own outline, not the worktop's edge",
         )?;
         let mut cut = json!({
             "sketch": drawn.id,
