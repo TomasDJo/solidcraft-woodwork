@@ -724,6 +724,7 @@ impl Corner<'_> {
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             // finger joints where they can be made, else butted (`fingered`)
             let scope = match end.starts_with("Bottom") {

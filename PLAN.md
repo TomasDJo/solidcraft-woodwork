@@ -119,6 +119,7 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Casters on corner cabinets, at the legs' places through the shared `fittings::foot`; the casters' post is joined before the wheel, so no timeline warning
 - Frame (a leg-and-rail base) removed: not useful on its own; a different design is planned in #101. Its bolts and barrel nuts went with it (no cabinet joint used them)
 - [x] Joinery chosen when a box cabinet is made, through one shared module (`src/joint/`): dowels (the default), confirmat screws, plain screws, cam locks, pocket screws, biscuits or Dominos, or a dado (box cabinets) where the sides meet the bottom and top, rows that follow a resize, counted in the cut list from parameters, changed by Edit, a default in Woodwork settings; the Frame's dowels and bolts on the same module
+- [x] Screws on hidden sides (#305, #469): a checkbox in Joinery; a side another cabinet or an end panel hides is screwed through, a side that shows keeps the chosen joint
 - [x] SolidCraft 0.47: tests run against 0.47.0
 - [x] Version 0.4.0, for SolidCraft 0.47 (works on 0.46)
 - [x] Version 0.5.0, for SolidCraft 0.49
@@ -159,7 +160,7 @@ Cabinets:
 - [ ] A cabinet turned a quarter in the dialog, to continue a corner cabinet's return
       (today: turn the component afterwards)
 - [x] Worktop over the selected cabinets: runs and corners (butt or mitre), gaps spanned, made again by running it again (#62)
-- [x] Worktop dog holes (96 mm grid, all over or in a zone) and a plain or rebated cut-out (#79)
+- [x] Worktop dog holes (96 mm grid, all over or in a zone) and a plain, rebated or sketched cut-out (#79, #328)
 - [x] Worktop tool station: a benchtop tool in an opening, flush, on a shelf and battens in the cabinet below
 - [x] Worktop over an island or bench (#295): back overhang, Layout Island or bench, tops split to stock or sheet, sheet tops on the cut list's sheets with worktop stock lengths, cut-out, tool and dog holes on a split top, a tool in a lower or turned cabinet
 - [ ] Plinth run over the selected cabinets: one long board across a run of cabinets with notched sides or on legs (Plinth type gives them no board of their own)

@@ -30,6 +30,8 @@ const INCHES: [(&str, f64); 31] = [
 #[derive(Clone, Copy)]
 enum Def {
     Choice(&'static str),
+    /// A checkbox, off by default.
+    Flag,
     Length(f64, f64, f64),
 }
 
@@ -91,6 +93,8 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("joints_inner", "", Choice("dowels"), Box),
         ("biscuit", "", Choice("20"), Cabinets),
         ("pocket_face", "", Choice("outside"), Cabinets),
+        // box cabinets only: a corner cabinet has no side a neighbour hides (#305)
+        ("screw_hidden", "", Flag, Box),
         ("hardware_models", "", Choice("on"), Cabinets),
         ("hinge_angle", "", Choice("110"), Cabinets),
         ("slide_type", "", Choice("full"), Box),
@@ -179,7 +183,7 @@ fn def(key: &str) -> Option<Def> {
 fn bounds(key: &str) -> Option<(f64, f64)> {
     match def(key)? {
         Def::Length(_, low, high) => Some((low, high)),
-        Def::Choice(_) => None,
+        Def::Choice(_) | Def::Flag => None,
     }
 }
 
@@ -228,6 +232,7 @@ fn default(key: &str, stored: &Value) -> Option<Value> {
     Some(match (def(key)?, inches) {
         (Def::Choice(_), _) if key == "sheet" && in_inches(stored) => json!("48x96in"),
         (Def::Choice(c), _) => json!(c),
+        (Def::Flag, _) => json!(false),
         (_, Some((_, inches))) => json!(kit::round(inches * 25.4)),
         (Def::Length(mm, ..), _) => json!(mm),
     })
@@ -360,6 +365,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
                     _ => json!(v),
                 }
             }
+            Def::Flag => json!(settings[key] == true),
             Def::Length(..) => json!(mm(stored, key)),
         };
     }
@@ -536,6 +542,8 @@ pub fn apply(
             // A cabinet made before the runners' grid (#259) has no `runner_pitch`, read as 0
             // (`cabinet::input`): the setting 0 leaves it unchanged, not built again.
             "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
+            // a cabinet made before the setting has none: it screws nothing (#305)
+            "screw_hidden" => (out[key.as_str()] == true) != (*value == true),
             _ => !same(&out[key.as_str()], value),
         };
         if differs {
@@ -857,6 +865,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "finger_width",
             "finger_bottom",
             "pocket_face",
+            "screw_hidden",
         ],
     ),
     (

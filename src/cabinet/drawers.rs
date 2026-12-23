@@ -813,6 +813,7 @@ pub fn build(cabinet: &Cabinet) {
                         single: false,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     cabinet.joinery.dado(&joint, &format!("{et}/2"), sb);
                 }

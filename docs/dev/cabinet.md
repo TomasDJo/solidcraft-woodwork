@@ -229,7 +229,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
   away from `Joint::out`, the housing cut first: the shank into it is about a third cheaper than the other way round, #173; `<Prefix>_cam_d`, `_cam_bolt`), `pocket` (a 9.5 mm pocket and a pilot,
   cylinders on an axis at 15 degrees, a fixed angle: plugin runs take a non-axis `axis`; the
-  pocket in the end board's `out` face, or the other with `pocket_face: inside`; its seat `POCKET_SCREW` less the pilot's depth in the face board back from the joint, so the 32 mm screw ends 3 mm short of the face board's far face, #367; refused under 15 mm boards), `biscuit` (a box cut through both boards
+  pocket in the end board's `out` face, or the other with `pocket_face: inside` (the plinth board's `Joint::inward` always takes the back face: its `out` is the front, which shows, #469); its seat `POCKET_SCREW` less the pilot's depth in the face board back from the joint, so the 32 mm screw ends 3 mm short of the face board's far face, #367; refused under 15 mm boards), `biscuit` (a box cut through both boards
   and a pattern, sizes from the `biscuit` choice, `SLOTS`, not parameters; a count parameter per
   size) or `dado` (box cabinets only: the end board
   is `Joinery::extension` (`<Prefix>_dado_depth`) longer at each end in the builder, and the
@@ -329,6 +329,39 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   and under the top (joints along Z). Split, each piece is joined to what it meets and the two
   keep their fixed `return dowel` pair (an edge joint; the cut list's `Dowel, 8 x 60 mm`).
   A corner cabinet's shelves stay on pins (fixed only on a box cabinet).
+- **Screws on hidden sides** (#305): `screw_hidden`, a flag of Woodwork settings' Joinery (box
+  cabinets only; a corner cabinet never gets it), is no method: over `dowels`, `biscuit`, `cam`
+  or `pocket` (`joint::screw_hidden` says), each side's joints into the bottom, the top or the
+  top rails are made as `screws` where the side is hidden, and with the carcass method where
+  it shows (`Joinery::side_method`, read by `cabinet::carcass_joints`). The sides
+  hidden are in the params as `_hidden` (`{"left": bool, "right": bool}`), which `lib.rs`
+  works out before the cabinet is built (`lib.rs` `hidden`): a cabinet against the side (its
+  own link note and the cabinets held to it, `edit::links` and `edit::hanging`), an end panel
+  over it (`edit::extras`, which also reads the old `panels` key; kind `end`, and only while its board is still one of the cabinet's parts,
+  as `rebuild` restores the panels), or a board of another cabinet standing against its outer
+  face within 1 mm and covering more than half of it (the world's boxes, `inspect.measure`; a
+  board counts when its own thinnest way is along the same axis as the side's, so a cabinet
+  turned a quarter turn counts and one turned off the axes does not, and a board that is no
+  cabinet's hides no side). A cabinet is what `select::owner` says: the longest name that owns
+  a ` Side L` body. A new cabinet knows the side it is placed against (`place`); it is built
+  at its own origin and only then placed, so a board it lands beside by coincidence (At the
+  origin, or Along a line) is not seen: its own sides and those of the cabinet it stands
+  against follow at the next Edit or Apply settings, which work them out even when no field
+  changed. A neighbour's filler and its return hide nothing (`touching` leaves them out); its end
+  panel does, and so does one a new cabinet is placed beyond (`Cabinet::has_end_panel`). A
+  resized cabinet's sides are predicted from how much its depth and height change
+  (`sides_as_built`, against the design's current sizes), not from its outside sizes, as a side
+  is shorter on legs or casters and shallower behind an overlay back. A torsion box's cabinet
+  never gets the flag. The inside joints (`joints_inner`) never change: the boards inside have no side to
+  hide. A corner cabinet ignores the flag.
+  The boxes are measured once for a run, as they are everywhere else: a cabinet rebuilt
+  earlier in the same Apply settings run is measured as it was, so the touching rule reads
+  the boxes from before that rebuild. Its own sides are the exception: `sides_as_built`
+  moves them to the width, depth and height it is about to be built with (a side is a
+  full-depth, full-height board at the outer face), so an Edit that resizes a cabinet is
+  judged at its new size. Its place is still the measured one: a cabinet a rebuild moves
+  (Along a line, which sets its place after the build) is judged where it stood. The links
+  do not read the boxes, so a run of cabinets keeps its hidden sides.
 - **Handle-less fronts** (`handles` `grip`, `groove`; #180, `fittings::grip`): no screw holes, so
   no handles in the hardware list. A groove is one cylinder cut along the edge (20 mm, its axis
   in the front face, 25 mm from the edge); a grip edge is a box made on the back edge, turned

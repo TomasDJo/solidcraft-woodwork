@@ -489,13 +489,31 @@ are drilled as the cabinet is made:
   of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
 - **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
-  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
-  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  (**Pocket face**: Outside, under the bottom and over the top; or Inside, the opposite
+  faces. The plinth board's pockets are always in its back face, as its front shows), at 15 degrees to it, aimed at the middle of its
   end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
   Each pocket is a cylinder cut on a slanted axis.
+- **Screws on hidden sides** (a checkbox below the method, for dowels, biscuits, cam locks and
+  pocket screws; box cabinets, not Joinery inside): a side another cabinet or an end panel
+  hides is **screwed through**, as Screws, and a side that shows keeps the method you chose,
+  so no pocket or screw head shows outside. In a run of cabinets the sides the next cabinet
+  stands against are screwed through, and the two ends of the run keep the method. The sizes
+  are those of the method and Screws: **Joint spacing** and **Joint edge**. A cabinet sees its
+  neighbours as they are when it is built: the cabinet placed against another hides that side
+  at once, but the one it stands against keeps its own joints until its next Edit or Apply
+  settings, which work the hidden sides out again (and build the cabinet again when they
+  changed). A new cabinet is built at its own origin and only then placed (Along a line, or
+  against the cabinet it is placed against), so one made **At the origin** or **Along a line**
+  that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
+  next Edit or Apply settings too. The reply of a cabinet placed beside another says so. A
+  hidden side shows a 4.5 mm hole through the side from its outside face, three at each of its
+  two joints, into a 3.5 mm pilot in the bottom's or top's end, and no pocket under the bottom
+  or over the top at that end; the screws themselves are drawn only with Fastener models on.
+  The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
+  each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -1055,7 +1073,7 @@ shown, 110 degrees, full extension). Every new cabinet takes them and remembers 
 them later leaves the cabinets made before as they are, and Apply settings gives them the
 methods, the models, the hinge opening, the slide type and the slide position stored. A corner cabinet takes the
 carcass method (dowels for a dado). A script cannot give them to `woodwork.cabinet` (an unknown field is refused): it runs `woodwork.settings-joinery` first, such as
-`{"joints": "confirmat", "joint_spacing": 300}`. A size that shows only with a choice needs the
+`{"joints": "confirmat", "joint_spacing": 300}`. A script that ticks `screw_hidden` sends `joints` too: a run with only `screw_hidden` is refused. A size that shows only with a choice needs the
 choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `back`,
 `plinth_setback` with `plinth_type`).
 
@@ -1139,6 +1157,11 @@ Nothing has to be done after an upgrade: an older cabinet is read as the release
 meant it, whether or not it is built again. A cabinet that is built again is written in the
 current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
 cabinets whose settings differ and leaves the others as they are).
+
+With **Screws on hidden sides**, the sides a neighbour hides are worked out again as they are then, and
+a cabinet whose sides changed is built again and reports `hidden` in what changed, though no
+setting did. An Edit that changes no field does the same: it still builds the cabinet again
+when only the hidden sides changed.
 
 ## Panel
 
@@ -1357,7 +1380,8 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
 | **Left end overhang**, **Right end overhang** | Past a free end of a run, left and right as seen from its front. In an L that is the left run's left end and the right run's right end. |
 | **Dog holes** | Holes through the first piece on a square grid, for bench dogs, **Dog hole diameter** across (20 mm, or 3/4 in) and **Dog hole spacing** apart (96 mm, the MFT grid, or 3.75 in; at least 76.2 mm, 3 in, as a smaller grid makes so many holes the run gets slow, and at least the diameter and 10 mm, and on a torsion box also a board and 10 mm more, so the ribs stand clear between the rows): **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
-| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
+| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. **Sketch**: the opening is a closed sketch of your own, cut as it is drawn (see below). |
+| **Sketch** | With the cut-out **Sketch**: any line of a closed sketch drawn on a horizontal plane at any height. The sketch's own outline is cut through the top, arcs and all. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
@@ -1378,10 +1402,36 @@ front edge. The cut-out and the tool's opening go through whichever pieces they 
 go into every piece on one grid, at least 60 mm and half a hole from a joint. A side wing needs a top of
 one piece front to back.
 
+### A cut-out from a sketch
+
+A sink, a hob or a router plate is not a rectangle: with the cut-out **Sketch**, draw the
+outline on a horizontal plane (the top face, the floor plane, any height), pick any line of it, and the top is cut along the
+sketch's own outline, curves and all. The outline may be any closed shape: a sink template with
+rounded corners, a slot, an insert.
+
+The sketch is drawn on a horizontal plane, at any height: the cut goes straight down through the
+whole top whether the sketch is on its face, above it or on the floor, and takes only the worktop
+(the top skin of a torsion box). A sketch on a plane that is not horizontal is refused, as is one
+that is not over the worktop at all, and one whose
+picked line belongs to an outline with a spline in it (draw the outline with lines and arcs
+instead). Every piece the outline crosses is cut, so an outline over the corner of an L cuts both
+of its pieces, and on an island the outline may lie over the joint between pieces: it cuts each of
+them. On a torsion box the outline is cut through the top skin, as the rectangular cut-out is.
+
+You may draw the sketch on the worktop's own top face. When the worktop is made again (Worktop run
+again, a base, Apply settings) that sketch is kept and set on its plane as it stands: it no longer
+follows the face, so redraw it if the top's height changes. Drawn on a face, the sketch also
+shows the face's edges as lines: pick a line of your own outline, not one of those (an outline that would cut away a whole piece of the top, as the face's edges do, is refused; a notch reaching past the edge is cut).
+
+The worktop remembers the sketch and reads it again each time it is made again, so an edited
+sketch gives an edited cut: **run Worktop again**, or let a [base](#base) or **Apply settings**
+make the top again. If the sketch is gone, the top is made without the cut-out and the reply says
+so.
+
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
 with nothing picked and its name, and it is made again as it was, over the same cabinets, replacing
-the old one. To change it, **pick a piece to edit it**: the dialog opens with that worktop's
+the old one (except that a Cut-out set to a sketch is taken, so the sketch picked for it makes the hole). To change it, **pick a piece to edit it**: the dialog opens with that worktop's
 values (its name says "Editing ..."); change what you want and run, and it is made again with the
 dialog's values over its cabinets. A board of a [base](#base) picked means the cabinets
 on that base; any other body in the pick is ignored. A worktop made before this version has no

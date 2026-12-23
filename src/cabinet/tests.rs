@@ -251,6 +251,26 @@ fn the_plinth_set_back_is_a_parameter() {
 }
 
 #[test]
+fn the_plinth_boards_pocket_is_in_its_back_face_whatever_pocket_face_says() {
+    // The plinth's front shows: its pockets are in the back face, so the screw rises toward
+    // the front (-Y) from the pocket (#469). Under the bottom, the pocket is in the face that
+    // faces away from the toe kick's front too, with Pocket face outside or inside.
+    for face in ["outside", "inside"] {
+        let p = json!({"plinth": 100, "joints": "pocket", "pocket_face": face});
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L", "Side R"] {
+            let pocket = named(&commands, &format!("Cabinet joint {side} Plinth pocket"));
+            let axis = pocket["axis"].as_array().unwrap();
+            assert!(axis[1].as_f64().unwrap() < 0.0, "{face} {side}: {axis:?}");
+        }
+        // the bottom keeps Pocket face: under it for outside, over it for inside
+        let bottom = named(&commands, "Cabinet joint Side L Bottom pocket");
+        let up = bottom["axis"][2].as_f64().unwrap();
+        assert_eq!(up > 0.0, face == "outside", "{face}: {up}");
+    }
+}
+
+#[test]
 fn the_plinth_board_is_joined_to_the_sides() {
     // #402: the toekick board's ends meet the sides' inner faces. A domino goes in the middle
     // of its height, half in each board, centred on its thickness.
@@ -3512,6 +3532,95 @@ fn a_boards_holes_are_cut_together_at_the_end() {
     assert_eq!(knob["operation"], "cut");
     assert_eq!(knob["targets"], json!(["Cabinet Drawer 1 Front"]));
     assert!(knob.get("body_name").is_none());
+}
+
+#[test]
+fn screws_on_hidden_sides_screws_a_hidden_side_and_keeps_the_joint_of_a_shown_one() {
+    // The sides' joints: a side a neighbour hides is screwed through, a side that shows keeps
+    // the chosen joint (pocket screws here), so no screw head shows outside (#305).
+    let p = json!({"name": "K", "joints": "pocket", "screw_hidden": true,
+        "_hidden": {"left": false, "right": true}});
+    let (commands, _) = build(&p).unwrap();
+    // the left side shows: a pocket in the bottom's face
+    assert_eq!(
+        named(&commands, "K joint Side L Bottom pocket")["targets"],
+        json!(["K Bottom"])
+    );
+    // the right side is hidden: a screw through it, from outside
+    let clear = named(&commands, "K joint Side R Bottom screws");
+    assert_eq!(clear["targets"], json!(["K Side R"]));
+    assert_eq!(clear["diameter"], "4.5 mm");
+    // both kinds are counted for the cut list
+    let added = |name: &str| {
+        (commands.iter())
+            .find(|c| c.0 == "parameters.add" && c.1["name"] == name)
+            .map(|c| c.1["expression"].as_str().unwrap_or_default().to_string())
+    };
+    assert!(added("K_pocket_screws").is_some());
+    assert!(added("K_screws").is_some());
+    // the sizes the two methods take are made, once
+    assert!(added("K_joint_spacing").is_some());
+    assert!(added("K_joint_edge").is_some());
+    // no `_hidden`: both sides show, so both keep the pocket screws
+    let (commands, _) =
+        build(&json!({"name": "K", "joints": "pocket", "screw_hidden": true})).unwrap();
+    named(&commands, "K joint Side L Bottom pocket");
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // unticked: a hidden side is no reason to screw it
+    let (commands, _) = build(&json!({"name": "K", "joints": "pocket",
+        "_hidden": {"left": true, "right": true}}))
+    .unwrap();
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // over dowels the hidden side is screwed too; finger joints have no side to change
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "dowels", "screw_hidden": true,
+        "_hidden": {"left": true, "right": false}}),
+    )
+    .unwrap();
+    named(&commands, "K joint Side L Bottom screws");
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "finger", "screw_hidden": true,
+        "_hidden": {"left": true, "right": true}}),
+    )
+    .unwrap();
+    assert!(commands.iter().all(|c| !c.0.contains("screws")
+        && !c.1["name"].as_str().is_some_and(|n| n.ends_with(" screws"))));
+}
+
+#[test]
+fn screws_on_hidden_sides_changes_only_the_carcass_sides() {
+    // The bottom and back rails and the plinth board keep the chosen joint, whatever the
+    // sides' neighbours hide (#305, #469).
+    let hidden = json!({"left": true, "right": true});
+    let plinth = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 100,
+        "back": "rails", "_hidden": hidden});
+    let rails = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 0,
+        "bottom": "rails", "drawers": 2, "doors": 0, "_hidden": hidden});
+    for (p, part) in [
+        (&plinth, "Plinth"),
+        (&plinth, "Rail back top"),
+        (&rails, "Rail bottom front"),
+    ] {
+        let (commands, _) = build(p).unwrap();
+        for side in ["Side L", "Side R"] {
+            named(&commands, &format!("K joint {side} {part} pocket"));
+            assert!(
+                commands
+                    .iter()
+                    .all(|c| c.1["name"] != format!("K joint {side} {part} screws").as_str()),
+                "{side} {part}"
+            );
+        }
+    }
+    let (commands, _) = build(&plinth).unwrap();
+    // the sides into the bottom are the ones that change
+    named(&commands, "K joint Side L Bottom screws");
 }
 
 fn stacked(stack: Value, more: Value) -> Value {

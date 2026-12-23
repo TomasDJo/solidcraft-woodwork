@@ -834,6 +834,7 @@ impl Cabinet<'_> {
                     single: face.starts_with("Rail"),
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 // along the divider, clear of the crossings and the side tunnels' slots
                 let run_mm = self.depth_mm();
@@ -917,6 +918,7 @@ impl Cabinet<'_> {
                         // (a double divider's two boards each carry one shelf)
                         between: into == 1 && cell > 0 && !input.double,
                         fixed: None,
+                        inward: false,
                     };
                     ends[k].push(joint);
                 }
@@ -943,6 +945,7 @@ impl Cabinet<'_> {
                     single: false,
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 self.joinery.joint(INNER, &joint);
             }
@@ -1141,6 +1144,7 @@ impl Cabinet<'_> {
                         single: false,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     // clear of the side tunnels' slots
                     let blocked = self.slot_rows(scope, 0.0);
@@ -1167,9 +1171,13 @@ impl Cabinet<'_> {
                     single,
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
-                self.joinery.joint(scope, &joint);
+                // screws where a neighbour hides this side and Screws on hidden sides is
+                // ticked (#305)
+                let method = self.joinery.side_method(scope, side);
+                self.joinery.joint_by(method, &joint);
             }
         }
         // The bottom rails (#304): the sides into each, one fastener each, down through the
@@ -1193,6 +1201,7 @@ impl Cabinet<'_> {
                         single: true,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     self.joinery.joint(BOTTOM, &joint);
                 }
@@ -1228,6 +1237,7 @@ impl Cabinet<'_> {
                         single: true,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     self.joinery.joint_by(method, &joint);
                 }
@@ -1237,8 +1247,8 @@ impl Cabinet<'_> {
 
     /// The plinth board's ends into the sides, by the carcass's method (#402): a vertical run
     /// of the plinth's height, one fastener in the middle (a toekick is about 100 mm high, no
-    /// room for a row with `joint_edge`). Its outside face is the front, so a pocket goes
-    /// there and a cam's housing on the inside.
+    /// room for a row with `joint_edge`). Its outside face is the front, which shows: a pocket
+    /// goes in the back whatever Pocket face says (`inward`), and a cam's housing there too.
     fn plinth_joints(&self, kick: &str) {
         let (et, epl) = (&self.et, &self.epl);
         let right = format!("{} - {et}", self.ew);
@@ -1255,6 +1265,7 @@ impl Cabinet<'_> {
                 single: true,
                 between: false,
                 fixed: None,
+                inward: true,
             };
             self.joinery.joint(CARCASS, &joint);
         }
@@ -1547,6 +1558,7 @@ impl Cabinet<'_> {
                 single: self.inside.short,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             let open = self.inside.openings[usize::from(out > 0)];
             let blocked = self.end_slots(CARCASS, open);
@@ -1568,6 +1580,7 @@ impl Cabinet<'_> {
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             let open = self.inside.openings[usize::from(out > 0)];
             let blocked = match open {
@@ -2056,6 +2069,7 @@ impl Cabinet<'_> {
                         // right of a divider: clear of the holes from the board on its left
                         between: into == 1 && cell > 0,
                         fixed: None,
+                        inward: false,
                     });
                 }
             }

@@ -507,6 +507,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_existing",
         "_run",
         "_own",
+        "_sketch",
         "_add",
         "_stacked",
         "mode",

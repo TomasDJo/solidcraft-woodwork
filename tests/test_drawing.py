@@ -91,6 +91,22 @@ def test_drawing_of_every_cabinet_twice(approval):
     assert sorted(round(d["value"]) for d in replies) == [400, 560, 720], replies
 
 
+def test_drawing_of_a_torsion_box_worktop(approval):
+    # #471: its Top and Bottom skins lie over its sides; the sizes go to the skins' corners
+    saved = ROOT / "dist" / "drawing-torsion.sc"
+    torsion = {"name": "Bench", "layout": "island", "left_overhang": 610, "right_overhang": 610,
+               "front_overhang": 320, "back_overhang": 320, "construction": "torsion"}
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), select("A Top"),
+                   plugin(approval, "worktop", torsion), select("Bench box Top"),
+                   plugin(approval, "drawing", {"scope": "selected"})], "--save", str(saved))
+    assert results[4]["result"]["sheets"] == ["Bench box"], results[4]
+    drawing, _ = read(saved)
+    dims = [d for v in drawing["sheets"][0]["views"] for d in v["dimensions"]]
+    _, replies = read(saved, lambda _: [step("drawing.dimension.inspect", dimension=d) for d in dims])
+    # its outer size, over both skins: 120 high (720 to 840)
+    assert sorted(round(d["value"]) for d in replies) == [120, 1200, 2420], replies
+
+
 def test_drawing_in_inches_in_an_inch_design(approval):
     saved = ROOT / "dist" / "drawing-in.sc"
     cabinet = plugin(approval, "cabinet", {"width": 609.6, "height": 762, "depth": 558.8})
