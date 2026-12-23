@@ -66,6 +66,35 @@ fn a_cut_list_as_pdf() {
 }
 
 #[test]
+fn an_inch_list_says_its_sheet_kerf_and_banding_in_inches() {
+    // #408: the parts are inches already (`cutlist`); the notes round them say the rest
+    let mut inch = list(1);
+    inch["units"] = json!("in");
+    inch["size"] = json!("cut");
+    inch["banding_mm"] = json!(1.0);
+    inch["oversize"] =
+        json!([{"part": "Top", "length": 2500.0, "width": 609.6, "reason": "too big"}]);
+    // × is one byte in the PDF's own encoding
+    let read = |pdf: Vec<u8>| String::from_utf8_lossy(&pdf).replace('\u{fffd}', "×");
+    let text = read(render(&inch, "Kitchen", false));
+    for said in [
+        "less the 0.039 in banding",
+        "sheets 96.063 × 48.031 in",
+        "96.063 × 48.031 in sheets, 0.157 in saw kerf",
+        "0.394 in trimmed",
+        r"Top \(98.425 × 24 in\)",
+    ] {
+        assert!(text.contains(said), "{said}");
+    }
+    // a metric list as it was
+    let text = read(render(&list(1), "Kitchen", false));
+    assert!(
+        text.contains("2440 × 1220 mm sheets, 4 mm saw kerf")
+            && text.contains("sheets 2440 × 1220")
+    );
+}
+
+#[test]
 fn a_long_list_runs_onto_more_pages() {
     let pdf = render(&list(60), "Kitchen", true);
     well_formed(&pdf);

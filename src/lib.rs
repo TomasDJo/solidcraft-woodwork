@@ -3184,6 +3184,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             measure["notched"] = json!(cutlist::notched(&design));
             measure["grooved"] = json!(cutlist::grooved(&design));
             measure["fingered"] = json!(cutlist::fingered(&design));
+            // the board list in inches in a design set to them, as the dimensions
+            let inches = units::imperial(&design["units"]);
+            measure["inches"] = json!(inches);
             let names = match params["scope"].as_str().unwrap_or("selected") {
                 "selected" => {
                     vec![select::cabinet(&select::picked(params, &design), &measure)?.name]
@@ -3213,19 +3216,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let list = run("drawing.list", json!({}))?;
             let found = (list["drawings"].as_array().into_iter().flatten())
                 .find(|d| d["name"] == drawing::DRAWING);
-            // In mm, as the board list, also in a design in inches (a drawing follows its
-            // template's units, and the user may have changed them).
+            // In the design's units, as the board list (a drawing follows its template's units,
+            // and the user may have changed them): inches as fractions to 1/32, as the cut list.
+            let unit = if inches { "in" } else { "mm" };
             let opened = match found {
-                Some(found) => {
-                    let opened = run("drawing.open", json!({"drawing": found["id"]}))?;
-                    run("drawing.set", json!({"units": "mm"}))?;
-                    opened
-                }
+                Some(found) => run("drawing.open", json!({"drawing": found["id"]}))?,
                 None => run(
                     "drawing.create",
-                    json!({"name": drawing::DRAWING, "template": "iso-a3-assembly", "units": "mm"}),
+                    json!({"name": drawing::DRAWING, "template": "iso-a3-assembly", "units": unit}),
                 )?,
             };
+            let format = match inches {
+                true => {
+                    json!({"units": unit, "length_format": "fractional_inch", "fraction_denominator": 32})
+                }
+                false => json!({"units": unit, "length_format": "decimal"}),
+            };
+            run("drawing.set", format)?;
             let all = params["scope"] == "all";
             let mut todo = (names.iter().zip(sheets))
                 .map(|(name, steps)| (name, drawing::fingerprint(&steps), steps))

@@ -104,8 +104,11 @@ fn drawing_fills_in_ids_and_replaces_the_old_sheet() {
     );
     let find = |command: &str| called.iter().find(|c| c.0 == command).unwrap().1.clone();
     assert_eq!(find("drawing.open"), json!({"drawing": "d1"}));
-    // in mm, whatever the design's units or what the drawing was set to
-    assert_eq!(find("drawing.set"), json!({"units": "mm"}));
+    // in the design's units (mm here), whatever the drawing was set to
+    assert_eq!(
+        find("drawing.set"),
+        json!({"units": "mm", "length_format": "decimal"})
+    );
     assert_eq!(
         find("drawing.sheet.add")["documents"],
         json!({"source": "src", "component": 3})

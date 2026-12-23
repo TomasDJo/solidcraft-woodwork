@@ -62,6 +62,26 @@ fn stops_starting_sheets_after_20_seconds_or_256_commands() {
 }
 
 #[test]
+fn the_board_list_of_an_inch_design_is_in_inches() {
+    // #408: as the cut list gives them, fractions to 1/32 in
+    let mut m = measure();
+    m["inches"] = json!(true);
+    let steps = sheet(&m, &Local::new(), &tree(), &joints(), "Base").unwrap();
+    let notes: Vec<&str> = (steps.iter())
+        .filter(|s| s.0 == "drawing.note.add")
+        .filter_map(|s| s.1["content"].as_str())
+        .collect();
+    let sizes = notes.iter().find(|n| n.starts_with("L x W x T")).unwrap();
+    assert!(sizes.contains("28 11/32 x 22 1/16 x 23/32"), "{sizes}");
+    let metric = sheet(&measure(), &Local::new(), &tree(), &joints(), "Base").unwrap();
+    assert_ne!(
+        fingerprint(&steps),
+        fingerprint(&metric),
+        "drawn again in the other units"
+    );
+}
+
+#[test]
 fn a_sheet_that_would_come_out_the_same_is_up_to_date() {
     let steps = sheet(&measure(), &Local::new(), &tree(), &joints(), "Base").unwrap();
     let print = fingerprint(&steps);

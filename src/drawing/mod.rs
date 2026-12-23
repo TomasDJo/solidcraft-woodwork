@@ -223,7 +223,7 @@ fn corner(p: [f64; 3], path: &[u64]) -> Value {
 fn board_list(measure: &Value, local: &Local, name: &str) -> Result<Vec<(String, f64)>, String> {
     let notched = json!({"_notched": measure["notched"], "_grooved": measure["grooved"],
                          "_fingered": measure["fingered"]});
-    let list = crate::cutlist::cutlist(measure, local, false, &notched)?;
+    let list = crate::cutlist::cutlist(measure, local, measure["inches"] == true, &notched)?;
     let mut columns = [
         vec!["Qty".to_string()],
         vec!["Part".into()],
@@ -339,7 +339,7 @@ pub fn sheet(
     let own: Vec<&Value> = bodies
         .filter(|b| parts.iter().any(|p| b["name"] == p.as_str()))
         .collect();
-    let own = json!({ "bodies": own, "notched": measure["notched"] });
+    let own = json!({ "bodies": own, "notched": measure["notched"], "inches": measure["inches"] });
     let notes = board_list(&own, local, name)?;
     let (view, room) = (views(f).0, [RIGHT - VIEWS[0] - GAP, TOP - VIEWS[1]]);
     // Front and right views side by side, in the middle of their room.

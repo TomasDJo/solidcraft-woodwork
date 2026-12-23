@@ -1148,10 +1148,13 @@ pub fn cutlist(
         .collect();
     if !banding.is_empty() {
         let length = if imperial { "Feet" } else { "Metres" };
-        csv += &format!(
-            "\nEdge banding {} mm,Thickness ({units}),{length} with 10 % waste\n",
-            mm(band)
-        );
+        let tape = format!("Edge banding {} mm", mm(band));
+        let tape = if imperial {
+            crate::units::text(&tape)
+        } else {
+            tape
+        };
+        csv += &format!("\n{tape},Thickness ({units}),{length} with 10 % waste\n");
         for total in &banding {
             let figure = if imperial {
                 &total["feet"]
@@ -1174,13 +1177,17 @@ pub fn cutlist(
                    "thickness_mm": mm(*t), "width_mm": mm(*w), "metres": round(*m)})
         })
         .collect();
+    let said = |text: &str| match imperial {
+        true => crate::units::text(text),
+        false => text.to_string(),
+    };
     if !lengths.is_empty() {
         csv += "\nTimber,Section,Metres\n";
         for total in &lengths {
             csv += &format!(
                 "{},{},{}\n",
                 quoted(total["material"].as_str().unwrap_or("")),
-                total["section"].as_str().unwrap_or(""),
+                said(total["section"].as_str().unwrap_or("")),
                 text(&total["metres"])
             );
         }
@@ -1194,16 +1201,17 @@ pub fn cutlist(
         })
         .collect();
     if !worktop_stock.is_empty() {
-        csv += "
-Worktop stock,Thickness (mm),Length (mm),Count
-";
+        csv += &format!("\nWorktop stock,Thickness ({units}),Length ({units}),Count\n");
+        let size = |v: &Value| match imperial {
+            true => inches(v.as_f64().unwrap_or(0.0)),
+            false => text(v),
+        };
         for s in &worktop_stock {
             csv += &format!(
-                "{},{},{},{}
-",
+                "{},{},{},{}\n",
                 quoted(s["material"].as_str().unwrap_or("")),
-                text(&s["thickness_mm"]),
-                text(&s["length_mm"]),
+                size(&s["thickness_mm"]),
+                size(&s["length_mm"]),
                 s["count"]
             );
         }

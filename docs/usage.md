@@ -39,6 +39,10 @@ In a design set to inches the fields show inches and take them as SolidCraft's o
 - A design made with Woodwork 0.8.0 or earlier keeps every size it has, whatever Units its
   dialogs were set to.
 - A size in a field's tooltip is given in both, as a tooltip does not follow the units.
+- The shop drawings and the cut list are in inches too, as fractions to 1/32 in (`23 1/4`):
+  the drawing's dimensions and board list, and the cut list's rows, PDF, labels and CSV. A
+  size that is no round fraction, such as a 4 mm saw kerf, is given in decimals (0.157 in). The
+  sheets' layouts for scripts (`layouts`) and DXF files stay in mm, and the DXF says so.
 - A script or an agent gives every size in mm, whatever the design's units. Up to 0.8.0 it could
   give inches with `"units": "in"`: there is no such field any more.
 
@@ -1719,7 +1723,8 @@ quarter turn) is drawn from its own front.
   again until none are left: each run carries on where the last one stopped.
 - **Draw a cabinet again after an Edit**: Edit builds the cabinet anew, and the old sheet's
   views go blank and its sizes are lost. A deleted cabinet's sheet stays until you delete it.
-- The drawing is in mm also in a design in inches.
+- The drawing is in the design's units: in inches, its dimensions and board list are fractions
+  to 1/32 in.
 
 ## Good to know
 

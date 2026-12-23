@@ -189,6 +189,14 @@ pub(crate) fn shown(v: &Value) -> String {
 pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let units = list["units"].as_str().unwrap_or("mm");
     let imperial = units == "in";
+    // a note's sizes in mm, in inches in an inch list (#408)
+    let said = |note: String| {
+        if imperial {
+            crate::units::text(&note)
+        } else {
+            note
+        }
+    };
     let none = vec![];
     let parts = list["parts"].as_array().unwrap_or(&none);
     let sheets = list["sheets"].as_array().unwrap_or(&none);
@@ -208,10 +216,10 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     doc.text(M, doc.y, 22.0, true, INK, &format!("{title} — Cut list"));
     doc.y -= 16.0;
     let sized = match list["size"].as_str() {
-        Some("cut") => format!(
+        Some("cut") => said(format!(
             "cut sizes: finished less the {} mm banding on each banded edge",
             shown(&list["banding_mm"])
-        ),
+        )),
         _ => "finished sizes".into(),
     };
     let about = format!("All sizes in {units}, length × width × thickness, {sized}.");
@@ -239,7 +247,10 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["sheet_mm"][0]),
         shown(&list["sheet_mm"][1])
     );
-    let sheets_label = format!("sheets {size}");
+    let sheets_label = match imperial {
+        true => said(format!("sheets {size} mm")),
+        false => format!("sheets {size}"),
+    };
     let tiles = [
         (shown(&list["boards"]), "pieces to cut"),
         (parts.len().to_string(), "part sizes"),
@@ -363,6 +374,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             .collect();
         note += &format!(" Not laid out and not counted: {}.", big.join("; "));
     }
+    let note = said(note);
     let lines = wrap(&note, 7.5, W - 2.0 * M);
     doc.room(6.0 + 10.0 * lines.len() as f64);
     doc.y -= 6.0;
@@ -407,7 +419,10 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
 
     let banding = list["banding"].as_array().unwrap_or(&none);
     if !banding.is_empty() {
-        let note = format!("({} mm, plus 10 % waste)", shown(&list["banding_mm"]));
+        let note = said(format!(
+            "({} mm, plus 10 % waste)",
+            shown(&list["banding_mm"])
+        ));
         doc.heading("Edge banding to buy", &note);
         let (key, title) = if imperial {
             ("feet", "FEET")
@@ -564,6 +579,10 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
                 shown(&sheet["size"][1]),
                 shown(&sheet["yield_pct"])
             );
+            let note = match units {
+                "in" => crate::units::text(&note),
+                _ => note,
+            };
             doc.text(W - M - width(&note, 8.5), doc.y, 8.5, false, GREY, &note);
             doc.y -= 6.0 + dh;
             let (x0, y0) = (M, doc.y);

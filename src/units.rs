@@ -52,7 +52,9 @@ fn shown(mm: f64) -> String {
 }
 
 /// What may stand between two numbers that share one `mm`: `3 to 50 mm`, `140, 200 and 90 mm`.
-const BETWEEN: [&str; 8] = [" to ", " or ", " and ", ", ", " x ", " + ", " → ", "-"];
+const BETWEEN: [&str; 9] = [
+    " to ", " or ", " and ", ", ", " x ", " × ", " + ", " → ", "-",
+];
 
 /// A message for a design in inches: every size it names in mm (`3 to 50 mm`) in inches. Names
 /// between backticks stay as they are.
