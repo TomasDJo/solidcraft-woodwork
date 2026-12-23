@@ -6,9 +6,12 @@ Shop drawings (`drawing::sheet`).
   drawing is open the model's commands wait, so `lib.rs` reads everything first, then opens or
   makes `Woodwork`, draws, deletes the replaced sheets and closes it. The board list is four notes
   (a note's `at` is the left of its text, halfway down; the next column starts 5 mm past the
-  widest line by our Helvetica widths, which the app's font runs about 2 % over), not a native parts list, which lists components only. A dimension's corner must be a
-  corner of one body (sides and back, with the cabinet's occurrence `path`), or the whole run
-  fails. Layout: front and right views left of `RIGHT`, centred; the iso view at its own scale
+  widest line by our Helvetica widths, which the app's font runs about 2 % over), not a native
+  parts list, which lists components only. A dimension's corner must be a corner of one body
+  (sides and back, with the cabinet's occurrence `path`), or the whole run fails: a side's corner
+  that another board's box shares (a torsion box's Top and Bottom skins lie over its sides, #471)
+  moves on to that board's far face, so the size is over all and each end on one board.
+  Layout: front and right views left of `RIGHT`, centred; the iso view at its own scale
   (`fit`, from `SCALES`, 1:4, 1:8, 1:15 and 1:25 included) under the board list's longest column
   and over the title block, so a list reaching the title block leaves it 1:50. A corner cabinet
   (`corner_views`) is drawn from the side of its open corner, the iso along that corner's
