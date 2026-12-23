@@ -3515,10 +3515,11 @@ fn a_boards_holes_are_cut_together_at_the_end() {
 }
 
 #[test]
-fn by_visibility_screws_a_hidden_side_and_pocket_screws_a_shown_one() {
-    // The sides' joints: a side a neighbour hides is screwed through, a side that shows is
-    // pocket screwed, so no screw head shows outside (#305).
-    let p = json!({"name": "K", "joints": "visibility", "_hidden": {"left": false, "right": true}});
+fn screws_on_hidden_sides_screws_a_hidden_side_and_keeps_the_joint_of_a_shown_one() {
+    // The sides' joints: a side a neighbour hides is screwed through, a side that shows keeps
+    // the chosen joint (pocket screws here), so no screw head shows outside (#305).
+    let p = json!({"name": "K", "joints": "pocket", "screw_hidden": true,
+        "_hidden": {"left": false, "right": true}});
     let (commands, _) = build(&p).unwrap();
     // the left side shows: a pocket in the bottom's face
     assert_eq!(
@@ -3540,13 +3541,36 @@ fn by_visibility_screws_a_hidden_side_and_pocket_screws_a_shown_one() {
     // the sizes the two methods take are made, once
     assert!(added("K_joint_spacing").is_some());
     assert!(added("K_joint_edge").is_some());
-    // no `_hidden`: both sides show, so both are pocket screwed
-    let (commands, _) = build(&json!({"name": "K", "joints": "visibility"})).unwrap();
+    // no `_hidden`: both sides show, so both keep the pocket screws
+    let (commands, _) =
+        build(&json!({"name": "K", "joints": "pocket", "screw_hidden": true})).unwrap();
     named(&commands, "K joint Side L Bottom pocket");
     named(&commands, "K joint Side R Bottom pocket");
     assert!(commands
         .iter()
         .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // unticked: a hidden side is no reason to screw it
+    let (commands, _) = build(&json!({"name": "K", "joints": "pocket",
+        "_hidden": {"left": true, "right": true}}))
+    .unwrap();
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // over dowels the hidden side is screwed too; finger joints have no side to change
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "dowels", "screw_hidden": true,
+        "_hidden": {"left": true, "right": false}}),
+    )
+    .unwrap();
+    named(&commands, "K joint Side L Bottom screws");
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "finger", "screw_hidden": true,
+        "_hidden": {"left": true, "right": true}}),
+    )
+    .unwrap();
+    assert!(commands.iter().all(|c| !c.0.contains("screws")
+        && !c.1["name"].as_str().is_some_and(|n| n.ends_with(" screws"))));
 }
 
 fn stacked(stack: Value, more: Value) -> Value {

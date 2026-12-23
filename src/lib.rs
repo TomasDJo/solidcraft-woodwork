@@ -346,19 +346,19 @@ fn apply(
             run("component.metadata", json!({"component": name}))?,
         ));
     }
-    // By visibility needs every cabinet's boards measured, to see what stands against a side
-    // (#305). With the settings the joinery is design-wide, so the stored setting says which
-    // it is; as they were made, each cabinet keeps its own.
+    // Screws on hidden sides needs every cabinet's boards measured, to see what stands against a
+    // side (#305). With the settings it is design-wide, so the stored setting says which it is;
+    // as they were made, each cabinet keeps its own.
     let visibility = match settings {
         true => {
-            stored["document"]["settings"]["joints"] == "visibility"
+            stored["document"]["settings"]["screw_hidden"] == true
                 && abouts
                     .iter()
                     .any(|(_, about)| about["metadata"][edit::KEY]["entry"] == "cabinet")
         }
         false => abouts
             .iter()
-            .any(|(_, about)| about["metadata"][edit::KEY]["params"]["joints"] == "visibility"),
+            .any(|(_, about)| joint::screw_hidden(&about["metadata"][edit::KEY]["params"])),
     };
     let every: Vec<String> = select::cabinet_names(&names_only)
         .into_iter()
@@ -425,17 +425,17 @@ fn apply(
             false => todo.push((name, about, entry, base, vec![])),
             true => {
                 let applied = settings::apply(&entry, &base, stored, on_base.is_some());
-                // By visibility: the sides a neighbour hides are worked out again, and the
-                // cabinet is built again when that changed, though no setting did (#305).
-                let method = match &applied {
-                    Some((params, _)) => params["joints"].clone(),
-                    None => base["joints"].clone(),
+                // Screws on hidden sides: the sides a neighbour hides are worked out again, and
+                // the cabinet is built again when that changed, though no setting did (#305).
+                let screws = match &applied {
+                    Some((params, _)) => joint::screw_hidden(params),
+                    None => joint::screw_hidden(&base),
                 };
-                let sides = match method == "visibility" {
+                let sides = match screws {
                     true => hidden(&name, &about, &tree, &joints, &measure, None, run)?,
                     false => Value::Null,
                 };
-                let moved = method == "visibility"
+                let moved = screws
                     && !(edit::same(&sides["left"], &base["_hidden"]["left"])
                         && edit::same(&sides["right"], &base["_hidden"]["right"]));
                 match applied {
@@ -1021,7 +1021,7 @@ fn rebuild(
     // The sides a neighbour hides, worked out again as they are now (#305), and as they will be
     // built: a cabinet resized in this run moves its own outer faces, and the boards it stands
     // against are read as they are (#361).
-    if params["joints"] == "visibility" {
+    if joint::screw_hidden(&params) {
         let built = sides_as_built(measure, &name, &matrix, &params);
         params["_hidden"] = hidden(&name, about, &tree, &joints, measure, built, run)?;
     }
@@ -2339,10 +2339,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             if entry == "cabinet" {
                 cabinet::from_drawers(&mut params)?;
-                // By visibility: the side the cabinet is placed against is hidden by that
-                // neighbour; the other side shows. A panel on that side puts the cabinet
-                // beyond it, not against it. Only written when the method needs it (#305).
-                if params["joints"] == "visibility" {
+                // Screws on hidden sides: the side the cabinet is placed against is hidden by
+                // that neighbour; the other side shows. A panel on that side puts the cabinet
+                // beyond it, not against it. Only written when the setting needs it (#305).
+                if joint::screw_hidden(&params) {
                     params["_hidden"] = json!({
                         "left": place == "right" && !beyond,
                         "right": place == "left" && !beyond,
@@ -2410,9 +2410,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let about = run("component.metadata", json!({"component": name}))?;
             let ours = &about["metadata"][edit::KEY];
             let entry = ours["entry"].as_str().unwrap_or_default();
-            // By visibility needs every cabinet's boards measured, to see what stands against a
-            // side (#305).
-            let measure = match ours["params"]["joints"] == "visibility" {
+            // Screws on hidden sides needs every cabinet's boards measured, to see what stands
+            // against a side (#305).
+            let measure = match joint::screw_hidden(&ours["params"]) {
                 true => {
                     let names = body_names(run)?;
                     let every: Vec<String> = select::cabinet_names(&names)
@@ -2475,9 +2475,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let (_, base) = edit::merge(ours, &json!({}), &design)?;
             let before = base.clone();
             let mut changed = edit::changed(&params, &base);
-            // By visibility: the sides are worked out again too, or a neighbour or an end panel
-            // that came or went is not seen and Edit keeps the wrong joints (#305).
-            if changed.is_empty() && base["joints"] == "visibility" {
+            // Screws on hidden sides: the sides are worked out again too, or a neighbour or an end
+            // panel that came or went is not seen and Edit keeps the wrong joints (#305).
+            if changed.is_empty() && joint::screw_hidden(&base) {
                 let tree = run("component.list", json!({}))?;
                 let joints = run("joint.list", json!({}))?;
                 let sides = hidden(&name, &about, &tree, &joints, &measure, None, run)?;
@@ -2793,7 +2793,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 let has = |side: &str| parts.iter().any(|b| b == &format!("{c} {side}"));
                 has("Side L") && has("Side R")
             });
-            // By visibility reads every cabinet's boards (#305): a cabinet standing against one
+            // Screws on hidden sides reads every cabinet's boards (#305): a cabinet standing against one
             // of these may be on no base, and it still hides the side.
             let abouts: Vec<(String, Value)> = (cabinets.iter())
                 .map(|c| {
@@ -2805,7 +2805,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .collect::<Result<Vec<_>, String>>()?;
             let visibility = abouts
                 .iter()
-                .any(|(_, about)| about["metadata"][edit::KEY]["params"]["joints"] == "visibility");
+                .any(|(_, about)| joint::screw_hidden(&about["metadata"][edit::KEY]["params"]));
             let every: Vec<String> = select::cabinet_names(&names)
                 .into_iter()
                 .map(String::from)

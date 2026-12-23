@@ -2,9 +2,8 @@
 
 Corner cabinets (L-shaped and diagonal): fronts, boards, corner hand, end panel names.
 
-- A corner cabinet refuses `joints: visibility` (By visibility is for box cabinets: its ends are
-  its run's visible ends). The Woodwork settings' By visibility gives a new corner cabinet
-  pocket screws (`settings::design`, #305).
+- A corner cabinet ignores Screws on hidden sides (`screw_hidden`; its ends are its run's
+  visible ends): `settings::design` does not give it the flag (#305).
 - A diagonal corner cabinet's front is always at 45 degrees: its door and plinth are components
   turned by a fixed angle (`Kit::turn`), since an occurrence's turn cannot follow a parameter.
   The depth at the return's end follows instead (`width - return + depth`). Their boards are

@@ -477,20 +477,20 @@ are drilled as the cabinet is made:
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
   Each pocket is a cylinder cut on a slanted axis.
-- **By visibility** (the sides of a box cabinet, not Joinery inside): a side another cabinet or
-  an end panel hides is **screwed through**, as Screws; a side that shows is **pocket screwed**,
-  as Pocket screws, so that no screw head shows outside. In a run of cabinets the sides the
-  next cabinet stands against are screwed through, and the two ends of the run are pocket
-  screwed. The sizes it uses are those of the two methods: **Joint spacing**, **Joint edge** and
-  **Pocket face**. A cabinet sees its neighbours as they are when it is built: the cabinet
-  placed against another hides that side at once, but the one it stands against keeps its own
-  joints until its next Edit or Apply settings, which work the hidden sides out again (and
-  build the cabinet again when they changed). A new cabinet is built at its own origin and only
-  then placed (Along a line, or against the cabinet it is placed against), so one made **At the
-  origin** or **Along a line** that lands within 1 mm of another, unlinked cabinet does not see
-  it: that side follows at its next Edit or Apply settings too. A corner cabinet refuses By
-  visibility (its ends are its run's visible ends): a new one takes pocket screws when the
-  settings say By visibility, and a Joinery picked for it in the dialog must be another.
+- **Screws on hidden sides** (a checkbox below the method, for dowels, biscuits, cam locks and
+  pocket screws; box cabinets, not Joinery inside): a side another cabinet or an end panel
+  hides is **screwed through**, as Screws, and a side that shows keeps the method you chose,
+  so no pocket or screw head shows outside. In a run of cabinets the sides the next cabinet
+  stands against are screwed through, and the two ends of the run keep the method. The sizes
+  are those of the method and Screws: **Joint spacing** and **Joint edge**. A cabinet sees its
+  neighbours as they are when it is built: the cabinet placed against another hides that side
+  at once, but the one it stands against keeps its own joints until its next Edit or Apply
+  settings, which work the hidden sides out again (and build the cabinet again when they
+  changed). A new cabinet is built at its own origin and only then placed (Along a line, or
+  against the cabinet it is placed against), so one made **At the origin** or **Along a line**
+  that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
+  next Edit or Apply settings too. A corner cabinet ignores the checkbox: its ends are its
+  run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -1135,7 +1135,7 @@ meant it, whether or not it is built again. A cabinet that is built again is wri
 current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
 cabinets whose settings differ and leaves the others as they are).
 
-With **By visibility**, the sides a neighbour hides are worked out again as they are then, and
+With **Screws on hidden sides**, the sides a neighbour hides are worked out again as they are then, and
 a cabinet whose sides changed is built again and reports `hidden` in what changed, though no
 setting did. An Edit that changes no field does the same: it still builds the cabinet again
 when only the hidden sides changed.

@@ -329,10 +329,11 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   and under the top (joints along Z). Split, each piece is joined to what it meets and the two
   keep their fixed `return dowel` pair (an edge joint; the cut list's `Dowel, 8 x 60 mm`).
   A corner cabinet's shelves stay on pins (fixed only on a box cabinet).
-- **Joinery by visibility** (#305): `visibility` is a carcass method of its own, not a joint:
-  each side's joints into the bottom, the top or the top rails are made with the method of
-  that side, `Joinery::side_method`: `screws` where the side is hidden and `pocket` where it
-  shows (`cabinet::carcass_joints` reads it, the scope's method being `visibility`). The sides
+- **Screws on hidden sides** (#305): `screw_hidden`, a flag of Woodwork settings' Joinery (box
+  cabinets only; a corner cabinet never gets it), is no method: over `dowels`, `biscuit`, `cam`
+  or `pocket` (`joint::screw_hidden` says), each side's joints into the bottom, the top or the
+  top rails are made as `screws` where the side is hidden, and with the carcass method where
+  it shows (`Joinery::side_method`, read by `cabinet::carcass_joints`). The sides
   hidden are in the params as `_hidden` (`{"left": bool, "right": bool}`), which `lib.rs`
   works out before the cabinet is built (`lib.rs` `hidden`): a cabinet against the side (its
   own link note and the cabinets held to it, `edit::links` and `edit::hanging`), an end panel
@@ -346,8 +347,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   at its own origin and only then placed, so a board it lands beside by coincidence (At the
   origin, or Along a line) is not seen: its own sides and those of the cabinet it stands
   against follow at the next Edit or Apply settings, which work them out even when no field
-  changed. `joints_inner` refuses it (the boards inside have no side to hide) and so does a
-  corner cabinet, which takes pocket screws for it (`settings::design`).
+  changed. The inside joints (`joints_inner`) never change: the boards inside have no side to
+  hide. A corner cabinet ignores the flag.
   The boxes are measured once for a run, as they are everywhere else: a cabinet rebuilt
   earlier in the same Apply settings run is measured as it was, so the touching rule reads
   the boxes from before that rebuild. Its own sides are the exception: `sides_as_built`

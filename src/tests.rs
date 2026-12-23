@@ -3408,8 +3408,8 @@ fn a_cabinet_remembers_its_hidden_sides_only_when_the_method_needs_them() {
     // the default joinery: no hidden sides
     let params = remembered(json!({}));
     assert!(params.get("_hidden").is_none(), "{params}");
-    // By visibility: the sides it was built with
-    let params = remembered(json!({"document": {"settings": {"joints": "visibility"}}}));
+    // Screws on hidden sides: the sides it was built with
+    let params = remembered(json!({"document": {"settings": {"screw_hidden": true}}}));
     assert_eq!(params["_hidden"], json!({"left": false, "right": false}));
 }
 
@@ -3432,7 +3432,7 @@ fn apply_settings_as_made_does_not_work_the_hidden_sides_out_first() {
             "joint.list" => json!({"joints": [{"name": "B link", "a": 11, "b": 22}]}),
             "component.metadata" => json!({"metadata": {edit::KEY: {
                 "entry": "cabinet",
-                "params": {"name": "A", "joints": "visibility"}}}}),
+                "params": {"name": "A", "joints": "pocket", "screw_hidden": true}}}}),
             _ => json!({}),
         })
     };
@@ -3475,7 +3475,8 @@ fn edit_works_the_hidden_sides_out_even_when_nothing_changed() {
                 "params": {"name": "A", "doors": 0, "shelves": 0, "drawers": 0, "width": 600,
                     "height": 720, "depth": 560, "shelf_pins": false,
                     "fronts": "overlay", "handles": "none",
-                    "joints": "visibility", "_hidden": {"left": false, "right": true}}}}}),
+                    "joints": "pocket", "screw_hidden": true,
+                    "_hidden": {"left": false, "right": true}}}}}),
             "component.list" => json!({"components": [
                 {"id": 0, "occurrences": []},
                 {"id": 1, "name": "A", "occurrences": [{"id": 2, "parent": 0,
@@ -3493,10 +3494,10 @@ fn edit_works_the_hidden_sides_out_even_when_nothing_changed() {
 }
 
 #[test]
-fn apply_settings_measures_every_cabinets_boards_when_by_visibility_is_in_use() {
+fn apply_settings_measures_every_cabinets_boards_when_screws_on_hidden_sides_is_in_use() {
     // The touching rule reads the world's boxes, so the measure covers every cabinet when a
-    // cabinet is built with By visibility: with the settings the stored joinery says (it is
-    // design-wide), as they were made each cabinet's own method does (#305).
+    // cabinet is built with Screws on hidden sides: with the settings the stored one says (it is
+    // design-wide), as they were made each cabinet's own does (#305).
     let measured_with = |stored: Value, with: &str| -> Vec<Value> {
         let mut asked: Vec<Value> = Vec::new();
         let mut run = |command: &str, args: Value| {
@@ -3520,7 +3521,7 @@ fn apply_settings_measures_every_cabinets_boards_when_by_visibility_is_in_use() 
                 "joint.list" => json!({"joints": []}),
                 "component.metadata" => json!({"metadata": {edit::KEY: {
                     "entry": "cabinet",
-                    "params": {"name": "A", "joints": "visibility"}}}}),
+                    "params": {"name": "A", "joints": "pocket", "screw_hidden": true}}}}),
                 _ => json!({}),
             })
         };
@@ -3531,13 +3532,19 @@ fn apply_settings_measures_every_cabinets_boards_when_by_visibility_is_in_use() 
         );
         asked
     };
-    // as they were made: A keeps By visibility, so every cabinet's boards are measured
+    // as they were made: A screws hidden sides, so every cabinet's boards are measured
     assert_eq!(
         measured_with(json!({}), "made"),
         vec![json!("A Side L"), json!("B Side L")]
     );
-    // with the settings: the stored joinery is design-wide, and it is not By visibility, so
-    // only the cabinet built again is measured
-    let stored = json!({"document": {"settings": {"joints": "dowels"}}});
+    // with the settings: the stored one is design-wide, and it is off, so only the cabinet
+    // built again is measured
+    let stored = json!({"document": {"settings": {"joints": "pocket"}}});
     assert_eq!(measured_with(stored, "settings"), vec![json!("A Side L")]);
+    // ticked there: every cabinet is measured
+    let stored = json!({"document": {"settings": {"screw_hidden": true}}});
+    assert_eq!(
+        measured_with(stored, "settings"),
+        vec![json!("A Side L"), json!("B Side L")]
+    );
 }

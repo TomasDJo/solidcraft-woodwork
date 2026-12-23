@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>By visibility</title>
-  <path d="M4 32Q32 6 60 32Q32 58 4 32Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M24 32A8 8 0 1 0 40 32A8 8 0 1 0 24 32Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-</svg>

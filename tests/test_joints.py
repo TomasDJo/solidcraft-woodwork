@@ -275,12 +275,12 @@ def test_fastener_models_sit_in_their_holes(approval):
     assert len(cams) == 2 * 12 and "D joint Side L Bottom cam housing fastener (2)" in cams, sorted(cams)
 
 
-def test_joinery_by_visibility(approval):
-    # A, B, C in a row, By visibility: a side a neighbour hides is screwed through, a side
+def test_screws_on_hidden_sides(approval):
+    # A, B, C in a row, Screws on hidden sides: a side a neighbour hides is screwed through, a side
     # that shows is pocket screwed. B is placed right of A and C right of B, so their left
     # sides are hidden at once; A's right and B's right follow at the next Apply settings,
     # which works the hidden sides out again.
-    results = designed(approval, {"joints": "visibility"},
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True},
                        [plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
                         select("A Side R"),
                         plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"}),
@@ -309,10 +309,10 @@ def test_joinery_by_visibility(approval):
     assert hardware(results[8]) == {"Pocket screw, 32 mm": 12, "Screw, 4 x 50 mm": 24}, hardware(results[8])
 
 
-def test_joinery_by_visibility_between_turned_cabinets(approval):
+def test_screws_on_hidden_sides_between_turned_cabinets(approval):
     # A and C both turned a quarter turn, C 0.5 mm from A's right side: a turned cabinet's side
     # has its thickness along Y and its depth along X, and it still hides the side (#305, #361).
-    results = designed(approval, {"joints": "visibility"}, [
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True}, [
         plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
         plugin(approval, "cabinet", {"name": "C", "shelves": 0, "place": "origin"}),
         {"command": "occurrence.move", "params": {"occurrence": "A:1", "axis": [0, 0, 1],
@@ -334,11 +334,11 @@ def test_joinery_by_visibility_between_turned_cabinets(approval):
     assert hardware(results[9]) == {"Screw, 4 x 50 mm": 12, "Pocket screw, 32 mm": 12}, hardware(results[9])
 
 
-def test_joinery_by_visibility_follows_an_edit_that_resizes_a_cabinet(approval):
+def test_screws_on_hidden_sides_follows_an_edit_that_resizes_a_cabinet(approval):
     # A 600 wide, an unlinked C 0.5 mm from its right side: Apply settings screws that side
     # through. Edit A to 400 wide: its side is now 100 mm away from C and shows, so Edit must
     # pocket screw it, reading the size it is built with and not the measured one (#361).
-    results = designed(approval, {"joints": "visibility"}, [
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True}, [
         plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
         plugin(approval, "cabinet", {"name": "C", "shelves": 0, "place": "origin"}),
         {"command": "occurrence.move", "params": {"occurrence": "C:1", "space": "world",

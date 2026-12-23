@@ -1165,12 +1165,9 @@ impl Cabinet<'_> {
                     fixed: None,
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
-                // By visibility: the method of this side, screws where a neighbour hides it
-                // and pocket screws where it shows (#305).
-                let method = match self.joinery.method(scope) {
-                    "visibility" => self.joinery.side_method(side),
-                    other => other,
-                };
+                // screws where a neighbour hides this side and Screws on hidden sides is
+                // ticked (#305)
+                let method = self.joinery.side_method(scope, side);
                 self.joinery.joint_by(method, &joint);
             }
         }

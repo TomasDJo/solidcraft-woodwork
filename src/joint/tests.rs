@@ -841,20 +841,20 @@ fn a_corner_cabinet_is_finger_jointed_where_its_corners_are_open() {
 }
 
 #[test]
-fn by_visibility_is_for_the_sides_only() {
-    // The boards inside have no side to hide: a script cannot give them By visibility (#305).
-    let error = crate::cabinet::build(&json!({"joints_inner": "visibility"})).unwrap_err();
-    assert!(error.contains("By visibility is for the sides"), "{error}");
-    // and a corner cabinet takes pocket screws for it, which `settings::design` gives it
-    let error = crate::corner::build(&json!({"joints": "visibility"})).unwrap_err();
-    assert!(
-        error.contains("By visibility is for box cabinets"),
-        "{error}"
-    );
-    // boards of 40 mm or more are too thick for the screws it uses
+fn screws_on_hidden_sides_is_for_the_sides_of_a_box_cabinet() {
+    // a corner cabinet ignores it (#305)
+    assert!(crate::corner::build(&json!({"joints": "pocket", "screw_hidden": true})).is_ok());
+    // boards of 40 mm or more are too thick for the screws it uses, only when it is ticked
     let error =
-        crate::cabinet::build(&json!({"joints": "visibility", "thickness": 40})).unwrap_err();
+        crate::cabinet::build(&json!({"joints": "pocket", "screw_hidden": true, "thickness": 40}))
+            .unwrap_err();
     assert!(error.contains("50 mm screws"), "{error}");
+    assert!(crate::cabinet::build(&json!({"joints": "pocket", "thickness": 40})).is_ok());
+    // a method it cannot change leaves it off: no screws to size
+    assert!(crate::cabinet::build(
+        &json!({"joints": "dado", "screw_hidden": true, "thickness": 40})
+    )
+    .is_ok());
 }
 
 #[test]

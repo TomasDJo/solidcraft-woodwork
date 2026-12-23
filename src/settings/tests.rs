@@ -825,16 +825,26 @@ fn apply_gives_the_runner_pitch_only_to_a_cabinet_that_can_use_it() {
 }
 
 #[test]
-fn a_corner_cabinet_takes_pocket_screws_for_by_visibility() {
-    // A corner cabinet's ends are its run's visible ends: pocket screws (#305).
-    let stored = json!({"document": {"settings": {"joints": "visibility"}}});
+fn only_a_box_cabinet_takes_screws_on_hidden_sides() {
+    // A corner cabinet has no side a neighbour hides (#305).
+    let stored = json!({"document": {"settings": {"joints": "pocket", "screw_hidden": true}}});
     let mut p = json!({});
     design("corner", &mut p, &stored);
-    assert_eq!(p["joints"], "pocket");
-    // a box cabinet takes By visibility as it is
+    assert!(p.get("screw_hidden").is_none(), "{p}");
     let mut p = json!({});
     design("cabinet", &mut p, &stored);
-    assert_eq!(p["joints"], "visibility");
+    assert_eq!(p["screw_hidden"], true);
+    // off by default
+    let mut p = json!({});
+    design("cabinet", &mut p, &json!({}));
+    assert_eq!(p["screw_hidden"], false);
+    // a cabinet made without the key is not built again by Apply settings for it
+    let old = json!({"name": "A", "joints": "pocket"});
+    let changed = apply("cabinet", &old, &json!({}), false).map_or(vec![], |a| a.1);
+    assert!(
+        !changed.contains(&"screw_hidden".to_string()),
+        "{changed:?}"
+    );
 }
 
 #[test]

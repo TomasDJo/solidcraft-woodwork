@@ -17,9 +17,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 /// The methods, as the dialog's `joints` field gives them. `none` leaves the boards butted.
-/// `visibility` is not a method of its own: the sides are screwed through where a neighbour
-/// hides them and pocket screwed where they show (#305).
-pub const METHODS: [&str; 10] = [
+pub const METHODS: [&str; 9] = [
     "none",
     "finger",
     "dowels",
@@ -29,8 +27,20 @@ pub const METHODS: [&str; 10] = [
     "biscuit",
     "cam",
     "pocket",
-    "visibility",
 ];
+
+/// The carcass methods "Screws on hidden sides" (`screw_hidden`) can change: a side a neighbour
+/// hides is screwed through with plain screws instead (#305).
+const SCREWS_HIDDEN: [&str; 4] = ["dowels", "biscuit", "cam", "pocket"];
+
+/// Whether a cabinet's `params` screw the sides a neighbour hides: `screw_hidden` over a method
+/// that has one to change. The builder is then given the sides in `_hidden`.
+pub fn screw_hidden(p: &Value) -> bool {
+    p["screw_hidden"] == true
+        && p["joints"]
+            .as_str()
+            .is_some_and(|m| SCREWS_HIDDEN.contains(&m))
+}
 /// The methods with fasteners in a row along the joint, spaced by `joint_spacing`.
 const SPACED: [&str; 6] = ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"];
 
@@ -143,7 +153,8 @@ pub struct Joinery<'a> {
     fasteners: bool,
     slot: usize,         // in SLOTS
     pocket_inside: bool, // the pockets in the end board's inside face
-    /// Which of the cabinet's sides are hidden (By visibility, #305): the left and the right.
+    /// Which of the cabinet's sides are hidden, to be screwed through (Screws on hidden sides,
+    /// #305): the left and the right. Both false when the setting is off.
     hidden: (bool, bool),
 }
 
@@ -193,11 +204,6 @@ impl<'a> Joinery<'a> {
             Ok(v.to_string())
         };
         let carcass = method("joints")?;
-        // By visibility is for the sides: the boards inside have no side to hide (#305).
-        check(
-            p.get("joints_inner").and_then(Value::as_str) != Some("visibility"),
-            "`joints_inner`: By visibility is for the sides, not dividers, the rail or shelves",
-        )?;
         let inside = match inner {
             true => method("joints_inner")?,
             false => "none".into(),
@@ -209,8 +215,8 @@ impl<'a> Joinery<'a> {
         };
         let uses = |m: &str| {
             let has = |x: &str| carcass == x || inside == x || bottom == x;
-            // By visibility is screws on a hidden side and pocket screws on a shown one (#305).
-            has(m) || (carcass == "visibility" && matches!(m, "screws" | "pocket"))
+            // a hidden side is screwed through where Screws on hidden sides is ticked (#305)
+            has(m) || (m == "screws" && screw_hidden(p))
         };
         let mut sizes = Vec::new();
         for (key, default) in SIZES {
@@ -306,8 +312,8 @@ impl<'a> Joinery<'a> {
             })
             .collect();
         // Which of the sides a neighbour hides (#305): the builder works it out and passes it
-        // in `_hidden`. Absent: both sides show, so both are pocket screwed.
-        let hidden = p.get("_hidden");
+        // in `_hidden`. Absent, or Screws on hidden sides off: both sides show.
+        let hidden = p.get("_hidden").filter(|_| screw_hidden(p));
         let side = |which: &str| hidden.and_then(|h| h[which].as_bool()).unwrap_or(false);
         Ok(Joinery {
             kit,
@@ -333,16 +339,13 @@ impl<'a> Joinery<'a> {
         &self.methods[scope]
     }
 
-    /// The method for the carcass joint of the side `side` (`Side L` or `Side R`): by
-    /// visibility, screws where the side is hidden and pocket screws where it shows (#305).
-    pub fn side_method(&self, side: &str) -> &str {
-        match self.methods[CARCASS].as_str() {
-            "visibility" => match (side, self.hidden) {
-                ("Side L", (true, _)) => "screws",
-                ("Side R", (_, true)) => "screws",
-                _ => "pocket",
-            },
-            other => other,
+    /// The method for the joint of the side `side` (`Side L` or `Side R`) in `scope`: plain
+    /// screws where a neighbour hides the side and Screws on hidden sides is ticked, else the
+    /// scope's own (#305).
+    pub fn side_method(&self, scope: usize, side: &str) -> &str {
+        match (side, self.hidden) {
+            ("Side L", (true, _)) | ("Side R", (_, true)) if scope != INNER => "screws",
+            _ => self.method(scope),
         }
     }
 
@@ -361,11 +364,9 @@ impl<'a> Joinery<'a> {
         found.map(|s| s.1.as_str()).unwrap_or_default()
     }
 
-    /// Whether the method of `scope` puts fasteners in a row along the joint: by visibility
-    /// does, on the sides, whatever method each side takes (#305).
+    /// Whether the method of `scope` puts fasteners in a row along the joint.
     fn spaced(&self, scope: usize) -> bool {
-        let method = self.method(scope);
-        SPACED.contains(&method) || method == "visibility"
+        SPACED.contains(&self.method(scope))
     }
 
     /// Checks that a row of `run_mm` has room for its fasteners: `what` names it.
