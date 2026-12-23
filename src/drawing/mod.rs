@@ -423,6 +423,28 @@ pub fn sheet(
             }
             _ => p(reach(&r, u), -reach(&r, neg(f)), r[1][2]),
         };
+        // A corner that is another board's too (a torsion box's Top and Bottom lie over its
+        // sides, #471) goes on to the far face of the board over (`up`) or under it: the box's
+        // outer size, each end a corner of one body.
+        let boxes: Vec<Box3> = (parts.iter()).filter_map(|p| bbox(measure, p)).collect();
+        let clear = |mut a: [f64; 3], up: bool| {
+            let at = |v: f64, b: &Box3, i: usize| {
+                (v - b[0][i]).abs() < 0.01 || (v - b[1][i]).abs() < 0.01
+            };
+            let on: Vec<&Box3> = (boxes.iter())
+                .filter(|b| (0..3).all(|i| at(a[i], b, i)))
+                .collect();
+            if on.len() > 1 {
+                let far = on.iter().map(|b| b[up as usize][2]);
+                a[2] = match up {
+                    true => far.fold(a[2], f64::max),
+                    false => far.fold(a[2], f64::min),
+                };
+            }
+            a
+        };
+        let (left, left_rear) = (clear(left, true), clear(left_rear, false));
+        let (right, rear) = (clear(right, true), clear(rear, true));
         let under = front[1] - h * s / 2.0 - 10.0;
         let dimension = |view: &str, a: [f64; 3], b: [f64; 3], dir: &str, line: [f64; 2]| {
             json!({"view": view, "decimals": 0, "line_through_mm": line, "kind": {"linear": {
