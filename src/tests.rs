@@ -3096,6 +3096,7 @@ fn a_first_worktop_inspects_no_sketch() {
     );
 }
 
+#[test]
 fn a_side_is_hidden_by_a_cabinet_against_it_an_end_panel_or_a_board_standing_against_it() {
     // A run of three: B is placed right of A, C right of B.
     let tree = json!({"components": [
