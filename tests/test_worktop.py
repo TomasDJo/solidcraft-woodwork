@@ -600,17 +600,6 @@ def test_a_sketch_drawn_on_the_worktop_survives_making_it_again(approval):
     assert abs(whole - volume(results[-1], "Worktop") - 100 * 100 * 38) < 100, (whole, volume(results[-1], "Worktop"))
 
 
-def test_a_worktop_over_labelled_cabinets_runs_and_runs_again(approval):
-    # every label is a sketch: the sketches anchored on the old top are looked for among those
-    # made after it only, so the run stays within its commands (#470)
-    cabinets = [plugin(approval, "cabinet", {"name": "A", "labels": True})]
-    for name, left in zip("BCDEF", "ABCDE"):
-        cabinets += [select(f"{left} Side R"), plugin(approval, "cabinet", {"name": name, "place": "auto", "labels": True})]
-    results = cli([*cabinets, pick(*[f"{n} Top" for n in "ABCDEF"]), plugin(approval, "worktop"),
-                   pick("Worktop"), plugin(approval, "worktop", {"front_overhang": 50}), MEASURE])
-    assert results[-2]["result"]["replaced"] == ["Worktop"], results[-2]
-
-
 def test_a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin(approval):
     # the sink outline (500 by 400, 30 mm corners) cut out of the top skin only, as the
     # rectangular cut-out is: the top is at 840

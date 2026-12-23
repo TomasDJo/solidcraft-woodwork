@@ -2950,7 +2950,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
-            let measure = measured(names, &cabinets, run)?;
+            let measure = measured(names.clone(), &cabinets, run)?;
             cabinets.retain(|c| select::named(&measure, c).is_ok());
             let mut seen = std::collections::BTreeSet::new();
             cabinets.retain(|c| seen.insert(c.clone()));
@@ -3025,10 +3025,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         .min()
                 }
             };
+            // Woodwork's own: a label of a body, and the old top's outlines and V grooves
             let ours = |name: &str| {
-                [" label", " outline", " V"]
-                    .iter()
-                    .any(|s| name.ends_with(s))
+                let of_top = old.iter().any(|w| name.starts_with(w.as_str()));
+                name.strip_suffix(" label").is_some_and(|body| {
+                    (names["bodies"].as_array().into_iter().flatten())
+                        .any(|b| b["name"].as_str().or(b.as_str()) == Some(body))
+                }) || (of_top && (name.ends_with(" outline") || name.ends_with(" V")))
             };
             for sketch in design["sketches"].as_array().into_iter().flatten() {
                 let Some(id) = sketch["id"].as_u64() else {
