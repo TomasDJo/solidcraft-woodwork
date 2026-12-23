@@ -470,13 +470,31 @@ are drilled as the cabinet is made:
   of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
 - **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
-  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
-  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  (**Pocket face**: Outside, under the bottom and over the top; or Inside, the opposite
+  faces. The plinth board's pockets are always in its back face, as its front shows), at 15 degrees to it, aimed at the middle of its
   end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
   Each pocket is a cylinder cut on a slanted axis.
+- **Screws on hidden sides** (a checkbox below the method, for dowels, biscuits, cam locks and
+  pocket screws; box cabinets, not Joinery inside): a side another cabinet or an end panel
+  hides is **screwed through**, as Screws, and a side that shows keeps the method you chose,
+  so no pocket or screw head shows outside. In a run of cabinets the sides the next cabinet
+  stands against are screwed through, and the two ends of the run keep the method. The sizes
+  are those of the method and Screws: **Joint spacing** and **Joint edge**. A cabinet sees its
+  neighbours as they are when it is built: the cabinet placed against another hides that side
+  at once, but the one it stands against keeps its own joints until its next Edit or Apply
+  settings, which work the hidden sides out again (and build the cabinet again when they
+  changed). A new cabinet is built at its own origin and only then placed (Along a line, or
+  against the cabinet it is placed against), so one made **At the origin** or **Along a line**
+  that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
+  next Edit or Apply settings too. The reply of a cabinet placed beside another says so. A
+  hidden side shows a 4.5 mm hole through the side from its outside face, three at each of its
+  two joints, into a 3.5 mm pilot in the bottom's or top's end, and no pocket under the bottom
+  or over the top at that end; the screws themselves are drawn only with Fastener models on.
+  The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
+  each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -1036,7 +1054,7 @@ shown, 110 degrees, full extension). Every new cabinet takes them and remembers 
 them later leaves the cabinets made before as they are, and Apply settings gives them the
 methods, the models, the hinge opening, the slide type and the slide position stored. A corner cabinet takes the
 carcass method (dowels for a dado). A script cannot give them to `woodwork.cabinet` (an unknown field is refused): it runs `woodwork.settings-joinery` first, such as
-`{"joints": "confirmat", "joint_spacing": 300}`. A size that shows only with a choice needs the
+`{"joints": "confirmat", "joint_spacing": 300}`. A script that ticks `screw_hidden` sends `joints` too: a run with only `screw_hidden` is refused. A size that shows only with a choice needs the
 choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `back`,
 `plinth_setback` with `plinth_type`).
 
@@ -1120,6 +1138,11 @@ Nothing has to be done after an upgrade: an older cabinet is read as the release
 meant it, whether or not it is built again. A cabinet that is built again is written in the
 current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
 cabinets whose settings differ and leaves the others as they are).
+
+With **Screws on hidden sides**, the sides a neighbour hides are worked out again as they are then, and
+a cabinet whose sides changed is built again and reports `hidden` in what changed, though no
+setting did. An Edit that changes no field does the same: it still builds the cabinet again
+when only the hidden sides changed.
 
 ## Panel
 

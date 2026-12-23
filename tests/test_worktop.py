@@ -656,6 +656,16 @@ def test_a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin(approval):
     assert abs(lost - area * 18) < 5000, (lost, area * 18)
 
 
+def test_a_torsion_box_ignores_screws_on_hidden_sides(approval):
+    # The frame boards have no side a neighbour hides: with the box ticked a torsion box of 40 mm
+    # panels is built as before, not refused for 50 mm screws it never uses (#469).
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True, "thickness": 40}, [
+        plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+        plugin(approval, "worktop", TORSION), MEASURE])
+    assert results[2]["result"]["construction"] == "torsion", results[2]
+    assert "Bench box Top" in boxes(results[3])
+
+
 def test_a_torsion_box_bench_top(approval):
     saved = ROOT / "dist" / "worktop-torsion.sc"
     # the dog holes' columns (x) and rows (y) on the 96 mm grid, 70 mm in from the edges

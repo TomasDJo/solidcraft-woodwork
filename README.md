@@ -53,7 +53,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   fillet, a body you modelled), it lists that and stops, unless **Rebuild anyway** is ticked.
 - **Joinery** (in Woodwork settings): dowels, finger joints, confirmat screws, plain screws,
   pocket screws, cam locks, biscuits or Dominos, or a dado, drilled as the cabinet is made and counted in
-  the cut list. Finger joints also for the drawer boxes.
+  the cut list. Finger joints also for the drawer boxes. **Screws on hidden sides** screws
+  through the sides a neighbour or an end panel hides; the sides that show keep the joint.
 - **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
   parts you pick (the doors, say).
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
