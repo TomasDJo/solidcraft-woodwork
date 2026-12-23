@@ -323,6 +323,49 @@ def test_screws_on_hidden_sides(approval):
     assert hardware(results[8]) == {"Pocket screw, 32 mm": 12, "Screw, 4 x 50 mm": 24}, hardware(results[8])
 
 
+def test_ticking_screws_on_hidden_sides_then_apply_settings(approval):
+    # Two cabinets side by side made with plain pocket screws; ticking the box and Apply settings
+    # screws the sides they stand against through, unticking it puts the pocket screws back (#469).
+    results = designed(approval, {"joints": "pocket"}, [
+        plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+        select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"}),
+        faces("A Side R"), faces("B Side L"),
+        setting(approval, {"joints": "pocket", "screw_hidden": True}), select("A Side R"),
+        plugin(approval, "rebuild", {"with": "settings"}),
+        faces("A Side R"), faces("B Side L"), plugin(approval, "cutlist"),
+        setting(approval, {"joints": "pocket", "screw_hidden": False}), select("A Side R"),
+        plugin(approval, "rebuild", {"with": "settings"}),
+        faces("A Side R"), faces("B Side L")])
+    # pocket pilots (3.5 mm) in both touching sides
+    assert len(holes(results[3], 1.75)) == 6 and len(holes(results[4], 1.75)) == 6
+    # ticked: both are built again, 4.5 mm through holes in both
+    assert sorted(results[6]["result"]["changed"]) == ["A", "B"], results[6]
+    assert len(holes(results[7], 2.25)) == 6 and len(holes(results[8], 2.25)) == 6
+    assert hardware(results[9]) == {"Pocket screw, 32 mm": 12, "Screw, 4 x 50 mm": 12}, hardware(results[9])
+    # unticked again: pocket screws
+    assert len(holes(results[12], 1.75)) == 6 and len(holes(results[13], 1.75)) == 6
+
+
+def test_a_cabinet_made_beside_another_with_the_box_ticked_says_what_follows(approval):
+    # B placed right of A, both made with Screws on hidden sides ticked: B's left side is
+    # screwed through at once; A's right side keeps its pocket screws until Apply settings, and
+    # the reply says so (#469).
+    results = designed(approval, {"joints": "pocket", "screw_hidden": True}, [
+        plugin(approval, "cabinet", {"name": "A", "shelves": 0, "place": "origin"}),
+        select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "shelves": 0, "place": "right"}),
+        faces("A Side R"), faces("B Side L"),
+        select("A Side R"), plugin(approval, "rebuild", {"with": "settings"}),
+        faces("A Side R")])
+    message = results[2]["result"]["message"]
+    assert "`A`'s side against it is, after Edit or Apply settings" in message, message
+    assert "Apply settings" not in results[0]["result"].get("message", "")
+    assert len(holes(results[3], 1.75)) == 6 and len(holes(results[3], 2.25)) == 0
+    assert len(holes(results[4], 2.25)) == 6
+    assert len(holes(results[7], 2.25)) == 6, results[6]
+
+
 def test_screws_on_hidden_sides_between_turned_cabinets(approval):
     # A and C both turned a quarter turn, C 0.5 mm from A's right side: a turned cabinet's side
     # has its thickness along Y and its depth along X, and it still hides the side (#305, #361).

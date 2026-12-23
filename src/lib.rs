@@ -2350,6 +2350,21 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
             }
             let (mut summary, made) = make(entry, &params, &design, run)?;
+            // The cabinet it stands against is built with its side showing: it follows at its
+            // next Edit or Apply settings, which the reply says (#469).
+            if let (true, Some(other), false) = (
+                params.get("_hidden").is_some() && matches!(place, "left" | "right"),
+                &beside,
+                beyond,
+            ) {
+                let said = summary["message"]
+                    .as_str()
+                    .map_or(String::new(), |m| format!("{m} "));
+                summary["message"] = json!(format!(
+                    "{said}Its side against `{}` is screwed through; `{}`'s side against it is, after Edit or Apply settings.",
+                    other.name, other.name
+                ));
+            }
             let mut held = false;
             if let Some(found) = &along {
                 place_along(&made["occurrence"], &mut summary, &params, found, run)?;

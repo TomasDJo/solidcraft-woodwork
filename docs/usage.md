@@ -489,7 +489,12 @@ are drilled as the cabinet is made:
   changed). A new cabinet is built at its own origin and only then placed (Along a line, or
   against the cabinet it is placed against), so one made **At the origin** or **Along a line**
   that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
-  next Edit or Apply settings too. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
+  next Edit or Apply settings too. The reply of a cabinet placed beside another says so. A
+  hidden side shows a 4.5 mm hole through the side from its outside face, three at each of its
+  two joints, into a 3.5 mm pilot in the bottom's or top's end, and no pocket under the bottom
+  or over the top at that end; the screws themselves are drawn only with Fastener models on.
+  The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
+  each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
