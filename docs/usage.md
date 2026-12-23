@@ -1387,7 +1387,7 @@ so.
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
 with nothing picked and its name, and it is made again as it was, over the same cabinets, replacing
-the old one. To change it, **pick a piece to edit it**: the dialog opens with that worktop's
+the old one (except that a Cut-out set to a sketch is taken, so the sketch picked for it makes the hole). To change it, **pick a piece to edit it**: the dialog opens with that worktop's
 values (its name says "Editing ..."); change what you want and run, and it is made again with the
 dialog's values over its cabinets. A board of a [base](#base) picked means the cabinets
 on that base; any other body in the pick is ignored. A worktop made before this version has no

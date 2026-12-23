@@ -600,6 +600,20 @@ def test_a_sketch_drawn_on_the_worktop_survives_making_it_again(approval):
     assert abs(whole - volume(results[-1], "Worktop") - 100 * 100 * 38) < 100, (whole, volume(results[-1], "Worktop"))
 
 
+def test_a_cut_out_set_with_nothing_picked_is_not_dropped(approval):
+    # #470: picking the sketch for the Cut-out field leaves no worktop picked; the run made again
+    # by name must still take the dialog's cut-out, not only what the top remembers
+    outline = {"type": "sketch_curve", "sketch": "Sink", "id": "l5"}
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop"), MEASURE,
+                   {"command": "sketch.create", "params": {"name": "Sink", "plane": {"face": [0, 0, 758]}}},
+                   {"command": "sketch.rectangle.center", "params": {"center": [0, 0], "corner": [50, 50]}},
+                   {"command": "sketch.finish", "params": {}},
+                   {"command": "select.clear", "params": {}},
+                   plugin(approval, "worktop", {"cutout": "sketch", "cutout_sketch": [outline]}), MEASURE])
+    assert abs(volume(results[3], "Worktop") - volume(results[-1], "Worktop") - 100 * 100 * 38) < 100, \
+        (volume(results[3], "Worktop"), volume(results[-1], "Worktop"))
+
+
 def test_a_torsion_box_gets_a_sketch_cut_out_through_its_top_skin(approval):
     # the sink outline (500 by 400, 30 mm corners) cut out of the top skin only, as the
     # rectangular cut-out is: the top is at 840

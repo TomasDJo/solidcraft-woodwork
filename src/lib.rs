@@ -2870,6 +2870,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Only a worktop picked: made again over its cabinets, its remembered values under
             // the dialog's (which the hook starts at those).
+            let sent = params.clone();
             let mut params = match (kept, any_cabinet) {
                 (Some(mut values), false) => {
                     for (key, value) in params.as_object().into_iter().flatten() {
@@ -2902,6 +2903,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     if cabinets.is_empty() {
                         cabinets = theirs;
                         params = values;
+                        // the dialog's Cut-out set to a sketch (#470): picking the sketch leaves no
+                        // worktop picked, and the run must not drop it. The host sends every
+                        // field with its default, so only this one is taken over what the top
+                        // remembers: the rest stays as it was made.
+                        if sent["cutout"] == "sketch" {
+                            for key in ["cutout", "cutout_sketch"] {
+                                params[key] = sent[key].clone();
+                            }
+                        }
                     }
                     old.push(name.clone());
                     name
