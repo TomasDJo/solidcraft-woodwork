@@ -3395,23 +3395,22 @@ fn the_sides_are_read_at_the_size_the_cabinet_is_built_with() {
 
 #[test]
 fn a_neighbours_filler_and_its_return_hide_no_side_but_its_end_panel_does() {
-    // B stands beyond a filler of A's (A's right side, B's left side 0.5 mm from the filler's
-    // return): the return is a full-depth upright board against A's side, and #305 says a
-    // filler hides nothing.
+    // B's left side is 0.5 mm from A's right filler's return, a full-depth upright board of
+    // another cabinet: #305 says a filler hides nothing. A's end panel there does.
     let board = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280.0, 0.0], "max": [x + 18.0, 280.0, 720.0]}});
-    let with = |board_name: &str| {
+    let with = |name: &str| {
         json!({"bodies": [
-        board("A Side L", -300.0), board("A Side R", 282.0), board("B Side L", 400.0),
-        board(board_name, 300.5)]})
+        board("A Side L", -300.0), board("A Side R", 282.0),
+        board("B Side L", 319.0), board("B Side R", 901.0), board(name, 300.5)]})
     };
     assert_eq!(
-        touching(&with("A Filler R return"), "A", None),
+        touching(&with("A Filler R return"), "B", None),
         (false, false)
     );
-    assert_eq!(touching(&with("A Filler R"), "A", None), (false, false));
-    // another cabinet's end panel, or any board of it, still hides it
-    assert_eq!(touching(&with("B End panel L"), "A", None), (false, true));
-    assert_eq!(touching(&with("B Side R"), "A", None), (false, true));
+    assert_eq!(touching(&with("A Filler R"), "B", None), (false, false));
+    assert_eq!(touching(&with("A End panel R"), "B", None), (true, false));
+    // any other board of that cabinet still hides it
+    assert_eq!(touching(&with("A Top"), "B", None), (true, false));
 }
 
 #[test]
