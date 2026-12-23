@@ -362,3 +362,16 @@ def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
                "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
     listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
     assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
+
+
+def test_inch_sheets_49_x_97_takes_a_1244_mm_board_and_4_x_8_ft_does_not(approval):
+    # #445: 49 x 97 in is 1244.6 mm wide, 4 x 8 ft 1219.2. With no trim a 1244 x 1230 board lies on
+    # the first and is oversize on the second.
+    board = {"command": "solid.box", "params": {"length": "1244 mm", "width": "1230 mm", "height": "18 mm",
+             "corner": [0, 2000, 0], "name": "Cabinet Shelf 1", "body_name": "Cabinet Shelf 1"}}
+    for sheet, fits, title in (("49x97in", True, "49 x 97 in"), ("48x96in", False, "4 x 8 ft")):
+        list_ = cli([{"command": "document.units", "params": {"units": "in"}}, setting(approval, {"sheet": sheet, "trim": 0}), plugin(approval, "cabinet", {"shelves": 0}),
+                     board, plugin(approval, "cutlist")])[-1]["result"]
+        oversize = [o["part"] for o in list_["oversize"]]
+        assert ("Cabinet Shelf 1" in oversize) != fits, (sheet, oversize)
+        assert list_["sheet_title"] == title, list_["sheet_title"]

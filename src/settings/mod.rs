@@ -67,6 +67,8 @@ const LISTED: [(&str, Choices); 2] = [
             ("2500x1250", "2500 x 1250 mm", "98.4 x 49.2 in"),
             ("2800x2070", "2800 x 2070 mm", "110.2 x 81.5 in"),
             ("3050x1530", "3050 x 1530 mm", "120 x 60 in"),
+            ("48x96in", "4 x 8 ft", "4 x 8 ft"),
+            ("49x97in", "49 x 97 in", "49 x 97 in"),
         ],
     ),
 ];
@@ -221,6 +223,7 @@ fn in_inches(stored: &Value) -> bool {
 fn default(key: &str, stored: &Value) -> Option<Value> {
     let inches = INCHES.iter().find(|d| d.0 == key && in_inches(stored));
     Some(match (def(key)?, inches) {
+        (Def::Choice(_), _) if key == "sheet" && in_inches(stored) => json!("48x96in"),
         (Def::Choice(c), _) => json!(c),
         (_, Some((_, inches))) => json!(kit::round(inches * 25.4)),
         (Def::Length(mm, ..), _) => json!(mm),
@@ -294,6 +297,22 @@ pub fn mm(stored: &Value, key: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// The sheet the cut list uses: the stored one, else the default of the design (4 x 8 ft in a
+/// design started in inches).
+pub fn sheet(stored: &Value) -> String {
+    let kept = stored["document"]["settings"]["sheet"].as_str();
+    kept.map_or_else(
+        || {
+            default("sheet", stored)
+                .unwrap_or_default()
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        },
+        String::from,
+    )
+}
+
 /// Fills the `params` of a new box or corner cabinet (`entry` cabinet or corner), the cut list
 /// or a worktop with what Woodwork settings keep for the whole design, from `storage.get`'s
 /// reply, or the defaults: they are no field of its dialog, and so a
@@ -330,6 +349,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
                 let v = match settings[key].as_str() {
                     Some("dado") if entry == "corner" => default,
                     Some(v) => v,
+                    None if key == "sheet" && in_inches(stored) => "48x96in",
                     None => default,
                 };
                 match key {
@@ -704,7 +724,13 @@ pub fn fields(entry: &str, stored: &Value, inches: bool) -> Value {
         };
         if let Some((_, choices)) = LISTED.iter().find(|l| own && l.0 == key) {
             let titled = |(value, mm, inch): &(&str, &str, &str)| json!({"const": value, "title": if inches { inch } else { mm }});
-            field["choices"] = choices.iter().map(titled).collect();
+            // in an inch design the inch sheets come first, after Keep
+            let at = |c: &&(&str, &str, &str)| inches && c.0.ends_with("in");
+            let (inch, rest): (Vec<&(&str, &str, &str)>, Vec<_>) = choices.iter().partition(at);
+            let first = rest.iter().position(|c| c.0 == "keep").map_or(0, |i| i + 1);
+            let mut ordered = rest;
+            ordered.splice(first..first, inch);
+            field["choices"] = ordered.into_iter().map(titled).collect();
         }
         reply.insert(key.clone(), field);
     }
