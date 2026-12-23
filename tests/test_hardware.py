@@ -476,12 +476,42 @@ def test_undermount_slides(approval):
     assert round(box["Cabinet Drawer 1 Bottom"][2] - left[2], 3) == 13, box["Cabinet Drawer 1 Bottom"]
     back = next(b for b in results[2]["bodies"] if b["name"] == "Cabinet Drawer 1 Box back")
     assert back["face_types"]["cylinder"] == 2, back
-    runners = [n for n in models(results[2], "HW slide under") if "(Cabinet:" in n]
+    runners = [n for n in models(results[2], "HW slide under 500") if "(Cabinet:" in n]
     assert len(runners) == 4 and not models(results[2], "HW slide drawer"), runners
     out = boxes(results[4])
     assert abs(out["Cabinet Drawer 1 Front"][1] - (box["Cabinet Drawer 1 Front"][1] - 500)) < 0.01
     hardware = {h["item"]: h["qty"] for h in results[5]["result"]["hardware"]}
     assert hardware.get("Drawer slide, undermount full extension, 500 mm, pair") == 2, hardware
+
+
+def test_undermount_slides_screw_a_profile_to_the_carcass_sides(approval):
+    # #400: 3 drawers. Each carcass side has a slide's two 5 mm screw holes per drawer where a
+    # side-mount slide's are (37 and 453 mm behind the front), a profile on its inner face as
+    # long as the slide, the holes level with the flange's middle; the box sides have none.
+    # Hardware models off: the same holes, no models.
+    script = [plugin(approval, "cabinet", {"drawers": 3}), MEASURE,
+              faces("Cabinet Side L"), faces("Cabinet Side R")]
+    results = designed(approval, {"slide_type": "under_full"}, script)
+    measure, left, right = results[1], holes(results[2], 2.5), holes(results[3], 2.5)
+    assert len(left) == 6 and len(right) == 6, (left, right)
+    assert {h[1] for h in left} == {-243, 173} == {h[1] for h in right}, (left, right)
+    assert [cylinders(measure, f"Cabinet Drawer {n} {side}") for n in (1, 2, 3) for side in ("Left", "Right")] == [0] * 6
+    profiles = [box for name, box in models(measure, "HW slide under profile 500").items() if "(Cabinet:" in name]
+    assert len(profiles) == 6, profiles
+    # on the inner faces at -282 and 282, reaching 40 mm in, 500 mm from the box
+    assert sorted({(b[0], b[3]) for b in profiles}) == [(-282, -242), (242, 282)], profiles
+    assert {(b[1], b[4]) for b in profiles} == {(-282, 218)}, profiles
+    assert {round(b[5] - b[2], 1) for b in profiles} == {45}, profiles
+    # flange 3 x 45, floor 40 x 2 (3 x 2 of it in the flange) and web 2 x 5, all 500 long
+    bodies = [b for b in measure["bodies"] if b["name"].startswith("HW slide under profile 500")]
+    assert {round(b["volume_mm3"]) for b in bodies} == {219 * 500}, bodies
+    middles = {(b[2] + b[5]) / 2 for b in profiles}
+    assert len(middles) == 3
+    for hole in left + right:
+        assert min(abs(hole[2] - m) for m in middles) < 0.11, (middles, hole)
+    off = designed(approval, {"slide_type": "under_full", "hardware_models": "off"}, script)
+    assert (holes(off[2], 2.5), holes(off[3], 2.5)) == (left, right)
+    assert not models(off[1], "HW slide")
 
 
 def test_pilaster_strips_clear_the_hinge_plates(approval):

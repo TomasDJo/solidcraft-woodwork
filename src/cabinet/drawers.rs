@@ -4,7 +4,7 @@ use super::input::Input;
 use super::Cabinet;
 use crate::fittings;
 use crate::hardware;
-use crate::kit::mm;
+use crate::kit::{mm, Kit};
 use serde_json::json;
 
 pub const SLIDE: f64 = 12.7; // ball-bearing drawer slide, each side
@@ -133,6 +133,31 @@ pub fn build(cabinet: &Cabinet) {
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
+    // A slide's screw holes in each carcass side, at `z`: `HW_setback` behind the front of the
+    // opening and the last whole `HW_pitch` the slide's length allows, as in a box's sides.
+    let carcass_holes = |kit: &Kit, drawer: &str, z: &str| {
+        let label = cabinet.input.slide.1;
+        let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
+        let sides = [
+            ("Side L", et.to_string(), -1),
+            ("Side R", format!("{ew} - {et}"), 1),
+        ];
+        for (side, inner, out) in &sides {
+            for (k, along) in ["", back.as_str()].iter().enumerate() {
+                let position = kit.at(inner, &format!("{ein} + HW_setback{along}"), z);
+                let what = format!("{drawer} slide {}", k + 1);
+                fittings::hole(
+                    kit,
+                    side,
+                    position,
+                    [*out, 0, 0],
+                    "HW_screw_d",
+                    &hardware::screw_depth(et),
+                    &what,
+                );
+            }
+        }
+    };
     // Shaker fronts only where every front is tall and wide enough for its frame, and not
     // integrated: the width less the panels round inset fronts and the reveals.
     let framed = cabinet.input.framed_drawers;
@@ -669,7 +694,8 @@ pub fn build(cabinet: &Cabinet) {
             // The bottom raised for the runners, the back notched over them at each lower
             // corner (35 mm from the box's outside), the runners' rear hooks' holes in the
             // back (the left one named as a slide's first hole, which the cut list counts),
-            // and a runner model under each side.
+            // and a runner model under each side, hung on its cabinet profile, which is screwed
+            // to the carcass side.
             let lift_b = format!("{z} + {}", mm(hardware::UNDER_RECESS));
             grooved(&lift_b);
             let back = format!("{drawer} Box back");
@@ -714,7 +740,22 @@ pub fn build(cabinet: &Cabinet) {
                     None,
                 );
             }
+            // The cabinet profiles, in the cabinet's component so that they stay when the drawer
+            // is out. One model for both sides: the right one is turned half round, so it starts
+            // at the slide's back end.
+            let model = format!("{} {label}", hardware::SLIDE_PROFILE);
+            let profiles = [
+                (et.to_string(), y.clone(), [0, -1, 0]),
+                (format!("{ew} - {et}"), format!("{y} + {label}"), [0, 1, 0]),
+            ];
+            for (face, from, into) in &profiles {
+                let at = kit.at(face, from, &z);
+                let upright = hardware::upright(*into);
+                hardware::copy(kit, &model, &kit.name, at, upright, None);
+            }
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
+            let screws = format!("{z} + {}", mm(hardware::PROFILE_SCREWS));
+            carcass_holes(kit, &drawer, &screws);
             continue;
         }
         if let (Some([depth, play]), Some(out)) = (&wood, &out) {
@@ -881,14 +922,11 @@ pub fn build(cabinet: &Cabinet) {
             _ => format!("{bz} + {side_h}/2"),
         };
         let right_x = format!("{right} + {bt}");
-        let halves = [
-            ("Left", &x, 1, "Side L", et.clone(), -1),
-            ("Right", &right_x, -1, "Side R", format!("{ew} - {et}"), 1),
-        ];
+        let halves = [("Left", &x, 1), ("Right", &right_x, -1)];
         let (label, kind) = (cabinet.input.slide.1, cabinet.input.slide_type.0);
         let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
         let along = ["", back.as_str()];
-        for (part, outer, into, ..) in &halves {
+        for (part, outer, into) in &halves {
             for (k, along) in along.iter().enumerate() {
                 let position = kit.at(outer, &format!("{y} + HW_setback{along}"), &slide_z);
                 let (d, depth) = ("HW_box_screw_d", "HW_box_screw_depth");
@@ -947,20 +985,6 @@ pub fn build(cabinet: &Cabinet) {
             }
         }
         kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
-        for (_, _, _, side, inner, out) in &halves {
-            for (k, along) in along.iter().enumerate() {
-                let position = kit.at(inner, &format!("{ein} + HW_setback{along}"), &slide_z);
-                let what = format!("{drawer} slide {}", k + 1);
-                fittings::hole(
-                    kit,
-                    side,
-                    position,
-                    [*out, 0, 0],
-                    "HW_screw_d",
-                    &hardware::screw_depth(et),
-                    &what,
-                );
-            }
-        }
+        carcass_holes(kit, &drawer, &slide_z);
     }
 }
