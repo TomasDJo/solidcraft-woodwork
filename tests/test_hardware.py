@@ -85,8 +85,8 @@ def test_three_doors_and_a_right_hung_one(approval):
     # the third hangs on a divider, so Side R gets no plate holes. A single door hinged right:
     # the plate on Side R. Inches.
     results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "T", "width": 900, "dividers": 2, "doors": 3}),
-                   plugin(approval, "cabinet", {"name": "R", "units": "in", "width": 18, "height": 30, "depth": 12,
-                                                "thickness": 0.75, "back_thickness": 0.25, "doors": 1, "door_hinge": "right"}),
+                   plugin(approval, "cabinet", {"name": "R", "width": 18 * 25.4, "height": 30 * 25.4, "depth": 12 * 25.4,
+                                                "thickness": 0.75 * 25.4, "back_thickness": 0.25 * 25.4, "doors": 1, "door_hinge": "right"}),
                    plugin(approval, "cabinet", {"name": "I", "width": 900, "dividers": 2, "doors": 3, "fronts": "inset"}),
                    MEASURE, faces("R Door"), faces("R Side R"), plugin(approval, "cutlist")])
     measure = results[3]

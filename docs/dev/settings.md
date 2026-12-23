@@ -17,11 +17,9 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   is a one-choice dropdown whose title `build.py` sets to "Woodwork <version>" in the package from
   plugin.json's `version` (no copy in the source); its `x-solidcraft-help` opens README.md's top heading (the repo's front page; help links must name a docs heading).
   `patch` keeps only `kept()` keys, so it is never stored, applied or reported as changed.
-  `units` is a setting, in General only: the other entries' sizes are in the stored unit (the
-  hook scales by it and hints "In mm, as set in General"; `patch` takes it when the run gives no
-  `units`). There is no bare `settings` entry (it showed as an empty button): scripts and agents
+  There is no bare `settings` entry (it showed as an empty button): scripts and agents
   run the section entries, and `build.plugin(approval, "settings", {...})` splits the fields
-  into one run a section (`build.settings_steps`, General first with the units). `runtime.ribbon_groups` (SolidCraft 0.50, tangency-labs/solidcraft#20089)
+  into one run a section (`build.settings_steps`). `runtime.ribbon_groups` (SolidCraft 0.50, tangency-labs/solidcraft#20089)
   puts the section entries behind one "Woodwork settings" button in the Model tab's Plugins
   group; it affects only those buttons, not the Plugins menu or the slot tabs, and an entry a
   user pinned keeps its own button. `tests/test_manifest.py` checks the group lists exactly the
@@ -32,7 +30,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   calls `update-fields` (world `command-dialog-plugin` in `wit/plugin.wit`, added to our 0.1
   wit as upstream allows), `lib.rs`'s `dialog` reads `storage.get {plugin: "woodwork"}` (the
   hook runs outside a run, so it must name us) and `settings::fields` answers each stored value
-  as the field's `default`, lengths in the dialog's `units`. The hook is a read entry on a copy
+  as the field's `default`, lengths in mm. The hook is a read entry on a copy
   of the design, 250 ms and 10M fuel: one command. `plugin.run` and the tools call it once
   before the entry, filling only keys left out; a hook entry's tool schema has no `required`
   (checked after the hook, with "is required" and no field name). The hook cannot write, so
@@ -46,7 +44,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
   `slide_position` (#279: where the slide sits on the drawer box's side)
   are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
-  (`settings::design`: stored, else the default, lengths in its `units`; only keys absent, as
+  (`settings::design`: stored, else the default; only keys absent, as
   the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
   and takes dowels for a stored dado), so `make` remembers them and Edit rebuilds from those,
   not from the settings.
@@ -71,17 +69,27 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   an older design stored still starts the Cabinet dialog (`FIELDS`) and the Worktop dialog
   (`settings::worktop_fields`, the hook's defaults under a picked worktop's saved values), and
   fills a script's worktop that leaves them out (`To::Worktop`). `settings::table` is the one list: key, the entry's field,
-  `Def` (choice, length, mm number with bounds) and `To` (who takes it). A length's field in
-  the dialog shows its bounds in the design's unit: its maximum is the most the setting allows
-  in mm and its minimum should be the least it allows in inches, so an inch design can set both.
-  Most lengths have a minimum at or below their least in inches, so their least can be set: the
-  worktop's stock (#315) and the strip runners' thickness (#323) among them. The grip gap and
-  seven of the joinery sizes do not: their minimum is rounded up to the design's unit, a hair
-  over their least in inches, so an inch design cannot set it exactly (see `known-limits.md`).
-  A length's value comes back from the dialog as it was shown, with six decimals in the design's
-  unit, so it can be a hair under the bound it was shown at: `settings::patch` takes such a value
-  as the bound (`SHOWN_DECIMAL`, the last decimal of the design's unit), and a value further under
-  it is still refused, so the bound stays what the setting allows (#323).
+  `Def` (choice, or length with bounds) and `To` (who takes it). A length's field has the same
+  default and bounds in mm (`the_settings_dialogs_bounds_are_the_settings`).
+  **Units (#408).** Every length is in mm everywhere: in the dialogs' `"unit": "mm"` fields
+  (plugin-platform.md), in what is stored and in what a part remembers. `src/units.rs` has what
+  still differs in a design set to inches (`_units`, the last key of `document.inspect`):
+  - A new part gets `unit: in` (`executed`), which it remembers: `units::expression` writes its
+    parameters in inches, and its slides are the inch lengths. It is no dialog field.
+  - A new part starts at `units::STARTS` (the hook's defaults, `units::start`). The hook is sent
+    an untouched field's default in mm, not its own reply, so `units::started` swaps it before
+    the form is checked.
+  - The settings' defaults are `settings::INCHES` in a design Woodwork started in inches:
+    `settings::start` notes `{"defaults": "in"}` beside our stored `settings` at the first run
+    that finds nothing of ours: nothing stored, and no body named as a cabinet's (`_made`,
+    `settings::made`: one from before 0.5.0 has no file; `tests/fixtures/inches-0.4.0.sc`). A design with settings or files from before has no note and keeps
+    the metric defaults, as 0.8.0 stored only what differed from them.
+  - Messages and hints are written in mm (`kit::length`), and `execute` and `dialog` turn them
+    (`units::text`). So a number in a message needs its ` mm`; a name is safe between backticks.
+  - What 0.8.0 and older remembered in inches (`units: in`) is turned to mm (`units::to_mm`): a
+    cabinet's by `edit::migrate_1`, panels, worktops and our files as they are read
+    (`units::remembered`). `units::LENGTHS` lists those keys: it is history, a new field is not
+    added to it. Stored settings were in mm already; their `units` key is read by nothing.
   Cabinet and Corner keep
   `plinth` as `yes`/`no` (`design` makes it the settings' height or 0; Match selected still
   takes the selected cabinet's in `Kit`); Edit's `plinth` is `keep`/`yes`/`no`
@@ -90,7 +98,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   a choice shows must come with that choice (the app checks the controller first: "is
   required"). `build.plugin` turns a test's moved fields into a group (Settings, the entry,
   Settings back to the defaults) that `build.cli` runs as one step (`flat`), and gives a cabinet
-  without a plinth Plinth No; it sends Settings only `units`, `material`, `handles`, `camera`
+  without a plinth Plinth No; it sends Settings only `material`, `handles`, `camera`
   (the hook fills the rest).
   Settings only stores (no `apply` or `selection` field: Apply settings builds cabinets again).
   **See-through boards** (`see_through`, in `CHOICES` but no cabinet's: `design` skips it): each
@@ -105,7 +113,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   **Edit (one cabinet, its own fields).** Edit is Cabinet with `mode` `edit` ("Edit picked";
   `new` by default, never switched by what is picked, as a picked side means Match selected):
   `execute` and `dialog` turn it into the internal `edit` (no entry of its own any more;
-  `build.entry_step` sends `edit` so). New-only fields (name, match, place, units, thickness,
+  `build.entry_step` sends `edit` so). New-only fields (name, match, place, thickness,
   material, corner, boards, reveal) show with `mode eq new`, Edit-only ones (fronts,
   handle position, back, plinth type, labels) with `mode eq edit`; a box's Shape is greyed on Box
   by the hook (`enabled: false`), and a corner refuses Box. Mode `auto` (the default) is decided by
@@ -133,7 +141,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   (`door_hinge` with `doors`): the host checks it against the schema defaults, not the hook's.
   A read entry may not read `component.metadata` (an edit command), so `make` keeps each
   cabinet's `edit::copy` (`edit::shown`, `entry`, the shape it was written in as `spec`,
-  `units`, its boards' first words `parts`) in a file of ours, `edit/<Prefix>.json`
+  `unit`, its boards' first words `parts`) in a file of ours, `edit/<Prefix>.json`
   (`edit::blob`, the `_put_blob` pseudo-command), not in our main document, which every hook
   parses with 10M fuel. The hook stays light: the pick from the field (else the design's
   selection, `_selection`: only `document.inspect`'s `selection` is parsed, as the reply has
@@ -185,7 +193,9 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   design is left half-changed by it. Each release that changed the shape has a fixture
   (`src/edit/fixtures/`): the blob that release wrote and the design's parameters, rebuilt
   by a test in `src/edit/tests.rs`. The first is `0.5.0.json`, a cabinet with doors, two
-  drawers and `handles: pull`, made by the plugin of that release (a worktree at the tag).
+  drawers and `handles: pull`, made by the plugin of that release (a worktree at the tag). `0.8.0.json` is a cabinet
+  made in inches, for `migrate_1`; `tests/fixtures/inches-0.8.0.sc` is the design it is from, which
+  `tests/test_edit.py` builds again.
 
 **Apply settings** (entry `rebuild`, `"job": true`, SolidCraft 0.48): a long job (10 min, about a million
 host calls, no Preview, Cancel leaves the design as it was). `lib.rs` `apply(params, stored, all,

@@ -26,7 +26,7 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
                    *run("Cabinet Drawer 2 Bottom", action="change", front=180, kind="box"), MEASURE,
                    plugin(approval, "rebuild", {"selection": [{"type": "body", "name": "Cabinet Side L"}]}), MEASURE])
     message = results[9]["result"]["message"]
-    assert message == "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above.", message
+    assert message == "Drawers from the bottom: 240 mm box, 160 mm sled, 140 mm box, 140 mm box; 30 mm open above.", message
     box = boxes(results[10])
     assert fronts(box) == [[2, 242], [244, 404], [406, 546], [548, 688]], fronts(box)
     # the sled: no box, its 18 mm bottom 5 mm over its front's lower edge, across into its

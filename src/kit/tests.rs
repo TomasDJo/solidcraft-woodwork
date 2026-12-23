@@ -130,16 +130,16 @@ fn a_rebuilt_size_from_a_line_keeps_its_expression() {
     // Apply settings in an inch design: the line's width read again, rounded to 1e-6 in, is
     // 1e-5 mm off the parameter already over the line's dimension: left as it is
     let line = json!({"width": "Wall_l1 - 2 in"});
-    let p = json!({"name": "B", "units": "in", "width": 45.244094, "_line": line,
-        "_existing": {"width": 1149.2}});
+    let p = crate::units::inches(json!({"name": "B", "width": 45.244094, "_line": line,
+        "_existing": {"width": 1149.2}}));
     let commands = crate::cabinet::build(&p).unwrap().0;
     assert!(
         !commands.iter().any(|c| c.1["name"] == "B_width"),
         "{commands:?}"
     );
     // a line read longer (an undimensioned one): the line's expression, not a number
-    let p = json!({"name": "B", "units": "in", "width": 50, "_line": line,
-        "_existing": {"width": 1149.2}});
+    let p = crate::units::inches(json!({"name": "B", "width": 50, "_line": line,
+        "_existing": {"width": 1149.2}}));
     let commands = crate::cabinet::build(&p).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "B_width").unwrap();
     assert_eq!(change.1["expression"], "Wall_l1 - 2 in");
@@ -350,12 +350,12 @@ fn an_inch_design_keeps_its_run_after_an_edit() {
     ]});
     let remembered =
         json!({"entry": "cabinet", "params": {"name": "B", "units": "in", "base_lift": 170}});
-    // the height as the dialog shows it: 28.7402 in
+    // the height as a script gives it back
     let (_, params) =
-        crate::edit::merge(&remembered, &json!({"height": 28.7402}), &design).unwrap();
+        crate::edit::merge(&remembered, &json!({"height": 730.0007}), &design).unwrap();
     assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
     // a height of its own: the cabinet leaves the run
-    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 30.0}), &design).unwrap();
+    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 762.0}), &design).unwrap();
     assert_eq!(params["_run"], json!(null));
 }
 
@@ -403,7 +403,8 @@ fn a_taken_name_gets_the_next_free_number() {
 #[test]
 fn a_cabinet_built_again_keeps_its_parameters() {
     // `_existing` has the parameters the design already holds, in mm.
-    let p = json!({"name": "A", "units": "in", "_existing": {"width": 609.6, "plinth": 100.0}});
+    let p =
+        crate::units::inches(json!({"name": "A", "_existing": {"width": 609.6, "plinth": 100.0}}));
     let kit = Kit::new(&p).unwrap();
     assert_eq!(kit.parameter("width", 609.6, "w"), "A_width"); // as it is: left alone
     kit.parameter("plinth", 127.0, "p"); // another value: changed, not added again

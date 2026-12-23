@@ -60,9 +60,19 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   absent, and a hidden field still has a default (it is in `required`, for the order). A hidden
   controller matches neither `eq` nor `in`, so `not` over a field that can hide is true: say
   "drawers 1 to 8" as an `in` list. Mutual conditions are a cycle and refused (drawers and
-  doors cannot hide each other). No stored values. `x-solidcraft-defaults` gives each size an
-  inch default when Units is Inches (`{when: {field: units, eq: in}, value}`), shown until the
+  doors cannot hide each other). No stored values. `x-solidcraft-defaults` gives a
+  field another default while a sibling has a value (a corner cabinet's width), shown until the
   user changes the field; `build.plugin` applies it as the dialog does. `x-solidcraft-when` exists but is not used.
+  **Lengths (0.60, #408).** A `number` with `"unit": "mm"` is the app's own length field: drawn in
+  the design's units, it takes fractions and arithmetic, and the plugin always gets mm. Its
+  `default`, `minimum` and `maximum` are in mm; a typed value is clamped to them, an untouched
+  one is not changed. The app drops the hook's whole reply for one default outside them, so
+  `units::within` brings a remembered size to its field's nearest bound and says the old one in
+  the field's hint. The unit is not in the title. The hook's reply cannot change a
+  `description`, so a size in one is given in both units.
+  **Choices from the hook (0.61).** `"x-solidcraft-choices": "hook"` on a plain `string` field: the
+  reply lists them as `choices: [{const, title}]` every time, and the app refuses another value.
+  Edge banding and Sheet size, for their titles in inches (`settings::LISTED`).
   A field's `description` (and an option's) is its hover tooltip: every field has one, one or two
   plain sentences for a hobbyist who does not know the trade words.
   **A refused combination is said at once (0.5.0):** the Cabinet hook runs the build's checks of

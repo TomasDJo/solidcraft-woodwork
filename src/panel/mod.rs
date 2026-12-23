@@ -95,15 +95,11 @@ pub fn build(
     if let Some((_, called)) = on(parts, cabinet, side) {
         return Err(format!("`{cabinet}` already has {called} on its {side}"));
     }
-    let (unit, scale) = match p["units"].as_str().unwrap_or("mm") {
-        "mm" => ("mm", 1.0),
-        "in" => ("in", 25.4),
-        _ => return Err("units must be mm or in".into()),
-    };
-    let width = num(p, "width", 50.0 / scale)?;
+    let length = |mm: f64| crate::units::expression(mm, p["unit"] == "in");
+    let width = num(p, "width", 50.0)?;
     let thickness = num(p, "thickness", 0.0)?;
     check(
-        thickness == 0.0 || (3.0..=50.0).contains(&(thickness * scale)),
+        thickness == 0.0 || (3.0..=50.0).contains(&thickness),
         "thickness must be 0 (the cabinet's panel thickness) or 3 to 50 mm",
     )?;
 
@@ -114,7 +110,7 @@ pub fn build(
     );
     let (et, t) = match thickness == 0.0 {
         true => (format!("{prefix}_thickness"), value("thickness")),
-        false => (format!("{thickness} {unit}"), Some(thickness * scale)),
+        false => (length(thickness), Some(thickness)),
     };
     let t = t.ok_or(format!("`{cabinet}` has no parameters"))?;
     let made = &remembered["params"];
@@ -151,14 +147,11 @@ pub fn build(
         )),
         _ => {
             check(
-                (10.0..=1000.0).contains(&(width * scale)),
+                (10.0..=1000.0).contains(&width),
                 "the filler's width must be 10 to 1000 mm",
             )?;
-            check(
-                width * scale > t,
-                "the filler must be wider than its thickness",
-            )?;
-            let fw = format!("{width} {unit}");
+            check(width > t, "the filler must be wider than its thickness")?;
+            let fw = length(width);
             // As high as the fronts, or the carcass above the plinth.
             let z = match overlay {
                 true => [format!("{epl} + {er}"), format!("{eh} - {epl} - 2*{er}")],
@@ -198,9 +191,12 @@ pub fn build(
         bodies.push(name);
     }
     commands.push(("timeline.group", json!({"name": body, "features": bodies})));
-    let record = json!({
-        "kind": kind, "side": side, "units": unit, "width": width, "thickness": thickness,
+    let mut record = json!({
+        "kind": kind, "side": side, "width": width, "thickness": thickness,
     });
+    if p["unit"] == "in" {
+        record["unit"] = json!("in");
+    }
     Ok((commands, record, bodies))
 }
 

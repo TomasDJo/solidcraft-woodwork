@@ -106,9 +106,8 @@ def test_an_island_in_an_inch_design(approval):
     # it sends the app carries its unit, so an inch design reads it as mm (#323).
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    *mobile_bench(approval),
-                   # the sizes in inches, as the dialog's hook gives them (#397)
-                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in",
-                                                "thickness": 1.5, "stock_depth": 24, "stock_length": 120}),
+                   plugin(approval, "worktop", {"layout": "island", "front_overhang": 1.5 * 25.4, "back_overhang": 40,
+                                                "thickness": 1.5 * 25.4, "stock_depth": 24 * 25.4, "stock_length": 120 * 25.4}),
                    MEASURE])
     box = boxes(results[-1])
     # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
@@ -351,11 +350,13 @@ def test_bolt_holes_for_the_tools_feet(approval):
     assert abs(volume(measure, "Worktop Tool shelf") - (whole - 4 * 3.14159 * 16 * 18)) < 30, volume(measure, "Worktop Tool shelf")
     pair = cli([cabinet, pick("S Top"), plugin(approval, "worktop", {**tool, "bolt_y": 0}), MEASURE])
     assert cylinders(pair[3], "Worktop Tool shelf") == 2
-    # in an inch design the holes land in the same place, through the shelf
+    # in an inch design the holes land in the same place, through the shelf, which is 0.35 mm
+    # less deep: a new inch design's cabinet backs are 1/4 in
     inch = cli([{"command": "document.units", "params": {"units": "in"}}, cabinet, pick("S Top"),
                 plugin(approval, "worktop", tool), MEASURE])
     assert cylinders(inch[4], "Worktop Tool shelf") == 4, cylinders(inch[4], "Worktop Tool shelf")
-    assert boxes(inch[4])["Worktop Tool shelf"] == shelf
+    there = boxes(inch[4])["Worktop Tool shelf"]
+    assert all(abs(a - b) < 0.36 for a, b in zip(there, shelf)), (there, shelf)
 
 
 def test_side_wing_on_two_legs(approval):
@@ -363,8 +364,7 @@ def test_side_wing_on_two_legs(approval):
     # floor; in an inch design the same.
     cabinet = plugin(approval, "cabinet", {"name": "S", "width": 600, "shelves": 0})
     for units in ("mm", "in"):
-        wing = {"wing": "right", "wing_length": 600 if units == "mm" else 600 / 25.4}
-        steps = [cabinet, pick("S Top"), plugin(approval, "worktop", {**wing, "units": units}), MEASURE]
+        steps = [cabinet, pick("S Top"), plugin(approval, "worktop", {"wing": "right", "wing_length": 600}), MEASURE]
         if units == "in":
             steps.insert(0, {"command": "document.units", "params": {"units": "in"}})
         measure = cli(steps)[-1]
@@ -393,7 +393,7 @@ def test_side_wing_on_two_legs(approval):
     # a wing too short for its legs is refused
     script = ROOT / "dist" / "refused-wing.json"
     script.write_text(json.dumps(flat([cabinet, pick("S Top"),
-                                       plugin(approval, "worktop", {"wing": "right", "wing_length": 4})])), encoding="utf-8")
+                                       plugin(approval, "worktop", {"wing": "right", "wing_length": 40})])), encoding="utf-8")
     done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
     assert done.returncode and "wing length must be at least 70 mm" in done.stderr, done.stderr
 
@@ -588,9 +588,9 @@ def test_dog_holes_of_another_size_and_spacing(approval):
     # centres 101.6 mm apart along and across
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
-                   plugin(approval, "worktop", {"units": "in", "dog_holes": "all", "dog_d": 0.75, "dog_spacing": 4,
-                                                "front_overhang": 1.5, "thickness": 1.5, "stock_depth": 24,
-                                                "stock_length": 120}),
+                   plugin(approval, "worktop", {"dog_holes": "all", "dog_d": 0.75 * 25.4, "dog_spacing": 4 * 25.4,
+                                                "front_overhang": 1.5 * 25.4, "thickness": 1.5 * 25.4, "stock_depth": 24 * 25.4,
+                                                "stock_length": 120 * 25.4}),
                    faces("Worktop")])
     made, found = results[3]["result"], results[4]["faces"]
     holes = [f["cylinder"] for f in found if f.get("cylinder")]

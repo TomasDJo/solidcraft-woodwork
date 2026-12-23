@@ -10,6 +10,9 @@ use std::cell::RefCell;
 
 const LABEL_HEIGHT: f64 = 20.0; // of a board label's capitals
 
+/// Two sizes this close (mm) are one: 0.8.0 wrote an inch cabinet's to six decimals of an inch.
+pub const ROUNDING: f64 = 2e-5;
+
 pub fn num(p: &Value, key: &str, default: f64) -> Result<f64, String> {
     match p.get(key) {
         None | Some(Value::Null) => Ok(default),
@@ -20,6 +23,12 @@ pub fn num(p: &Value, key: &str, default: f64) -> Result<f64, String> {
 /// A constant in an expression: a bare number would be read in the design's unit.
 pub fn mm(v: f64) -> String {
     format!("{v} mm")
+}
+
+/// A length in mm as a message gives it. `lib.rs` turns a message's sizes to inches in a
+/// design set to them (`units::text`).
+pub fn length(v: f64) -> String {
+    mm(round(v))
 }
 
 pub fn check(ok: bool, message: &str) -> Result<(), String> {
@@ -134,8 +143,9 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
                 // An expression over the cabinet's own parameters (`A_height - 300 mm`) would
                 // tie the run to that cabinet: the run takes its value instead.
                 // ponytail: a value, not the expression rewritten over the run's names.
+                let inches = crate::units::imperial(&design["units"]);
                 let shared = match names_own(expression, &from, design) {
-                    true => format!("{v} mm"),
+                    true => crate::units::expression(v, inches),
                     false => expression.to_string(),
                 };
                 setup.push(json!(["parameters.add", {"name": group, "expression": shared, "comment": comment}]));
@@ -234,8 +244,8 @@ pub struct Kit {
     pub hinge_angle: f64,
     pub name: String,
     pub prefix: String,
+    /// What its expressions are written in and its standard parts come in: mm or in
     pub unit: &'static str,
-    scale: f64, // mm per unit
     lift: f64,  // `base_lift`: what a base took off the height, in mm (#303)
     run: Value, // `_run`: a size's expression over its run's shared parameter (#137, #332)
     own: Value, // `_own`: a size's own expression, the one the user wrote (#346)
@@ -252,14 +262,9 @@ pub struct Kit {
 }
 
 impl Kit {
-    /// Reads the fields every cabinet dialog has: `units` and `name`.
+    /// Reads what every part has: its `name`, and `unit` (`in` for one made in a design set to
+    /// inches; `lib.rs` `execute`). Every size is in mm whatever the unit.
     pub fn new(p: &Value) -> Result<Kit, String> {
-        // Sizes come in mm or inches; the parameters keep the unit they were given in.
-        let (unit, scale) = match p.get("units").and_then(Value::as_str).unwrap_or("mm") {
-            "mm" => ("mm", 1.0),
-            "in" => ("in", 25.4),
-            _ => return Err("units must be mm or in".into()),
-        };
         let name = p.get("name").and_then(Value::as_str);
         let name = name.unwrap_or("Cabinet").trim();
         check(
@@ -281,8 +286,7 @@ impl Kit {
         Ok(Kit {
             name: name.into(),
             prefix: prefix(name),
-            unit,
-            scale,
+            unit: if p["unit"] == "in" { "in" } else { "mm" },
             lift: p.get("base_lift").and_then(Value::as_f64).unwrap_or(0.0),
             link: p.get("_match").cloned().unwrap_or_default(),
             line: p.get("_line").cloned().unwrap_or_default(),
@@ -301,8 +305,8 @@ impl Kit {
         })
     }
 
-    /// A size field, in mm whatever unit it was entered in. A matched size is the selected
-    /// cabinet's instead, whatever the field says.
+    /// A size field, in mm. A matched size is the selected cabinet's instead, whatever the
+    /// field says.
     pub fn size(&self, p: &Value, key: &str, default_mm: f64) -> Result<f64, String> {
         if !self.link.is_null() && MATCHED.contains(&key) {
             match self.link["values"][key].as_f64() {
@@ -311,14 +315,12 @@ impl Kit {
                 None => {}
             }
         }
-        num(p, key, default_mm / self.scale).map(|v| v * self.scale)
+        num(p, key, default_mm)
     }
 
-    /// A length in mm as an expression in the dialog's unit: "20 mm", or "1.5 in".
+    /// A length in mm as an expression in the cabinet's unit: "20 mm", or "1.5 in".
     pub fn length(&self, mm_value: f64) -> String {
-        // rounded: 24 in must not come back from mm as 23.999999999999996
-        let value = (mm_value / self.scale * 1e6).round() / 1e6;
-        format!("{value} {}", self.unit)
+        crate::units::expression(mm_value, self.unit == "in")
     }
 
     /// Whether an edited cabinet already has the parameter `<Prefix>_<key>`.
@@ -331,8 +333,8 @@ impl Kit {
         self.parameter_as(key, mm_value, comment, self.length(mm_value))
     }
 
-    /// `parameter` with its expression given: a length that stays in mm whatever the dialog's
-    /// unit, such as the reveal. `mm_value` is what the parameter is to have, in mm, and what
+    /// `parameter` with its expression given, such as a finger width that follows the boards.
+    /// `mm_value` is what the parameter is to have, in mm, and what
     /// it has now (`_existing`) is what it keeps when the two are the same: the finger
     /// width's is its mode (0 is as wide as the boards), not its width.
     pub fn parameter_as(&self, key: &str, mm_value: f64, comment: &str, length: String) -> String {
@@ -341,9 +343,10 @@ impl Kit {
         // to: one is only touched when the edit gave it another value.
         if let Some(now) = self.existing.get(key).and_then(Value::as_f64) {
             // A size from a line keeps the line's expression: one already over it differs from
-            // the value read only by its rounding (an inch value to 1e-6 in, 1e-5 mm off).
+            // the value read only by its rounding. Any other: 0.8.0 wrote an inch cabinet's
+            // sizes to 1e-6 in, 1e-5 mm off.
             let over = self.line[key].as_str();
-            let tolerance = if over.is_some() { 1e-3 } else { 1e-6 };
+            let tolerance = if over.is_some() { 1e-3 } else { ROUNDING };
             if (now - mm_value).abs() > tolerance {
                 let expression = match over {
                     Some(over) => over.to_string(),
@@ -892,7 +895,7 @@ fn lifted(expression: &str, lift: f64) -> String {
 }
 
 /// A length in mm, rounded as the plugin writes it.
-fn round(mm: f64) -> f64 {
+pub fn round(mm: f64) -> f64 {
     (mm * 1e6).round() / 1e6
 }
 

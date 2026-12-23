@@ -44,15 +44,15 @@ fn default_cabinet() {
 
 #[test]
 fn inches_stay_inches() {
-    let p = json!({"units": "in", "width": 24, "height": 30, "depth": 22,
-                   "thickness": 0.75, "back_thickness": 0.25, "name": "Base 1"});
+    let p = crate::units::inches(json!({"width": 24, "height": 30, "depth": 22,
+                   "thickness": 0.75, "back_thickness": 0.25, "name": "Base 1"}));
     let (commands, summary) = build(&p).unwrap();
     assert_eq!(commands[0].1["name"], "Base_1_width");
     assert_eq!(commands[0].1["expression"], "24 in");
-    assert_eq!(summary["inner"]["width"], 24.0 * 25.4 - 2.0 * 19.05);
-    // the reveal is mm whatever the units: the default 2 builds, as 2 mm
-    let p = json!({"units": "in", "width": 24, "height": 30, "depth": 22,
-                   "thickness": 0.75, "doors": 2, "reveal": 2});
+    assert_eq!(summary["inner"]["width"], 609.6 - 2.0 * 19.05);
+    // the reveal is mm as 0.8.0 kept it too: a round number of them stays 2 mm
+    let p = crate::units::inches(json!({"width": 24, "height": 30, "depth": 22,
+                   "thickness": 0.75, "doors": 2, "reveal": 2}));
     let (commands, _) = build(&p).unwrap();
     let reveal = commands.iter().find(|c| c.1["name"] == "Cabinet_reveal");
     assert_eq!(reveal.unwrap().1["expression"], "2 mm");
@@ -109,8 +109,10 @@ fn plinth_types() {
         found.map(|c| c.1.clone()).unwrap_or_default()
     };
     // notched sides: no board, a toe kick cut out of each side's front bottom corner
-    let p = json!({"units": "in", "width": 24, "height": 34.5, "depth": 22, "thickness": 0.75,
-                   "back_thickness": 0.25, "plinth": 4, "plinth_type": "notch"});
+    let p = crate::units::inches(
+        json!({"width": 24, "height": 34.5, "depth": 22, "thickness": 0.75,
+                   "back_thickness": 0.25, "plinth": 4, "plinth_type": "notch"}),
+    );
     let (commands, summary) = build(&p).unwrap();
     assert!(named(&commands, "Cabinet Plinth").is_null());
     assert!(!summary["bodies"].to_string().contains("Plinth"));
@@ -127,7 +129,7 @@ fn plinth_types() {
     );
     assert_eq!(notch["corner"][2], "0 mm");
     let setback = named(&commands, "Cabinet_plinth_setback");
-    assert_eq!(setback["expression"], "1.968504 in"); // 50 mm when the field is left out
+    assert_eq!(setback["expression"], "50 mm"); // 50 mm when the field is left out
     assert_eq!(
         named(&commands, "Cabinet Bottom")["corner"][2],
         "Cabinet_plinth"
@@ -218,7 +220,7 @@ fn the_plinth_set_back_is_a_parameter() {
         let found = commands.iter().find(|c| c.1["name"] == name);
         found.map(|c| c.1.clone()).unwrap_or_default()
     };
-    let p = json!({"units": "in", "plinth": 4, "plinth_setback": 3});
+    let p = crate::units::inches(json!({"plinth": 4, "plinth_setback": 3}));
     let commands = build(&p).unwrap().0;
     assert_eq!(
         named(&commands, "Cabinet_plinth_setback")["expression"],
@@ -422,7 +424,6 @@ fn refuses_bad_input() {
     assert!(build(&json!({"height": 200, "shelves": 8})).is_err());
     assert!(build(&json!({"back": "glass"})).is_err());
     assert!(build(&json!({"width": "wide"})).is_err());
-    assert!(build(&json!({"units": "cm"})).is_err());
     assert!(build(&json!({"doors": 3})).is_err());
     assert!(build(&json!({"doors": 1, "thickness": 12})).is_err());
     // one door per compartment
@@ -1145,8 +1146,10 @@ fn inset_drawers_over_a_door() {
         format!("{z} + (Cabinet_thickness + 8 mm)")
     );
     // in an inch design the height is in inches
-    let p = json!({"units": "in", "width": 24, "height": 34.5, "depth": 22, "thickness": 0.75,
-                   "drawers": 1, "doors": 2, "drawer_height": 6});
+    let p = crate::units::inches(
+        json!({"width": 24, "height": 34.5, "depth": 22, "thickness": 0.75,
+                   "drawers": 1, "doors": 2, "drawer_height": 6}),
+    );
     let (commands, _) = build(&p).unwrap();
     assert_eq!(
         named(&commands, "Cabinet_drawer_height")["expression"],
@@ -1237,15 +1240,15 @@ fn a_drawer_front_height_is_auto_or_the_minimum_or_more() {
     assert!(low.contains("at least 102 mm"), "{low}");
     // in inches 4 in, or 4 1/8 in with 3/4 in boards beside doors
     let inch = |dh: f64, doors: u8| {
-        build(
-            &json!({"units": "in", "fronts": "inset", "drawers": 2, "doors": doors,
+        build(&crate::units::inches(
+            json!({"fronts": "inset", "drawers": 2, "doors": doors,
                       "width": 24, "height": 30, "depth": 22, "thickness": 0.75, "drawer_height": dh}),
-        )
+        ))
     };
     assert!(inch(4.0, 0).is_ok());
-    assert!(inch(3.9, 0).unwrap_err().contains("at least 4 in"));
+    assert!(inch(3.9, 0).unwrap_err().contains("at least 101.6 mm"));
     assert!(inch(4.125, 2).is_ok());
-    assert!(inch(4.0, 2).unwrap_err().contains("at least 4.125 in"));
+    assert!(inch(4.0, 2).unwrap_err().contains("at least 104.775 mm"));
     // one drawer alone has no front height to check
     assert!(build(&json!({"drawers": 1, "drawer_height": 50})).is_ok());
 }
@@ -1442,9 +1445,11 @@ fn a_french_cleat_and_its_wall_cleat() {
         format!("(Cabinet_depth - {tm} - Cabinet_back_thickness)")
     );
     // a cleat in inches
-    let p = json!({"units": "in", "width": 24, "height": 30, "depth": 12, "thickness": 0.75,
+    let p = crate::units::inches(
+        json!({"width": 24, "height": 30, "depth": 12, "thickness": 0.75,
                    "back_thickness": 0.25, "wall_mount": "cleat", "cleat_height": 3.5,
-                   "cleat_thickness": 0.75});
+                   "cleat_thickness": 0.75}),
+    );
     let (commands, _) = build(&p).unwrap();
     assert_eq!(
         named(&commands, "Cabinet_cleat_height")["expression"],
@@ -2139,11 +2144,13 @@ fn a_cabinet_sized_from_its_drawers_inside() {
     p["drawer_front"] = json!("integrated");
     from_drawers(&mut p).unwrap();
     assert_eq!(p["depth"], json!(712.0));
-    // wooden runners leave 1 mm a side instead of a slide; inches in inches
-    let mut p = json!({"units": "in", "drawers": 1, "slide_type": "wood", "thickness": 0.75,
-                       "sizing": "drawer", "drawer_width": 20, "drawer_depth": 18});
+    // wooden runners leave 1 mm a side instead of a slide
+    let mut p = crate::units::inches(
+        json!({"drawers": 1, "slide_type": "wood", "thickness": 0.75,
+                       "sizing": "drawer", "drawer_width": 20, "drawer_depth": 18}),
+    );
     from_drawers(&mut p).unwrap();
-    let w = (20.0 * 25.4 + 2.0 * (12.0 + 1.0 + 19.05)) / 25.4;
+    let w = 20.0 * 25.4 + 2.0 * (12.0 + 1.0 + 19.05);
     assert!(
         (p["width"].as_f64().unwrap() - w).abs() < 1e-5,
         "{}",

@@ -2,7 +2,6 @@
   "entry": "settings-general",
   "description": "The settings of this section with their defaults: nothing changes.",
   "params": {
-    "units": "mm",
     "thickness": 18,
     "back": "keep",
     "back_thickness": 6,

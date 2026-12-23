@@ -112,7 +112,7 @@ fn filler_and_its_return() {
     );
     // inset, on a plinth: the carcass above the plinth
     let inset = made(json!({"doors": 1, "fronts": "inset", "plinth": 100}));
-    let p = json!({"kind": "filler", "side": "right", "units": "in", "width": 2});
+    let p = crate::units::inches(json!({"kind": "filler", "side": "right", "width": 2}));
     let both = boxes(p, inset, true).unwrap();
     assert_eq!(both[0].1[0], "2 in");
     assert_eq!(both[0].1[2], "A_height - A_plinth");
@@ -148,8 +148,10 @@ fn an_end_panel_beside_casters_stops_at_the_carcass() {
 
 #[test]
 fn an_end_panel_ignores_the_filler_width() {
-    // inches, and the dialog's 50 would be a 1270 mm filler
-    let p = json!({"kind": "end", "side": "right", "units": "in", "width": 50, "thickness": 0.75});
+    // the dialog's 50 in would be a 1270 mm filler
+    let p = crate::units::inches(
+        json!({"kind": "end", "side": "right", "width": 50, "thickness": 0.75}),
+    );
     let one = boxes(p, made(json!({})), false).unwrap();
     assert_eq!(one[0].1[0], "0.75 in");
 }
@@ -192,7 +194,7 @@ fn record_folder_and_bodies() {
     assert_eq!(group.1, json!({"name": "A Filler R", "features": bodies}));
     assert_eq!(
         record,
-        json!({"kind": "filler", "side": "right", "units": "mm", "width": 50.0, "thickness": 0.0})
+        json!({"kind": "filler", "side": "right", "width": 50.0, "thickness": 0.0})
     );
     assert_eq!(body("A", &record), "A Filler R");
 }

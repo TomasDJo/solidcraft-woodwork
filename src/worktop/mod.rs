@@ -824,8 +824,7 @@ pub fn own_materials(measure: &Value, made_of: &str) -> Vec<(String, Vec<String>
 /// The stock length and depth a worktop's saved values `kept` give, in mm (#397): none for one
 /// saved before they were its dialog's.
 pub fn stock(kept: &Value) -> Option<[f64; 2]> {
-    let scale = if kept["units"] == "in" { 25.4 } else { 1.0 };
-    let size = |key: &str| kept[key].as_f64().map(|v| round(v * scale));
+    let size = |key: &str| kept[key].as_f64().map(round);
     Some([size("stock_length")?, size("stock_depth")?])
 }
 
@@ -833,7 +832,8 @@ pub fn stock(kept: &Value) -> Option<[f64; 2]> {
 /// default, and a hint on Name that it is that worktop being edited.
 pub fn fields(kept: &Value) -> Value {
     let mut reply = json!({});
-    for (key, value) in kept.as_object().into_iter().flatten() {
+    // `unit` is what it was made in, no field
+    for (key, value) in (kept.as_object().into_iter().flatten()).filter(|f| f.0 != "unit") {
         reply[key] = json!({ "default": value });
     }
     let name = kept["name"].as_str().unwrap_or("Worktop");
@@ -1128,7 +1128,7 @@ impl Torsion {
             .collect();
         let mut c = self.cabinet.clone();
         let fields = json!({
-            "name": name, "units": "mm", "width": round(l), "height": self.height,
+            "name": name, "width": round(l), "height": self.height,
             "depth": round(d), "dividers": n - 1, "doors": 0, "drawers": 0, "shelves": 0,
             "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
             "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
@@ -1459,12 +1459,8 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let (dog, spacing) = (size("dog_d", 20.0)?, size("dog_spacing", 96.0)?);
     if dogs != "none" {
         check(dog >= 5.0 - 1e-6, "Dog hole diameter: at least 5 mm")?;
-        // a small grid makes many holes and a slow run: at least 80 mm (3 in in an inch design)
-        let least = if kit.unit == "in" { 76.2 } else { 80.0 };
-        check(
-            spacing >= least - 1e-6,
-            "Dog hole spacing: at least 80 mm (3 in)",
-        )?;
+        // a small grid makes many holes and a slow run: at least 3 in
+        check(spacing >= 76.2 - 1e-6, "Dog hole spacing: at least 76.2 mm")?;
         check(
             spacing >= dog + 10.0 - 1e-6,
             &format!(

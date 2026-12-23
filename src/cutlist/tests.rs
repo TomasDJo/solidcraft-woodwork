@@ -704,9 +704,14 @@ fn cut_size_takes_off_the_banding() {
             "{bad}"
         );
     }
-    // imperial: feet beside the metres
+    // imperial: feet beside the metres, and the tape in inches
     let list = cutlist(&cabinet(false), &BTreeMap::new(), true, &json!({})).unwrap();
     assert_eq!(list["banding"][1]["feet"], 11.909);
+    let csv = list["csv"].as_str().unwrap();
+    assert!(
+        csv.contains("Edge banding 0.039 in,") && !csv.contains(" mm"),
+        "{csv}"
+    );
 }
 
 #[test]
@@ -1373,6 +1378,12 @@ fn a_worktop_in_a_sheet_material_is_laid_out_and_oak_is_stock() {
         "{csv}"
     );
     assert!(csv.ends_with(",38,3000,3\n"), "{csv}");
+    // in inches in an inch design (#408), as the rest of the list
+    let params = json!({"_stock_length": 3048});
+    let list = cutlist(&oak, &BTreeMap::new(), true, &params).unwrap();
+    let csv = list["csv"].as_str().unwrap();
+    assert!(csv.contains("Worktop stock,Thickness (in),Length (in),Count\n"));
+    assert!(csv.ends_with(",1 1/2,120,3\n"), "{csv}");
 }
 
 #[test]

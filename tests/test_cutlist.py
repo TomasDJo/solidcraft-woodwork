@@ -109,6 +109,18 @@ def test_an_old_worktop_without_its_file_is_still_a_board(approval):
         assert listed["left_out"] == [], listed["left_out"]
 
 
+def test_an_inch_design_lists_inches(approval):
+    # #408: the rows in fractions to 1/32 in, and the tape and the sheets in inches too
+    inches = {"command": "document.units", "params": {"units": "in"}}
+    cabinet = plugin(approval, "cabinet", {"width": 609.6, "height": 762, "depth": 558.8, "thickness": 19.05})
+    listed = cli([inches, cabinet, plugin(approval, "cutlist", {})])[2]["result"]
+    assert listed["units"] == "in", listed["units"]
+    side = next(p for p in listed["parts"] if "Cabinet Side L" in p["parts"])
+    assert (side["length"], side["width"], side["thickness"]) == ("30", "22", "3/4"), side
+    csv = listed["csv"]
+    assert "Edge banding 0.039 in," in csv and " mm" not in csv, csv
+
+
 def test_saved_as_a_file(approval):
     # A profile of its own, so installing with an approved folder leaves the user's SolidCraft alone.
     folder = ROOT / "dist" / "cutlists"

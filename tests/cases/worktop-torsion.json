@@ -3,7 +3,6 @@
   "description": "A torsion box worktop over the two cabinets in the fixture design: 3 by 2 compartments, slots all round, Material left to its torsion box default (Birch plywood).",
   "design": "cabinets.sc",
   "params": {
-    "units": "mm",
     "layout": "runs",
     "joint": "butt",
     "front_overhang": 40,

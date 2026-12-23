@@ -26,6 +26,16 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   from the base's `Frame front` body) and the pieces of a worktop not named `Worktop ...` (the
   reply names them in `left_out`).
 
+- Units (#408): in a design set to inches or feet the rows, the banding's and the worktop stock's
+  sizes are inches to 1/32 (`cutlist::inches`, text), the reply's `units` `in`; so is the sheet's
+  size in the PDF (`pdf::sheet_size`: the tile, the sheets note and over each diagram, 96 1/16 ×
+  48 1/32 in for 2440 × 1220). The other notes that name a size in mm (the tape, kerf, trim,
+  oversize, timber section) go through
+  `units::listed`: from 1/8 in up the rows' rounding to 1/32, under it (the tape, a thin kerf)
+  as `units::text` and the dialogs' messages, an exact 64th as a fraction, else three decimals
+  (1 mm tape is 0.039 in). The
+  layouts (`layout_units`), the `_mm` keys and the DXF stay mm (its header has `$INSUNITS` 4);
+  the cost lines keep their mm names, as they are the keys the Prices are matched by.
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own

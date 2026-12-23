@@ -23,8 +23,8 @@ def test_materials(approval):
 def test_inches(approval):
     # Inches: a 24 x 30 x 22 in cabinet in a design set to inches.
     results = cli([{"command": "document.units", "params": {"units": "in"}},
-                   plugin(approval, "cabinet", {"units": "in", "width": 24, "height": 30, "depth": 22,
-                                                "thickness": 0.75, "back_thickness": 0.25}),
+                   plugin(approval, "cabinet", {"width": 24 * 25.4, "height": 30 * 25.4, "depth": 22 * 25.4,
+                                                "thickness": 0.75 * 25.4, "back_thickness": 0.25 * 25.4}),
                    plugin(approval, "cutlist")])
     cutlist = results[2].get("result", results[2])
     assert cutlist["units"] == "in", cutlist
