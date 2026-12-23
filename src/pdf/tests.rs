@@ -76,21 +76,28 @@ fn an_inch_list_says_its_sheet_kerf_and_banding_in_inches() {
         json!([{"part": "Top", "length": 2500.0, "width": 609.6, "reason": "too big"}]);
     // × is one byte in the PDF's own encoding
     let read = |pdf: Vec<u8>| String::from_utf8_lossy(&pdf).replace('\u{fffd}', "×");
-    let text = read(render(&inch, "Kitchen", false));
+    inch["layouts"] = json!([{"material": "Birch plywood", "thickness": 18.0,
+        "size": [2440.0, 1220.0], "yield_pct": 12.0, "parts": []}]);
+    let text = read(render(&inch, "Kitchen", true));
     for said in [
         "less the 0.039 in banding",
-        "sheets 96.063 × 48.031 in",
-        "96.063 × 48.031 in sheets, 0.157 in saw kerf",
+        // the sheet in the parts' own fractions, also over its diagram
+        "sheets 96 1/16 × 48 1/32 in",
+        "96 1/16 × 48 1/32 in sheets, 0.157 in saw kerf",
+        "96 1/16 × 48 1/32 in, yield 12 %",
         "0.394 in trimmed",
         r"Top \(98.425 × 24 in\)",
     ] {
         assert!(text.contains(said), "{said}");
     }
     // a metric list as it was
-    let text = read(render(&list(1), "Kitchen", false));
+    let mut metric = list(1);
+    metric["layouts"] = inch["layouts"].clone();
+    let text = read(render(&metric, "Kitchen", true));
     assert!(
         text.contains("2440 × 1220 mm sheets, 4 mm saw kerf")
-            && text.contains("sheets 2440 × 1220")
+            && text.contains("sheets 2440 × 1220)")
+            && text.contains("2440 × 1220 mm, yield 12 %")
     );
 }
 

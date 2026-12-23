@@ -184,6 +184,21 @@ pub(crate) fn shown(v: &Value) -> String {
         .map_or_else(|| v.as_str().unwrap_or("").into(), |n| n.to_string())
 }
 
+/// A sheet's `size` (mm): `2440 × 1220 mm`, or with `imperial` in the parts' fractions of an
+/// inch, `96 1/16 × 48 1/32 in` (#408).
+fn sheet_size(size: &Value, imperial: bool) -> String {
+    let side = |i: usize| match imperial {
+        true => crate::cutlist::inches(size[i].as_f64().unwrap_or(0.0)),
+        false => shown(&size[i]),
+    };
+    format!(
+        "{} × {} {}",
+        side(0),
+        side(1),
+        if imperial { "in" } else { "mm" }
+    )
+}
+
 /// The PDF of a cut list, `cutlist::cutlist`'s reply with its `hardware`. `title` heads it;
 /// with `diagrams` a cutting diagram of each sheet follows the tables.
 pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
@@ -247,8 +262,9 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["sheet_mm"][0]),
         shown(&list["sheet_mm"][1])
     );
+    let sheet_size = sheet_size(&list["sheet_mm"], imperial);
     let sheets_label = match imperial {
-        true => said(format!("sheets {size} mm")),
+        true => format!("sheets {sheet_size}"),
         false => format!("sheets {size}"),
     };
     let tiles = [
@@ -355,7 +371,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     ];
     doc.table(&stock_cols, &stock, false);
     let mut note = format!(
-        "Sheets are counted from the cutting layouts: {size} mm sheets, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
+        "Sheets are counted from the cutting layouts: {sheet_size} sheets, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
         shown(&list["kerf_mm"]),
         shown(&list["trim_mm"])
     );
@@ -574,15 +590,10 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             let head = format!("{title}   ·   sheet {} of {n}", k + 1);
             doc.text(M, doc.y, 9.5, true, INK, &head);
             let note = format!(
-                "{} × {} mm, yield {} %",
-                shown(&sheet["size"][0]),
-                shown(&sheet["size"][1]),
+                "{}, yield {} %",
+                sheet_size(&sheet["size"], units == "in"),
                 shown(&sheet["yield_pct"])
             );
-            let note = match units {
-                "in" => crate::units::text(&note),
-                _ => note,
-            };
             doc.text(W - M - width(&note, 8.5), doc.y, 8.5, false, GREY, &note);
             doc.y -= 6.0 + dh;
             let (x0, y0) = (M, doc.y);
