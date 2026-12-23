@@ -784,9 +784,8 @@ fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
         "Rail bottom back" | "Rail back top" | "Rail back bottom" => (Edges::None, Some(width)),
         _ if part.starts_with("Shelf ") => (Edges::Front, Some(width)),
         _ if part.starts_with("Divider ") => (Edges::Front, Some(2)),
-        // a blind corner's panel (#461) shows the edge the door closes against; its stile is
-        // behind it
-        _ if part.starts_with("Blind panel ") => (Edges::Front, Some(2)),
+        // a blind corner's panel (#461) is banded as a door; its stile is behind it
+        _ if part.starts_with("Blind panel ") => (Edges::All, Some(2)),
         _ if part.starts_with("Blind stile ") => (Edges::None, Some(2)),
         // a shaker front's boards (`fittings::front`): rails across, stiles and panel upright
         // a corner's return door's rails run along its return, across the cabinet's width

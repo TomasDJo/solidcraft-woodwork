@@ -250,12 +250,9 @@ pub const MEMBERS: [(&str, f64, f64); 3] = [
     (SLIDE_DRAWER, 4.0, 35.0),
 ];
 
-/// A common 95 degree blind corner hinge's sizes (#461), in mm: how far its plate's screws are
-/// from the blind panel's end, for an overlay door and for an inset one beside the panel, and how
-/// much more than its cup's distance from the door's edge an overlay door laps the panel with it.
-pub const BLIND_PLATE: f64 = 37.0;
-pub const BLIND_PLATE_INSET: f64 = 21.5;
-pub const BLIND_LAP: f64 = 9.0;
+/// A common 95 degree blind corner hinge's (#461) plate screws, in mm from the end of a blind
+/// panel flush with the door.
+pub const BLIND_PLATE: f64 = 21.5;
 /// How far the hinge opens, in degrees.
 pub const BLIND_ANGLE: f64 = 95.0;
 

@@ -199,33 +199,36 @@ that keeps them and their handles clear in the corner. 0 is Auto: this cabinet's
 which follows the depth when it changes. For a next run of another depth, set it: 12 in side
 cabinets take about 15 in. A width of your own is the parameter `Name_blind_width`.
 
-The blind end is closed by a fixed panel, `Name Blind panel L` or `R`, flush with the carcass
-front, and **Doors** (0, 1 or 2) are laid out over what is left. The panel ends a board's
-thickness past the blind width, so an overlay door closes over its edge as it does over a side;
-an inset one stands beside it. Where a door is hinged at the blind end, a narrow upright,
-`Name Blind stile L` or `R`, 60 mm deep, stands behind the panel for its hinge plates: the hinges
-are the same as on a side, and the blind space stays open behind it. A door hinged on the other
-side (**First door hinged**) needs no stile.
+The blind end is closed by a fixed panel, `Name Blind panel L` or `R`, and **Doors** (0, 1 or 2)
+are laid out over what is left. With overlay fronts the panel is a door that does not open: in the
+doors' plane, its face flush with theirs, as high as they are, from the cabinet's end to the blind
+width, with the reveal between it and the door. It stands the reveal off the carcass as the doors
+do, and its fixing is not drilled: fit it over spacers or door bumpers and screw it from inside.
+It is a flat board, also beside grooved or shaker doors. With inset fronts it stands in the opening
+beside the door, joined to the side, the bottom and the top by Joinery inside (in a dado only to
+the side).
+
+Where a door is hinged at the blind end, a narrow upright, `Name Blind stile L` or `R`, 60 mm
+deep, carries its hinge plates, and the blind space stays open behind it. Overlay, the upright
+stands behind the gap, the panel and the door each cover half of it, and the hinges are half
+overlay ones; it is joined to the bottom and the top. Inset, it stands behind the end of the panel
+with the hinges of a side. A door hinged on the other side (**First door hinged**) needs no
+upright.
 
 **Blind door hinged on** Blind panel leaves the upright out: the door hangs on the panel itself, on
-blind corner hinges, their plates screwed to the panel's back. An overlay door then laps the panel
-14 mm, not a board less the reveal, and the panel ends there. The holes are for a common 95 degree
-hinge with a 35 mm cup: two screws 32 mm apart about each cup's height, 37 mm from the panel's end,
-or 21.5 mm beside an inset door. The plate's height and the hinge itself differ by panel thickness
-and for overlay and inset doors, so check them on your maker's sheet before you drill. The door
-opens 95 degrees at most, the hinge is not modelled, and the cut list has it on a line of its own
-("Hinge, cup, blind corner"). It takes panels of 16 to 22 mm, and beside an inset door a reveal
-of 1 to 5 mm.
+blind corner hinges for a door flush with its panel, their plates screwed to the panel's back. The
+holes are for a common 95 degree hinge with a 35 mm cup: two screws 32 mm apart about each cup's
+height, 21.5 mm from the panel's end. The plate's height and the hinge itself differ by panel
+thickness and reveal, so check them on your maker's sheet before you drill. The door opens 95
+degrees at most, the hinge is not modelled, and the cut list has it on a line of its own ("Hinge,
+cup, blind corner"). It takes panels of 16 to 22 mm, and beside an inset door a reveal of 1 to
+5 mm.
 
-The panel is joined to the side, the bottom and the
-top, and the stile to the panel, by Joinery inside (in a dado only to the side, and the stile to
-the panel).
-
-Shelves run the whole inside, behind the panel (25 mm, or 30 mm with hinges on it) and the stile. A movable shelf is then
-longer than the door opening: put it in before the back. A blind side takes no drawers and no
-dividers, and a width too small for the panel and the doors is refused with a message that says
-how much is left. The filler strip in the corner is not made: it belongs to the next run (see
-[Panel](#panel)).
+Shelves run the whole inside, behind the upright (or 30 mm behind the front with hinges on the
+panel). A movable shelf may then be longer than the door opening: put it in before the back. A blind
+side takes no drawers and no dividers, and a width too small for the panel and the doors is refused
+with a message that says how much is left. The filler strip in the corner is not made: it belongs
+to the next run (see [Panel](#panel)).
 
 ### Doors and drawers move
 

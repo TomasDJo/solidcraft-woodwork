@@ -493,7 +493,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let blind = input.blind.contains(&true);
     let ein = match (blind, inside.front) {
         // behind a blind panel, and the stile there
-        (true, _) => format!("({et} + {})", mm(input.front_in - input.t)),
+        (true, _) if input.inset => format!("({et} + {})", mm(input.front_in - input.t)),
+        (true, _) => mm(input.front_in),
         (_, true) => et.clone(),
         _ => eopen.clone(),
     };
@@ -1604,32 +1605,13 @@ impl Cabinet<'_> {
         }
     }
 
-    /// A blind panel's width between the side and its end: to a panel's thickness past the blind
-    /// width; or, with an overlay door `hung` on the panel itself, as far as the door laps it on
-    /// a blind corner hinge (`hardware::BLIND_LAP`).
-    fn blind_run(&self, hung: bool) -> String {
-        let Cabinet {
-            input,
-            et,
-            er,
-            eblind,
-            ..
-        } = self;
-        match hung && input.blind_on_panel && !input.inset {
-            true => format!(
-                "({eblind} - {et} + {er} + HW_cup_inset - HW_cup_d/2 + {})",
-                mm(crate::hardware::BLIND_LAP)
-            ),
-            false => eblind.clone(),
-        }
-    }
-
-    /// The blind ends of a blind corner cabinet (#461): each a fixed panel in the carcass, flush
-    /// with its front, from the side to a panel's thickness past the blind width, which the door
-    /// overlaps as it does a side (inset, the door stands beside it); and where a door hinges
-    /// there, a stile on edge behind the panel, its face where a side's would be, for the hinge
-    /// plates. Only the stile stands in the way of the blind space, not a whole divider; and
-    /// none with the door hinged on the panel itself (`blind_run`).
+    /// The blind ends of a blind corner cabinet (#461). Overlay, each is a panel in the doors'
+    /// plane, flush with their faces, from the cabinet's end to the blind width: a door that
+    /// does not open, the reveal off the carcass as the doors are. Inset, it stands in the
+    /// opening beside the door, from the side to a panel's thickness past the blind width. Where
+    /// a door hinges there, a stile on edge behind the carcass's front takes its plates (overlay,
+    /// behind the gap: the panel and the door cover half of it each), unless it hinges on the
+    /// panel itself. Only the stile stands in the way of the blind space, not a whole divider.
     fn blinds(&self) {
         let Cabinet {
             kit,
@@ -1640,6 +1622,9 @@ impl Cabinet<'_> {
             epl,
             ech,
             eblind,
+            er,
+            efront,
+            edoor: [z0, _, door_h],
             ..
         } = self;
         let hung = input::hung_at_blind(input.blind, input.doors as usize, input.hinge_right);
@@ -1655,18 +1640,6 @@ impl Cabinet<'_> {
             }
             let left = k == 0;
             let panel = format!("Blind panel {side}");
-            // from the side's inner face to the stile's, a thickness past the blind width
-            let run = self.blind_run(hung[k]);
-            let x = match left {
-                true => et.clone(),
-                false => format!("{ew} - {run} - {et}"),
-            };
-            let (x0, wide) = match &dado {
-                Some(g) if left => (format!("{x} - {g}"), format!("{run} + {g}")),
-                Some(g) => (x.clone(), format!("{run} + {g}")),
-                None => (x.clone(), run.clone()),
-            };
-            kit.panel(&panel, [&x0, &mm(0.0), &bottom_top], [&wide, et, ech], None);
             let joint =
                 |face: String, end: &str, at: [String; 3], into, out, along, run: &str| Joint {
                     face,
@@ -1680,48 +1653,90 @@ impl Cabinet<'_> {
                     between: false,
                     fixed: None,
                 };
-            let (at_side, into) = match left {
-                true => (et.clone(), 1),
-                false => (format!("{ew} - {et}"), -1),
-            };
-            let at = [at_side, mid.clone(), bottom_top.clone()];
-            let (into, back, up) = ([into, 0, 0], [0, 1, 0], [0, 0, 1]);
-            let to_side = joint(format!("Side {side}"), &panel, at, into, back, up, ech);
-            self.joinery.joint(INNER, &to_side);
-            if dado.is_none() {
-                let top = if input.rails { "Rail front" } else { "Top" };
-                let ends = [
-                    ("Bottom", bottom_top.clone(), 1),
-                    (top, format!("{eh} - {et}"), -1),
-                ];
-                for (face, z, up) in ends {
-                    let at = [x.clone(), mid.clone(), z];
-                    let mut held =
-                        joint(face.into(), &panel, at, [0, 0, up], back, [1, 0, 0], &run);
-                    held.single = short;
-                    self.joinery.joint(INNER, &held);
+            let top = if input.rails { "Rail front" } else { "Top" };
+            let ends = [
+                ("Bottom", bottom_top.clone(), 1),
+                (top, format!("{eh} - {et}"), -1),
+            ];
+            let up = [0, 0, 1];
+            if !input.inset {
+                // ponytail: no fixing holes: it stands off the carcass, as a door does
+                let x = match left {
+                    true => mm(0.0),
+                    false => format!("{ew} - {eblind}"),
+                };
+                kit.panel(&panel, [&x, efront, z0], [eblind, et, door_h], None);
+            } else {
+                // from the side's inner face to the stile's, a thickness past the blind width
+                let x = match left {
+                    true => et.clone(),
+                    false => format!("{ew} - {eblind} - {et}"),
+                };
+                let (x0, wide) = match &dado {
+                    Some(g) if left => (format!("{x} - {g}"), format!("{eblind} + {g}")),
+                    Some(g) => (x.clone(), format!("{eblind} + {g}")),
+                    None => (x.clone(), eblind.clone()),
+                };
+                kit.panel(&panel, [&x0, &mm(0.0), &bottom_top], [&wide, et, ech], None);
+                let (at_side, into) = match left {
+                    true => (et.clone(), 1),
+                    false => (format!("{ew} - {et}"), -1),
+                };
+                let at = [at_side, mid.clone(), bottom_top.clone()];
+                let (into, back) = ([into, 0, 0], [0, 1, 0]);
+                let to_side = joint(format!("Side {side}"), &panel, at, into, back, up, ech);
+                self.joinery.joint(INNER, &to_side);
+                if dado.is_none() {
+                    for (face, z, up) in ends.clone() {
+                        let at = [x.clone(), mid.clone(), z];
+                        let mut held =
+                            joint(face.into(), &panel, at, [0, 0, up], back, [1, 0, 0], eblind);
+                        held.single = short;
+                        self.joinery.joint(INNER, &held);
+                    }
                 }
             }
             if !hung[k] || input.blind_on_panel {
                 continue;
             }
-            // its face toward the doors flush with the panel's end
             let stile = format!("Blind stile {side}");
-            let x = match left {
+            // inset, its face toward the doors flush with the panel's end; overlay, its middle
+            // behind the gap between the panel and the door
+            let past = match input.inset {
                 true => eblind.clone(),
-                false => format!("{ew} - {eblind} - {et}"),
+                false => format!("{eblind} + {er}/2 - {et}/2"),
             };
-            let deep = mm(BLIND_STILE);
-            let (y0, deep) = match &dado {
-                Some(g) => (format!("{et} - {g}"), format!("{deep} + {g}")),
-                None => (et.clone(), deep),
+            let x = match left {
+                true => past,
+                false => format!("{ew} - ({past}) - {et}"),
             };
-            kit.panel(&stile, [&x, &y0, &bottom_top], [et, &deep, ech], None);
-            let at = [format!("{x} + {et}/2"), et.clone(), bottom_top.clone()];
             // away from the hinge plates' face
             let out = [if left { -1 } else { 1 }, 0, 0];
-            let to_panel = joint(panel, &stile, at, [0, 1, 0], out, up, ech);
-            self.joinery.joint(INNER, &to_panel);
+            let deep = mm(BLIND_STILE);
+            if input.inset {
+                let (y0, deep) = match &dado {
+                    Some(g) => (format!("{et} - {g}"), format!("{deep} + {g}")),
+                    None => (et.clone(), deep),
+                };
+                kit.panel(&stile, [&x, &y0, &bottom_top], [et, &deep, ech], None);
+                let at = [format!("{x} + {et}/2"), et.clone(), bottom_top.clone()];
+                let to_panel = joint(panel, &stile, at, [0, 1, 0], out, up, ech);
+                self.joinery.joint(INNER, &to_panel);
+            } else {
+                // between the bottom and the top, into a dado in each
+                let (z, high) = match &dado {
+                    Some(g) => (format!("{bottom_top} - {g}"), format!("{ech} + 2*{g}")),
+                    None => (bottom_top.clone(), ech.clone()),
+                };
+                kit.panel(&stile, [&x, &mm(0.0), &z], [et, &deep, &high], None);
+                for (face, z, up) in ends {
+                    let at = [format!("{x} + {et}/2"), mm(0.0), z];
+                    let mut held =
+                        joint(face.into(), &stile, at, [0, 0, up], out, [0, 1, 0], &deep);
+                    held.single = true;
+                    self.joinery.joint(INNER, &held);
+                }
+            }
         }
     }
 

@@ -820,10 +820,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // The shelves clear a blind panel, and the stile behind it that a door hinges on.
     let hung = hung_at_blind(blind, doors as usize, hinge_right).contains(&true);
     let on_panel = hung && blind_on_panel;
+    // Overlay, the blind panel is in front of the carcass: only the stile or the hinges' arms
+    // stand in the shelves' way.
     let front_in = match (blinds > 0.0, hung) {
-        (true, true) if on_panel => t + BLIND_ARM,
-        (true, true) => t + BLIND_STILE + 2.0,
-        (true, false) => t + BLIND_SHELF,
+        (true, true) if on_panel => o + BLIND_ARM,
+        (true, true) => o + BLIND_STILE + 2.0,
+        (true, false) if inset => t + BLIND_SHELF,
         _ => o,
     };
     // What a blind corner hinge takes: the panel's thickness (by its plate's height), room for
@@ -842,7 +844,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // Overlay, the hinge plates' screws stand 37 mm behind the carcass's front: in the stile.
     check(
-        inset || !hung || on_panel || t <= 30.0,
+        inset || !inset || !hung || on_panel || t <= 30.0,
         "the blind panel is too thick for a door to hinge behind it: panels of 30 mm or less",
     )?;
     let shelf_d = match back {
@@ -858,7 +860,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } - front_in;
     check(
         blinds == 0.0 || shelf_d >= 80.0,
-        "too shallow for a blind side: the shelves behind its panel need 80 mm",
+        "too shallow for a blind side: the shelves in it need 80 mm",
     )?;
     // Rails instead of a top (#282): Auto (the dialog's default) on a floor cabinet, a worktop
     // goes over them; with a wall mount a top. Absent is a top, as a cabinet made before has.

@@ -100,13 +100,16 @@ pub fn build(cabinet: &Cabinet) {
             (left, i == 0, i + 1 == count),
             (true, true, _) | (false, _, true)
         );
+        // at a blind end, overlay: the stile there is shared with the blind panel
+        let at_blind = on_side && blind[usize::from(!left)];
         let crank = match (inset, on_side) {
             (true, _) => 18.0,
+            _ if at_blind => hardware::HALF_OVERLAY,
             (false, false) if !double => hardware::HALF_OVERLAY,
             (false, _) => 0.0,
         };
         // at a blind end, on a blind corner hinge: its plate is on the back of the blind panel
-        let on_panel = on_side && blind_on_panel && blind[usize::from(!left)];
+        let on_panel = at_blind && blind_on_panel;
         match on_panel {
             true => hardware::blind_cups(kit, &part, at, &cups),
             false => hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], Some(crank), &cups),
@@ -136,16 +139,16 @@ pub fn build(cabinet: &Cabinet) {
         };
         kit.hinge(&part, None, "hinge", line, None, turn, limit);
         if on_panel {
-            let back = mm(match inset {
-                true => hardware::BLIND_PLATE_INSET,
-                false => hardware::BLIND_PLATE,
-            });
-            let run = cabinet.blind_run(true);
-            let (board, x) = match left {
-                true => ("Blind panel L", format!("{et} + {run} - {back}")),
-                false => ("Blind panel R", format!("{ew} - {et} - {run} + {back}")),
+            let back = mm(hardware::BLIND_PLATE);
+            // the panel's end, and its back face
+            let (board, x) = match (left, inset) {
+                (true, true) => ("Blind panel L", format!("{et} + {eblind} - {back}")),
+                (false, true) => ("Blind panel R", format!("{ew} - {et} - {eblind} + {back}")),
+                (true, false) => ("Blind panel L", format!("{eblind} - {back}")),
+                (false, false) => ("Blind panel R", format!("{ew} - {eblind} + {back}")),
             };
-            let at = |z: &str| kit.at(&x, et, z);
+            let y = if inset { et } else { eback };
+            let at = |z: &str| kit.at(&x, y, z);
             hardware::plate_screws(kit, board, at, [0, -1, 0], &cups, et);
             continue;
         }
@@ -156,10 +159,17 @@ pub fn build(cabinet: &Cabinet) {
         // door's own (#176): door i hangs on divider i's right board or divider i + 1's left.
         let side = match (left, i == 0, i + 1 == count) {
             (true, true, _) if blind[0] => {
-                Some(("Blind stile L".to_string(), format!("{eblind} + {et}"), -1))
+                let x = match inset {
+                    true => format!("{eblind} + {et}"),
+                    false => format!("{eblind} + {er}/2 + {et}/2"),
+                };
+                Some(("Blind stile L".to_string(), x, -1))
             }
             (false, _, true) if blind[1] => {
-                let x = format!("{ew} - {eblind} - {et}");
+                let x = match inset {
+                    true => format!("{ew} - {eblind} - {et}"),
+                    false => format!("{ew} - {eblind} - {er}/2 - {et}/2"),
+                };
                 Some(("Blind stile R".to_string(), x, 1))
             }
             (true, true, _) => Some(("Side L".to_string(), et.clone(), -1)),
