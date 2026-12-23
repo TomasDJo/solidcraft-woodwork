@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Dado</title>
+  <path d="M38 2L38 18L22 18L22 46L38 46L38 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M6 2L6 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M28 24L64 24L64 40L28 40Z" fill="currentColor"/>
+</svg>

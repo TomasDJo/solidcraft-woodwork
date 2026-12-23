@@ -27,6 +27,17 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   `build.py` packs the manifest without white space: the app
   refuses one over 128 KiB (0.59; 64 KiB before). A choice is a `oneOf` list of `{const, title, description}` (0.43; `enum` shows the
   bare values, and 0.42 cannot draw `oneOf`). `tests/test_manifest.py` checks all of this.
+  **Pictures beside options (#451).** An option's `x-solidcraft-icon` is drawn beside its title, only
+  when every option of the field has a valid one; so Keep and Auto share `keep.svg` and None has
+  `none.svg`. Only choices that are a shape have them (`PICTURED` in `tests/test_manifest.py`). A
+  package may name 64 distinct images: 11 functions and 46 options use 57, so reuse a file for
+  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). Slide type
+  has none: at 16 px its options differed by a few pixels. A missing or invalid image is only a
+  warning in `plugin check`;
+  the test fails on it. The app paints an option's icon in one colour, the form's text colour, at
+  16 px (0.65's source: `paint_dropdown_icon`): it keeps only how opaque each pixel is,
+  so every fill, grey or blue alike, becomes one solid silhouette. So they are line art in
+  `currentColor`; judge a new one by its shape alone at 16 px, not by the SVG in a browser.
   **A selection a call may leave out (#335).** Every entry's selection but Apply settings' may be
   left out: a new cabinet needs none, and the other entries' plugins say what is missing ("select
   a part of a cabinet first", "pick a board of each cabinet to bolt together"). Apply settings' is

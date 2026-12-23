@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Top rails</title>
+  <path d="M6 18L6 58L58 58L58 18" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 4L20 4L20 20L0 20Z" fill="currentColor"/>
+  <path d="M44 4L64 4L64 20L44 20Z" fill="currentColor"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Back rails</title>
+  <path d="M6 2L58 2L58 62L6 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4 8L60 8L60 24L4 24Z" fill="currentColor"/>
+  <path d="M4 40L60 40L60 56L4 56Z" fill="currentColor"/>
+</svg>

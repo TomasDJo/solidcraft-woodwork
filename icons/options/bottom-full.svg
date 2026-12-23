@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Full bottom</title>
+  <path d="M6 46L6 6L58 6L58 46" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 44L64 44L64 60L0 60Z" fill="currentColor"/>
+</svg>
