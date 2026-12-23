@@ -2703,6 +2703,11 @@ fn a_worktop_made_again_by_a_base_ignores_what_is_selected() {
 
 /// The Worktop hook's reply for bodies picked in its field, with these files stored.
 fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
+    worktop_hook_in(files, picks, "mm")
+}
+
+/// `worktop_hook` in a design in `units`.
+fn worktop_hook_in(files: &[(&str, Value)], picks: &[&str], units: &str) -> Value {
     let picks: Vec<Value> = (picks.iter())
         .map(|b| json!({"type": "body", "name": b}))
         .collect();
@@ -2724,6 +2729,7 @@ fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
                 .collect();
             Ok(json!({"bodies": live, "selection": []}))
         }
+        "_units" => Ok(json!(units)),
         _ => Ok(json!({"bodies": [], "selection": []})),
     };
     dialog("worktop", &json!({"selection": picks}), &mut run).unwrap()
@@ -2766,6 +2772,27 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     assert_eq!(
         worktop_hook(&mdf, &["Bench 1"])["material"]["default"],
         "MDF"
+    );
+}
+
+#[test]
+fn a_worktop_from_before_397_keeps_its_metric_sizes_in_an_inch_design() {
+    // #466: it saved no thickness or stock; only a new worktop starts at round inches
+    let files = [("worktop/Bench.json", json!({"name": "Bench"}))];
+    let sizes = |reply: &Value| {
+        ["thickness", "stock_depth", "stock_length"].map(|k| reply[k]["default"].as_f64())
+    };
+    let old = worktop_hook_in(&files, &["Bench 1"], "in");
+    assert_eq!(
+        sizes(&old),
+        [Some(38.0), Some(610.0), Some(3000.0)],
+        "{old}"
+    );
+    let new = worktop_hook_in(&files, &[], "in");
+    assert_eq!(
+        sizes(&new),
+        [Some(38.1), Some(609.6), Some(3048.0)],
+        "{new}"
     );
 }
 

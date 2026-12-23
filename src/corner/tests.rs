@@ -227,6 +227,10 @@ fn the_corner_follows_where_the_cabinet_is_placed() {
 fn the_doors_take_the_reveal() {
     let (commands, _) = build(&json!({"doors": "hinged right", "reveal": 3})).unwrap();
     assert_eq!(named(&commands, "Cabinet_reveal")["expression"], "3 mm");
+    // in an inch design, in inches (#466)
+    let p = json!({"doors": "hinged right", "reveal": 3.175, "unit": "in"});
+    let (inch, _) = build(&p).unwrap();
+    assert_eq!(named(&inch, "Cabinet_reveal")["expression"], "0.125 in");
     let door = commands
         .iter()
         .find(|c| c.0 == "solid.box" && c.1["name"] == "Cabinet Door");

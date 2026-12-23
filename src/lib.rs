@@ -3609,6 +3609,9 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
             false => field,
         };
         let mut stored = run("storage.get", json!({"plugin": "woodwork"})).unwrap_or_default();
+        // the material, thickness and stock as Woodwork settings stored them before #397, which
+        // a worktop saved before then made with
+        let legacy = settings::worktop_fields(values, &stored);
         // a new worktop starts at round inches also where the cabinets' settings are metric
         if inches {
             stored["document"]["defaults"] = json!("in");
@@ -3617,8 +3620,7 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
             .filter_map(|b| b["name"].as_str())
             .filter(|n| n.starts_with("worktop/"))
             .collect();
-        // the material, thickness and stock as Woodwork settings stored them before #397
-        let mut reply = settings::worktop_fields(values, &stored);
+        let reply = settings::worktop_fields(values, &stored);
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
             return new(reply);
         };
@@ -3645,6 +3647,7 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
         let kept = run("_get_blob", json!({"name": file}));
         // a worktop saved before #397 has none of those: the stored ones stand for them
         if let Some(k) = kept.ok().filter(|k| k["name"].as_str().is_some_and(live)) {
+            let mut reply = legacy;
             for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
                 reply[key] = field.clone();
             }
