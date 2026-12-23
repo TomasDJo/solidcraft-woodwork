@@ -4802,3 +4802,142 @@ fn a_runner_pitch_keeps_its_rules_without_drawers_and_in_inches() {
     let (_, summary) = build(&p).unwrap();
     assert_eq!(summary["drawer_stack"][0]["front"], 278.0);
 }
+
+/// The hand hole's commands on `part`: the sketch's plane origin, the slot and the cut.
+fn hand_hole<'a>(commands: &'a [(&str, Value)], part: &str) -> [&'a Value; 3] {
+    let name = format!("Cabinet {part} hand hole");
+    let at = |id: &str, name: &str| {
+        let found = commands
+            .iter()
+            .position(|c| c.0 == id && c.1["name"] == name);
+        found.unwrap_or_else(|| panic!("no {id} {name}"))
+    };
+    let sketch = at("sketch.create", &format!("{name} sketch"));
+    [
+        &commands[sketch].1["plane"]["origin"],
+        &commands[sketch + 1].1,
+        &commands[at("solid.extrude", &name)].1,
+    ]
+}
+
+#[test]
+fn a_hand_hole_is_a_slot_through_the_front() {
+    let p = json!({"drawers": 2, "handles": "hand"});
+    let (commands, _) = build(&p).unwrap();
+    let [origin, line, cut] = hand_hole(&commands, "Drawer 1 Front");
+    // auto on a drawer: a whole slot 25 mm below the top edge
+    let z = origin[2].as_str().unwrap();
+    assert!(z.ends_with("- 25 mm - Cabinet_hole_height/2"), "{z}");
+    // two lines and two arcs a drawer
+    assert_eq!(count(&commands, "sketch.line"), 4);
+    assert_eq!(count(&commands, "sketch.arc.center_point"), 4);
+    assert_eq!(line["points"][0][1], "Cabinet_hole_height/2");
+    // a narrow front shortens it: 30 mm of front stay on each side
+    let end = line["points"][1][0].as_str().unwrap();
+    assert!(end.starts_with("(min(Cabinet_hole_length, "), "{end}");
+    assert!(end.contains(" - 60 mm) - Cabinet_hole_height)/2"), "{end}");
+    assert_eq!(cut["operation"], "cut");
+    assert_eq!(cut["targets"], json!(["Cabinet Drawer 1 Front"]));
+    // no screw holes, so no handle in the hardware
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front handle 1"));
+}
+
+#[test]
+fn the_hand_hole_goes_by_the_handle_position() {
+    let z = |position: &str| {
+        let p = json!({"doors": 1, "door_handles": "hand", "handle_position": position});
+        let (commands, _) = build(&p).unwrap();
+        let [origin, ..] = hand_hole(&commands, "Door");
+        origin[2].as_str().unwrap().to_string()
+    };
+    assert!(
+        z("top").ends_with(" - 25 mm - Cabinet_hole_height/2"),
+        "{}",
+        z("top")
+    );
+    assert!(
+        z("bottom").ends_with(" + 25 mm + Cabinet_hole_height/2"),
+        "{}",
+        z("bottom")
+    );
+    // the edges: the slot is centred on the door's own top or bottom, so half of it cuts
+    let (top, bottom) = (z("top edge"), z("bottom edge"));
+    assert_eq!(z("top"), format!("{top} - 25 mm - Cabinet_hole_height/2"));
+    assert_eq!(
+        z("bottom"),
+        format!("{bottom} + 25 mm + Cabinet_hole_height/2")
+    );
+    // a door's auto is the middle
+    assert_eq!(z("auto"), z("middle"));
+    assert!(
+        z("middle").starts_with(&format!("{bottom} + (")),
+        "{}",
+        z("middle")
+    );
+    // every other handle takes the two edges as top and bottom
+    let knob = |position: &str| {
+        let p = json!({"doors": 1, "door_handles": "knob", "handle_position": position});
+        let (commands, _) = build(&p).unwrap();
+        let hole = commands
+            .iter()
+            .find(|c| c.1["name"] == "Cabinet Door handle 1");
+        hole.unwrap().1["base"][2].clone()
+    };
+    assert_eq!(knob("top edge"), knob("top"));
+    assert_eq!(knob("bottom edge"), knob("bottom"));
+}
+
+#[test]
+fn a_hand_hole_radius_makes_a_rounded_rectangle() {
+    let p = |radius: f64| json!({"doors": 1, "door_handles": "hand", "hole_radius": radius});
+    let drawn = |radius: f64| {
+        let (commands, _) = build(&p(radius)).unwrap();
+        [
+            count(&commands, "sketch.line"),
+            count(&commands, "sketch.arc.center_point"),
+        ]
+    };
+    assert_eq!(drawn(5.0), [4, 4]);
+    // half the height or more is fully round: two lines and two arcs
+    for radius in [0.0, 15.0, 40.0] {
+        assert_eq!(drawn(radius), [2, 2], "{radius}");
+    }
+}
+
+#[test]
+fn what_a_hand_hole_refuses() {
+    let why = |p: Value| build(&p).unwrap_err();
+    let low = "Hand hole: the front is too low for the slot; pick Top edge or Bottom edge";
+    // three drawers in 330 mm: fronts of about 107 mm, and an 80 mm slot 25 down needs 115
+    let mut tall = json!({"drawers": 3, "height": 330, "plinth": 0, "handles": "hand"});
+    tall["hole_height"] = json!(80);
+    assert_eq!(why(tall.clone()), low);
+    tall["handle_position"] = json!("top edge");
+    build(&tall).unwrap();
+    let framed = "Hand hole: a Shaker front takes it at Top edge or Bottom edge only";
+    for style in ["shaker", "glass"] {
+        let mut p = json!({"doors": 1, "door_handles": "hand", "front_style": style});
+        assert_eq!(why(p.clone()), framed);
+        p["handle_position"] = json!("bottom edge");
+        let (commands, _) = build(&p).unwrap();
+        // the notch is cut in every board of the frame it reaches
+        let [.., cut] = hand_hole(&commands, "Door");
+        assert!(cut["targets"].as_array().unwrap().len() > 1);
+    }
+    let p = json!({"doors": 1, "door_handles": "hand", "hole_length": 40, "hole_height": 40});
+    assert_eq!(why(p), "the hand hole length must be more than its height");
+}
+
+#[test]
+fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
+    // three inset doors on two double-counted boards: each 134 mm, not the 150 the front splits
+    // into, so an 80 mm slot would shorten to under its height
+    let mut p = json!({"width": 494, "thickness": 18, "dividers": 2, "doors": 3, "fronts": "inset",
+                       "door_handles": "hand", "hole_height": 80});
+    let narrow = "Hand hole: the front is too narrow for the slot";
+    assert_eq!(build(&p).unwrap_err(), narrow);
+    p["hole_height"] = json!(60);
+    build(&p).unwrap();
+}

@@ -18,7 +18,7 @@ pub const SPEC: u32 = STEPS.len() as u32;
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 37] = [
+const SIZES: [&str; 40] = [
     "width",
     "height",
     "depth",
@@ -61,6 +61,10 @@ const SIZES: [&str; 37] = [
     "panel_thickness",
     // a grip edge's gap (#230)
     "grip_gap",
+    // a hand hole's (`fittings::hand_hole_parameters`)
+    "hole_length",
+    "hole_height",
+    "hole_radius",
 ];
 
 /// The Edit fields only a box cabinet takes, and only a corner cabinet: the dialog hook hides

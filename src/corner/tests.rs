@@ -956,3 +956,31 @@ fn the_corner_strip_by_the_opening_clears_the_hinge_plates() {
         assert_eq!(faces, 8, "{corner}");
     }
 }
+
+#[test]
+fn a_corner_hand_hole_is_on_the_door_that_folds() {
+    for shape in ["L-shaped", "diagonal"] {
+        let p = json!({"shape": shape, "doors": "hinged left", "door_handles": "hand"});
+        let (commands, _) = build(&p).unwrap();
+        let cuts: Vec<&str> = (commands.iter())
+            .filter(|c| c.0 == "solid.extrude")
+            .filter_map(|c| c.1["name"].as_str())
+            .filter(|n| n.ends_with("hand hole"))
+            .collect();
+        assert_eq!(cuts.len(), 1, "{shape}: {cuts:?}");
+    }
+}
+
+#[test]
+fn a_hand_hole_is_checked_against_the_corner_door_that_has_it() {
+    // 760 mm legs, 560 deep, 50 mm boards, 6 mm reveals: the handled door is 132 mm wide, so an
+    // 80 mm slot would shorten to under its height
+    for hinge in ["hinged left", "hinged right"] {
+        let mut p = json!({"width": 760, "return": 760, "depth": 560, "thickness": 50,
+                           "reveal": 6, "doors": hinge, "door_handles": "hand", "hole_height": 80});
+        let narrow = "Hand hole: the front is too narrow for the slot";
+        assert_eq!(build(&p).unwrap_err(), narrow, "{hinge}");
+        p["hole_height"] = json!(60);
+        build(&p).unwrap();
+    }
+}
