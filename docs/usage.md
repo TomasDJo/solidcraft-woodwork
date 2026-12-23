@@ -1338,7 +1338,8 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
 | **Left end overhang**, **Right end overhang** | Past a free end of a run, left and right as seen from its front. In an L that is the left run's left end and the right run's right end. |
 | **Dog holes** | Holes through the first piece on a square grid, for bench dogs, **Dog hole diameter** across (20 mm, or 3/4 in) and **Dog hole spacing** apart (96 mm, the MFT grid, or 3.75 in; at least 76.2 mm, 3 in, as a smaller grid makes so many holes the run gets slow, and at least the diameter and 10 mm, and on a torsion box also a board and 10 mm more, so the ribs stand clear between the rows): **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
-| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
+| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. **Sketch**: the opening is a closed sketch of your own, cut as it is drawn (see below). |
+| **Sketch** | With the cut-out **Sketch**: any line of a closed sketch drawn on a horizontal plane at any height. The sketch's own outline is cut through the top, arcs and all. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
@@ -1359,10 +1360,36 @@ front edge. The cut-out and the tool's opening go through whichever pieces they 
 go into every piece on one grid, at least 60 mm and half a hole from a joint. A side wing needs a top of
 one piece front to back.
 
+### A cut-out from a sketch
+
+A sink, a hob or a router plate is not a rectangle: with the cut-out **Sketch**, draw the
+outline on a horizontal plane (the top face, the floor plane, any height), pick any line of it, and the top is cut along the
+sketch's own outline, curves and all. The outline may be any closed shape: a sink template with
+rounded corners, a slot, an insert.
+
+The sketch is drawn on a horizontal plane, at any height: the cut goes straight down through the
+whole top whether the sketch is on its face, above it or on the floor, and takes only the worktop
+(the top skin of a torsion box). A sketch on a plane that is not horizontal is refused, as is one
+that is not over the worktop at all, and one whose
+picked line belongs to an outline with a spline in it (draw the outline with lines and arcs
+instead). Every piece the outline crosses is cut, so an outline over the corner of an L cuts both
+of its pieces, and on an island the outline may lie over the joint between pieces: it cuts each of
+them. On a torsion box the outline is cut through the top skin, as the rectangular cut-out is.
+
+You may draw the sketch on the worktop's own top face. When the worktop is made again (Worktop run
+again, a base, Apply settings) that sketch is kept and set on its plane as it stands: it no longer
+follows the face, so redraw it if the top's height changes. Drawn on a face, the sketch also
+shows the face's edges as lines: pick a line of your own outline, not one of those (an outline that would cut away a whole piece of the top, as the face's edges do, is refused; a notch reaching past the edge is cut).
+
+The worktop remembers the sketch and reads it again each time it is made again, so an edited
+sketch gives an edited cut: **run Worktop again**, or let a [base](#base) or **Apply settings**
+make the top again. If the sketch is gone, the top is made without the cut-out and the reply says
+so.
+
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
 with nothing picked and its name, and it is made again as it was, over the same cabinets, replacing
-the old one. To change it, **pick a piece to edit it**: the dialog opens with that worktop's
+the old one (except that a Cut-out set to a sketch is taken, so the sketch picked for it makes the hole). To change it, **pick a piece to edit it**: the dialog opens with that worktop's
 values (its name says "Editing ..."); change what you want and run, and it is made again with the
 dialog's values over its cabinets. A board of a [base](#base) picked means the cabinets
 on that base; any other body in the pick is ignored. A worktop made before this version has no

@@ -2997,3 +2997,75 @@ fn a_long_message_is_cut_to_what_the_apps_log_takes() {
     // one that fits is whole
     assert_eq!(log_line(&"a".repeat(1024)), "a".repeat(1024));
 }
+
+#[test]
+fn a_picked_sketch_is_found_by_its_id_or_its_name() {
+    let design = json!({"sketches": [{"id": 1, "name": "Sink"}]});
+    let bodies = Value::Null;
+    // by its id, as the app's selection gives it
+    assert!(super::there(&json!({"sketch": 1}), &design, &bodies));
+    // by its name, as a script may give it
+    assert!(super::there(&json!({"sketch": "Sink"}), &design, &bodies));
+    // a sketch that is gone, either way
+    assert!(!super::there(&json!({"sketch": 2}), &design, &bodies));
+    assert!(!super::there(&json!({"sketch": "Gone"}), &design, &bodies));
+    // a pick with neither a sketch nor a body: what it is, `along_line` says
+    assert!(super::there(&json!({"type": "face"}), &design, &bodies));
+}
+
+#[test]
+fn a_worktop_made_again_looks_only_at_the_sketches_that_can_be_on_it() {
+    // #470: every timeline.inspect is a command of the run's 256, so only a user's sketch made
+    // after the old top is looked at: not a label (of a body), the top's own outline, or
+    // anything made before it
+    let remembered = json!({"metadata": {edit::KEY: {"entry": "worktop",
+        "params": {"name": "Worktop"}, "cabinets": ["A"]}}});
+    let mut called = Vec::new();
+    let mut inner = on_bench(false, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "document.inspect" => Ok(json!({"selection": [], "params": [],
+            "sketches": [{"id": 5, "name": "A Side L label"}, {"id": 12, "name": "Worktop outline"},
+                {"id": 15, "name": "Sink outline"}, {"id": 16, "name": "A Side R label"}],
+            "timeline": [{"id": 5, "name": "A Side L label"}, {"id": 10, "name": "Worktop"},
+                {"id": 12, "name": "Worktop outline"}, {"id": 15, "name": "Sink outline"},
+                {"id": 16, "name": "A Side R label"}],
+            "bodies": [{"name": "A Side L"}, {"name": "A Side R"}]})),
+        "inspect.measure" => Ok(json!({"bodies": [
+            {"name": "A Side L", "bbox": {"min": [0, -280, 170], "max": [18, 280, 890]}},
+            {"name": "A Side R", "bbox": {"min": [582, -280, 170], "max": [600, 280, 890]}},
+            {"name": "Worktop", "bbox": {"min": [0, -300, 890], "max": [600, 300, 928]}}]})),
+        "component.list" => Ok(json!({"components": [
+            {"id": 1, "name": "A", "occurrences": []}, {"id": 4, "name": "Worktop", "occurrences": []}]})),
+        "component.metadata" if args["component"] == "Worktop" => Ok(remembered.clone()),
+        _ => inner(command, args),
+    };
+    let again = json!({"name": "Worktop", "selection": [], "_remake": true});
+    let _ = execute("worktop", &again, &mut run);
+    drop(run);
+    drop(inner);
+    let inspected: Vec<&Value> = (called.iter())
+        .filter(|c| c.0 == "timeline.inspect")
+        .map(|c| &c.1["feature"])
+        .collect();
+    assert_eq!(inspected, [&json!(15)], "{called:?}");
+}
+
+#[test]
+fn a_first_worktop_inspects_no_sketch() {
+    let mut called = Vec::new();
+    let mut inner = on_bench(false, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "document.inspect" => Ok(json!({"selection": [{"name": "A Side L"}], "params": [],
+            "sketches": [{"id": 15, "name": "Sink"}],
+            "bodies": [{"name": "A Side L"}, {"name": "A Side R"}]})),
+        _ => inner(command, args),
+    };
+    let _ = execute("worktop", &json!({"selection": []}), &mut run);
+    drop(run);
+    drop(inner);
+    assert!(called.iter().any(|c| c.0 == "solid.box"), "{called:?}");
+    assert!(
+        !called.iter().any(|c| c.0 == "timeline.inspect"),
+        "{called:?}"
+    );
+}

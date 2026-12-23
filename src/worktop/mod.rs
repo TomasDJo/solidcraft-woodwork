@@ -5,11 +5,16 @@
 //! world boxes) and each piece is a box, or a sketch outline extruded for a mitred piece, at
 //! world coordinates in a component of its own that stays on the origin. `lib.rs` makes that
 //! component, and replaces it when Worktop runs again with the same name.
+//!
+//! The cut-out from a sketch (#328) is in `sketch.rs`.
+
+mod sketch;
 
 use crate::kit::{check, Kit};
 use crate::select::{self, owner, Plan};
 use crate::Commands;
 use serde_json::{json, Value};
+pub use sketch::{sketch, sketch_pick};
 
 const TOLERANCE: f64 = 0.5; // mm
                             // The dog holes' diameter and spacing (`dog_d`, `dog_spacing`) default to 20 mm on the MFT
@@ -1305,7 +1310,9 @@ pub fn box_board(body: &str) -> bool {
 }
 
 /// The worktop's commands, made in its own component that stays on the origin, and its
-/// summary. `cabinets` are the cabinets under it, `measure` is `inspect.measure`'s reply.
+/// summary. `cabinets` are the cabinets under it and `measure` is `inspect.measure`'s reply.
+/// The cut-out's sketch (#328) is in `_sketch`: `sketch.inspect`'s reply, read again now so
+/// that a remake follows the sketch's edits.
 pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Commands, Value), String> {
     let mut p = p.clone();
     if p.get("name").is_none() {
@@ -1350,13 +1357,31 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         size("back_overhang", 0.0)?,
     ];
     let layout = choice("layout", "runs", &["runs", "island"])?;
+    let cutout = choice("cutout", "none", &["none", "plain", "rebated", "sketch"])?;
+    // The cut-out's sketch (#328): read again now, so that a remake follows its edits. Nothing
+    // picked is refused; a sketch that is gone makes the top without the cut-out, and says so.
+    let mut outline = None;
+    let mut gone = false;
+    if cutout == "sketch" {
+        let pick = p["cutout_sketch"][0].clone();
+        sketch_pick(&pick)?;
+        match p["_sketch"].is_object() {
+            true => {
+                outline = Some(sketch(
+                    &p["_sketch"],
+                    pick["id"].as_str().unwrap_or_default(),
+                )?);
+            }
+            false => gone = true,
+        }
+    }
     let (mut lower, mut uncovered, mut whole) = (vec![], 0.0, None);
     // An island's joints keep clear of the cut-out (its ledge too) and the tool's opening.
     let mut openings = vec![];
-    if p["cutout"].as_str().is_some_and(|c| c != "none") {
+    if cutout == "plain" || cutout == "rebated" {
         let (l, w) = (size("cutout_length", 500.0)?, size("cutout_width", 400.0)?);
         let (cx, cy) = (size("cutout_x", 600.0)?, size("cutout_y", 300.0)?);
-        let ledge = match p["cutout"] == "rebated" {
+        let ledge = match cutout == "rebated" {
             true => size("rebate_width", 10.0)?,
             false => 0.0,
         };
@@ -1396,7 +1421,10 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 found.top,
             )
         }
-        _ => plan(measure, cabinets, &joint, overhangs)?,
+        _ => {
+            let (pieces, top) = plan(measure, cabinets, &joint, overhangs)?;
+            (pieces, top)
+        }
     };
     let count = pieces.len();
     let names: Vec<String> = (0..count).map(|n| body(&name, n, count)).collect();
@@ -1673,8 +1701,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         }
         check(holes > 0, &too_small)?;
     }
-    let cutout = choice("cutout", "none", &["none", "plain", "rebated"])?;
-    if cutout != "none" {
+    if cutout == "plain" || cutout == "rebated" {
         let (l, w) = (size("cutout_length", 500.0)?, size("cutout_width", 400.0)?);
         check(
             l > 0.0 && w > 0.0,
@@ -1731,6 +1758,47 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             &format!("the cut-out does not fit on `{target}`"),
         )?;
         cut("cut-out", opening, top + thickness - skin, skin);
+    }
+    // The cut-out from a sketch (#328): the sketch's own profile, down through the top from
+    // the plane it is drawn on to 1 mm under the top's underside. Every piece the outline
+    // crosses is cut. A torsion box's is its top skin only, as the rectangular cut-out's is, and
+    // it is made last, after the boxes moved into place: the sketch is in the world's frame.
+    if let Some(drawn) = &outline {
+        let skin = boxed.as_ref().map(|b| b.t);
+        let crossed: Vec<String> = (pieces.iter().zip(&names))
+            .filter(|(piece, _)| drawn.crosses(piece))
+            .map(|(_, body)| match skin {
+                Some(_) => format!("{body} box Top"),
+                None => body.clone(),
+            })
+            .collect();
+        check(
+            !crossed.is_empty(),
+            "the cut-out's sketch is not over the worktop",
+        )?;
+        check(
+            !drawn.swallows(&pieces),
+            "the cut-out's sketch would cut away a whole piece of the top: pick a line of your own outline, not the worktop's edge",
+        )?;
+        let mut cut = json!({
+            "sketch": drawn.id,
+            // both ways from the sketch's plane, wherever it is: far enough to pass the whole
+            // top whichever way the distance is counted. The cut only takes the targets.
+            "distance": mm(2.0 * ((drawn.z - top).abs() + thickness) + 2.0),
+            "direction": "symmetric",
+            "operation": "cut", "targets": crossed,
+            "name": format!("{name} cut-out"),
+        });
+        // The profile the picked curve is in, by its own number: the app extrudes every profile
+        // of the sketch by default, so a sketch with two of them would cut both (#328). A pick
+        // that is in no profile names none, and the curve alone is what is cut.
+        if let Some(profile) = drawn.profile {
+            cut["profiles"] = json!(profile);
+        }
+        match skin {
+            Some(_) => moves.push(("solid.extrude", cut)),
+            None => kit.push(("solid.extrude", cut)),
+        }
     }
     // A side wing (#172): the first piece carried on past its left or right end, as deep and
     // as thick, for long stock beside a tool, on two legs at its free end down to the floor
@@ -2019,6 +2087,10 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     });
     if !tool.is_null() {
         summary["tool"] = tool;
+    }
+    // The cut-out's sketch is gone (#328): the top is made without it, and says so.
+    if gone {
+        summary["sketch_gone"] = json!("the cut-out's sketch is gone: made without the cut-out");
     }
     if boxed.is_some() {
         summary["construction"] = json!("torsion");

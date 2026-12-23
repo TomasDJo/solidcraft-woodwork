@@ -486,6 +486,8 @@ fn apply(
     // The bases, made again under their cabinets with what they remember (#215, #198): as Base
     // run again by its name, nothing picked, so a frame follows a resize and a line.
     let count = count.max(rebuilt + rebased.len());
+    // what the worktops on them say (a cut-out whose sketch is gone, #328)
+    let mut worktops = Vec::new();
     for (i, base) in rebased.iter().enumerate() {
         let message = format!("{base} ({} of {count})", rebuilt + i + 1);
         let fraction = (rebuilt + i) as f64 / count as f64;
@@ -502,6 +504,9 @@ fn apply(
         again["rebuild_anyway"] = json!(rebuild_anyway);
         run("select.clear", json!({}))?;
         let summary = execute("base", &again, run)?;
+        if let Some(all) = summary["worktops"].as_array() {
+            worktops.extend(all.iter().cloned());
+        }
         // what the base's own rebuilds lost
         if let Some(lost) = summary["lost"].as_object() {
             for (name, found) in lost {
@@ -546,6 +551,7 @@ fn apply(
     if !lost_any.is_empty() {
         reply["lost"] = Value::Object(lost_any);
     }
+    reply["worktops"] = json!(worktops);
     Ok(reply)
 }
 
@@ -1717,7 +1723,10 @@ fn along_line(
         false => Value::Null,
     };
     for pick in [&picked, &tall, &deep].into_iter().filter(|p| !p.is_null()) {
-        there(pick, design, &bodies)?;
+        check(
+            there(pick, design, &bodies),
+            "the picked line is no longer in the design",
+        )?;
     }
     let (line, sketch) = match picked["type"].as_str() {
         Some("external_sketch_curve") => {
@@ -1846,18 +1855,23 @@ fn along_line(
     Ok((line, front, message))
 }
 
-/// Whether a picked line's sketch (`document.inspect`'s `sketches`) or body (`body_names`) is
-/// still in the design.
-fn there(pick: &Value, design: &Value, bodies: &Value) -> Result<(), String> {
-    let found = match (pick["sketch"].as_u64(), pick["body"].as_str()) {
-        (Some(id), _) => (design["sketches"].as_array().into_iter().flatten())
-            .any(|s| s["id"].as_u64() == Some(id)),
-        (None, Some(body)) => {
+/// Whether a picked line's sketch (`document.inspect`'s `sketches`, by its id or its name) or
+/// body (`body_names`) is still in the design. The caller decides what a missing one means: a
+/// line that is gone is an error, a worktop's sketch that is gone is not (#328).
+fn there(pick: &Value, design: &Value, bodies: &Value) -> bool {
+    let sketches = design["sketches"].as_array().cloned().unwrap_or_default();
+    match (
+        pick["sketch"].as_u64(),
+        pick["sketch"].as_str(),
+        pick["body"].as_str(),
+    ) {
+        (Some(id), _, _) => sketches.iter().any(|s| s["id"].as_u64() == Some(id)),
+        (None, Some(name), _) => sketches.iter().any(|s| s["name"].as_str() == Some(name)),
+        (None, None, Some(body)) => {
             (bodies["bodies"].as_array().into_iter().flatten()).any(|b| b["name"] == body)
         }
-        (None, None) => true, // what it is, `along_line` says
-    };
-    check(found, "the picked line is no longer in the design")
+        (None, None, None) => true, // what it is, `along_line` says
+    }
 }
 
 /// A sketch line's driving dimension as the parameter to follow: named after the sketch and
@@ -2748,6 +2762,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 summary["lost"] = Value::Object(lost);
             }
+            // the worktops made again: what they say (a cut-out whose sketch is gone, #328)
+            let mut said = vec![];
             for (worktop, remembered, under) in &worktops {
                 if under.iter().any(|c| cabinets.contains(c)) {
                     let mut again = remembered.clone();
@@ -2755,8 +2771,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     again["selection"] = json!([]);
                     again["_remake"] = json!(true);
                     run("select.clear", json!({}))?;
-                    execute("worktop", &again, run)?;
+                    let made = execute("worktop", &again, run)?;
+                    if let Some(sentence) = made["sketch_gone"].as_str() {
+                        said.push(json!({"name": worktop, "sketch_gone": sentence}));
+                    }
                 }
+            }
+            if !said.is_empty() {
+                summary["worktops"] = json!(said);
             }
             Ok(summary)
         }
@@ -2848,6 +2870,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Only a worktop picked: made again over its cabinets, its remembered values under
             // the dialog's (which the hook starts at those).
+            let sent = params.clone();
             let mut params = match (kept, any_cabinet) {
                 (Some(mut values), false) => {
                     for (key, value) in params.as_object().into_iter().flatten() {
@@ -2880,6 +2903,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     if cabinets.is_empty() {
                         cabinets = theirs;
                         params = values;
+                        // the dialog's Cut-out set to a sketch (#470): picking the sketch leaves no
+                        // worktop picked, and the run must not drop it. The host sends every
+                        // field with its default, so only this one is taken over what the top
+                        // remembers: the rest stays as it was made.
+                        if sent["cutout"] == "sketch" {
+                            for key in ["cutout", "cutout_sketch"] {
+                                params[key] = sent[key].clone();
+                            }
+                        }
                     }
                     old.push(name.clone());
                     name
@@ -2928,10 +2960,23 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
-            let measure = measured(names, &cabinets, run)?;
+            let measure = measured(names.clone(), &cabinets, run)?;
             cabinets.retain(|c| select::named(&measure, c).is_ok());
             let mut seen = std::collections::BTreeSet::new();
             cabinets.retain(|c| seen.insert(c.clone()));
+            // The cut-out's sketch (#328): read again now, so that a remake follows its
+            // edits. A sketch that is gone is not an error: the top is made without the
+            // cut-out, and says so. A pick that names no sketch is refused here, before
+            // the app is asked to inspect nothing.
+            let mut sketch = Value::Null;
+            if params["cutout"] == "sketch" {
+                let pick = &params["cutout_sketch"][0];
+                worktop::sketch_pick(pick)?;
+                if there(pick, &design, &Value::Null) {
+                    sketch = run("sketch.inspect", json!({"sketch": pick["sketch"]}))?;
+                }
+            }
+            params["_sketch"] = sketch;
             // Checked before anything is taken away.
             let built = worktop::build(&params, &cabinets, &measure)?;
             let bodies = (measure["bodies"].as_array().into_iter().flatten())
@@ -2969,6 +3014,58 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 None => Value::Null,
             };
             let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
+            // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
+            // and feature: it would fail once the top is gone, and the run with it. It is set
+            // on its plane as it stands instead, where the new top is made again.
+            // Only a sketch made after the old top can be anchored on it, and not Woodwork's own
+            // (labels, outlines): each one inspected is a command of the run's 256.
+            let first = match theirs.is_empty() {
+                true => None,
+                false => {
+                    let all = run(
+                        "document.inspect",
+                        json!({"bodies": false, "timeline": true}),
+                    )?;
+                    (all["timeline"].as_array().into_iter().flatten())
+                        .filter(|f| {
+                            let name = f["name"].as_str().unwrap_or_default();
+                            old.iter().any(|w| name.starts_with(w.as_str()))
+                        })
+                        .filter_map(|f| f["id"].as_u64())
+                        .min()
+                }
+            };
+            // Woodwork's own: a label of a body, and the old top's outlines and V grooves
+            let ours = |name: &str| {
+                let of_top = old.iter().any(|w| name.starts_with(w.as_str()));
+                name.strip_suffix(" label").is_some_and(|body| {
+                    (names["bodies"].as_array().into_iter().flatten())
+                        .any(|b| b["name"].as_str().or(b.as_str()) == Some(body))
+                }) || (of_top && (name.ends_with(" outline") || name.ends_with(" V")))
+            };
+            for sketch in design["sketches"].as_array().into_iter().flatten() {
+                let Some(id) = sketch["id"].as_u64() else {
+                    continue;
+                };
+                if first.is_none_or(|f| id < f) || ours(sketch["name"].as_str().unwrap_or_default())
+                {
+                    continue;
+                }
+                let about = run("timeline.inspect", json!({"feature": id}))?;
+                let on = about["definition"]["plane"]["anchor"]["target"]["body"].as_str();
+                if on.is_some_and(|b| theirs.iter().any(|t| t == b)) {
+                    run(
+                        "timeline.edit",
+                        json!({"feature": id, "set": {"plane.type": "custom"}}),
+                    )
+                    .map_err(|e| {
+                        format!(
+                            "the sketch `{}` is drawn on the worktop and cannot be kept when the worktop is made again ({e}); draw it on a plane or an offset plane at the worktop's top instead",
+                            sketch["name"].as_str().unwrap_or_default()
+                        )
+                    })?;
+                }
+            }
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }
