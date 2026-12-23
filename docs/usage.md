@@ -1607,8 +1607,8 @@ the sheet less its trim (or fits only with its grain across the sheet) is not la
 reply lists it under `oversize` with the reason, and the PDF names it under the sheets to buy.
 The sheets are listed in mm, or in inches in an inch design (96 x 48 in is 2440 x 1220 mm). Besides
 the metric sheets there are the American 4 x 8 ft (2438.4 x 1219.2 mm) and 49 x 97 in (2463.8 x
-1244.6 mm). In a design started in inches the list begins with those two, and with no sheet
-chosen yet 4 x 8 ft is offered and used; every sheet is in both lists. The PDF names an inch
+1244.6 mm). In an inch design the list begins with those two; in a design started in inches,
+with no sheet chosen yet, 4 x 8 ft is offered and used. Every sheet is in both lists. The PDF names an inch
 sheet as 4 x 8 ft or 49 x 97 in.
 
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
