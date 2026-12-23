@@ -40,8 +40,9 @@ In a design set to inches the fields show inches and take them as SolidCraft's o
   dialogs were set to.
 - A size in a field's tooltip is given in both, as a tooltip does not follow the units.
 - The shop drawings and the cut list are in inches too, as fractions to 1/32 in (`23 1/4`):
-  the drawing's dimensions and board list, and the cut list's rows, PDF, labels and CSV. A
-  size that is no round fraction, such as a 4 mm saw kerf, is given in decimals (0.157 in). The
+  the drawing's dimensions and board list, and the cut list's rows, PDF, labels and CSV, and
+  the sizes in their notes (a 4 mm saw kerf is 5/32 in; a size under 1/8 in, such as the edge
+  tape, in decimals: 1 mm is 0.039 in). The
   sheets' layouts for scripts (`layouts`) and DXF files stay in mm, and the DXF says so.
 - A script or an agent gives every size in mm, whatever the design's units. Up to 0.8.0 it could
   give inches with `"units": "in"`: there is no such field any more.

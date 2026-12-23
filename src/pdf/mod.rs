@@ -207,7 +207,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     // a note's sizes in mm, in inches in an inch list (#408)
     let said = |note: String| {
         if imperial {
-            crate::units::text(&note)
+            crate::units::listed(&note)
         } else {
             note
         }

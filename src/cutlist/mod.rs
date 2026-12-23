@@ -1150,7 +1150,7 @@ pub fn cutlist(
         let length = if imperial { "Feet" } else { "Metres" };
         let tape = format!("Edge banding {} mm", mm(band));
         let tape = if imperial {
-            crate::units::text(&tape)
+            crate::units::listed(&tape)
         } else {
             tape
         };
@@ -1178,7 +1178,7 @@ pub fn cutlist(
         })
         .collect();
     let said = |text: &str| match imperial {
-        true => crate::units::text(text),
+        true => crate::units::listed(text),
         false => text.to_string(),
     };
     if !lengths.is_empty() {

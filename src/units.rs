@@ -59,15 +59,30 @@ const BETWEEN: [&str; 9] = [
 /// A message for a design in inches: every size it names in mm (`3 to 50 mm`) in inches. Names
 /// between backticks stay as they are.
 pub fn text(message: &str) -> String {
+    sized(message, shown)
+}
+
+/// `text` for a cut list's notes: a size of 1/8 in or more as the list's rows give it, to
+/// 1/32 in; a thinner one (edge tape, a thin kerf) as `text` does, as 1/32 would make 0.4, 0.8
+/// and 1 mm alike.
+pub fn listed(message: &str) -> String {
+    sized(message, |mm| match mm >= INCH / 8.0 {
+        true => crate::cutlist::inches(mm),
+        false => shown(mm),
+    })
+}
+
+/// `message` with each size in mm in inches, written by `shown`.
+fn sized(message: &str, shown: fn(f64) -> String) -> String {
     let parts = message.split('`').enumerate();
     let parts = parts.map(|(i, part)| match i % 2 {
-        0 => converted(part),
+        0 => converted(part, shown),
         _ => part.to_string(),
     });
     parts.collect::<Vec<_>>().join("`")
 }
 
-fn converted(text: &str) -> String {
+fn converted(text: &str, shown: fn(f64) -> String) -> String {
     let (mut out, mut done, mut from) = (String::new(), 0, 0);
     while let Some(at) = text[from..].find(" mm").map(|i| i + from) {
         from = at + 3;
@@ -376,6 +391,19 @@ mod tests {
             format!("{all:?}")
         };
         assert_eq!(sorted(LIMITS.to_vec()), sorted(fields));
+    }
+
+    #[test]
+    fn a_cut_lists_note_rounds_to_32nds_from_an_eighth_up() {
+        // a thin tape or kerf keeps its decimals: at 1/32 0.4, 0.8 and 1 mm would read alike
+        assert_eq!(
+            listed("4 mm kerf, 10 mm trim, 2440 × 1220 mm sheets"),
+            "5/32 in kerf, 13/32 in trim, 96 1/16 × 48 1/32 in sheets"
+        );
+        assert_eq!(
+            listed("0.4 mm tape, 1 mm tape, 3 mm kerf"),
+            "0.016 in tape, 0.039 in tape, 0.118 in kerf"
+        );
     }
 
     #[test]

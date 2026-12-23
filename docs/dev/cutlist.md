@@ -31,7 +31,9 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   size in the PDF (`pdf::sheet_size`: the tile, the sheets note and over each diagram, 96 1/16 ×
   48 1/32 in for 2440 × 1220). The other notes that name a size in mm (the tape, kerf, trim,
   oversize, timber section) go through
-  `units::text`, as the dialogs' messages: an exact 64th as a fraction, else three decimals. The
+  `units::listed`: from 1/8 in up the rows' rounding to 1/32, under it (the tape, a thin kerf)
+  as `units::text` and the dialogs' messages, an exact 64th as a fraction, else three decimals
+  (1 mm tape is 0.039 in). The
   layouts (`layout_units`), the `_mm` keys and the DXF stay mm (its header has `$INSUNITS` 4);
   the cost lines keep their mm names, as they are the keys the Prices are matched by.
 - The cut list measures a board by its world bounding box when the board fills that box, and

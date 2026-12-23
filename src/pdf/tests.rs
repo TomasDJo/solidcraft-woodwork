@@ -83,10 +83,10 @@ fn an_inch_list_says_its_sheet_kerf_and_banding_in_inches() {
         "less the 0.039 in banding",
         // the sheet in the parts' own fractions, also over its diagram
         "sheets 96 1/16 × 48 1/32 in",
-        "96 1/16 × 48 1/32 in sheets, 0.157 in saw kerf",
+        "96 1/16 × 48 1/32 in sheets, 5/32 in saw kerf",
         "96 1/16 × 48 1/32 in, yield 12 %",
-        "0.394 in trimmed",
-        r"Top \(98.425 × 24 in\)",
+        "13/32 in trimmed",
+        r"Top \(98 7/16 × 24 in\)",
     ] {
         assert!(text.contains(said), "{said}");
     }
