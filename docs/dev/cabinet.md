@@ -336,7 +336,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   hidden are in the params as `_hidden` (`{"left": bool, "right": bool}`), which `lib.rs`
   works out before the cabinet is built (`lib.rs` `hidden`): a cabinet against the side (its
   own link note and the cabinets held to it, `edit::links` and `edit::hanging`), an end panel
-  over it (`panels`, kind `end`, and only while its board is still one of the cabinet's parts,
+  over it (`edit::extras`, which also reads the old `panels` key; kind `end`, and only while its board is still one of the cabinet's parts,
   as `rebuild` restores the panels), or a board of another cabinet standing against its outer
   face within 1 mm and covering more than half of it (the world's boxes, `inspect.measure`; a
   board counts when its own thinnest way is along the same axis as the side's, so a cabinet

@@ -321,9 +321,10 @@ fn apply(
     // (A:1/A Door:1/HW hinge:2)`, which measures do not show: the first name on its path).
     let bodies = match all {
         // every cabinet: its Side L
-        true => select::cabinet_names(&names_only)
-            .into_iter()
-            .map(|c| format!("{c} Side L"))
+        // in the design's order, so the progress and `applied` follow it
+        true => select::names(&names_only)
+            .filter(|n| n.ends_with(" Side L"))
+            .map(String::from)
             .collect(),
         false => select::picked(params, &design),
     };
@@ -2843,8 +2844,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A cabinet made by a newer Woodwork is refused before any of them is built again
             // (#298): the refusal is known from its metadata, so a run that stopped after the
             // first cabinets would leave the design part-changed for nothing.
-            for cabinet in &cabinets {
-                let about = run("component.metadata", json!({"component": cabinet}))?;
+            for (_, about) in &abouts {
                 let ours = &about["metadata"][edit::KEY];
                 if ours["entry"]
                     .as_str()
@@ -2861,8 +2861,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 json!({"bodies": false, "timeline": false}),
             )?;
             let mut rebuilds: Vec<(String, String, Value, Value)> = Vec::new();
-            for cabinet in &cabinets {
-                let about = run("component.metadata", json!({"component": cabinet}))?;
+            for (cabinet, about) in &abouts {
                 let ours = &about["metadata"][edit::KEY];
                 let Some(entry) = ours["entry"]
                     .as_str()
@@ -2878,7 +2877,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     continue;
                 }
                 plain["plinth"] = json!(0);
-                rebuilds.push((cabinet.clone(), entry.to_string(), about, plain));
+                rebuilds.push((cabinet.clone(), entry.to_string(), about.clone(), plain));
             }
             // #297: what rebuilding each of them would throw away, checked before any of them
             // is deleted: the run stops and names them, unless Rebuild anyway is ticked.

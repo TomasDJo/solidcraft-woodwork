@@ -871,6 +871,32 @@ fn a_cabinet_that_cannot_be_built_is_not_deleted() {
 }
 
 #[test]
+fn apply_settings_over_every_cabinet_builds_them_in_the_designs_order() {
+    // "Base 2" stands before "Base": the longest-name-first list of prefixes must not order
+    // the run, its progress or `applied`.
+    let a = edit::remember("cabinet", &json!({"name": "Base 2"}), "Base 2");
+    let one = |name: &str| {
+        let (commands, summary) = build("cabinet", &json!({"name": name})).unwrap();
+        let mut features: Vec<String> = (commands.iter())
+            .filter_map(|(_, args)| args["name"].as_str().map(String::from))
+            .collect();
+        features.sort();
+        let bodies = (summary["bodies"].as_array().into_iter().flatten())
+            .filter_map(|b| b.as_str().map(String::from))
+            .collect();
+        (name.to_string(), features, bodies)
+    };
+    let mut called = Vec::new();
+    let reply = execute(
+        "rebuild",
+        &json!({"selection": [], "with": "made"}),
+        &mut built_app(&[one("Base"), one("Base 2")], &[], &a, &mut called),
+    )
+    .unwrap();
+    assert_eq!(reply["applied"], json!(["Base", "Base 2"]), "{reply}");
+}
+
+#[test]
 fn apply_settings_checks_every_cabinet_before_it_builds_any() {
     // A has only what Woodwork made; B has a body the user added in its component
     let a = edit::remember("cabinet", &json!({"name": "A"}), "A");
