@@ -223,8 +223,8 @@ fn lists_the_boards_in_columns() {
     assert_eq!(texts[3], "Material\nOak\nOak\nOak");
     // each column starts where the one before it ends, 5 mm on
     let width = |text: &str| crate::pdf::width(text, SIZE);
-    assert_eq!(notes[0].1, LIST_LEFT + width("Qty") / 2.0);
-    let part = LIST_LEFT + width("Qty") + 5.0 + width("Side L, Side R") / 2.0;
+    assert_eq!(notes[0].1, LIST_LEFT);
+    let part = LIST_LEFT + width("Qty") + 5.0;
     assert!((notes[1].1 - part).abs() < 1e-9);
     // a long list of names goes on over lines, and what does not fit is cut off
     let many: Vec<Value> = (0..60)
@@ -250,6 +250,24 @@ fn lists_the_boards_in_columns() {
     let notes = board_list(&json!({ "bodies": same }), &Local::new(), "Base").unwrap();
     assert!(notes[1].0.lines().count() > 2);
     assert_eq!(notes[0].0, "Qty\n13");
+}
+
+#[test]
+fn the_widest_size_stays_clear_of_the_material() {
+    // #408: a note's `at` is its left edge; the app's font runs about 2 % wider than ours
+    let inch = 25.4;
+    let wide = [28.5 * inch, (21.0 + 31.0 / 32.0) * inch, 23.0 / 32.0 * inch];
+    let own = json!({"bodies": [body("Base Side L", [0.0; 3], wide)], "inches": true});
+    let notes = board_list(&own, &Local::new(), "Base").unwrap();
+    assert!(
+        notes[2].0.contains("28 1/2 x 21 31/32 x 23/32"),
+        "{}",
+        notes[2].0
+    );
+    for pair in notes.windows(2) {
+        let widest = (pair[0].0.lines()).fold(0.0, |w: f64, l| w.max(crate::pdf::width(l, SIZE)));
+        assert!(pair[0].1 + widest * 1.05 < pair[1].1, "{pair:?}");
+    }
 }
 
 #[test]

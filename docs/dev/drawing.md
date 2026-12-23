@@ -5,8 +5,8 @@ Shop drawings (`drawing::sheet`).
 - Drawing (`drawing::sheet`): the drawing commands (0.45) run inside a plugin run; while a
   drawing is open the model's commands wait, so `lib.rs` reads everything first, then opens or
   makes `Woodwork`, draws, deletes the replaced sheets and closes it. The board list is four notes
-  (a note's `at` is the middle of its text, so a column's left edge comes from our Helvetica
-  widths), not a native parts list, which lists components only. A dimension's corner must be a
+  (a note's `at` is the left of its text, halfway down; the next column starts 5 mm past the
+  widest line by our Helvetica widths, which the app's font runs about 2 % over), not a native parts list, which lists components only. A dimension's corner must be a
   corner of one body (sides and back, with the cabinet's occurrence `path`), or the whole run
   fails. Layout: front and right views left of `RIGHT`, centred; the iso view at its own scale
   (`fit`, from `SCALES`, 1:4, 1:8, 1:15 and 1:25 included) under the board list's longest column

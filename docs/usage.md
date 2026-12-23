@@ -1695,10 +1695,10 @@ Each sheet has:
   on the right between the board list and the title block, each at the largest scale that fits
   there (1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:15, 1:20, 1:25 or 1:50; the iso view may have its own),
   with its doors and drawers closed whatever they are in the model;
-- its width and height on the front view and its depth on the right view, in mm, measured on the
-  sides (and the back where it stands out behind them; on legs the height is the carcass's, above
-  them); the views and sizes follow a change of the
-  cabinet's parameters, the board list does not (draw it again);
+- its width and height on the front view and its depth on the right view, in the design's
+  units, measured on the sides (and the back where it stands out behind them; on legs the height
+  is the carcass's, above them); the views and sizes follow a change of the cabinet's
+  parameters, the board list does not (draw it again);
 - its boards, grouped by size as in the cut list (quantity, part, length x width x thickness,
   material), at the top right; a list longer than the room above the title block ends with a line
   that sends you to the cut list;

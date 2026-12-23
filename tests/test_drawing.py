@@ -116,6 +116,10 @@ def test_drawing_in_inches_in_an_inch_design(approval):
     # the board list as the cut list gives it: a side 30 x 22 x 23/32 in (18 mm)
     sizes = next(n["text"] for n in replies[3:] if n["text"].startswith("L x W x T"))
     assert "30 x 22 x 23/32" in sizes, sizes
+    # each column, as the app draws it, ends before the next one starts
+    boxes = sorted((min(p[0] for p in n["layout"]["text_box"]), max(p[0] for p in n["layout"]["text_box"]))
+                   for n in replies[3:] if n["text"].split("\n")[0] in ("Qty", "Part", "L x W x T", "Material"))
+    assert len(boxes) == 4 and all(a[1] < b[0] for a, b in zip(boxes, boxes[1:])), boxes
 
 
 def test_drawing_of_appliance_cabinets(approval):
