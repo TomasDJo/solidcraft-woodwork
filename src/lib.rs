@@ -3017,7 +3017,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     run(
                         "timeline.edit",
                         json!({"feature": id, "set": {"plane.type": "custom"}}),
-                    )?;
+                    )
+                    .map_err(|e| {
+                        format!(
+                            "the sketch `{}` is drawn on the worktop and cannot be kept when the worktop is made again ({e}); draw it on a plane or an offset plane at the worktop's top instead",
+                            sketch["name"].as_str().unwrap_or_default()
+                        )
+                    })?;
                 }
             }
             for component in &old {
