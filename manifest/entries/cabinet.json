@@ -608,6 +608,7 @@
         "default": "board",
         "oneOf": [
           {"const": "board", "title": "Board", "x-solidcraft-icon": "icons/options/plinth-board.svg"},
+          {"const": "box", "title": "Recessed box", "description": "Four mitred boards under the cabinet, set back from the front.", "x-solidcraft-icon": "icons/options/plinth-box.svg"},
           {"const": "notch", "title": "Notched sides", "x-solidcraft-icon": "icons/options/plinth-notch.svg"},
           {"const": "legs", "title": "Legs", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
           {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"}

@@ -118,6 +118,16 @@ def test_inset_doors(approval):
     assert boxes(results[3])["C Door"] == [42, -110, 120, 480, -92, 700], boxes(results[3])["C Door"]
 
 
+def test_a_recessed_box_plinth_is_a_plain_board_on_a_corner_cabinet(approval):
+    # #440: Recessed box is for box cabinets; a corner cabinet gets its board and says so
+    corner = {**CORNER, "doors": "none", "plinth_type": "box"}
+    results = cli([plugin(approval, "corner", corner), MEASURE])
+    box = boxes(results[1])
+    assert "C Plinth" in box and "C Plinth return" in box, sorted(box)
+    assert not [n for n in box if n.startswith(("C Plinth front", "C Plinth left", "C Plinth rear"))], sorted(box)
+    assert "plain plinth board" in results[0]["result"]["message"], results[0]
+
+
 def test_plinth_types(approval):
     # Notched ends (no plinth boards), and on legs: six under the L, five under the diagonal.
     corner = {**CORNER, "doors": "none"}

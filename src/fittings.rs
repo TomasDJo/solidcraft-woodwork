@@ -474,7 +474,8 @@ pub const CASTER_PLATE: f64 = 80.0; // a caster's square mounting plate
 pub const CASTER_SCREWS: f64 = 60.0; // between the plate's screw holes, both ways
 pub const CASTER_SCREW_D: f64 = 4.0; // a pilot hole for one of them
 
-/// The `plinth_type` field: `board` (one set back, the default), `notch` (the sides notched
+/// The `plinth_type` field: `board` (one set back, the default), `box` (a recessed box of four
+/// mitred boards, a box cabinet's only), `notch` (the sides notched
 /// at the front, no board: for one long board across a run), `legs` (the carcass on legs) or
 /// `casters` (on casters, under a `plinth` of `CASTER_MIN` or more; 0 is no plinth).
 pub fn plinth_type(p: &Value, plinth: f64) -> Result<&str, String> {
@@ -483,8 +484,8 @@ pub fn plinth_type(p: &Value, plinth: f64) -> Result<&str, String> {
         .and_then(Value::as_str)
         .unwrap_or("board")
     {
-        kind @ ("board" | "notch" | "legs" | "casters") => kind,
-        _ => return Err("plinth_type must be board, notch, legs or casters".into()),
+        kind @ ("board" | "box" | "notch" | "legs" | "casters") => kind,
+        _ => return Err("plinth_type must be board, box, notch, legs or casters".into()),
     };
     crate::kit::check(
         plinth == 0.0 || kind != "casters" || plinth >= CASTER_MIN,

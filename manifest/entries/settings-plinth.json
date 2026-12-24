@@ -28,6 +28,7 @@
         "oneOf": [
           {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
           {"const": "board", "title": "Board", "x-solidcraft-icon": "icons/options/plinth-board.svg"},
+          {"const": "box", "title": "Recessed box", "x-solidcraft-icon": "icons/options/plinth-box.svg"},
           {"const": "notch", "title": "Notched sides", "x-solidcraft-icon": "icons/options/plinth-notch.svg"},
           {"const": "legs", "title": "Legs", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
           {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"}
@@ -49,7 +50,7 @@
         "maximum": 200,
         "x-solidcraft-visible-when": {
           "field": "plinth_type",
-          "in": ["board", "notch"]
+          "in": ["board", "box", "notch"]
         }
       },
       "cleat_height": {

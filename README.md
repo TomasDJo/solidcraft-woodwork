@@ -20,7 +20,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   side, top, bottom or back and it makes a new one next to that cabinet; pick nothing for a
   new one on its own.
   - A box cabinet with shelves, dividers, a back (in a groove, in a rabbet, overlaid, or back
-    rails instead of a panel), a bottom board or bottom rails, and a plinth / toe kick (a board,
+    rails instead of a panel), a bottom board or bottom rails, and a plinth / toe kick (a board, recessed box,
     notched sides, legs or casters). Or a blind corner cabinet: a fixed panel over the end the
     next run covers, the doors over the rest.
   - Doors, drawers, or drawers above or below doors, overlay or inset, that open on their
