@@ -1879,8 +1879,9 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
                 groove["corner"][1], "(0 mm + 20 mm) - Cabinet_depth/2",
                 "{side}"
             );
+            // out through the sides' back edges, so the drawer goes in from the back
             assert_eq!(
-                groove["width"], "((Cabinet_depth - 12 mm - Cabinet_back_thickness) - 20 mm)",
+                groove["width"], "(Cabinet_depth - 0 mm - 20 mm + 1 mm)",
                 "{side}"
             );
         }
@@ -1905,14 +1906,23 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
                 notch["corner"][1],
                 "-Cabinet_reveal - Cabinet_thickness - 1 mm - Cabinet_depth/2"
             );
+            // up to the tongue the bottom keeps in the groove at full travel (542 deep inside,
+            // 20 mm set-back), from the back's face, so a depth edit keeps the tongue
+            let tongue = 542.0 - 20.0 - travel;
             assert_eq!(
                 notch["width"],
                 format!(
-                    "(0 mm + 20 mm + {travel} mm) - (-Cabinet_reveal - Cabinet_thickness - 1 mm)"
+                    "(0 mm + (Cabinet_depth - 12 mm - Cabinet_back_thickness) - {tongue} mm) - (-Cabinet_reveal - Cabinet_thickness - 1 mm)"
                 )
             );
         }
     }
+    // a box so shallow that its bottom would keep no tongue in the grooves is refused
+    let p = json!({"drawers": 1, "slide_type": "wood", "depth": 200, "thickness": 50,
+        "back_thickness": 50, "fronts": "inset", "wall_mount": "cleat", "cleat_thickness": 50,
+        "false_back": 0});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("too shallow for dado runners"), "{e}");
 }
 
 #[test]

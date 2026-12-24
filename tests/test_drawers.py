@@ -94,10 +94,12 @@ def test_drawers_on_the_runner_pitch(approval):
     assert [bottom[2], bottom[5]] == [464, 482], bottom
     names = [f["name"] for f in results[11]["timeline"]]
     assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
-    grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
-    assert len(grooves) == 11, [f["centroid"] for f in grooves]
     # #261: they stop 20 mm behind the front (-280), so an empty slot shows a clean face, and
-    # run to the back's front face (262): the grooves' floors centred between
+    # run to the back's groove (262; on behind it out through the side's back edge): the
+    # grooves' floors in front of it centred between
+    floors = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    grooves = [f for f in floors if f["centroid"][1] < 262]
+    assert len(grooves) == 11 and len(floors) == 22, [f["centroid"] for f in floors]
     assert all(abs(f["centroid"][1] - (-260 + 262) / 2) < 0.01 for f in grooves), [f["centroid"] for f in grooves]
 
 
@@ -164,7 +166,8 @@ def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(appr
     bottom = box["Cabinet Drawer 2 Bottom"]
     assert [bottom[2], bottom[5]] == [176, 194], bottom
     side = next(r for r in replies if "faces" in r)
-    grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01)
+    # the grooves' floors in front of the back's groove (#261: they run on behind it)
+    grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01 and f["centroid"][1] < 262)
     assert [round(z - 4, 3) for z in grooves] == [27 + 40 * i for i in range(17)], grooves
     message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
     assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message

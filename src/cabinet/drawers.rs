@@ -20,6 +20,8 @@ pub const BOTTOM_UP: f64 = 10.0;
 /// the carcass stays clean with an empty slot, and the drawer's bottom still reaches past them.
 /// ponytail: a constant, not a setting; one when a maker wants another set-back.
 pub const STOP: f64 = 20.0;
+/// The least of a dado runner drawer's bottom left in the grooves at full travel (#261).
+pub const TONGUE: f64 = 20.0;
 /// How far the slide's edge stands from the box side's edge when the slide is at the bottom or
 /// the top of it (#279): the drawer member (35 mm) then stands level with the bottom board's
 /// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
@@ -27,12 +29,13 @@ pub const STOP: f64 = 20.0;
 pub const SLIDE_EDGE: f64 = 5.0;
 const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
 
-/// A dado runner groove's front and depth (#261): from `STOP` behind the front to the back.
-fn stopped(ein: &str, eshelf_d: &str) -> (String, String) {
+/// A dado runner groove's front and depth (#261): from `STOP` behind the front out through the
+/// side's back edge (`ed`, the outside depth), so the drawer goes in from the back.
+fn stopped(ein: &str, ed: &str) -> (String, String) {
     let stop = mm(STOP);
     (
         format!("({ein} + {stop})"),
-        format!("({eshelf_d} - {stop})"),
+        format!("({ed} - {ein} - {stop} + 1 mm)"),
     )
 }
 
@@ -319,7 +322,7 @@ pub fn build(cabinet: &Cabinet) {
             false => format!("{low} + {lift}"),
         };
         let (gz, gh) = (format!("{base} - {play}"), format!("{bb} + 2*{play}"));
-        let (gy, gd) = stopped(ein, eshelf_d);
+        let (gy, gd) = stopped(ein, &cabinet.ed);
         let sides = [
             ("Side L", format!("{et} - {depth}")),
             ("Side R", format!("{ew} - {et}")),
@@ -850,7 +853,13 @@ pub fn build(cabinet: &Cabinet) {
                 let bottom = format!("{drawer} Bottom");
                 let target = [format!("{} {bottom}", kit.name)];
                 let ny = format!("{efront} - 1 mm");
-                let nd = format!("({ein} + {} + {}) - ({ny})", mm(STOP), mm(travel));
+                // From the back's face less the tongue it keeps at full travel (`input` refuses
+                // less than `TONGUE`), so a depth edit keeps the tongue in the groove.
+                // ponytail: the travel (the slider's limit) is a build-time number, as on
+                // slides: after a depth edit the drawer may be pulled past the groove's end
+                // until the cabinet is built again (Edit).
+                let tongue = cabinet.input.shelf_d - STOP - travel;
+                let nd = format!("({ein} + {eshelf_d} - {}) - ({ny})", mm(tongue));
                 let (nz, nh) = match (sled, &sb) {
                     (true, Some(sb)) => (format!("{sz} - 1 mm"), format!("{sb} + 2 mm")),
                     _ => (format!("{z} - 1 mm"), format!("{bb} + 2 mm")),
@@ -895,7 +904,7 @@ pub fn build(cabinet: &Cabinet) {
                 continue;
             }
             let (gz, gh) = (format!("{tongue} - {play}"), format!("{bb} + 2*{play}"));
-            let (gy, gd) = stopped(ein, eshelf_d);
+            let (gy, gd) = stopped(ein, &cabinet.ed);
             let sides = [
                 ("Side L", format!("{et} - {depth}")),
                 ("Side R", format!("{ew} - {et}")),

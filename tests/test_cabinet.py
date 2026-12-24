@@ -380,8 +380,11 @@ def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
     assert [round(f[5] - f[2], 3) for f in fronts] == [254, 254, 190], fronts
     assert [round(f[2], 3) for f in fronts] == [2, 258, 514], fronts
     # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, from 20 mm
-    # behind the front to the back (#261)
-    grooves = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    # behind the front to the back's groove (#261), and on behind it out through the side's
+    # back edge (268 to 280), so the drawers go in from the back
+    floors = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    grooves = [f for f in floors if f["centroid"][1] < 262]
+    assert len([f for f in floors if abs(f["centroid"][1] - 274) < 0.01]) == 11, [f["centroid"] for f in floors]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
     assert [round(f["centroid"][2] - 4, 3) for f in sorted(grooves, key=lambda f: f["centroid"][2])] == [27 + 64 * i for i in range(11)]
     assert all(abs(f["area"] - 8 * (542 - 20)) < 0.01 for f in grooves), [f["area"] for f in grooves]

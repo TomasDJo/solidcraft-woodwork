@@ -1069,13 +1069,23 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         .ok_or("slide_type must be partial, full, over, wood, strips, under_partial or under_full")?
         .1;
     // A wooden runner has no stop: the drawer comes out two thirds of its box's depth. On dado
-    // runners the groove's end stops it there (#261): the bottom keeps the last third less
-    // `drawers::STOP` in the groove, some 20 mm or more at the least depth (150 mm and a panel).
+    // runners the groove's end stops it there (#261).
     let travel = match wood {
         true => (box_d * 2.0 / 3.0).round(),
         false => crate::hardware::travel(kind_of, slide.0),
     };
     let slide_type = (named, travel);
+    // On dado runners the bottom keeps a tongue in the grooves at full travel (#261): what is
+    // left of the inside depth behind the grooves' set-back and the travel.
+    let tongue = shelf_d - super::drawers::STOP - travel;
+    check(
+        kind_of != "wood" || drawers == 0.0 || tongue >= super::drawers::TONGUE,
+        &format!(
+            "too shallow for dado runners: the drawer bottoms keep {tongue:.0} mm in the grooves \
+             when out, {:.0} needed; make the cabinet deeper, or use strip runners or slides",
+            super::drawers::TONGUE
+        ),
+    )?;
     // Where the slide sits on the box side (#279): the middle of the side's height (as
     // before), its lower edge above the box's lower edge (bottom) or its upper edge below
     // the side's top edge (top). Side-mount slides only: undermount slides and runners have
