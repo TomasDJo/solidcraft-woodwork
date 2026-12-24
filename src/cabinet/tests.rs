@@ -1305,7 +1305,7 @@ fn drawer_slides_set_the_box_width_and_drill_both_sides() {
     );
     // 8 drawers still fit in one run, and a box shorter than the slides is refused
     assert!(build(&json!({"drawers": 8, "height": 1400})).is_ok());
-    assert!(build(&json!({"drawers": 1, "depth": 260})).is_err());
+    assert!(build(&json!({"drawers": 1, "depth": 230})).is_err());
     assert!(build(&json!({"drawers": 1, "depth": 300})).is_ok());
 }
 
@@ -1701,6 +1701,23 @@ fn wooden_runners_run_the_bottom_in_grooves_in_the_sides() {
     assert!(build(&json!({"drawers": 1, "doors": 1, "slide_type": "wood"})).is_ok());
     assert!(build(&json!({"drawers": 2, "fronts": "inset", "slide_type": "wood"})).is_ok());
     assert!(build(&json!({"drawers": 1, "slide_type": "wood", "runner_depth": 13})).is_err());
+}
+
+#[test]
+fn a_shallow_cabinet_takes_drawers_on_200_mm_slides() {
+    // #460: 260 deep, the box 232 (260 less the back's 18 and 10 behind it) takes 200 mm slides,
+    // which pull out their length; their holes whole pitches apart
+    let (commands, _) = build(&json!({"drawers": 2, "depth": 260})).unwrap();
+    let models = commands
+        .iter()
+        .filter(|c| c.1.to_string().contains("HW slide drawer 200 mm"))
+        .count();
+    assert!(models > 0);
+    let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+    assert_eq!(limit.1["max"], 200.0);
+    // shallower than a 200 mm slide and 3 mm behind it: refused, naming the shortest
+    let e = build(&json!({"drawers": 1, "depth": 230})).unwrap_err();
+    assert!(e.contains("200 mm"), "{e}");
 }
 
 #[test]

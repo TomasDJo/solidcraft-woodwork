@@ -561,7 +561,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   board (#176).
   A drawer box's sides (`<Drawer n Left> slide k`, cut before `Kit::close` while the drawer is
   active) and the carcass sides (`<Side> Drawer n slide k`, after), whole pitches apart as the slide's length allows; the box is
-  `2*HW_slide_t` narrower than the opening, and one shallower than 250 mm is refused
+  `2*HW_slide_t` narrower than the opening, and one shallower than 200 mm is refused
   (`input::MIN_SLIDE`, numbers only). The box cabinet's cups are moved to the pins' grid
   (`hardware::on_grid`, from `Cabinet::shelf_zone`'s base, the rail's top under doors over
   drawers): a plate's two holes are pin holes or clear of the rows, never half into one. The
@@ -622,7 +622,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `component.list`, and the definitions it copies (`hardware::cost`); over 230 it builds the
   cabinet again with `off` and says so (`hardware_models` in the summary).
   **Slide length** (`slide_length`, no field: auto at build, a value an older cabinet remembers kept): `hardware::SLIDES`,
-  250, 270, 300 to 650 mm and 10 to 28 in; `auto` is the longest of the cabinet's unit
+  200, 250, 270, 300 to 650 mm and 8 to 28 in (200 mm and 8 in for shallow cabinets, #460); `auto` is the longest of the cabinet's unit
   (`Kit::unit`) within the box depth less `SLIDE_CLEAR` (3 mm), and a chosen one that does not
   fit is refused (`hardware::slide_length`, read in `cabinet::input` as `Input::slide`, mm and
   the label `450 mm`). The label is the slide models' definition names, their bar length, and

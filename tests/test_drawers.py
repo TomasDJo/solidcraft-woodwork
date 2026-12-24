@@ -67,6 +67,11 @@ def test_drawers_on_metal_slides_and_on_a_cabinet_made_with_drawers(approval):
     assert fronts(boxes(three[4])) == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts(boxes(three[4]))
     why = refused([plugin(approval, "cabinet", {"drawers": 3}), *run("Cabinet Side L", action="top", front=140)])
     assert "Front height: 140 mm doesn't fit; 0 mm is left" in why, why
+    # #460: a 260 mm deep cabinet takes drawers on 200 mm slides, two holes in each box side
+    shallow = cli([plugin(approval, "cabinet", {"drawers": 2, "depth": 260}), MEASURE])
+    assert cylinders(shallow[1], "Cabinet Drawer 1 Left") == 2, cylinders(shallow[1], "Cabinet Drawer 1 Left")
+    slides = [n for n in boxes(shallow[1], models=True) if n.startswith("HW slide drawer 200 mm")]
+    assert slides, sorted(boxes(shallow[1], models=True))
 
 
 def test_drawers_on_the_runner_pitch(approval):

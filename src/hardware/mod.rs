@@ -296,7 +296,8 @@ pub fn travel(kind: &str, length: f64) -> f64 {
 
 /// The standard side-mount ball-bearing slide lengths, in mm and in inches, as the
 /// `slide_length` field names them, and in mm.
-pub const SLIDES: [(&str, f64); 20] = [
+pub const SLIDES: [(&str, f64); 22] = [
+    ("200 mm", 200.0),
     ("250 mm", 250.0),
     ("270 mm", 270.0),
     ("300 mm", 300.0),
@@ -307,6 +308,7 @@ pub const SLIDES: [(&str, f64); 20] = [
     ("550 mm", 550.0),
     ("600 mm", 600.0),
     ("650 mm", 650.0),
+    ("8 in", 203.2),
     ("10 in", 254.0),
     ("12 in", 304.8),
     ("14 in", 355.6),

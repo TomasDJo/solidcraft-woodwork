@@ -324,8 +324,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
 - Each drawer box gets two holes in each side, in the middle of its height, and the carcass
   side beside it two more at the same height: `HW_setback` behind the front, and as many whole
-  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 250 mm deep, for the shortest
-  slide.
+  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 200 mm deep, for the shortest
+  slide (a cabinet about 260 mm deep, #460; on dado or strip runners shallower still).
 - **Slide position** (Woodwork settings, Drawer settings: Middle by default): where the slide
   sits on the drawer box's side. Bottom puts the slide's lower edge 5 mm above the box's lower
   edge, or a little higher when the drawer bottom is thick, so the hole stays clear of the
@@ -434,8 +434,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
   *A runner drawer pulled out: its false back in front of the box's back.*
 - **Slide length** (Auto, set by the cabinet's depth): the standard side-mount
-  ball-bearing lengths, 250, 270 and 300 to 650 mm in steps of 50, or 10 to 28 in in steps of
-  2. **Auto**
+  ball-bearing lengths, 200, 250, 270 and 300 to 650 mm in steps of 50, or 8 to 28 in in
+  steps of 2. **Auto**
   takes the longest one in the cabinet's unit that fits the drawer boxes with 3 mm behind it
   (a 560 mm deep cabinet: 500 mm, or 20 in); a length that does not fit is refused. The cut
   list's hardware names it with the type ("Drawer slide, full extension, 500 mm, pair");
