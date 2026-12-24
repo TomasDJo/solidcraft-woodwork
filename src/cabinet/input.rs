@@ -734,8 +734,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "drawer slides need panels of 6 mm or more",
     )?;
     check(
-        doors == 0.0 || t >= 16.0,
-        "doors with hinge cups need panels of 16 mm or more",
+        doors == 0.0 || t >= crate::fittings::CUP_PANEL,
+        "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
     )?;
     let handles = p.get("handles").and_then(Value::as_str).unwrap_or("none");
     check(

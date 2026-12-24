@@ -5599,3 +5599,23 @@ fn a_hand_hole_is_cut_through_the_box_front_when_a_drawer_has_no_front() {
         .iter()
         .any(|c| c.1["name"] == "Cabinet Drawer 1 Front hand hole"));
 }
+
+#[test]
+fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
+    // #460: the 13 mm cup and a 2 mm skin: 15 mm is the least, 14 and 12 are refused
+    let (commands, _) = build(&json!({"thickness": 15, "doors": 2})).unwrap();
+    // the cups are cut `HW_cup_depth` (13 mm, from the shared parameters) deep: not through
+    const { assert!(crate::fittings::CUP_DEPTH + 2.0 <= 15.0) };
+    let cups = commands.iter().filter(|c| {
+        c.1["name"]
+            .as_str()
+            .is_some_and(|n| n.contains("hinge cup"))
+    });
+    assert!(cups.clone().count() >= 2);
+    assert!(cups.into_iter().all(|c| c.1["height"] == "HW_cup_depth"));
+    for t in [14.0, 12.0] {
+        let refused = build(&json!({"thickness": t, "doors": 2})).unwrap_err();
+        assert!(refused.contains("panels of 15 mm or more"), "{t} {refused}");
+    }
+    assert!(build(&json!({"thickness": 12, "doors": 0})).is_ok());
+}

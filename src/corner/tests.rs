@@ -1005,3 +1005,11 @@ fn a_recessed_box_corner_cabinet_skips_the_box_only_joint_checks() {
     let p = json!({"plinth": 100, "plinth_type": "box", "thickness": 12, "joints": "screws"});
     assert!(build(&p).is_ok());
 }
+
+#[test]
+fn a_corner_cabinet_takes_fifteen_millimetre_panels_with_doors() {
+    // #460
+    assert!(build(&json!({"thickness": 15, "doors": "hinged right"})).is_ok());
+    let refused = build(&json!({"thickness": 14, "doors": "hinged right"})).unwrap_err();
+    assert!(refused.contains("panels of 15 mm or more"), "{refused}");
+}

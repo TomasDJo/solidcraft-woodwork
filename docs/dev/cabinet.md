@@ -542,7 +542,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
 - **Hinges and slides** (box cabinets, corner doors' hinges too; `src/hardware/`, holes in `cabinet::doors` and
   `cabinet::drawers`): every hole is a cylinder cut (`fittings::hole`) whose size and place
   are expressions over the shared `HW_` parameters, made once per design (`hardware::parameters`,
-  run by `make` when the builder's commands mention `HW_`). A door's cups (`<Door> hinge cup n`,
+  run by `make` when the builder's commands mention `HW_`; doors need panels of `fittings::CUP_PANEL`, the cup's `CUP_DEPTH` 13 mm and a 2 mm skin, 15 mm, #460, in `input` and the corner's). A door's cups (`<Door> hinge cup n`,
   which the cut list counts) and the plate's two holes in the side it hangs on (`<Side> hinge
   plate n.k`, cut after `Kit::hinge` so the cabinet is active), `HW_setback` behind the front
   of the opening (`ein`, the shelf pins' line); a hinge edge on a divider gets no plate holes.
