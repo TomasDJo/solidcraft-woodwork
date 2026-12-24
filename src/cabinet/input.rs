@@ -125,6 +125,8 @@ pub struct Input<'a> {
     pub box_fingers: bool,
     /// The box's own front board is the drawer front (`drawer_front` integrated, #163).
     pub integrated: bool,
+    /// No front board at all: the box's own front board is the face (`drawer_front` none, #433).
+    pub no_front: bool,
     /// The drawers built one at a time (`drawer_stack`, #393), bottom up: each `{front, kind}`,
     /// the front's height in mm and `box` or `sled`. `None` on a cabinet without one.
     pub stack: Option<&'a [Value]>,
@@ -267,10 +269,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         Some("finger") => true,
         _ => return Err("drawer_joints must be none or finger".into()),
     };
-    let integrated = match p.get("drawer_front").and_then(Value::as_str) {
-        None | Some("separate") => false,
-        Some("integrated") => true,
-        _ => return Err("drawer_front must be separate or integrated".into()),
+    let (integrated, no_front) = match p.get("drawer_front").and_then(Value::as_str) {
+        None | Some("separate") => (false, false),
+        Some("integrated") => (true, false),
+        Some("none") => (false, true),
+        _ => return Err("drawer_front must be separate, integrated or none".into()),
     };
     // the slides' screws go 8 mm into the box's sides (`HW_box_screw_depth`)
     check(
@@ -763,8 +766,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         front_h
     };
     let wide = w - 2.0 * o - 2.0 * g;
+    // With no front only a sled keeps one: a box drawer's face is a plain board
+    let any_sled = sled.iter().any(|s| *s);
     let framed_drawers = drawers > 0.0
         && !integrated
+        && (!no_front || any_sled)
         && frame.is_some_and(|[fw, _]| low.min(wide) >= crate::fittings::framed(fw));
     let glass = p.get("front_style").and_then(Value::as_str) == Some("glass");
     // a glass drawer front's handle goes in the middle of its top rail (auto too) or bottom rail
@@ -1099,9 +1105,54 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
         _ => inner_w - 2.0 * SLIDE,
     };
+    // With no front the face is the box's own front: between the sides unless the corners are
+    // finger-jointed, and the box's height (a front less a lift at each end).
+    let face_w = match (no_front, box_fingers) {
+        (true, false) => box_w - 2.0 * box_t[0],
+        _ => box_w,
+    };
+    let lift = match inset && !mixed {
+        true => BOX_CLEAR,
+        false => t + BOX_CLEAR,
+    };
+    // The lowest front of the box drawers and of the sleds (which keep their front with no
+    // front): f64::MAX when there is none. The sizes of a box face are checked on the first,
+    // a sled's own front on the second.
+    let lowest_of = |want_sled: bool| match stack {
+        Some(_) => (fronts.iter().zip(&sled))
+            .filter(|(_, s)| **s == want_sled)
+            .map(|(f, _)| *f)
+            .fold(f64::MAX, f64::min),
+        None if want_sled => f64::MAX,
+        None => lowest_drawer,
+    };
+    let (box_low_f, sled_low_f) = (lowest_of(false), lowest_of(true));
+    let box_faces = no_front && drawers > 0.0 && box_low_f < f64::MAX;
+    // a pull's two holes, clear of the box's finger-jointed corners when the face runs through
+    let pull_room = match (no_front, box_fingers) {
+        (true, true) => 150.0_f64.max(crate::fittings::PULL + 5.0 + 2.0 * box_t[0]),
+        _ => 150.0,
+    };
     check(
-        !(integrated && drawers > 0.0 && handles == "pull") || box_w >= 150.0,
-        "integrated drawer fronts are too narrow for pulls",
+        !((integrated || box_faces) && drawers > 0.0 && handles == "pull") || face_w >= pull_room,
+        "integrated drawer fronts and boxes without a front are too narrow for pulls",
+    )?;
+    // and a handle 40 mm from the box front's top or bottom edge needs the board to hold it
+    check(
+        !(box_faces && matches!(handles, "knob" | "pull") && matches!(handle_at, "top" | "bottom"))
+            || super::drawers::box_front_mm(
+                box_low_f,
+                lift,
+                box_t[1],
+                strips.then_some((strip, play)),
+                grooved,
+            ) >= super::drawers::HANDLE_EDGE + crate::fittings::HANDLE_D / 2.0 + 2.5,
+        "the box's front is too low for a handle at the top or bottom (Handle position): use the middle or taller drawers",
+    )?;
+    // a box front is a plain board: no grip edge, groove or tab to cut into it (#433)
+    check(
+        !(no_front && drawers > 0.0 && matches!(handles, "grip" | "groove" | "tab")),
+        "with no drawer front the box's front is the face: handles knob, pull or hand hole",
     )?;
     let hand_doors = doors > 0.0 && door_handles == "hand";
     let hand_drawers = drawers > 0.0 && handles == "hand";
@@ -1122,14 +1173,29 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         }
         if hand_drawers {
             let at = slot(handle_at, handle_edge, false);
-            let width = if integrated { box_w } else { wide };
-            // the lowest front: a stack's own, else the top one's or the others'
-            let height = match stack {
-                Some(_) => fronts.iter().copied().fold(f64::MAX, f64::min),
-                None => lowest_drawer,
-            };
+            // a box face (no front) by its own board, anything else by its front: a stack's
+            // lowest, else the top one's or the others'
+            if box_faces {
+                let height = super::drawers::box_front_mm(
+                    box_low_f,
+                    lift,
+                    box_t[1],
+                    strips.then_some((strip, play)),
+                    grooved,
+                );
+                hand_hole_fits(sizes, at, [face_w, height], None)?;
+            }
             let framed = frame.filter(|_| framed_drawers).map(|f| f[0]);
-            hand_hole_fits(sizes, at, [width, height], framed)?;
+            if !no_front {
+                let width = if integrated { face_w } else { wide };
+                let height = match stack {
+                    Some(_) => fronts.iter().copied().fold(f64::MAX, f64::min),
+                    None => lowest_drawer,
+                };
+                hand_hole_fits(sizes, at, [width, height], framed)?;
+            } else if sled_low_f < f64::MAX {
+                hand_hole_fits(sizes, at, [wide, sled_low_f], framed)?;
+            }
         }
     }
     // the tab's bottom lies under the box at the front's lower edge: undermount runners and
@@ -1207,6 +1273,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         under,
         box_fingers,
         integrated,
+        no_front,
         stack,
         sled_bottom,
         least: floor,

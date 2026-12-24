@@ -2593,9 +2593,14 @@ impl Cabinet<'_> {
     /// Screw holes for a knob (one) or a pull (two), through a front from its back face.
     /// `along` is the axis the pull lies on: 0 across, 2 upright.
     fn handle(&self, body: &str, x: &str, z: &str, along: usize) {
+        self.handle_in(body, x, z, along, &self.eback, &self.et);
+    }
+
+    /// `handle` for a board whose back face is `back_y`, `depth` thick (a box's front, #433).
+    fn handle_in(&self, body: &str, x: &str, z: &str, along: usize, back_y: &str, depth: &str) {
         let offsets = fittings::screw_offsets(self.handles(body));
         for (j, offset) in offsets.iter().enumerate() {
-            let mut at = [x.to_string(), self.eback.clone(), z.to_string()];
+            let mut at = [x.to_string(), back_y.to_string(), z.to_string()];
             at[along] = format!("{} + {}", at[along], mm(*offset));
             let position = self.kit.at(&at[0], &at[1], &at[2]);
             let what = format!("handle {}", j + 1);
@@ -2605,7 +2610,7 @@ impl Cabinet<'_> {
                 position,
                 [0, -1, 0],
                 &mm(HANDLE_D),
-                &self.et,
+                depth,
                 &what,
             );
         }

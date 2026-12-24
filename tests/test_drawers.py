@@ -180,3 +180,47 @@ def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):
     assert message.endswith("Front height: 151 mm rounded down to fit to 3 pitches, 148 + 2 mm reveal."), message
     spans = no_overlaps(boxes(replies[-1]))
     assert spans == [[102, 300], [302, 550], [552, 718]], spans
+
+
+def test_drawers_with_no_front_show_the_boxs_own_front(approval):
+    # #433: drawer front None: no Front board, the box's 12 mm front (between its sides) is the
+    # face, a reveal before the carcass; the cut list has no front, the slides stay hardware
+    results = cli([setting(approval, {"drawer_front": "none"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 2, "handles": "pull"}), MEASURE,
+                   select("Cabinet Side L"), plugin(approval, "cutlist"),
+                   setting(approval, {"drawer_front": "separate"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "cabinet", {"name": "T", "shelves": 0, "drawers": 2, "place": "right"}), MEASURE])
+    box = boxes(results[2])
+    assert "Cabinet Drawer 1 Front" not in box and "Cabinet Drawer 2 Front" not in box, sorted(box)
+    front = box["Cabinet Drawer 1 Box front"]
+    assert front[4] - front[1] == 12 and front[1] == -282, front  # a box board, 2 mm before the carcass
+    assert cylinders(results[2], "Cabinet Drawer 1 Box front") >= 2  # the pull's two holes
+    cutlist = results[4]["result"]
+    parts = str(cutlist["parts"])
+    assert "Drawer 1 Box front" in parts and "Drawer 1 Front" not in parts, parts
+    assert any("slide" in h["item"].lower() for h in cutlist["hardware"]), cutlist["hardware"]
+    # a cabinet made with separate fronts after it keeps its front boards
+    assert "T Drawer 1 Front" in boxes(results[-1])
+
+
+def test_a_no_front_drawer_on_strip_runners_has_the_height_the_check_reads(approval):
+    # #433: the hand hole check reads the box front's height (`box_front_mm`); built, it is that
+    results = cli([setting(approval, {"drawer_front": "none", "slide_type": "strips"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 6}), MEASURE])
+    front = boxes(results[2])["Cabinet Drawer 1 Box front"]
+    # the unit test `a_drawer_with_no_front_is_sized_by_the_boxs_own_front` puts the hand hole's
+    # limit at this height: 35 mm of wall and inset round a 39 mm hole
+    assert abs(front[5] - front[2] - 74.667) < 0.01, front
+
+
+def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approval):
+    # #433: 100 x 30 mm slot through the 12 mm box front
+    results = cli([setting(approval, {"drawer_front": "none", "handles": "hand"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 2}),
+                   setting(approval, {"handles": "none"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "cabinet", {"name": "P", "shelves": 0, "drawers": 2, "place": "right"}), MEASURE])
+    plain, holed = volume(results[-1], "P Drawer 1 Box front"), volume(results[-1], "Cabinet Drawer 1 Box front")
+    assert 100 * 30 * 12 * 0.9 < plain - holed < 100 * 30 * 12, (plain, holed)
+

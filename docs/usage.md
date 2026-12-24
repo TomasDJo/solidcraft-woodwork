@@ -629,7 +629,14 @@ are drilled as the cabinet is made:
   beside it shows. The rest of the box stays as it was, butted against the front, or with
   Drawer box joints Finger, its sides' fingers running through the front and showing on its
   face. The box's bottom starts right behind the front. The cut list then has one board fewer a
-  drawer.
+  drawer. **None** (utility drawers) makes no front board at all: the drawer box's own front, a
+  board of the box's thickness between the sides (the strongest way, as a box is built), is the
+  face. The box stands where it does behind a separate front, so its slides line up, and keeps
+  its size: with overlay fronts its face is the reveal in front of the carcass, with inset ones
+  it is set back by a panel thickness; the gap between drawers is as with a separate front less
+  the front. The handle's holes (Knob, Pull; a pull needs a box 150 mm wide) or the Hand hole go
+  through the box's front, sized by that board and not the front it replaces (a pull needs a face 150 mm wide, 5 mm and two board thicknesses more than a pull with finger joints; a knob or pull at the top or bottom, 40 mm from the edge, a box front 45 mm high; a sled keeps its own front and is checked on it); Grip edge, Finger groove and Bottom tab are refused with it. The cut
+  list has no front for a drawer, and hardware stays. A sled keeps its front.
 
   ![Integrated drawer fronts with finger joints: the box's own front is the front.](images/integrated-fronts.png)
 - **None**: butted boards, no holes (as cabinets made before 0.2.0, which an Edit keeps so).
@@ -1137,7 +1144,7 @@ chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel d
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
 **Hinge opening**: 95, 110 or 165 degrees, **Slide type**: partial, full, over-travel, dado runners, strip runners or undermount partial or full,
 **Slide position**: bottom, middle or top of the drawer box's side,
-**Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate or integrated with the box), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
+**Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate, integrated with the box, or none), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
 defaults (dowels inside and out, 250 mm apart, 50 from the edges, 8 x 35 mm dowels, models
 shown, 110 degrees, full extension). Every new cabinet takes them and remembers them: changing
 them later leaves the cabinets made before as they are, and Apply settings gives them the
