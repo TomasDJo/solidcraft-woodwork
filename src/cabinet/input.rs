@@ -238,9 +238,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // filled the front) the drawers fill the front, as do a stack's.
     let open_shelves = doors == 0.0 && p.get("shelves").is_some() && shelves > 0.0;
     let shelved = drawers > 0.0 && stack.is_none() && open_shelves;
-    // A drawer stack fills the front: it would drop the open shelves and their rail unasked.
+    // A drawer stack fills the front: it would drop the open shelves and their rail unasked
+    // (an empty one, after the last drawer went, is no drawers).
     check(
-        stack.is_none() || !open_shelves,
+        stack.is_none() || drawers == 0.0 || !open_shelves,
         "a drawer stack takes no shelves: set Shelves to 0",
     )?;
     // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
@@ -683,10 +684,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let full = p["drawer_full"] == true;
         let step = if grid { runner_pitch } else { 0.0 };
         let leasts = least_of(&sled);
-        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
-            "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            length(leasts[0])
-        ))?;
+        // lazily: an empty stack (the last drawer gone) has no least
+        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or_else(|| {
+            format!(
+                "a drawer at its least, {}, doesn't fit: make the cabinet taller",
+                length(leasts.first().copied().unwrap_or(0.0))
+            )
+        })?;
         sled.truncate(fronts.len());
         front_h = box_low(&fronts, &sled).min(room);
     }

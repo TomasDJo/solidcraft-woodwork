@@ -1150,6 +1150,7 @@ fn open_shelves_over_drawers() {
     assert_eq!(err, "a drawer stack takes no shelves: set Shelves to 0");
     assert!(build(&json!({"shelves": 0, "drawer_stack": stack})).is_ok());
     assert!(build(&json!({"drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"shelves": 2, "drawer_stack": []})).is_ok());
 }
 
 #[test]
