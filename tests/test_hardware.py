@@ -535,3 +535,13 @@ def test_pilaster_strips_clear_the_hinge_plates(approval):
         assert plates and len(posts) >= 4, (name, sorted(every))
         clash = [(p, s) for p in plates for s in posts if not apart(p, s)]
         assert not clash, (name, clash)
+
+
+def test_hw_cup_from_end_moves_the_cups(approval):
+    # 100 mm from the door's ends by default; 3 in (76.2 mm) moves each cup toward its end, still on the 32 mm grid
+    looked = [faces("Cabinet Door L")]
+    results = cli([plugin(approval, "cabinet", {"doors": 2}), *looked,
+                   change("HW_cup_from_end", "76.2 mm"), *looked])
+    before, after = (sorted(z for _, _, z in holes(r, 17.5)) for r in (results[1], results[3]))
+    assert before == [98, 610] and after == [66, 642], (before, after)
+    assert all((z - 18 - 16) % 32 == 0 for z in after), after

@@ -7,6 +7,12 @@ fn only_the_missing_parameters_are_made() {
     // every length carries its unit
     let slide = all.iter().find(|c| c.1["name"] == "HW_slide_t").unwrap();
     assert_eq!(slide.1["expression"], "12.7 mm");
+    // an old design without it gets it at the old 100 mm
+    let end = all
+        .iter()
+        .find(|c| c.1["name"] == "HW_cup_from_end")
+        .unwrap();
+    assert_eq!(end.1["expression"], "100 mm");
     let design = json!({"params": [{"name": "HW_cup_d"}, {"name": "Cabinet_width"}]});
     let some = parameters(&design);
     assert_eq!(some.len(), PARAMETERS.len() - 1);
@@ -407,8 +413,11 @@ fn a_door_takes_hinges_by_its_height() {
     );
     // the ends first, as before, then evenly between them
     let cups = crate::fittings::cup_heights("A", "B", 1700.0);
-    assert_eq!(cups[..2], ["A + 100 mm", "B - 100 mm"]);
-    assert_eq!(cups[2], "A + 100 mm + (B - (A) - 2*100 mm) * 1 / 3");
+    assert_eq!(cups[..2], ["A + HW_cup_from_end", "B - HW_cup_from_end"]);
+    assert_eq!(
+        cups[2],
+        "A + HW_cup_from_end + (B - (A) - 2*HW_cup_from_end) * 1 / 3"
+    );
 }
 
 #[test]
