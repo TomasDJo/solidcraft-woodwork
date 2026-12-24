@@ -5436,3 +5436,66 @@ fn a_drawer_with_no_front_is_sized_by_the_boxs_own_front() {
     assert!(strips(39.0).is_ok(), "{:?}", strips(39.0));
     assert!(strips(40.0).unwrap_err().contains("too low"));
 }
+
+#[test]
+fn a_drawer_with_no_front_checks_each_face_by_what_it_is() {
+    // #433: a short box front cannot hold a handle 40 mm from its edge
+    let short = |at: &str| {
+        let p = json!({"height": 106, "drawers": 1, "drawer_front": "none", "slide_type": "wood",
+                       "drawer_bottom": 19, "handles": "knob", "handle_position": at});
+        build(&p).map(|_| ())
+    };
+    assert!(short("top").unwrap_err().contains("box's front is too low"));
+    assert!(short("bottom")
+        .unwrap_err()
+        .contains("box's front is too low"));
+    assert!(short("middle").is_ok(), "{:?}", short("middle"));
+    // finger-jointed corners: the pull's holes (a 5 mm hole at +-64) clear them from 157 mm
+    let pulled = |width: f64, front: &str| {
+        let p = json!({"width": width, "drawers": 1, "drawer_front": front, "handles": "pull",
+                       "drawer_joints": "finger"});
+        build(&p).map(|_| ())
+    };
+    assert!(pulled(215.0, "none")
+        .unwrap_err()
+        .contains("too narrow for pulls"));
+    assert!(pulled(225.0, "none").is_ok());
+    // a sled keeps its front: its hand hole and pull are checked on that, not a box face
+    let stack = json!([{"front": 240, "kind": "box"}, {"front": 100, "kind": "sled"}]);
+    let hand = json!({"drawer_stack": stack, "slide_type": "wood", "drawer_front": "none",
+                      "handles": "hand", "handle_position": "top"});
+    assert!(build(&hand).is_ok(), "{:?}", build(&hand).err());
+    let sleds = json!([{"front": 200, "kind": "sled"}]);
+    let pull = json!({"width": 180, "drawer_stack": sleds, "slide_type": "wood",
+                      "drawer_front": "none", "handles": "pull"});
+    assert!(build(&pull).is_ok(), "{:?}", build(&pull).err());
+    // and keeps its Shaker frame, as under separate fronts
+    let shaker = |front: &str| {
+        let p = json!({"drawer_stack": [{"front": 240, "kind": "sled"}], "slide_type": "wood",
+                       "front_style": "shaker", "drawer_front": front});
+        let (commands, _) = build(&p).unwrap();
+        commands
+            .iter()
+            .filter(|c| c.1.to_string().contains("Drawer 1 Front"))
+            .count()
+    };
+    assert_eq!(shaker("none"), shaker("separate"));
+    assert!(shaker("none") > 1);
+    // a plain box face is not framed: a glass style's middle knob is fine on it
+    let glass = json!({"drawers": 2, "drawer_front": "none", "front_style": "glass",
+                       "handles": "knob", "handle_position": "middle"});
+    assert!(build(&glass).is_ok(), "{:?}", build(&glass).err());
+}
+
+#[test]
+fn a_hand_hole_is_cut_through_the_box_front_when_a_drawer_has_no_front() {
+    // #433
+    let p = json!({"drawers": 1, "drawer_front": "none", "handles": "hand"});
+    let (commands, _) = build(&p).unwrap();
+    let cut = named(&commands, "Cabinet Drawer 1 Box front hand hole");
+    assert_eq!(cut["operation"], "cut");
+    assert_eq!(cut["distance"], "Cabinet_drawer_thickness + 1 mm");
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front hand hole"));
+}

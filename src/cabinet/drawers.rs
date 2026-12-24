@@ -42,7 +42,7 @@ pub const STOP: f64 = 20.0;
 /// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
 /// the slide (see `slide_z`).
 pub const SLIDE_EDGE: f64 = 5.0;
-const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
+pub const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
 
 /// A cabinet's drawers bottom up (#393): each front's height as an expression and in mm, and
 /// whether it is a sled. The remembered stack, each its own height; else the one Drawers and

@@ -635,7 +635,7 @@ are drilled as the cabinet is made:
   its size: with overlay fronts its face is the reveal in front of the carcass, with inset ones
   it is set back by a panel thickness; the gap between drawers is as with a separate front less
   the front. The handle's holes (Knob, Pull; a pull needs a box 150 mm wide) or the Hand hole go
-  through the box's front; Grip edge, Finger groove and Bottom tab are refused with it. The cut
+  through the box's front, sized by that board and not the front it replaces (a pull needs a face 150 mm wide, 5 mm and two board thicknesses more than a pull with finger joints; a knob or pull at the top or bottom, 40 mm from the edge, a box front 45 mm high; a sled keeps its own front and is checked on it); Grip edge, Finger groove and Bottom tab are refused with it. The cut
   list has no front for a drawer, and hardware stays. A sled keeps its front.
 
   ![Integrated drawer fronts with finger joints: the box's own front is the front.](images/integrated-fronts.png)

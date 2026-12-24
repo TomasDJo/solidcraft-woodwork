@@ -287,7 +287,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   handling at all, the plain `Box front` (`bt` thick, between the sides, finger joints as any box) is the face, drilled
   for knob or pull by `Cabinet::handle_in` through its own thickness and given the hand hole; the box and its size,
   height and place are as behind a separate front, so the slides' holes line up; a sled keeps its front; `input` refuses
-  grip, groove and tab with it; `framed_drawers` is off): integrated makes no `Drawer <n> Front`; the
+  grip, groove and tab with it, checks a pull's width (`pull_room`), a top or bottom handle's room and a hand hole against the box face (`box_front_mm`, the box drawers' lowest front) and a sled's against its own front; `framed_drawers` stays on only for sleds): integrated makes no `Drawer <n> Front`; the
   box's `Box front` takes its height, depth place, thickness (`et`) and handle holes, and the
   box's x and width (#223: flush with the sides, so the fingers stay open; the slide gap
   shows), the sides, back

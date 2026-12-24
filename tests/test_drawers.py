@@ -212,3 +212,15 @@ def test_a_no_front_drawer_on_strip_runners_has_the_height_the_check_reads(appro
     # the unit test `a_drawer_with_no_front_is_sized_by_the_boxs_own_front` puts the hand hole's
     # limit at this height: 35 mm of wall and inset round a 39 mm hole
     assert abs(front[5] - front[2] - 74.667) < 0.01, front
+
+
+def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approval):
+    # #433: 100 x 30 mm slot through the 12 mm box front
+    results = cli([setting(approval, {"drawer_front": "none", "handles": "hand"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 2}),
+                   setting(approval, {"handles": "none"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "cabinet", {"name": "P", "shelves": 0, "drawers": 2, "place": "right"}), MEASURE])
+    plain, holed = volume(results[-1], "P Drawer 1 Box front"), volume(results[-1], "Cabinet Drawer 1 Box front")
+    assert 100 * 30 * 12 * 0.9 < plain - holed < 100 * 30 * 12, (plain, holed)
+
