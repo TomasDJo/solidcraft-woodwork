@@ -5213,20 +5213,18 @@ fn recessed_box_plinth_sides_reach_the_rear_boards_outside_edge() {
 }
 
 #[test]
-fn the_recessed_box_rear_board_stays_clear_of_a_groove_back() {
-    // #440: its joint 9 mm from the rear edge would reach the back's groove
-    let refs = |back: &str| {
+fn the_recessed_box_rear_board_is_joined_into_the_side_boards() {
+    // #440: dowels from Plinth left and right into its ends, none up from the bottom
+    for back in ["groove", "rabbet", "overlay"] {
         let p = json!({"plinth": 100, "plinth_type": "box", "back": back, "joints": "dowels"});
         let (commands, _) = build(&p).unwrap();
-        let said = |c: &(&str, Value)| c.1.to_string().contains("Plinth rear");
-        commands.iter().filter(|c| said(c)).count()
-    };
-    assert!(
-        refs("groove") < refs("overlay"),
-        "{} {}",
-        refs("groove"),
-        refs("overlay")
-    );
+        let said = |what: &str| commands.iter().any(|c| c.1.to_string().contains(what));
+        for side in ["left", "right"] {
+            let joint = format!("Cabinet joint Plinth {side} Plinth rear dowels");
+            assert!(said(&joint), "{back}: {joint}");
+        }
+        assert!(!said("Bottom Plinth rear"), "{back}");
+    }
     // no plinth, no depth check
     let shallow = build(&json!({"plinth_type": "box", "depth": 300, "plinth_setback": 250}));
     assert!(shallow.is_ok(), "{:?}", shallow.err());

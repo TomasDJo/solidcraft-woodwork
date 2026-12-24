@@ -703,8 +703,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the sides and bottom (as on legs, `side_z` is the plinth), `plinth_setback` back from the front and flush with the
   sides and the sides' rear edge: `Plinth front` (the width, mitred at both ends), `Plinth left`/`right` (from the
   front mitre to `eside_d`, so they reach the outside rear edge) as plan outlines extruded (`Kit::prism`), and
-  the box `Plinth rear` between them. Joined by the carcass's joinery up into the sides (left, right) and the bottom
-  (front, rear; none with bottom rails, and no rear joint under a groove back, whose groove the fasteners would reach). The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
+  the box `Plinth rear` between them. Joined by the carcass's joinery up into the sides (`Plinth left`, `right`) and the bottom
+  (`Plinth front`; none with bottom rails); `Plinth rear`'s two ends go into `Plinth left` and `right` (a vertical
+  run of the plinth's height, one fastener in the middle, as the board plinth's), never up into the bottom, where
+  a back's groove or rabbet is. The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
   `<Name> <Side> notch` (`plinth_setback` deep, plinth high) out of each side's (a corner's two
   ends') front bottom corner, no board; the cut list finds the notched sides by those feature
   names (`cutlist::notched`, passed in as `_notched`) and gives them a line of their own with

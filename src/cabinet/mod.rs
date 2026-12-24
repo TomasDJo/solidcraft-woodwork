@@ -1386,10 +1386,7 @@ impl Cabinet<'_> {
             ),
         ];
         let across = format!("{ew} - 4*{et}");
-        // The rear board's fasteners would run into a groove back's groove (12 to 18 mm in): with
-        // one the rear board is held by the side joints alone.
-        let (front_joined, rear_joined) = (!input.bottom_rails, input.back != "groove");
-        if front_joined {
+        if !input.bottom_rails {
             joints.push((
                 "Bottom",
                 "Plinth front",
@@ -1398,21 +1395,6 @@ impl Cabinet<'_> {
                 [1, 0, 0],
                 &across,
                 true,
-            ));
-        }
-        if front_joined && rear_joined {
-            joints.push((
-                "Bottom",
-                "Plinth rear",
-                [
-                    format!("2*{et}"),
-                    format!("{eside_d} - {et}/2"),
-                    epl.clone(),
-                ],
-                [0, 1, 0],
-                [1, 0, 0],
-                &across,
-                false,
             ));
         }
         for (face, end, at, out, along, run, inward) in joints {
@@ -1428,6 +1410,26 @@ impl Cabinet<'_> {
                 between: false,
                 fixed: None,
                 inward,
+            };
+            self.joinery.joint(CARCASS, &joint);
+        }
+        // The rear board's ends into the side boards, as the board plinth's into the sides: a
+        // vertical run of the plinth's height, one fastener in the middle, its pocket in the
+        // inside face. Not up into the bottom, where a back's groove or rabbet is.
+        let mid = format!("{eside_d} - {et}/2");
+        for (face, x, into) in [("Plinth left", et.clone(), 1), ("Plinth right", right, -1)] {
+            let joint = Joint {
+                face: face.into(),
+                end: "Plinth rear".into(),
+                at: [x, mid.clone(), zero.clone()],
+                into: [into, 0, 0],
+                out: [0, 1, 0],
+                along: [0, 0, 1],
+                run: epl.clone(),
+                single: true,
+                between: false,
+                fixed: None,
+                inward: true,
             };
             self.joinery.joint(CARCASS, &joint);
         }
