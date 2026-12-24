@@ -236,11 +236,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // as beside doors (Drawers at, Drawer front height, the rail), the door left out, the
     // shelves in the rest. Without Shelves (none remembered, or 0: before #460 the drawers
     // filled the front) the drawers fill the front, as do a stack's.
-    let shelved = drawers > 0.0
-        && doors == 0.0
-        && stack.is_none()
-        && p.get("shelves").is_some()
-        && shelves > 0.0;
+    let open_shelves = doors == 0.0 && p.get("shelves").is_some() && shelves > 0.0;
+    let shelved = drawers > 0.0 && stack.is_none() && open_shelves;
+    // A drawer stack fills the front: it would drop the open shelves and their rail unasked.
+    check(
+        stack.is_none() || !open_shelves,
+        "a drawer stack takes no shelves: set Shelves to 0",
+    )?;
     // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
     // so it is read here, before them.
     let kind_of = p

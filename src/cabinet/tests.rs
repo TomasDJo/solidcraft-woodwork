@@ -1144,6 +1144,12 @@ fn open_shelves_over_drawers() {
     let p = json!({"drawers": 2, "shelves": 1, "height": 870});
     let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
     assert_eq!((input.front_h, input.drawer_h), (150.0, 150.0));
+    // a drawer stack would drop the shelves and the rail: refused, as with doors
+    let stack = json!([{"front": 150, "kind": "box"}, {"front": 150, "kind": "box"}]);
+    let err = build(&json!({"shelves": 2, "drawer_stack": stack})).unwrap_err();
+    assert_eq!(err, "a drawer stack takes no shelves: set Shelves to 0");
+    assert!(build(&json!({"shelves": 0, "drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"drawer_stack": stack})).is_ok());
 }
 
 #[test]
