@@ -344,7 +344,14 @@ fn the_plinth_board_is_joined_to_the_sides() {
 
 #[test]
 fn drawers_replace_shelves() {
-    let (commands, summary) = build(&json!({"drawers": 3, "shelves": 2, "plinth": 100})).unwrap();
+    // no Shelves, or 0: the drawers fill the front (#460: Shelves with no doors is open shelves)
+    let (commands, summary) = build(&json!({"drawers": 3, "plinth": 100})).unwrap();
+    assert_eq!(
+        build(&json!({"drawers": 3, "shelves": 0, "plinth": 100}))
+            .unwrap()
+            .0,
+        commands
+    );
     let named = |n: &str| {
         commands
             .iter()
@@ -1101,6 +1108,49 @@ fn drawers_over_doors() {
     assert!(build(&json!({"drawers": 1, "doors": 1, "height": 400})).is_err());
     assert!(build(&json!({"drawers": 1, "doors": 1, "drawer_height": 50})).is_err());
     assert!(build(&json!({"drawers": 1, "doors": 1, "drawers_at": "middle"})).is_err());
+}
+
+#[test]
+fn open_shelves_over_drawers() {
+    // #460: Shelves with no doors: the drawers laid out as under a door (two 140 mm fronts from
+    // the plinth up, the rail over them), the shelves over the rail, no door and no hinges
+    let p = json!({"drawers": 2, "doors": 0, "shelves": 2, "drawers_at": "bottom", "height": 870,
+                   "plinth": 150, "drawer_height": 140});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert!(input.mixed);
+    assert_eq!(input.drawer_z, 152.0);
+    assert_eq!(input.clear_h, 852.0 - 444.0);
+    let (commands, _) = build(&p).unwrap();
+    let low = "Cabinet_plinth + 0 mm + Cabinet_reveal";
+    let z0 = format!("{low} + 2*(Cabinet_drawer_height + Cabinet_reveal)");
+    let rail = format!("{z0} - Cabinet_reveal/2 - Cabinet_thickness/2");
+    assert_eq!(named(&commands, "Cabinet Rail")["corner"][2], rail);
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 2 Front")["height"],
+        "Cabinet_drawer_height"
+    );
+    named(&commands, "Cabinet Shelf 2");
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.contains("Door") || n.contains("hinge")),
+        "{names:?}"
+    );
+    // Auto: 150 mm each, as beside doors
+    let p = json!({"drawers": 2, "shelves": 1, "height": 870});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!((input.front_h, input.drawer_h), (150.0, 150.0));
+    // a drawer stack would drop the shelves and the rail: refused, as with doors
+    let stack = json!([{"front": 150, "kind": "box"}, {"front": 150, "kind": "box"}]);
+    let err = build(&json!({"shelves": 2, "drawer_stack": stack})).unwrap_err();
+    assert_eq!(err, "a drawer stack takes no shelves: set Shelves to 0");
+    assert!(build(&json!({"shelves": 0, "drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"shelves": 2, "drawer_stack": []})).is_ok());
 }
 
 #[test]

@@ -92,7 +92,8 @@ pub struct Input<'a> {
     /// `drawer_height` (0 when the drawers are all alike: no parameter then).
     pub front_h: f64,
     pub drawer_h: f64,
-    /// With doors too (`mixed`), the drawers at the top or at the bottom, over a fixed rail.
+    /// With doors too, or open shelves with Doors 0 (#460) (`mixed`), the drawers at the top or at
+    /// the bottom, over a fixed rail.
     pub mixed: bool,
     /// The drawer boxes' boards (sides, front and back) and their bottoms.
     pub box_t: [f64; 2],
@@ -238,6 +239,18 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (0.0..=8.0).contains(&drawers) && drawers.fract() == 0.0,
         "drawers must be 0 to 8",
     )?;
+    // Open shelves beside the drawers, no doors (#460): Shelves with Doors 0 lays the drawers out
+    // as beside doors (Drawers at, Drawer front height, the rail), the door left out, the
+    // shelves in the rest. Without Shelves (none remembered, or 0: before #460 the drawers
+    // filled the front) the drawers fill the front, as do a stack's.
+    let open_shelves = doors == 0.0 && p.get("shelves").is_some() && shelves > 0.0;
+    let shelved = drawers > 0.0 && stack.is_none() && open_shelves;
+    // A drawer stack fills the front: it would drop the open shelves and their rail unasked
+    // (an empty one, after the last drawer went, is no drawers).
+    check(
+        stack.is_none() || drawers == 0.0 || !open_shelves,
+        "a drawer stack takes no shelves: set Shelves to 0",
+    )?;
     // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
     // so it is read here, before them.
     let kind_of = p
@@ -252,7 +265,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "rails" => true,
         _ => return Err("bottom must be full or rails".into()),
     } && drawers > 0.0
-        && doors == 0.0;
+        && doors == 0.0
+        && !shelved;
     // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
     // not used.
     let dividers = match drawers > 0.0 {
@@ -293,7 +307,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     check(dh >= 0.0, "drawer front height cannot be negative")?;
     // Drawers and doors: the drawers at the top or the bottom, 150 mm high unless asked.
-    let mixed = drawers > 0.0 && doors > 0.0;
+    let mixed = drawers > 0.0 && (doors > 0.0 || shelved);
     let drawers_top = match p.get("drawers_at").and_then(Value::as_str).unwrap_or("top") {
         "top" => true,
         "bottom" => false,
@@ -466,7 +480,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         pitch == 0.0 || pitch >= MIN_PITCH,
         "the runner pitch must be 0 (off) or 32 mm or more",
     )?;
-    let runner_pitch = match doors == 0.0 && kind_of == "wood" && pitch > 0.0 {
+    let runner_pitch = match doors == 0.0 && !shelved && kind_of == "wood" && pitch > 0.0 {
         true => pitch,
         false => 0.0,
     };
@@ -688,10 +702,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let full = p["drawer_full"] == true;
         let step = if grid { runner_pitch } else { 0.0 };
         let leasts = least_of(&sled);
-        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
-            "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            length(leasts[0])
-        ))?;
+        // lazily: an empty stack (the last drawer gone) has no least
+        fronts = fit(&fronts, room, g, &leasts, full, step).ok_or_else(|| {
+            format!(
+                "a drawer at its least, {}, doesn't fit: make the cabinet taller",
+                length(leasts.first().copied().unwrap_or(0.0))
+            )
+        })?;
         sled.truncate(fronts.len());
         front_h = box_low(&fronts, &sled).min(room);
     }

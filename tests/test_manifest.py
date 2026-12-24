@@ -97,12 +97,12 @@ def test_choices_have_titles(approval):
                 controller = schema["properties"][leaf["field"]]
                 values = [leaf["eq"]] if "eq" in leaf else leaf["in"]
                 assert leaf["field"] != name and all(fits(controller, v) for v in values), (at, leaf)
-            # A conditional default (0.46): a corner cabinet's width when Shape is a corner, a blind corner's by Blind side, or a base's Keep overall height by Under the
+            # A conditional default (0.46): a corner cabinet's width when Shape is a corner, a blind corner's by Blind side, a drawer cabinet's Shelves by Doors and Drawers (#460), or a base's Keep overall height by Under the
             # frame, until the field is changed. Each rule a sound condition over sibling fields,
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("shape", "blind", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("shape", "blind", "under", "construction", "doors", "drawers") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # A length is a number in mm that the app draws in the design's units (0.60, #408): so
             # no unit in its title, and every `number` is one (a count is an `integer`).

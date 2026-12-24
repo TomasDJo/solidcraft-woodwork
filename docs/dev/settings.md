@@ -196,7 +196,8 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   by a test in `src/edit/tests.rs`. The first is `0.5.0.json`, a cabinet with doors, two
   drawers and `handles: pull`, made by the plugin of that release (a worktree at the tag). `0.8.0.json` is a cabinet
   made in inches, for `migrate_1`; `tests/fixtures/inches-0.8.0.sc` is the design it is from, which
-  `tests/test_edit.py` builds again.
+  `tests/test_edit.py` builds again. `0.9.0.json` (#460, for `migrate_2`) is two drawers and a door, edited with that
+  release to Doors 0: it remembers Shelves 1, which open shelves would read now.
 
 **Apply settings** (entry `rebuild`, `"job": true`, SolidCraft 0.48): a long job (10 min, about a million
 host calls, no Preview, Cancel leaves the design as it was). `lib.rs` `apply(params, stored, all,

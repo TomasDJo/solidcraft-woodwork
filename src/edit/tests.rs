@@ -6,9 +6,11 @@ use super::*;
 /// written by the plugin of that release, built and run (a worktree at the tag). Its
 /// `metadata` is the blob that release wrote, and its `params` the design's parameters
 /// (`document.inspect`), so the fixture rebuilds the cabinet as it was made.
-const FIXTURES: [(&str, &str); 2] = [
+const FIXTURES: [(&str, &str); 3] = [
     ("0.5.0", include_str!("fixtures/0.5.0.json")),
     ("0.8.0", include_str!("fixtures/0.8.0.json")), // made with Units Inches
+    // two drawers and a door, then Edit with Doors 0: it remembers the Shelves (1) it had
+    ("0.9.0", include_str!("fixtures/0.9.0.json")),
 ];
 
 /// A fixture: the blob that release wrote, and the design it was made in.
@@ -1422,4 +1424,48 @@ fn edit_keeps_a_blind_side_and_reads_its_width_from_the_parameter() {
     assert_eq!(assumed("blind"), Some(json!("none")));
     assert_eq!(assumed("blind_hinge"), Some(json!("stile")));
     assert_eq!(assumed("blind_width"), Some(json!(0)));
+}
+
+/// A cabinet of 0.9.0 with drawers and no doors that remembers Shelves 1 (#460): its drawers
+/// filled the front then, and still do: Shelves is 0 now, no rail, no shelf.
+#[test]
+fn drawers_without_doors_of_0_9_0_keep_the_front() {
+    let (metadata, design) = fixture(2);
+    assert_eq!(metadata[KEY]["params"]["shelves"], 1);
+    let (_, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    let (commands, _) = crate::cabinet::build(&params).unwrap();
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"A Drawer 2 Front"), "{names:?}");
+    assert!(
+        !names
+            .iter()
+            .any(|n| *n == "A Rail" || n.starts_with("A Shelf")),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn doors_taken_away_leave_drawers_full_height_unless_shelves_are_given() {
+    // #460: a door cabinet with a shelf edited to drawers and no doors: the drawers fill the
+    // front, as before; given Shelves, open shelves beside them
+    let made = remember("cabinet", &json!({"doors": 1, "shelves": 1}), "A");
+    let design = json!({"params": []});
+    let changes = json!({"doors": 0, "drawers": 3});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    // Shelves as the dialog showed it, unchanged: the same
+    let changes = json!({"doors": 0, "drawers": 3, "shelves": 1});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    let changes = json!({"doors": 0, "drawers": 3, "shelves": 2});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 2);
+    // already drawers with open shelves: an edit of something else keeps them
+    let open = remember("cabinet", &json!({"drawers": 2, "shelves": 2}), "A");
+    let (_, params) = merge(&open[KEY], &json!({"drawers_at": "bottom"}), &design).unwrap();
+    assert_eq!(params["shelves"], 2);
 }
