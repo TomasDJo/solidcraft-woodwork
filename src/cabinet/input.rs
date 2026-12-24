@@ -927,6 +927,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let friction = kind_of == "friction";
     let strips = kind_of == "strips" || friction;
     let strip = [size("strip_thickness", 12.0)?, strip_h];
+    // what the room checks name: a friction drawer's board is a panel thick (#460)
+    let (runners, height) = match friction {
+        true => ("runner boards", "the panel thickness"),
+        false => ("runner strips", "the strip height"),
+    };
     check(
         !strips
             || drawers == 0.0
@@ -963,7 +968,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || (drawers < 2.0 && stack.is_none())
             || lower >= MIN_BOX_SIDE,
         &format!(
-            "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
+            "the {runners} are too tall for the drawer boxes: less room under the next drawer's {}, {} short of the {} the box side needs, so lower {height} or {lower_lever}",
+            if friction { "board" } else { "strip" },
             length((MIN_BOX_SIDE - lower).max(0.0)),
             length(MIN_BOX_SIDE)
         ),
@@ -1007,7 +1013,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         !strips || drawers == 0.0 || stack.is_some() || room >= MIN_BOX_SIDE,
         &format!(
-            "the runner strips are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower the strip height or {lever}",
+            "the {runners} are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower {height} or {lever}",
             length((MIN_BOX_SIDE - room).max(0.0)),
             length(MIN_BOX_SIDE)
         ),
@@ -1041,7 +1047,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         check(
             !sled || *front >= least - 1e-6,
             &format!(
-                "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
+                "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or {height}",
                 length(*least)
             ),
         )?;

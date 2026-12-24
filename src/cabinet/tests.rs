@@ -1979,6 +1979,14 @@ fn friction_drawers_run_on_a_board_under_each() {
         .as_str()
         .unwrap()
         .contains("Cabinet_thickness"));
+    // too little room under the next drawer's board names the panel thickness, not the hidden
+    // strip height
+    let stack = json!([{"front": 100, "kind": "box"}, {"front": 100, "kind": "box"}]);
+    let p = json!({"drawer_stack": stack, "slide_type": "friction", "thickness": 50,
+        "fronts": "inset"});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("lower the panel thickness"), "{e}");
+    assert!(!e.contains("strip"), "{e}");
     // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
     // on bottom rails
     for p in [
