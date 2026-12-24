@@ -24,6 +24,7 @@
         "title": "Action",
         "description": "Kept for you, in every design.",
         "default": "edit",
+        "x-solidcraft-visible-when": {"not": {"field": "item", "eq": "new"}},
         "oneOf": [
           {"const": "edit", "title": "Edit", "description": "Opens its dialog filled in; its Run saves it."},
           {"const": "remove", "title": "Remove"}

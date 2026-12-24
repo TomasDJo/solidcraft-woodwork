@@ -1199,9 +1199,9 @@ user settings, `user-storage@0.1`): every design you open or start has them. The
 
 **Own materials** and **Hardware** (in the Woodwork settings button's menu, after Cut list
 settings) each have an **Item**: **New**, or one of your saved items, shown with its price
-and store (a board's thickness in the design's units). With **Action** **Edit**, Run opens
-the item's own dialog, filled in with what is saved (empty for New); its Run saves it.
-**Remove** deletes the item. Neither changes the design or adds an undo step.
+and store (a board's thickness in the design's units). With **New**, Run opens the item's own
+dialog, empty; its Run saves it. A saved item adds **Action**: **Edit** opens that dialog
+filled in with what is saved, **Remove** deletes the item. Neither changes the design or adds an undo step.
 
 - **Own material**: **Name** (1 to 40 characters, no `;` or `=`; not None, Glass or Softwood
   timber, which Woodwork keeps for itself), **Thickness**, the **Sheet

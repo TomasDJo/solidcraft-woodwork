@@ -166,6 +166,10 @@ def test_choices_have_titles(approval):
     # their items' dialogs open from them (forms@0.1), so no menu or ribbon item of their own
     hidden = {e["name"] for e in manifest["runtime"]["entries"] if e.get("host_ui") is False}
     assert hidden == {"material-item", "hardware-item"}, hidden
+    # New is added, not edited: Action shows only for a saved item; hidden, Run takes Edit
+    for entry in (e for e in manifest["runtime"]["entries"] if e["name"] in own):
+        action = entry["input_schema"]["properties"]["action"]
+        assert action[WHEN] == {"not": {"field": "item", "eq": "new"}} and action["default"] == "edit", entry["name"]
     titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots

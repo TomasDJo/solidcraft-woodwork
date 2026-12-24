@@ -3740,12 +3740,8 @@ fn own_materials_and_hardware_are_saved_edited_and_removed_for_the_user() {
         &mut run,
     )
     .unwrap();
-    execute(
-        "hardware",
-        &json!({"item": "new", "action": "edit"}),
-        &mut run,
-    )
-    .unwrap();
+    // New: the dialog hides Action, so Run has none and opens the empty item dialog
+    execute("hardware", &json!({"item": "new"}), &mut run).unwrap();
     // the hook lists New and the saved items
     let listed = dialog("materials", &json!({}), &mut run).unwrap();
     assert_eq!(listed["item"]["choices"][1]["const"], "Walnut 19");
