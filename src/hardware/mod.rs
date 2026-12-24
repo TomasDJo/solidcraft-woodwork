@@ -80,6 +80,8 @@ pub const PARAMETERS: [(&str, f64, &str); 15] = [
 /// From a pocket door's hinge edge to its pocket wall: with 3/4 in boards and overlay, KV's
 /// pocket of 1 in and the door's thickness.
 pub const POCKET: f64 = 63.5;
+/// The narrowest frame whose panel's groove a pocket door's cup (40 mm, 33 in) stays out of.
+pub const POCKET_FRAME: f64 = 33.0 + 20.0 + fittings::PANEL_GROOVE;
 /// The slides' lengths, in inches.
 pub const POCKET_SLIDES: [f64; 12] = [
     12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0,
@@ -127,8 +129,9 @@ pub fn pocket_slide(room: f64, door_w: f64) -> Option<f64> {
 /// A pocket door's four hinge cups (`<Door> hinge cup n (pocket door)`) at `at(z)` on its back
 /// face, the door from `z0` up to `z1`, and a hinge model in each. Not on the pins' grid: the
 /// hinges sit on the slides, so the side gets no plate holes either.
-// ponytail: the cups are drilled with `hardware_models` cut too. In a shaker frame narrower than
-// 61 mm a cup reaches into the panel's groove.
+/// In a frame door only the hinge stile is drilled: in a frame narrower than `POCKET_FRAME` a cup
+/// reaches the panel's edge in its groove, which is no hole to drill in the loose panel.
+// ponytail: the cups are drilled with `hardware_models` cut too.
 pub fn pocket_cups(
     kit: &Kit,
     door: &str,
@@ -147,8 +150,15 @@ pub fn pocket_cups(
     for (j, z) in cups.iter().enumerate() {
         let what = format!("hinge cup {} (pocket door)", j + 1);
         let [d, depth] = ["HW_pocket_cup_d", "HW_pocket_cup_depth"];
-        fittings::hole(kit, door, at(z), into, d, depth, &what);
         let component = format!("{} {door}", kit.name);
+        match kit.targets(door).len() {
+            1 => fittings::hole(kit, door, at(z), into, d, depth, &what),
+            _ => kit.push((
+                "solid.cylinder",
+                json!({"base": at(z), "axis": into, "diameter": d, "height": depth,
+                    "name": format!("{component} {what}"), "operation": "cut", "targets": [component]}),
+            )),
+        }
         copy(kit, POCKET_HINGE, &component, at(z), [into, toward], None);
     }
 }

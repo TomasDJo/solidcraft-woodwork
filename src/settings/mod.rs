@@ -618,6 +618,7 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("pocket doors need boards", "thickness"),
         ("pocket doors need a cabinet", "depth"),
         ("a pocket door's height", "height"),
+        ("a pocket door's hinge cups", "frame_width"),
         ("a pocket door", "width"),
         ("drawer front height", "drawer_height"),
         ("blind width", "blind_width"),

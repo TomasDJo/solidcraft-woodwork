@@ -5387,6 +5387,7 @@ fn pocket_doors_refuse_what_they_do_not_fit() {
         (json!({"thickness": 20}), "pocket doors need boards of 18 to 19.1 mm"),
         (json!({"reveal": 1.5}), "pocket doors need a Reveal of 2 mm or more"),
         (json!({"height": 2000, "width": 1400}), "a pocket door is at most 660 mm wide: this one is 695.5 mm x 1958 mm"),
+        (json!({"front_style": "glass"}), "a pocket door's hinge cups would cut into its glass: set Frame width in Woodwork settings to 61 mm or more"),
         (json!({"height": 640}), "a pocket door's height must be 641 to 1829 mm: this one is 445.5 mm x 598 mm"),
         (json!({"height": 1880}), "a pocket door's height must be 641 to 1829 mm: this one is 445.5 mm x 1838 mm"),
         // KV's 24 in door: its inner hinge cups would run into each other
@@ -5405,6 +5406,25 @@ fn pocket_doors_refuse_what_they_do_not_fit() {
     ))
     .is_ok());
     assert!(build(&pocket_doors(json!({"height": 683}))).is_ok()); // a 641 mm door
+}
+
+#[test]
+fn a_framed_pocket_doors_cups_are_in_its_stile_alone() {
+    // 40 mm wide, 33 in: they reach the edge a 60 mm frame's panel has in its groove
+    let (commands, _) = build(&pocket_doors(json!({"front_style": "shaker"}))).unwrap();
+    let targets: Vec<_> = (commands.iter())
+        .filter(|c| c.0 == "solid.cylinder")
+        .filter(|c| {
+            c.1["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("Cabinet Door L hinge cup ")
+        })
+        .map(|c| c.1["targets"].clone())
+        .collect();
+    assert_eq!(targets, vec![json!(["Cabinet Door L"]); 4]);
+    let glass = json!({"front_style": "glass", "frame_width": 61});
+    assert!(build(&pocket_doors(glass)).is_ok());
 }
 
 #[test]

@@ -1005,6 +1005,10 @@ fn apply_leaves_pocket_doors_alone() {
         ("a pocket door is at most 660 mm wide", "width"),
         ("a pocket door's height must be 641 to 1829 mm", "height"),
         (
+            "a pocket door's hinge cups would cut into its glass",
+            "frame_width",
+        ),
+        (
             "the grip gap must be 37 mm or less with pocket doors",
             "grip_gap",
         ),

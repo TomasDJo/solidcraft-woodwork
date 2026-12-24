@@ -801,6 +801,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
         false => None,
     };
+    let glass = p.get("front_style").and_then(Value::as_str) == Some("glass");
+    check(
+        !pocketed || !glass || frame.is_none_or(|f| f[0] >= crate::hardware::POCKET_FRAME - 1e-6),
+        "a pocket door's hinge cups would cut into its glass: set Frame width in Woodwork settings to 61 mm or more",
+    )?;
     let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
     let low = if drawer_h > 0.0 {
         front_h.min(drawer_h)
@@ -811,7 +816,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let framed_drawers = drawers > 0.0
         && !integrated
         && frame.is_some_and(|[fw, _]| low.min(wide) >= crate::fittings::framed(fw));
-    let glass = p.get("front_style").and_then(Value::as_str) == Some("glass");
     // a glass drawer front's handle goes in the middle of its top rail (auto too) or bottom rail
     check(
         !(glass && framed_drawers && matches!(handles, "knob" | "pull") && handle_at == "middle"),

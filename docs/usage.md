@@ -248,13 +248,15 @@ each side. The sizes are for Knape & Vogt's 8091 4x4 pocket door slide with its 
   a door), the pinion shaft with its length (one a door) and the pocket door hinges (four a door).
 
 They need boards of 18 to 19.1 mm, a reveal of 2 mm or more, a cabinet deep enough for the
-shortest slide (333 mm with a 6 mm back in a groove), and doors higher than they are wide,
-at most 660 mm wide and 641 to 1829 mm high, a grip edge's gap taken off. (KV allows doors from
-24 in, 610 mm, but there the two middle hinge cups would run into each other.) A **Grip gap** can
-be 37 mm at most. Drawers, dividers and a blind side do not go with them yet. The slides, the shaft
-and how far a door goes in are worked out when the cabinet is made: after a change of its size in
-Parameters, run Edit on it before the cut list. Not drilled: the hinge cups' own screws, the guide rollers' in the top and bottom, and
-the holes in the pocket wall to reach the hinges' adjusting screws (see KV's instructions).
+shortest slide (333 mm with a 6 mm back in a groove), and doors higher than they are wide, at
+most 660 mm wide and 641 to 1829 mm high, a grip edge's gap taken off. (KV allows doors from 24
+in, 610 mm, but there the two middle hinge cups would run into each other.) A **Grip gap** can
+be 37 mm at most. Glass doors need a **Frame width** of 61 mm or more, so that the hinge cups
+stay clear of the glass. Drawers, dividers and a blind side do not go with them yet. The slides,
+the shaft and how far a door goes in are worked out when the cabinet is made: after a change of
+its size in Parameters, run Edit on it before the cut list. Not drilled: the hinge cups' own
+screws, the guide rollers' in the top and bottom, and the holes in the pocket wall to reach the
+hinges' adjusting screws (see KV's instructions).
 
 ### Blind corner cabinets
 

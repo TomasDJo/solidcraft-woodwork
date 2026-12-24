@@ -672,6 +672,14 @@ def test_the_lowest_pocket_doors_have_four_whole_cups(approval):
         assert min(wood) >= 13, wood
 
 
+def test_a_shaker_pocket_doors_panel_is_not_drilled(approval):
+    # The hinge cups (40 mm, 33 in) reach the panel's edge in a 60 mm frame's groove: only the hinge
+    # stile has them, so the panel's DXF has no holes.
+    results = cli([plugin(approval, "cabinet", {**POCKET, "front_style": "shaker"}), MEASURE, *slide_in("Door L"), TIMELINE])
+    assert cylinders(results[1], "Cabinet Door L") == 4 and cylinders(results[1], "Cabinet Door L panel") == 0, boxes(results[1])
+    assert not [f["name"] for f in results[4]["timeline"] if f["warning"]], results[4]["timeline"]
+
+
 def test_shelf_strips_on_pocket_walls(approval):
     # The strips stand in the pocket walls and the plain side, not behind a door; four clips a shelf.
     for fields, walls in (({}, ("Pocket L", "Pocket R")), ({"width": 500, "doors": 1}, ("Pocket L", "Side R")),
