@@ -130,6 +130,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let inset = match p.get("fronts").and_then(Value::as_str).unwrap_or("overlay") {
         "overlay" => false,
         "inset" => doors,
+        "pocket" => {
+            return Err("pocket doors are for box cabinets: set Fronts to Overlay or Inset".into())
+        }
         _ => return Err("fronts must be overlay or inset".into()),
     };
     let reveal = num(p, "reveal", crate::fittings::DOOR_GAP)?;

@@ -228,6 +228,17 @@ fn the_cabinets_are_the_ones_with_a_side_l_body() {
 }
 
 #[test]
+fn pocket_is_a_board_word_only_before_l_or_r() {
+    let picked: Vec<String> = ["Old Pocket Cabinet Side L", "Base Pocket R"]
+        .map(String::from)
+        .into();
+    assert_eq!(
+        applies_to(&[], &picked),
+        "Applies to 2 cabinets: Old Pocket Cabinet, Base"
+    );
+}
+
+#[test]
 fn blind_is_a_board_word_only_before_panel_or_stile() {
     let picked: Vec<String> = ["Old Blind Cabinet Side L", "Base Blind panel L"]
         .map(String::from)

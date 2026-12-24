@@ -5164,3 +5164,233 @@ fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
     p["hole_height"] = json!(60);
     build(&p).unwrap();
 }
+
+/// The worked example of #473.
+fn pocket_doors(more: Value) -> Value {
+    let mut p = json!({"width": 900, "height": 720, "depth": 560, "doors": 2, "reveal": 3,
+        "shelves": 1, "shelf_pins": true, "fronts": "pocket"});
+    for (key, value) in more.as_object().unwrap() {
+        p[key] = value.clone();
+    }
+    p
+}
+
+/// An expression of the example's sizes, in mm.
+fn example_mm(expression: &Value) -> f64 {
+    let mut text = expression.as_str().unwrap().replace(" mm", "");
+    for (name, value) in [
+        ("Cabinet_width", "900"),
+        ("Cabinet_height", "720"),
+        ("Cabinet_depth", "560"),
+        ("Cabinet_back_thickness", "6"),
+        ("Cabinet_thickness", "18"),
+        ("Cabinet_reveal", "3"),
+        ("HW_pocket_cup_inset", "33"),
+        ("HW_pocket", "63.5"),
+    ] {
+        text = text.replace(name, value);
+    }
+    fn sum(s: &mut std::iter::Peekable<std::str::Chars>) -> f64 {
+        let mut total = product(s);
+        while let Some(op @ ('+' | '-')) = s.peek().copied() {
+            s.next();
+            let next = product(s);
+            total += if op == '+' { next } else { -next };
+        }
+        total
+    }
+    fn product(s: &mut std::iter::Peekable<std::str::Chars>) -> f64 {
+        let mut total = atom(s);
+        while let Some(op @ ('*' | '/')) = s.peek().copied() {
+            s.next();
+            let next = atom(s);
+            total = if op == '*' {
+                total * next
+            } else {
+                total / next
+            };
+        }
+        total
+    }
+    fn atom(s: &mut std::iter::Peekable<std::str::Chars>) -> f64 {
+        if s.peek() == Some(&'(') {
+            s.next();
+            let inside = sum(s);
+            assert_eq!(s.next(), Some(')'));
+            return inside;
+        }
+        if s.peek() == Some(&'-') {
+            s.next();
+            return -atom(s);
+        }
+        let mut number = String::new();
+        while let Some(c) = s.peek().filter(|c| c.is_ascii_digit() || **c == '.') {
+            number.push(*c);
+            s.next();
+        }
+        number.parse().unwrap()
+    }
+    let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    (sum(&mut text.chars().peekable()) * 1000.0).round() / 1000.0
+}
+
+/// A board's corner from the front left bottom one, and its size.
+fn example_board(commands: &Commands, name: &str) -> [f64; 6] {
+    let args = &(commands.iter())
+        .find(|c| c.0 == "solid.box" && c.1["name"] == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+        .1;
+    let at = |i: usize| example_mm(&args["corner"][i]);
+    [
+        at(0) + 450.0,
+        at(1) + 280.0,
+        at(2),
+        example_mm(&args["length"]),
+        example_mm(&args["width"]),
+        example_mm(&args["height"]),
+    ]
+}
+
+fn slide_limits(commands: &Commands) -> Vec<f64> {
+    (commands.iter())
+        .filter(|c| c.0 == "joint.limits")
+        .filter(|c| c.1["joint"].as_str().unwrap().ends_with(" Carrier slide"))
+        .map(|c| (c.1["max"].as_f64().unwrap() * 10.0).round() / 10.0)
+        .collect()
+}
+
+#[test]
+fn pocket_doors_go_between_the_sides_and_their_walls() {
+    let (commands, summary) = build(&pocket_doors(json!({}))).unwrap();
+    // overlay at the sides, inside the bottom and the top, which they slide in between
+    let door = example_board(&commands, "Cabinet Door L");
+    assert_eq!(door, [3.0, -21.0, 21.0, 445.5, 18.0, 678.0]);
+    let walls = ["L", "R"].map(|k| example_board(&commands, &format!("Cabinet Pocket {k}")));
+    assert_eq!(walls[0], [66.5, 0.0, 18.0, 18.0, 542.0, 684.0]);
+    assert_eq!(walls[1], [815.5, 0.0, 18.0, 18.0, 542.0, 684.0]);
+    // the shelf between the walls
+    let shelf = (commands.iter()).find(|c| c.1["name"] == "Cabinet Shelf 1");
+    let shelf = &shelf.unwrap().1;
+    assert_eq!(example_mm(&shelf["length"]), 731.0);
+    assert_eq!(example_mm(&shelf["corner"][0]) + 450.0, 84.5);
+    assert_eq!(summary["inner"]["width"], 731.0);
+    // four screw holes a slide, the slides level with the middles of the hinge pairs
+    let holes = |start: &str| -> Vec<[f64; 3]> {
+        (commands.iter())
+            .filter(|c| c.0 == "solid.cylinder")
+            .filter(|c| c.1["name"].as_str().unwrap().starts_with(start))
+            .map(|c| {
+                let at = [0, 1, 2].map(|i| example_mm(&c.1["base"][i]));
+                [at[0] + 450.0, at[1] + 280.0, at[2]].map(|v| (v * 1000.0).round() / 1000.0)
+            })
+            .collect()
+    };
+    let slides = holes("Cabinet Pocket L slide ");
+    let row = [28.7, 147.0, 373.775, 497.675];
+    let expected: Vec<[f64; 3]> = [203.0, 517.0]
+        .iter()
+        .flat_map(|z| row.map(|y| [66.5, y, *z]))
+        .collect();
+    assert_eq!(slides, expected);
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Pocket L slide 1.1 (20 in, shaft 455 mm)"));
+    let cups: Vec<f64> = holes("Cabinet Door L hinge cup ")
+        .iter()
+        .map(|c| c[2])
+        .collect();
+    assert_eq!(cups, [91.0, 315.0, 405.0, 629.0]);
+    assert_eq!((cups[0] + cups[1]) / 2.0, slides[0][2]);
+    assert_eq!((cups[2] + cups[3]) / 2.0, slides[4][2]);
+    assert_eq!(holes("Cabinet Door R hinge cup ")[0][0], 897.0 - 33.0);
+    // nothing in the sides: the hinges and the shelf pins are on the pocket walls
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(!names.iter().any(|n| n.contains("hinge plate")));
+    assert!(names.contains(&"Cabinet Pocket L pins") && !names.contains(&"Cabinet Side L pins"));
+    // 22 mm from where the open door stands before the front, then in: 39.1 mm proud of it
+    assert_eq!(slide_limits(&commands), [428.4, 428.4]);
+    // each door turns a quarter on its carrier, whatever Hinge opening says
+    let turns = (commands.iter())
+        .filter(|c| c.0 == "joint.limits" && c.1["joint"].as_str().unwrap().ends_with(" hinge"))
+        .map(|c| c.1["max"].as_f64().unwrap());
+    assert_eq!(turns.collect::<Vec<_>>(), [90.0, 90.0]);
+    let hinge = (commands.iter()).find(|c| c.1["name"] == "Cabinet Door L hinge");
+    assert_eq!(
+        hinge.unwrap().1["a"]["occurrence"],
+        "Cabinet Door L Carrier:1"
+    );
+}
+
+#[test]
+fn a_pocket_door_with_a_handle_stops_before_it() {
+    // a pull: 445.5 - 50 - 15 in, 65 mm proud; a grip edge and a hand hole go all the way
+    for (handles, travel) in [
+        ("pull", 402.5),
+        ("knob", 402.5),
+        ("grip", 428.4),
+        ("groove", 428.4),
+        ("hand", 428.4),
+    ] {
+        let p = pocket_doors(json!({"door_handles": handles}));
+        let (commands, _) = build(&p).unwrap();
+        assert_eq!(slide_limits(&commands), [travel, travel], "{handles}");
+    }
+    // deep enough to hide the door: level with the cabinet's front, 445.5 in
+    let (commands, _) = build(&pocket_doors(json!({"depth": 700}))).unwrap();
+    assert_eq!(slide_limits(&commands), [467.5, 467.5]);
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Pocket L slide 1.1 (22 in, shaft 455 mm)"));
+}
+
+#[test]
+fn one_pocket_door_has_one_wall_on_its_hinge_side() {
+    for (hinge, wall, other, x) in [("left", "L", "R", 84.5), ("right", "R", "L", 18.0)] {
+        for pins in [true, false] {
+            let p = pocket_doors(
+                json!({"doors": 1, "width": 500, "door_hinge": hinge, "shelf_pins": pins, "joints_inner": "dowels"}),
+            );
+            let (commands, summary) = build(&p).unwrap();
+            let bodies = summary["bodies"].to_string();
+            assert!(bodies.contains(&format!("Cabinet Pocket {wall}\"")));
+            assert!(!bodies.contains(&format!("Cabinet Pocket {other}\"")));
+            assert_eq!(summary["inner"]["width"], 500.0 - 18.0 - 84.5);
+            let shelf = commands.iter().find(|c| c.1["name"] == "Cabinet Shelf 1");
+            let corner = shelf.unwrap().1["corner"][0].clone();
+            assert_eq!(example_mm(&corner) + 450.0, x);
+            // the shelf's joints and pins are in the wall and the other side
+            let all = json!(commands).to_string();
+            let on = |board: &str| all.contains(&format!("Cabinet {board} pins"));
+            assert_eq!(on(&format!("Pocket {wall}")), pins);
+            assert_eq!(on(&format!("Side {other}")), pins);
+            assert!(!on(&format!("Side {wall}")));
+            let joint = |board: &str| all.contains(&format!("joint {board} Shelf 1"));
+            assert_eq!(joint(&format!("Pocket {wall}")), !pins);
+            assert!(!joint(&format!("Side {wall}")));
+        }
+    }
+}
+
+#[test]
+fn pocket_doors_refuse_what_they_do_not_fit() {
+    for (more, message) in [
+        (json!({"drawers": 1}), "pocket doors take no drawers yet: set Drawers to 0, or Fronts to Overlay"),
+        (json!({"dividers": 1}), "pocket doors take no dividers yet: set Dividers to 0, or Fronts to Overlay"),
+        (json!({"blind": "left", "width": 1500}), "pocket doors take no blind side yet: set Blind side to None, or Fronts to Overlay"),
+        (json!({"doors": 0}), "pocket doors need Doors 1 or 2"),
+        (json!({"doors": 1}), "a pocket door must be higher than it is wide: this one is 894 mm x 678 mm"),
+        (json!({"depth": 332}), "pocket doors need a cabinet at least 333 mm deep"),
+        (json!({"thickness": 16}), "pocket doors need boards of 18 to 19.1 mm"),
+        (json!({"thickness": 20}), "pocket doors need boards of 18 to 19.1 mm"),
+        (json!({"reveal": 1.5}), "pocket doors need a Reveal of 2 mm or more"),
+        (json!({"height": 2000, "width": 1400}), "a pocket door is at most 660 mm wide and 610 to 1829 mm high: this one is 695.5 mm x 1958 mm"),
+        (json!({"height": 640}), "a pocket door is at most 660 mm wide and 610 to 1829 mm high: this one is 445.5 mm x 598 mm"),
+    ] {
+        assert_eq!(build(&pocket_doors(more)).unwrap_err(), message);
+    }
+    assert!(build(&pocket_doors(json!({"depth": 333}))).is_ok());
+    assert!(build(&pocket_doors(json!({"thickness": 19.05, "reveal": 2}))).is_ok());
+}

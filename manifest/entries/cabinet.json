@@ -476,16 +476,13 @@
       "fronts": {
         "type": "string",
         "title": "Fronts",
-        "description": "Overlay: in front. Inset: in the opening.",
+        "description": "Overlay: in front. Inset: in the opening. Pocket doors slide in when open.",
         "default": "overlay",
         "oneOf": [
           {"const": "overlay", "title": "Overlay", "x-solidcraft-icon": "icons/options/fronts-overlay.svg"},
-          {"const": "inset", "title": "Inset", "x-solidcraft-icon": "icons/options/fronts-inset.svg"}
+          {"const": "inset", "title": "Inset", "x-solidcraft-icon": "icons/options/fronts-inset.svg"},
+          {"const": "pocket", "title": "Overlay, pocket doors", "description": "1 or 2 doors that open, then slide back along the sides.", "x-solidcraft-icon": "icons/options/fronts-pocket.svg"}
         ],
-        "x-solidcraft-visible-when": {
-          "field": "mode",
-          "in": ["auto", "edit"]
-        },
         "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#fronts-overlay-or-inset",
         "x-solidcraft-section": "Fronts and handles",
         "x-solidcraft-section-open": false

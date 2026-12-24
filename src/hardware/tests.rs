@@ -567,3 +567,16 @@ fn the_undermount_profile_has_a_web_up_to_the_runner() {
     assert_eq!(args["operation"], "join");
     assert_eq!(args["targets"], json!([model]));
 }
+
+#[test]
+fn a_pocket_slide_hides_the_door_or_is_the_longest_that_fits() {
+    assert_eq!(pocket_slide(542.0, 445.5), Some(20.0)); // 22 in would hide it, but needs 568.3
+    assert_eq!(pocket_slide(700.0, 445.5), Some(22.0));
+    assert_eq!(pocket_slide(700.0, 200.0), Some(12.0));
+    assert_eq!(pocket_slide(314.4, 445.5), Some(12.0));
+    assert_eq!(pocket_slide(314.3, 445.5), None);
+    // the models are ours, so no function takes one for a board
+    for model in [POCKET_HINGE, POCKET_PLATE, SLIDE_POCKET, POCKET_ROD] {
+        assert!(is_model(model) && !shape(model).is_empty());
+    }
+}

@@ -125,7 +125,8 @@ pub fn build(
     let count = |key: &str| made[key].as_f64().unwrap_or(0.0);
     let fronts = count("doors") > 0.0 || count("drawers") > 0.0;
     // a bottom tab makes the fronts inset (#247)
-    let overlay = fronts && made["fronts"] != "inset" && made["handles"] != "tab";
+    let tab = made["handles"] == "tab" && made["fronts"] != "pocket";
+    let overlay = fronts && made["fronts"] != "inset" && !tab;
     let er = format!("{prefix}_reveal");
     let yf = match overlay {
         true => format!("(-{er} - {prefix}_thickness)"),

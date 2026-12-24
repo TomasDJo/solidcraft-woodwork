@@ -984,3 +984,14 @@ fn a_hand_hole_is_checked_against_the_corner_door_that_has_it() {
         build(&p).unwrap();
     }
 }
+
+#[test]
+fn a_corner_takes_no_pocket_doors() {
+    for shape in ["L-shaped", "diagonal"] {
+        let p = json!({"shape": shape, "doors": "hinged left", "fronts": "pocket"});
+        assert_eq!(
+            build(&p).unwrap_err(),
+            "pocket doors are for box cabinets: set Fronts to Overlay or Inset"
+        );
+    }
+}

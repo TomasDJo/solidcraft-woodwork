@@ -318,6 +318,9 @@ fn hardware_is_counted_from_names() {
         // drilled before the counterbores (#260): still two washers
         "C Side R connector bolt 1 to D Side L", "D Side L connector hole 1 to C Side R",
         "A Bottom frame screw 1 into Bench Frame front",
+        // a pocket door (#473): its slides and shaft in the lower slide's first hole
+        "D Door hinge cup 1 (pocket door)", "D Pocket L slide 1.1 (20 in, shaft 455 mm)",
+        "D Pocket L slide 1.2", "D Pocket L slide 2.1",
     ])});
     let mut bodies = named(&[
         "A Shelf 1",
@@ -346,7 +349,8 @@ fn hardware_is_counted_from_names() {
     bodies.push(json!({"name": "A 2 Top", "face_types": {"cylinder": 3}}));
     let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
     let expected = json!([
-        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Hinge, cup, blind corner", "qty": 1}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
+        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Hinge, cup, blind corner", "qty": 1}, {"item": "Hinge, cup, pocket door", "qty": 1},
+        {"item": "Pocket door pinion shaft, 455 mm", "qty": 1}, {"item": "Pocket door slide, 20 in, pair", "qty": 1}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
         {"item": "Drawer slide, full extension, 450 mm, pair", "qty": 1}, {"item": "Drawer slide, pair", "qty": 1},
         {"item": "Shelf pin, 5 mm", "qty": 8}, {"item": "Confirmat screw, 7 x 50 mm", "qty": 12},
         {"item": "Dowel, 8 x 60 mm", "qty": 2}, {"item": "Adjustable leg", "qty": 3},

@@ -571,3 +571,122 @@ def test_a_door_hinged_on_the_blind_panel(approval):
             assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, fronts)
             panel, door = (boxes(made[1])[f"Cabinet {part}"] for part in ("Blind panel R", "Door"))
             assert (panel[0], door[3]) == ((15, 13) if fronts == "overlay" else (-3, -5)), (joint, panel, door)
+
+
+POCKET = {"width": 900, "height": 720, "depth": 560, "doors": 2, "reveal": 3, "shelves": 1, "fronts": "pocket"}
+TIMELINE = {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}
+
+
+def overlaps(box, door):
+    """The boards whose box the door's box runs into, by more than a hair."""
+    a = box[door]
+    return [n for n, b in box.items() if n != door and all(a[i] < b[i + 3] - 0.01 and b[i] < a[i + 3] - 0.01 for i in range(3))]
+
+
+def slide_in(door):
+    return [drive(f"Cabinet {door} hinge", 90), drive(f"Cabinet {door} Carrier slide", 1000)]
+
+
+def test_pocket_doors(approval):
+    # #473's example: walls 63.5 in from the doors' hinge edges, the shelf between them. The doors
+    # overlay the sides and fit between the bottom and the top. Turned 90 and pushed in as far as
+    # their 20 in slides let them they stand 39 mm proud and touch no board.
+    results = cli([plugin(approval, "cabinet", {**POCKET, "shelf_pins": True}), MEASURE, *slide_in("Door L"), *slide_in("Door R"), MEASURE,
+                   TIMELINE, plugin(approval, "cutlist"),
+                   {"command": "component.list", "params": {}}, faces("Cabinet Pocket L")],
+                  "--save", str(ROOT / "dist" / "pocket-doors.sc"))
+    box = boxes(results[1])
+    assert box["Cabinet Pocket L"] == [-383.5, -280, 18, -365.5, 262, 702], box["Cabinet Pocket L"]
+    assert box["Cabinet Pocket R"] == [365.5, -280, 18, 383.5, 262, 702], box["Cabinet Pocket R"]
+    assert (box["Cabinet Shelf 1"][0], box["Cabinet Shelf 1"][3]) == (-365.5, 365.5), box["Cabinet Shelf 1"]
+    assert box["Cabinet Door L"] == [-447, -301, 21, -1.5, -283, 699], box["Cabinet Door L"]
+    assert cylinders(results[1], "Cabinet Door L") == 4, cylinders(results[1], "Cabinet Door L")
+    moved = boxes(results[6])
+    for door, x in (("Cabinet Door L", (-430, -412)), ("Cabinet Door R", (412, 430))):
+        # 2 mm off the side, 39.1 before the cabinet's front, 406.4 behind it
+        assert (moved[door][0], moved[door][3]) == x, moved[door]
+        assert (moved[door][1], moved[door][4]) == (-319.1, 126.4), moved[door]
+        assert overlaps(moved, door) == [], (door, overlaps(moved, door))
+    assert not [f["name"] for f in results[7]["timeline"] if f["warning"]], results[7]["timeline"]
+    csv = results[8]["result"]["csv"]
+    assert "Cabinet Pocket L, Cabinet Pocket R" in csv, csv
+    bought = {h["item"]: h["qty"] for h in results[8]["result"]["hardware"]}
+    assert bought["Pocket door slide, 20 in, pair"] == 2 and bought["Pocket door pinion shaft, 455 mm"] == 2, bought
+    assert bought["Hinge, cup, pocket door"] == 8 and "Hinge, cup" not in bought, bought
+    names = {c["name"] for c in results[9]["components"]}
+    assert {"Cabinet Door L Carrier", "Cabinet Door R Carrier"} <= names, names
+    # the slides' eight screw holes, 3 mm wide, at 203 and 517
+    holes = [f for f in results[10]["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 1.5) < 0.01]
+    assert sorted({round(h["centroid"][2]) for h in holes}) == [203, 517] and len(holes) == 8, holes
+
+
+def test_pocket_doors_swing_clear(approval):
+    # On the way round and in, at the least reveal, the door runs into no board. A turned door's
+    # box is larger than the door, so the app's own interference check says.
+    against = [f"Cabinet {part}" for part in ("Side L", "Pocket L", "Bottom", "Top", "Shelf 1", "Door R")]
+    look = {"command": "inspect.interference", "params": {"bodies": ["Cabinet Door L"], "against": against}}
+    places = [("hinge", angle) for angle in (5, 15, 30, 45, 60, 75, 90)] + [("Carrier slide", y) for y in (20, 200, 1000)]
+    steps = [step for joint, value in places for step in (drive(f"Cabinet Door L {joint}", value), look)]
+    # slid while shut it does run into the cabinet: the check sees it
+    shut = [drive("Cabinet Door L Carrier slide", 0), drive("Cabinet Door L hinge", 0), drive("Cabinet Door L Carrier slide", 100), look]
+    results = cli([plugin(approval, "cabinet", {**POCKET, "reveal": 2, "shelf_pins": False}), *steps, *shut])
+    for place, result in zip(places, results[2::2]):
+        assert result["interferences"] == [], (place, result)
+    assert results[-1]["interferences"], results[-1]
+
+
+def test_one_pocket_door_and_its_edits(approval):
+    # Hinged right, with a pull: one wall, on the right, and the pull stays 15 mm outside. A resize
+    # moves the wall with the side; Edit takes the pocket away and puts it back.
+    one = {**POCKET, "width": 500, "doors": 1, "door_hinge": "right", "door_handles": "pull"}
+    edit = lambda fronts: [select("Cabinet Top"), plugin(approval, "edit", {"fronts": fronts, "doors": 1, "door_hinge": "right"}), MEASURE]  # noqa: E731
+    results = cli([plugin(approval, "cabinet", one), MEASURE, *slide_in("Door"), MEASURE,
+                   drive("Cabinet Door Carrier slide", 0), drive("Cabinet Door hinge", 0),
+                   {"command": "parameters.change", "params": {"name": "Cabinet_width", "expression": "550 mm"}}, MEASURE, TIMELINE,
+                   *edit("overlay"), *edit("pocket"), TIMELINE])
+    box = boxes(results[1])
+    assert "Cabinet Pocket L" not in box and box["Cabinet Pocket R"][3] == 250 - 66.5, box
+    assert (box["Cabinet Shelf 1"][0], box["Cabinet Shelf 1"][3]) == (-232, 250 - 84.5), box["Cabinet Shelf 1"]
+    moved = boxes(results[4])
+    assert moved["Cabinet Door"][1] == -280 - (494 - 406.4) and overlaps(moved, "Cabinet Door") == [], moved["Cabinet Door"]
+    box = boxes(results[8])
+    assert box["Cabinet Pocket R"][3] == 275 - 66.5 and box["Cabinet Door"][3] == 272, box
+    plain, back = boxes(results[12]), boxes(results[15])
+    assert "Cabinet Pocket R" not in plain and plain["Cabinet Door"][2] == 3, plain
+    assert back["Cabinet Pocket R"] == box["Cabinet Pocket R"] and back["Cabinet Door"] == box["Cabinet Door"], back
+    for step in (9, 16):
+        assert not [f["name"] for f in results[step]["timeline"] if f["warning"]], results[step]["timeline"]
+
+
+def test_pocket_doors_beside_the_other_tools(approval):
+    # Chosen for one new cabinet in Mode Auto, whatever Woodwork settings' Fronts is, and kept by
+    # Apply settings, which takes the new reveal: the walls stay 63.5 in from the doors' edges.
+    # Match selected, Base and Worktop take it as any overlay cabinet.
+    made = plugin(approval, "cabinet", {**POCKET, "mode": "auto"})
+    results = cli([setting(approval, {"fronts": "inset"}), made, MEASURE,
+                   setting(approval, {"fronts": "inset", "reveal": 4}), plugin(approval, "rebuild", {"with": "settings"}), MEASURE])
+    box = boxes(results[2])
+    assert box["Cabinet Door L"] == [-447, -301, 21, -1.5, -283, 699], box["Cabinet Door L"]
+    box = boxes(results[5])
+    assert box["Cabinet Door L"] == [-446, -302, 22, -2, -284, 698], box["Cabinet Door L"]
+    assert box["Cabinet Pocket L"][0] == -382.5, box["Cabinet Pocket L"]
+    results = cli([made, select("Cabinet Side R"), plugin(approval, "cabinet", {**POCKET, "name": "B", "match": "selected", "place": "right"}),
+                   pick("Cabinet Side L", "B Side R"), plugin(approval, "base", {"name": "Kick"}),
+                   pick("Cabinet Top", "B Top"), plugin(approval, "worktop"), MEASURE])
+    box = boxes(results[7])
+    assert box["B Side L"][0] == 450 and box["B Pocket L"][0] == 516.5, (box["B Side L"], box["B Pocket L"])
+    assert any(name.startswith("Kick") for name in box), sorted(box)
+    lift = box["Cabinet Side L"][2]
+    assert lift > 0 and box["Cabinet Door L"][2] == lift + 21, (box["Cabinet Side L"], box["Cabinet Door L"])
+    top = box["Worktop"]
+    assert (top[0], top[2], top[3]) == (-450, lift + 720, 1350), top
+
+
+def test_pocket_doors_with_every_joint(approval):
+    # Each inside joint cuts the pocket walls and the fixed shelf (a cut that misses would warn),
+    # under a top and under top rails; without the hardware models the doors still move.
+    for joint, extra in (("dowels", {}), ("confirmat", {"top": "rails"}), ("cam", {}), ("pocket", {}), ("biscuit", {"top": "rails"}), ("dado", {})):
+        made = designed(approval, {"joints_inner": joint, "biscuit": "10", "hardware_models": "off" if joint == "dado" else "on"},
+                        [plugin(approval, "cabinet", {**POCKET, **extra}), *slide_in("Door L"), MEASURE, TIMELINE])
+        assert not [f["name"] for f in made[4]["timeline"] if f["warning"]], (joint, extra)
+        assert boxes(made[3])["Cabinet Door L"][4] == 126.4, (joint, boxes(made[3])["Cabinet Door L"])
