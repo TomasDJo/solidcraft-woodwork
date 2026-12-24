@@ -25,13 +25,18 @@ use crate::Commands;
 use serde_json::{json, Value};
 
 /// The shared sizes: name, value in mm, comment.
-pub const PARAMETERS: [(&str, f64, &str); 10] = [
+pub const PARAMETERS: [(&str, f64, &str); 11] = [
     ("HW_cup_d", CUP_D, "hinge cup diameter"),
     ("HW_cup_depth", CUP_DEPTH, "hinge cup depth"),
     (
         "HW_cup_inset",
         CUP_CENTRE,
         "hinge cup centre, in from the door's edge",
+    ),
+    (
+        "HW_cup_from_end",
+        100.0,
+        "hinge cups, in from the door's top and bottom",
     ),
     (
         "HW_screw_d",

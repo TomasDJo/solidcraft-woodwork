@@ -21,7 +21,6 @@ pub const DOOR_GAP: f64 = 2.0; // the default reveal: around and between the fro
 pub const CUP_D: f64 = 35.0; // hinge cup
 pub const CUP_DEPTH: f64 = 13.0;
 pub const CUP_CENTRE: f64 = 22.5; // from the door edge: 5 mm of wood outside the cup
-pub const CUP_FROM_END: f64 = 100.0; // from the door's top and bottom
 pub const HANDLE_D: f64 = 5.0; // screw hole for a knob or pull
 pub const PULL: f64 = 128.0; // between the two screws of a pull
 pub const HANDLE_EDGE: f64 = 50.0; // on a door: from its opening edge
@@ -172,7 +171,7 @@ pub fn hole(
 /// end (the first two), and the rest evenly between them. Two hinges up to 900 mm, three up
 /// to 1600, four up to 2000, five above (`HINGES`).
 pub fn cup_heights(z0: &str, z1: &str, door_h: f64) -> Vec<String> {
-    let end = mm(CUP_FROM_END);
+    let end = "HW_cup_from_end";
     let mut cups = vec![format!("{z0} + {end}"), format!("{z1} - {end}")];
     let n = HINGES.iter().filter(|&&up_to| door_h > up_to).count() + 2;
     for k in 1..n - 1 {

@@ -293,6 +293,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 |---|---|---|
 | `HW_cup_d`, `HW_cup_depth` | 35 mm, 13 mm | The hinge cup, from the door's back face |
 | `HW_cup_inset` | 22.5 mm | The cup's middle, in from the door's hinge edge |
+| `HW_cup_from_end` | 100 mm | The hinge cups, in from the door's top and bottom (then moved onto the 32 mm grid) |
 | `HW_screw_d`, `HW_screw_depth` | 5 mm, 10 mm | Screw holes in the sides, for hinge plates and slides |
 | `HW_setback` | 37 mm | Those screw holes behind the front of the opening (the shelf pins' line); on a drawer box, behind the box's front |
 | `HW_pitch` | 32 mm | A hinge plate's two holes are this far apart, about the cup's height, and the cups go on this grid; a slide's two holes are whole pitches apart |

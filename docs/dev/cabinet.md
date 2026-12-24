@@ -561,7 +561,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   (`input::MIN_SLIDE`, numbers only). The box cabinet's cups are moved to the pins' grid
   (`hardware::on_grid`, from `Cabinet::shelf_zone`'s base, the rail's top under doors over
   drawers): a plate's two holes are pin holes or clear of the rows, never half into one. The
-  grid is `HW_pitch` and the pin rows' `PITCH`, which part if `HW_pitch` is changed. Corner
+  grid is `HW_pitch` and the pin rows' `PITCH`, which part if `HW_pitch` is changed. The cups stand `HW_cup_from_end` (100 mm) in from the door's ends (`fittings::cup_heights` writes the name into its expressions, #446); old designs get the parameter at 100 mm, so no hole moves. Corner
   doors use the same (`hardware::cups`, `cup_holes`, `plate_holes`, which the box cabinet's
   doors call too): the grid over the bottom panel, the first door's plate holes in the end it
   hangs on (`corner::doors`, after its hinge), none for the fold (it hangs on a door) nor the

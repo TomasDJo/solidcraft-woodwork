@@ -1085,7 +1085,7 @@ fn drawers_over_doors() {
     assert_eq!(
         named(&commands, "Cabinet Door L hinge cup 2")["base"][2],
         crate::hardware::on_grid(
-            &format!("{z1} - 100 mm"),
+            &format!("{z1} - HW_cup_from_end"),
             "Cabinet_plinth + Cabinet_thickness"
         )
     );
