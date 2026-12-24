@@ -648,7 +648,10 @@ fn a_refusal_names_the_field_it_is_about() {
     );
     assert_eq!(field("too low for that many drawers", false), "height");
     assert_eq!(
-        field("doors with hinge cups need panels of 16 mm or more", false),
+        field(
+            "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
+            false
+        ),
         "thickness"
     );
     assert_eq!(field("dividers must be 0 to 10", false), "dividers");

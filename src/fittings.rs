@@ -20,6 +20,8 @@ pub const CLIP: [f64; 2] = [10.0, 6.0];
 pub const DOOR_GAP: f64 = 2.0; // the default reveal: around and between the fronts
 pub const CUP_D: f64 = 35.0; // hinge cup
 pub const CUP_DEPTH: f64 = 13.0;
+/// The least door a hinge cup fits: its depth and a 2 mm skin on the front (#460: 15 mm boards).
+pub const CUP_PANEL: f64 = CUP_DEPTH + 2.0;
 pub const CUP_CENTRE: f64 = 22.5; // from the door edge: 5 mm of wood outside the cup
 pub const HANDLE_D: f64 = 5.0; // screw hole for a knob or pull
 pub const PULL: f64 = 128.0; // between the two screws of a pull

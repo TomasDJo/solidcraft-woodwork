@@ -197,8 +197,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "height is too small for the plinth and shelves",
     )?;
     check(
-        !doors || t >= 16.0,
-        "doors with hinge cups need panels of 16 mm or more",
+        !doors || t >= crate::fittings::CUP_PANEL,
+        "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
     )?;
     check(
         !doors || h - plinth >= 300.0,

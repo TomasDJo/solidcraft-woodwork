@@ -246,6 +246,15 @@ def test_the_plinth_board_is_joined_to_the_sides(approval):
     assert listed["Domino, 5 x 30 mm"] == 14, listed
 
 
+def test_doors_on_fifteen_millimetre_panels(approval):
+    # #460: 13 mm hinge cups in 15 mm doors leave a 2 mm skin; the cups are in the doors
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"thickness": 15, "doors": 2}), MEASURE])
+    measure = results[1]
+    assert cylinders(measure, "Cabinet Door L") >= 2 and cylinders(measure, "Cabinet Door R") >= 2, boxes(measure)
+    door = boxes(measure)["Cabinet Door L"]
+    assert round(door[4] - door[1]) == 15, door
+
+
 def test_back_in_a_rabbet(approval):
     # #288: the back (6 mm) in a rabbet 9 mm deep along the rear edge of the sides and bottom
     # (and top), flush with their rear edges; with top rails it runs up to the sides' tops
