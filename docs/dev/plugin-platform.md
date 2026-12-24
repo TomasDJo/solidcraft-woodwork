@@ -39,6 +39,16 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   16 px (0.65's source: `paint_dropdown_icon`): it keeps only how opaque each pixel is,
   so every fill, grey or blue alike, becomes one solid silhouette. So they are line art in
   `currentColor`; judge a new one by its shape alone at 16 px, not by the SVG in a browser.
+  **Folded sections (#452, 0.65).** Cabinet, Worktop, Base and Drawer settings carry
+  `x-solidcraft-sections: "collapsible"` and `x-solidcraft-field-order: "declared"`. `x-solidcraft-section: "<heading>"`
+  on a field puts the heading above it (`""` is a divider) and holds until the next heading;
+  `x-solidcraft-section-open: false` starts it folded. The heading belongs to its field and hides
+  with it, so it goes on the first field that always shows (Cabinet's Fronts and handles and its
+  closing divider have none: every field depends on Mode, so in the other modes the fields left
+  join the section above). Folded fields are still sent. Declared order means `required` and the
+  properties follow the dialog's order (`SECTIONS` in `tests/test_manifest.py` lists each dialog).
+  Fields of a section stay together, so move a field only within its section. `"-"` in
+  `ribbon_groups[].entries` is a separator (0.64). The 128 KiB limit still holds.
   **A selection a call may leave out (#335).** Every entry's selection but Apply settings' may be
   left out: a new cabinet needs none, and the other entries' plugins say what is missing ("select
   a part of a cabinet first", "pick a board of each cabinet to bolt together"). Apply settings' is

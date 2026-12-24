@@ -7,7 +7,7 @@ from helpers import *
 
 DRAWN = {"type", "unit", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
          "x-solidcraft-enabled-when",
-         "x-solidcraft-defaults", "x-solidcraft-choices", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
+         "x-solidcraft-defaults", "x-solidcraft-choices", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section", "x-solidcraft-section-open"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 ICON = "x-solidcraft-icon"
@@ -77,7 +77,7 @@ def test_choices_have_titles(approval):
             # A selection field with any other keyword, `default` too, has no dialog (0.49:
             # "This entry needs to be run from the agent or CLI").
             if field["type"] == "array":
-                assert set(field) <= {"type", "title", "description", "maxItems", WHEN, PICKS}, at
+                assert set(field) <= {"type", "title", "description", "maxItems", WHEN, PICKS, "x-solidcraft-section"}, at
             # A field shown only when it applies (0.46). Hidden, it is left out of Run and not
             # required; it still has a default for when it shows, as `required` orders it.
             # Its controllers are sibling scalar fields, and each value one they can have. A
@@ -155,8 +155,11 @@ def test_choices_have_titles(approval):
     # listing exactly the settings' section entries, each with a menu slot of its own.
     sections = [e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
+    # with a separator (0.64, "-") between General | the four function groups | Cut list | Display (#452)
+    menu = ["settings-general", "-", *sections[1:6], "-", "settings-cutlist", "-", "settings-display"]
     assert manifest["runtime"]["ribbon_groups"] == [
-        {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
+        {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": menu}], manifest["runtime"]["ribbon_groups"]
+    assert [e for e in menu if e != "-"] == sections
     titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
@@ -212,6 +215,79 @@ def test_shape_choices_have_pictures(approval):
     assert check["ok"] and check["problems"] == [], check["problems"]
 
 
+# #452: each long dialog's sections, in order: (heading, starts folded, the heading's field, the
+# fields up to the next heading). `None` is the start of the dialog, without a heading; "" is a divider.
+SECTIONS = {
+    "cabinet": [
+        (None, False, "mode", "mode shape corner boards width return depth height thickness material doors door_hinge corner_doors drawers "
+         "drawer_height drawers_at sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support"),
+        ("Fronts and handles", True, "fronts", "fronts front_style reveal handles door_handles handle_position"),
+        ("Plinth, top and back", True, "plinth", "plinth plinth_type top bottom back wall_mount labels"),
+        ("Place", False, "selection", "selection place line start_at offset faces width_from_line height_line depth_line match"),
+        ("", False, "name", "name rebuild_anyway"),
+    ],
+    "worktop": [
+        (None, False, "selection", "selection layout joint construction box_height compartments compartments_y openings opening_margin "
+         "material thickness stock_depth stock_length name"),
+        ("Overhangs", False, "front_overhang", "front_overhang back_overhang left_overhang right_overhang"),
+        ("Dog holes", True, "dog_holes", "dog_holes dog_d dog_spacing zone_x zone_y zone_length zone_width"),
+        ("Cut-out", True, "cutout", "cutout cutout_sketch cutout_length cutout_width cutout_x cutout_y rebate_width rebate_depth"),
+        ("Benchtop tool", True, "tool", "tool tool_width tool_depth tool_height tool_x tool_y tool_clearance bolt_x bolt_y"),
+        ("Side wing", True, "wing", "wing wing_length wing_support"),
+    ],
+    "base": [
+        (None, False, "selection", "selection under caster_height keep_height frame_material timber_thickness timber_width frame_height "
+         "thickness material name"),
+        ("Set-backs and kick board", True, "setback", "setback setback_left setback_right kick kick_thickness"),
+        ("Stiffeners", True, "stiffener_spacing", "stiffener_spacing"),
+    ],
+    "settings-drawers": [
+        (None, False, "handles", "handles tab_width drawer_front drawer_joints slide_type slide_position strip_thickness strip_height "
+         "runner_pitch false_back sled_bottom"),
+        ("Box sizes", True, "drawer_thickness", "drawer_thickness drawer_bottom drawer_side_height drawer_back_height"),
+    ],
+}
+# A heading hides with its field. Every section's first field shows always, or hides only with
+# the whole section, but two: Cabinet's Fronts and handles and its closing divider, whose fields
+# each depend on Mode (Fronts is not there for a New cabinet, Name not for Edit picked): the
+# heading is then missing and the fields that still show join the section above.
+MAY_LOSE_HEADING = {("cabinet", "fronts"), ("cabinet", "name")}
+
+
+def test_long_dialogs_fold_their_seldom_used_fields(approval):
+    """#452: Cabinet, Worktop, Base and Drawer settings fold what is seldom changed under headings
+    (SolidCraft 0.65), fields in declared order; nothing but the order and the headings changed."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
+    assert {n for n, s in entries.items() if "x-solidcraft-sections" in s} == set(SECTIONS)
+    for name, plan in SECTIONS.items():
+        schema = entries[name]
+        assert schema["x-solidcraft-sections"] == "collapsible" and schema["x-solidcraft-field-order"] == "declared", name
+        fields = schema["properties"]
+        # The listed fields are the dialog's, in this order, so `required` follows it
+        assert list(fields) == [f for *_, names in plan for f in names.split()], name
+        assert schema["required"] == [f for f in fields if f in schema["required"]], name
+        headed = {f: (h, o) for h, o, f, _ in plan}
+        for field, spec in fields.items():
+            heading = spec.get("x-solidcraft-section")
+            if field not in headed:
+                assert heading is None and "x-solidcraft-section-open" not in spec, (name, field)
+                continue
+            head, folded = next((h, o) for h, o, f, _ in plan if f == field)
+            if head is None:
+                assert heading is None, (name, field)
+                continue
+            assert heading == head, (name, field, heading)
+            assert spec.get("x-solidcraft-section-open", True) == (not folded), (name, field)
+            # the heading's field shows always, else the heading goes with the others of its section
+            members = next(n.split() for h, _, f, n in plan if f == field)
+            if (name, field) not in MAY_LOSE_HEADING:
+                assert WHEN not in spec or all(WHEN in fields[m] for m in members), (name, field)
+    # A new section's heading is in the plan: no other field has one
+    assert sum("x-solidcraft-section" in f for s in entries.values() for f in s["properties"].values()) == \
+        sum(1 for plan in SECTIONS.values() for h, *_ in plan if h is not None) + 1  # + General's About
+
+
 def test_the_cabinet_needs_no_selection(approval):
     """#335: an AI tool may call the Cabinet entry without a selection: a new cabinet needs
     none. The app checks the fields after the dialog hook has filled in what is missing, and a
@@ -222,10 +298,10 @@ def test_the_cabinet_needs_no_selection(approval):
     schema = next(e["input_schema"] for e in manifest["runtime"]["entries"] if e["name"] == "cabinet")
     assert "selection" not in schema["required"], schema["required"]
     assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
-    # the pick control stays between Material and Place, as the dialog draws it
+    # the pick control stays first in the Place section, as the dialog draws it (#452)
     fields = list(schema["properties"])
-    assert fields.index("selection") == fields.index("material") + 1, fields
     assert fields.index("place") == fields.index("selection") + 1, fields
+    assert schema["properties"]["selection"]["x-solidcraft-section"] == "Place"
     # only Apply settings' selection is still required: an empty one there means every cabinet
     for entry in manifest["runtime"]["entries"]:
         if "selection" in entry["input_schema"]["properties"]:
