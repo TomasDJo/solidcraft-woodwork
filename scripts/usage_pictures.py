@@ -209,8 +209,14 @@ SHOTS = [
     ("cost", "The cut list's PDF with a cost estimate from the prices in Woodwork settings.",
      [lambda: run("cabinet", {"name": "A", "doors": 2, **BASE}), pick("A Side R"),
       lambda: run("cabinet", {"name": "B", "place": "auto", "drawers": 3, "plinth": 100, "handles": "pull"}),
+      # the hinges and slides from the user's own hardware (#416): run with an empty
+      # SOLIDCRAFT_SETTINGS_DIR, so the items go there, not into your own settings
+      lambda: run("hardware-item", {"type": "Hinge", "maker": "Blum", "article": "71B3550",
+                                    "price": 3.2, "store": "Hardware Co"}),
+      lambda: run("hardware-item", {"type": "Drawer slide", "maker": "Blum", "article": "560H",
+                                    "price": 24, "store": "Hardware Co"}),
       lambda: run("settings", {"prices": "Birch plywood 18 = 80; Birch plywood 6 = 35; Banding = 0.5; "
-                                         "Hinge = 3.2; Drawer slide = 12; Shelf pin = 0.1; Knob = 2.5"})],
+                                         "Shelf pin = 0.1; Knob = 2.5"})],
      "pdf"),
     ("base", "A base: one frame on locking casters under a run of two cabinets.",
      [lambda: run("cabinet", {"name": "A", "doors": 2, "handles": "knob", "height": 760}), pick("A Side R"),
