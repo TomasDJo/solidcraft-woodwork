@@ -339,9 +339,9 @@ fn each_cabinet_has_its_own_floor() {
 #[test]
 fn the_dialogs_bounds_are_the_builders() {
     // the manifest's Base fields allow exactly what `build` takes (mm only, no Units)
-    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
-    let entries = manifest["runtime"]["entries"].as_array().unwrap();
-    let schema = &entries.iter().find(|e| e["name"] == "base").unwrap()["input_schema"];
+    let base: Value =
+        serde_json::from_str(include_str!("../../manifest/entries/base.json")).unwrap();
+    let schema = &base["input_schema"];
     assert!(schema["properties"].get("units").is_none());
     let ok = [[0.0, 0.0, 600.0, 560.0]];
     for (key, low, high) in [

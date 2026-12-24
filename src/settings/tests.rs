@@ -708,8 +708,13 @@ fn apply_gives_no_plinth_to_a_cabinet_on_a_base() {
 fn the_settings_dialogs_bounds_are_the_settings() {
     // One number in two places: the app clamps what is typed to the field's bounds, and a
     // default outside them makes it drop the hook's whole reply.
-    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
-    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/manifest/entries");
+    let entries: Vec<Value> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|f| {
+            serde_json::from_str(&std::fs::read_to_string(f.unwrap().path()).unwrap()).unwrap()
+        })
+        .collect();
     for (key, _, def, _) in table() {
         let field = (entries.iter())
             .filter(|e| e["name"].as_str().unwrap_or("").starts_with("settings-"))

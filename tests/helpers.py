@@ -9,7 +9,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from build import LOCAL, PKG, ROOT, cli, entry_step, env, flat, is_settings, plugin  # noqa: F401 (the tests use them through `import *`)
+from build import LOCAL, PKG, ROOT, cli, entry_step, env, flat, is_settings, parts, plugin  # noqa: F401 (the tests use them through `import *`)
 
 MEASURE = {"command": "inspect.measure", "params": {}}
 # The tests with a profile share dist/profile and the folders they empty: one at a time.

@@ -1,4 +1,4 @@
-"""The dialogs in plugin.json: only what SolidCraft can draw, and every choice with a title."""
+"""The dialogs in manifest/ (assembled by scripts/manifest.py): only what SolidCraft can draw, and every choice with a title."""
 import json
 import re
 import zipfile
@@ -57,7 +57,7 @@ def fits(field, value):
 
 
 def test_choices_have_titles(approval):
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     choices = 0
     for entry in manifest["runtime"]["entries"]:
         # The dialog shows the fields in the order `required` names them, and the rest by name:
@@ -257,7 +257,7 @@ MAY_LOSE_HEADING = {("cabinet", "fronts"), ("cabinet", "name")}
 def test_long_dialogs_fold_their_seldom_used_fields(approval):
     """#452: Cabinet, Worktop, Base and Drawer settings fold what is seldom changed under headings
     (SolidCraft 0.65), fields in declared order; nothing but the order and the headings changed."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
     assert {n for n, s in entries.items() if "x-solidcraft-sections" in s} == set(SECTIONS)
     for name, plan in SECTIONS.items():
@@ -294,7 +294,7 @@ def test_the_cabinet_needs_no_selection(approval):
     selection field has no default to fill it with (the app refuses one on a pick field), so the
     Cabinet's selection is not required. The dialog then draws the fields in the order they are
     declared, so the pick control stays where it is."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     schema = next(e["input_schema"] for e in manifest["runtime"]["entries"] if e["name"] == "cabinet")
     assert "selection" not in schema["required"], schema["required"]
     assert schema.get("x-solidcraft-field-order") == "declared", schema.keys()
@@ -315,7 +315,7 @@ def test_the_other_entries_need_no_selection(approval):
     no field name, as the app writes it). Their selection is the first field they declare, so
     their schemas ask for the order the fields are declared in: the pick control stays first in
     the dialog."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
     for name in ("material", "panel", "base", "bolts", "worktop", "drawing", "drawers"):
         schema = entries[name]
@@ -344,7 +344,7 @@ def anchors(markdown):
 def test_help_links_point_to_existing_headings(approval):
     # `x-solidcraft-help` (SolidCraft 0.50) opens a page: one into this repo's docs must name a
     # file that exists and a heading in it, so a renamed heading cannot leave a dead link.
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     ours = re.compile(r"https://github\.com/TomasDJo/solidcraft-woodwork/blob/main/([^#?]+)(?:#(.+))?$")
     for entry in manifest["runtime"]["entries"]:
         for name, field in entry["input_schema"]["properties"].items():
@@ -366,7 +366,7 @@ def test_workshop_listing_matches_the_plugin(approval):
     # solidcraft-workshop.json lists the release in the SolidCraft Workshop: its version and
     # package must be this release's, and its command groups the ones plugin.json may call.
     workshop = json.loads((ROOT / "solidcraft-workshop.json").read_text(encoding="utf-8"))
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     version = manifest["version"]
     assert workshop["version"] == version and workshop["id"] == manifest["id"], workshop["version"]
     assert {"asset": f"woodwork-{version}.zip", "role": "package"} in workshop["files"]
@@ -380,7 +380,7 @@ def test_workshop_listing_matches_the_plugin(approval):
 
 
 def test_the_oldest_app_is_the_one_ci_tests_on(approval):
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     ci = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     tested = re.search(r"^  SOLIDCRAFT: (\S+)", ci, re.M)[1]
     assert manifest["min_host_version"] == tested, (manifest["min_host_version"], tested)
@@ -390,7 +390,7 @@ def test_fuel_covers_apply_settings_on_a_bench(approval):
     """Apply settings rebuilds every cabinet and then runs Base and Worktop again, which used up
     500 million fuel on a back-to-back bench. Ask for 20 billion, well under SolidCraft's default
     host ceiling of 100 billion, so no user has to raise a preference."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     fuel = manifest["runtime"]["limits"]["fuel"]
     assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel
 
@@ -400,7 +400,7 @@ def test_a_torsion_box_shows_nothing_it_refuses(approval):
     ignores (a side wing, the corner joint's mitre, a solid top's thickness, worktop stock), the
     torsion box's fields hide for Solid, and Material starts at Birch plywood (#380)."""
     from build import holds
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     fields = next(e for e in manifest["runtime"]["entries"] if e["name"] == "worktop")["input_schema"]["properties"]
     shown = lambda key, values: holds(fields[key].get(WHEN, {"all": []}), values)
     torsion = {"construction": "torsion", "layout": "runs", "material": "Oak", "wing": "none"}
@@ -420,7 +420,16 @@ def test_a_torsion_box_shows_nothing_it_refuses(approval):
 def test_an_entry_that_saves_a_file_has_no_preview(approval):
     # #438: a Preview runs without the approved folders, so with Save as filled in the app refused
     # it: "permission denied: files.write:cutlists", whatever folder was chosen.
-    entries = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["runtime"]["entries"]
+    entries = parts.load()["runtime"]["entries"]
     saving = [e for e in entries if "file" in e["input_schema"]["properties"]]
     assert [e["name"] for e in saving] == ["cutlist"], saving
     assert all(e["input_schema"].get("x-solidcraft-preview") is False for e in saving), saving
+
+
+def test_every_entry_file_is_listed_once(approval):
+    # #465: manifest/entries.txt is the order of the entries; a file it misses or a name it lacks fails the build.
+    listed = (ROOT / "manifest" / "entries.txt").read_text(encoding="utf-8").split()
+    files = sorted(p.name for p in (ROOT / "manifest" / "entries").glob("*.json"))
+    assert sorted(listed) == files, set(listed) ^ set(files)
+    names = [e["name"] for e in parts.load()["runtime"]["entries"]]
+    assert len(set(names)) == len(names) and [n + ".json" for n in names] == listed, names

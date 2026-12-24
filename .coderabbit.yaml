@@ -45,12 +45,12 @@ reviews:
     - path: "Cargo.toml"
       instructions: |
         No new dependencies beyond serde_json and wit-bindgen: the plugin is one small WebAssembly component.
-    - path: "{src/**,plugin.json}"
+    - path: "{src/**,manifest/**}"
       instructions: |
         A change a user can see updates docs/usage.md in the same PR, and README.md's short list when a function is added. Flag it when the docs are missing.
-    - path: "{plugin.json,docs/**,README.md}"
+    - path: "{manifest/**,docs/**,README.md}"
       instructions: |
-        Help links work: every `x-solidcraft-help` link in plugin.json points to an existing page and heading anchor in docs/usage.md or README.md. A renamed or removed heading updates the links that point to it.
+        Help links work: every `x-solidcraft-help` link in manifest/ points to an existing page and heading anchor in docs/usage.md or README.md. A renamed or removed heading updates the links that point to it.
   pre_merge_checks:
     title:
       mode: warning
@@ -60,7 +60,7 @@ reviews:
       - name: Docs updated
         mode: warning
         instructions: |
-          Pass when the PR changes nothing a user sees or does. Otherwise, a change to plugin.json or src/ that changes what a user sees or does (a field, a choice, a default, what a function builds or refuses) must also update docs/usage.md in the same PR, and README.md when a function is added. Fail and name the change that is not documented.
+          Pass when the PR changes nothing a user sees or does. Otherwise, a change to manifest/ or src/ that changes what a user sees or does (a field, a choice, a default, what a function builds or refuses) must also update docs/usage.md in the same PR, and README.md when a function is added. Fail and name the change that is not documented.
       - name: Test for the change
         mode: warning
         instructions: |
@@ -72,4 +72,4 @@ reviews:
       - name: Help links work
         mode: warning
         instructions: |
-          Pass when plugin.json has no `x-solidcraft-help` links and the PR renames or removes no heading in docs/usage.md or README.md. Otherwise, every `x-solidcraft-help` link in plugin.json must point to an existing file and heading anchor in docs/usage.md or README.md as they are after this PR (GitHub's anchors: lowercase, spaces to hyphens, punctuation removed). Fail and name each broken link.
+          Pass when manifest/ has no `x-solidcraft-help` links and the PR renames or removes no heading in docs/usage.md or README.md. Otherwise, every `x-solidcraft-help` link in manifest/ must point to an existing file and heading anchor in docs/usage.md or README.md as they are after this PR (GitHub's anchors: lowercase, spaces to hyphens, punctuation removed). Fail and name each broken link.

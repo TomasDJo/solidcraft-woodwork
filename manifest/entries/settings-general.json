@@ -1,0 +1,74 @@
+{
+  "name": "settings-general",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "General settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": ["thickness", "back", "back_thickness", "labels", "about"],
+    "properties": {
+      "thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Panel thickness",
+        "description": "New cabinets' board thickness.",
+        "minimum": 3,
+        "maximum": 50,
+        "default": 18
+      },
+      "back": {
+        "type": "string",
+        "title": "Back",
+        "description": "New cabinets' back: in a groove, overlaid, rails or none.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom.", "x-solidcraft-icon": "icons/options/back-groove.svg"},
+          {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges, top and bottom.", "x-solidcraft-icon": "icons/options/back-rabbet.svg"},
+          {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges.", "x-solidcraft-icon": "icons/options/back-overlay.svg"},
+          {"const": "rails", "title": "Back rails", "description": "No back board: two rails, top and bottom, screwed to the wall.", "x-solidcraft-icon": "icons/options/back-rails.svg"},
+          {"const": "none", "title": "None", "x-solidcraft-icon": "icons/options/none.svg"}
+        ]
+      },
+      "back_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Back thickness",
+        "description": "Usually thinner than the rest, such as 6 mm (1/4 in).",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 50,
+        "x-solidcraft-visible-when": {
+          "field": "back",
+          "in": ["groove", "rabbet", "overlay"]
+        }
+      },
+      "labels": {
+        "type": "string",
+        "title": "Labels",
+        "description": "Writes each board's cut list name on it.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "no", "title": "No"},
+          {"const": "yes", "title": "Yes"}
+        ]
+      },
+      "about": {
+        "type": "string",
+        "title": "Version",
+        "description": "The installed Woodwork.",
+        "default": "woodwork",
+        "oneOf": [
+          {"const": "woodwork", "title": "Woodwork"}
+        ],
+        "x-solidcraft-section": "About",
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+      }
+    }
+  }
+}

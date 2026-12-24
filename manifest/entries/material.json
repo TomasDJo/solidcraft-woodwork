@@ -1,0 +1,43 @@
+{
+  "name": "material",
+  "effect": "edit",
+  "slots": [
+    {"kind": "menu", "name": "Material"},
+    {"kind": "ribbon", "name": "Material"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/material.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["material", "scope"],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected",
+        "description": "One board, or the parts to change."
+      },
+      "material": {
+        "type": "string",
+        "title": "Material",
+        "description": "What the boards are made of; the cut list groups by it.",
+        "default": "Birch plywood",
+        "oneOf": [
+          {"const": "Birch plywood"},
+          {"const": "MDF"},
+          {"const": "White melamine"},
+          {"const": "Oak"}
+        ]
+      },
+      "scope": {
+        "type": "string",
+        "title": "Apply to",
+        "description": "What gets the material.",
+        "default": "cabinet",
+        "oneOf": [
+          {"const": "cabinet", "title": "All of it", "description": "A cabinet, worktop or base."},
+          {"const": "parts", "title": "Selected parts"}
+        ]
+      }
+    }
+  }
+}

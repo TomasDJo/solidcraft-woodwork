@@ -1,0 +1,183 @@
+{
+  "name": "settings-fronts",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Fronts settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": [
+      "fronts",
+      "reveal",
+      "handle_position",
+      "grip_gap",
+      "hole_length",
+      "hole_height",
+      "hole_radius",
+      "front_style",
+      "groove_shape",
+      "groove_spacing",
+      "groove_depth",
+      "frame_width",
+      "panel_thickness"
+    ],
+    "properties": {
+      "fronts": {
+        "type": "string",
+        "title": "Fronts",
+        "description": "How new cabinets' fronts sit: Overlay in front, Inset in the opening.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "overlay", "title": "Overlay", "x-solidcraft-icon": "icons/options/fronts-overlay.svg"},
+          {"const": "inset", "title": "Inset", "x-solidcraft-icon": "icons/options/fronts-inset.svg"}
+        ]
+      },
+      "reveal": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Reveal",
+        "description": "New cabinets' gap round the fronts.",
+        "minimum": 0.5,
+        "maximum": 6,
+        "default": 2
+      },
+      "handle_position": {
+        "type": "string",
+        "title": "Handle position",
+        "description": "Where the handle holes go on a door.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "auto", "title": "Auto", "description": "Top on a floor unit, bottom on a wall unit."},
+          {"const": "top edge", "title": "Top edge", "description": "A hand hole notched into the top edge; else as Top."},
+          {"const": "top", "title": "Top"},
+          {"const": "middle", "title": "Middle"},
+          {"const": "bottom", "title": "Bottom"},
+          {"const": "bottom edge", "title": "Bottom edge", "description": "A hand hole notched into the bottom edge; else as Bottom."}
+        ]
+      },
+      "grip_gap": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Grip gap",
+        "description": "How far a grip-edge front stops short.",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 50
+      },
+      "hole_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hand hole length",
+        "description": "A Hand hole's length, shorter on a narrow front.",
+        "default": 100,
+        "minimum": 40,
+        "maximum": 600
+      },
+      "hole_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hand hole height",
+        "description": "A Hand hole's height.",
+        "default": 30,
+        "minimum": 15,
+        "maximum": 80
+      },
+      "hole_radius": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hand hole radius",
+        "description": "Its corner radius; 0 is round ends.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 40
+      },
+      "front_style": {
+        "type": "string",
+        "title": "Front style",
+        "description": "New cabinets' fronts: plain, or with grooves cut in.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "flat", "title": "Flat", "x-solidcraft-icon": "icons/options/front-flat.svg"},
+          {"const": "vertical", "title": "Vertical grooves", "x-solidcraft-icon": "icons/options/front-vertical.svg"},
+          {"const": "horizontal", "title": "Horizontal grooves", "x-solidcraft-icon": "icons/options/front-horizontal.svg"},
+          {"const": "shaker", "title": "Shaker", "description": "A frame round a thinner panel.", "x-solidcraft-icon": "icons/options/front-shaker.svg"},
+          {"const": "glass", "title": "Glass", "description": "Shaker with a glass pane.", "x-solidcraft-icon": "icons/options/front-glass.svg"}
+        ]
+      },
+      "groove_shape": {
+        "type": "string",
+        "title": "Groove shape",
+        "description": "Square: flat bottom. Round: half round. V: 90° V, twice as wide as deep.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "square", "title": "Square"},
+          {"const": "round", "title": "Round"},
+          {"const": "v", "title": "V"}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "front_style",
+          "in": ["keep", "vertical", "horizontal"]
+        }
+      },
+      "groove_spacing": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Groove spacing",
+        "description": "About how far apart the grooves are.",
+        "default": 50,
+        "minimum": 10,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "front_style",
+          "in": ["keep", "vertical", "horizontal"]
+        }
+      },
+      "groove_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Groove depth",
+        "description": "How deep the grooves are; they are twice as wide.",
+        "default": 3,
+        "minimum": 0.5,
+        "maximum": 10,
+        "x-solidcraft-visible-when": {
+          "field": "front_style",
+          "in": ["keep", "vertical", "horizontal"]
+        }
+      },
+      "frame_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Frame width",
+        "description": "How wide a shaker front's stiles and rails are.",
+        "default": 60,
+        "minimum": 55,
+        "maximum": 150,
+        "x-solidcraft-visible-when": {
+          "field": "front_style",
+          "in": ["keep", "shaker", "glass"]
+        }
+      },
+      "panel_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Panel thickness",
+        "description": "A shaker front's thinner panel.",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 25,
+        "x-solidcraft-visible-when": {
+          "field": "front_style",
+          "in": ["keep", "shaker", "glass"]
+        }
+      }
+    }
+  }
+}

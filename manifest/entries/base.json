@@ -1,0 +1,227 @@
+{
+  "name": "base",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Base"},
+    {"kind": "ribbon", "name": "Base"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/base.svg",
+    "x-solidcraft-field-order": "declared",
+    "x-solidcraft-sections": "collapsible",
+    "required": [
+      "under",
+      "caster_height",
+      "keep_height",
+      "frame_material",
+      "timber_thickness",
+      "timber_width",
+      "frame_height",
+      "thickness",
+      "material",
+      "name",
+      "setback",
+      "setback_left",
+      "setback_right",
+      "kick",
+      "kick_thickness",
+      "stiffener_spacing"
+    ],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected cabinets",
+        "description": "A board of each cabinet on it; none: those under this base."
+      },
+      "under": {
+        "type": "string",
+        "title": "Under the frame",
+        "description": "What the frame stands on.",
+        "default": "casters",
+        "oneOf": [
+          {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"},
+          {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places.", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
+          {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor.", "x-solidcraft-icon": "icons/options/none.svg"}
+        ]
+      },
+      "caster_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Caster or foot height",
+        "description": "From the floor to the frame's underside.",
+        "default": 100,
+        "minimum": 50,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "under",
+          "in": ["casters", "feet"]
+        }
+      },
+      "keep_height": {
+        "type": "string",
+        "title": "Keep overall height",
+        "description": "Yes lowers each cabinet by the lift, keeping its top.",
+        "default": "yes",
+        "x-solidcraft-defaults": [
+          {"when": {"field": "under", "eq": "casters"}, "value": "no"}
+        ],
+        "oneOf": [
+          {"const": "yes", "title": "Yes"},
+          {"const": "no", "title": "No"}
+        ]
+      },
+      "frame_material": {
+        "type": "string",
+        "title": "Frame of",
+        "description": "Sheet-goods boards on edge, or solid timber in a common section.",
+        "default": "board",
+        "oneOf": [
+          {"const": "board", "title": "Boards"},
+          {"const": "timber", "title": "Timber", "description": "Bought by length; the cut list gives metres."}
+        ]
+      },
+      "timber_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Timber thickness",
+        "description": "Across the frame, 48 for a 48 x 98; a US 2x4 is 38 x 89.",
+        "default": 48,
+        "minimum": 20,
+        "maximum": 150,
+        "x-solidcraft-visible-when": {
+          "field": "frame_material",
+          "eq": "timber"
+        }
+      },
+      "timber_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Timber width",
+        "description": "The frame's height, the timber on edge: 98 for a 48 x 98.",
+        "default": 98,
+        "minimum": 30,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "frame_material",
+          "eq": "timber"
+        }
+      },
+      "frame_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Frame height",
+        "description": "How tall the frame's boards stand on edge.",
+        "default": 70,
+        "minimum": 30,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "frame_material",
+          "eq": "board"
+        }
+      },
+      "thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Board thickness",
+        "description": "The frame's boards; 18 mm (3/4 in) is usual.",
+        "default": 18,
+        "minimum": 15,
+        "maximum": 50,
+        "x-solidcraft-visible-when": {
+          "field": "frame_material",
+          "eq": "board"
+        }
+      },
+      "material": {
+        "type": "string",
+        "title": "Material",
+        "description": "The frame's boards.",
+        "default": "Birch plywood",
+        "oneOf": [
+          {"const": "Birch plywood"},
+          {"const": "MDF"},
+          {"const": "White melamine"},
+          {"const": "Oak"}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "frame_material",
+          "eq": "board"
+        }
+      },
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Run again with this name to make it again, after a cabinet changed.",
+        "default": "Base",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "setback": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Front set-back",
+        "description": "Toe recess behind the fronts, 50 to 75 mm (2 to 3 in); 0 is flush.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 300,
+        "x-solidcraft-section": "Set-backs and kick board",
+        "x-solidcraft-section-open": false
+      },
+      "setback_left": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Left end set-back",
+        "description": "How far the frame stands back from the run's left end. 0 at a wall.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 300
+      },
+      "setback_right": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Right end set-back",
+        "description": "The same at the right end.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 300
+      },
+      "kick": {
+        "type": "string",
+        "title": "Kick board",
+        "description": "A thin toe-kick board, in the fronts' material.",
+        "default": "no",
+        "oneOf": [
+          {"const": "no", "title": "No"},
+          {"const": "yes", "title": "Yes"}
+        ]
+      },
+      "kick_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Kick board thickness",
+        "description": "6 mm (1/4 in) is usual for a face plate.",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 25,
+        "x-solidcraft-visible-when": {
+          "field": "kick",
+          "eq": "yes"
+        }
+      },
+      "stiffener_spacing": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Stiffener spacing",
+        "description": "Most between boards across the frame; 600 is usual.",
+        "default": 600,
+        "minimum": 300,
+        "maximum": 2000,
+        "x-solidcraft-section": "Stiffeners",
+        "x-solidcraft-section-open": false
+      }
+    }
+  }
+}

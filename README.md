@@ -162,7 +162,7 @@ The package lands in `dist/woodwork-<version>.zip`; it can also be installed fro
 
 ## Layout
 
-- `plugin.json`: the manifest: the functions, their dialogs and the app commands they use.
+- `manifest/`: the manifest (`plugin.json`, one file per function in `entries/`): the functions, their dialogs and the app commands they use.
 - `src/lib.rs`: runs each function and talks to the app.
 - `src/cabinet/` (Cabinet and Drawers), `src/corner/`, `src/edit/` (Cabinet in Edit mode), `src/panel/`, `src/base/` (Base and
   Connector bolts), `src/worktop/`, `src/settings/`,

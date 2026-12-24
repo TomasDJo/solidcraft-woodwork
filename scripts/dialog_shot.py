@@ -5,7 +5,7 @@
     python scripts/dialog_shot.py slides-dialog before settings-drawers --menu "Drawer settings"
 
 Opens the entry's dialog from the ribbon (a settings section through the Woodwork settings menu),
-picks the drop-down options given (`--choose field=Option title`, field as in plugin.json), takes
+picks the drop-down options given (`--choose field=Option title`, field as in manifest/entries/), takes
 the window's picture, crops it to the dialog and saves dist/shots/<name>-<side>.png; then closes
 the dialog without running it. The app must have a design open, and the Woodwork of that side
 installed (Preferences > Plugins). It talks to the app over its control channel (the port and

@@ -1,0 +1,68 @@
+{
+  "name": "drawers",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Drawers"},
+    {"kind": "ribbon", "name": "Drawers"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/drawers.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["action", "front", "kind"],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Drawer",
+        "description": "A drawer, or a cabinet.",
+        "maxItems": 1
+      },
+      "action": {
+        "type": "string",
+        "title": "Action",
+        "description": "On the picked drawer.",
+        "default": "top",
+        "oneOf": [
+          {"const": "change", "title": "Change"},
+          {"const": "above", "title": "Add above"},
+          {"const": "below", "title": "Add below"},
+          {"const": "remove", "title": "Remove"},
+          {"const": "top", "title": "Add on top"}
+        ],
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#drawers"
+      },
+      "front": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Front height",
+        "description": "The front's height, without the gap above it.",
+        "default": 140,
+        "minimum": 10,
+        "maximum": 1000,
+        "x-solidcraft-visible-when": {
+          "not": {
+            "field": "action",
+            "eq": "remove"
+          }
+        }
+      },
+      "kind": {
+        "type": "string",
+        "title": "Kind",
+        "description": "Of the new or changed drawer.",
+        "default": "box",
+        "oneOf": [
+          {"const": "box", "title": "Box"},
+          {"const": "sled", "title": "Sled"}
+        ],
+        "x-solidcraft-visible-when": {
+          "not": {
+            "field": "action",
+            "eq": "remove"
+          }
+        }
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@ description: Use when a Woodwork pull request needs its before and after picture
 
 # Before and after pictures
 
-A PR that changes `plugin.json` or `src/` shows the change: a picture before (develop) and one
+A PR that changes `manifest/` or `src/` shows the change: a picture before (develop) and one
 after (your branch), from the same view of the same design. The PR checks count them.
 
 ## 1. Describe the pictures
@@ -23,7 +23,7 @@ A small JSON file outside the repo's tracked files (say `dist/shots.json`), one 
 ```
 
 - `steps`: Woodwork entries (`entry`, and `params` named and valued as the fields in
-  `plugin.json`, not the tests' shorthand) and app commands (`command`, `params`). A field the
+  `manifest/entries/<entry>.json`, not the tests' shorthand) and app commands (`command`, `params`). A field the
   before package doesn't have, or a choice it doesn't have, is left out of its run (the field
   keeps its default there). A design-wide field (Woodwork settings, such as `back`) goes in a
   `settings` entry step before the cabinet, not in Cabinet's params. Build only what shows the change: one cabinet, or two side by side.
@@ -77,7 +77,7 @@ python scripts/dialog_shot.py kind-dialog after cabinet --choose kind=Drawers
 python scripts/dialog_shot.py slides before settings-drawers --menu "Drawer settings"
 ```
 
-- `--choose field=Option title` (the field's name in plugin.json, the option as the dialog shows
+- `--choose field=Option title` (the field's name in manifest/entries/, the option as the dialog shows
   it) sets a drop-down, so the rows that only show for it appear. Repeat it for several.
 - A settings section opens from the Woodwork settings menu: `--menu` with its title.
 - Each side needs its own Woodwork installed in the app (Preferences > Plugins > Install from

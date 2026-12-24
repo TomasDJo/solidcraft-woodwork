@@ -1,0 +1,217 @@
+{
+  "name": "settings-drawers",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Drawer settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "x-solidcraft-field-order": "declared",
+    "x-solidcraft-sections": "collapsible",
+    "required": [
+      "handles",
+      "tab_width",
+      "drawer_front",
+      "drawer_joints",
+      "slide_type",
+      "slide_position",
+      "strip_thickness",
+      "strip_height",
+      "runner_pitch",
+      "false_back",
+      "sled_bottom",
+      "drawer_thickness",
+      "drawer_bottom",
+      "drawer_side_height",
+      "drawer_back_height"
+    ],
+    "properties": {
+      "handles": {
+        "type": "string",
+        "title": "Drawer handles",
+        "description": "New cabinets' drawer handles: holes, a grip edge, a groove or a bottom tab.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "none", "title": "None", "x-solidcraft-icon": "icons/options/none.svg"},
+          {"const": "knob", "title": "Knob", "x-solidcraft-icon": "icons/options/handle-knob.svg"},
+          {"const": "pull", "title": "Pull", "x-solidcraft-icon": "icons/options/handle-pull.svg"},
+          {"const": "grip", "title": "Grip edge", "x-solidcraft-icon": "icons/options/handle-grip.svg"},
+          {"const": "groove", "title": "Finger groove", "x-solidcraft-icon": "icons/options/handle-groove.svg"},
+          {"const": "hand", "title": "Hand hole", "x-solidcraft-icon": "icons/options/handle-hand.svg"},
+          {"const": "tab", "title": "Bottom tab", "x-solidcraft-icon": "icons/options/handle-tab.svg"}
+        ]
+      },
+      "tab_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tab width",
+        "description": "With Bottom tab handles: the tab's width under the front.",
+        "default": 120,
+        "minimum": 40,
+        "maximum": 600,
+        "x-solidcraft-visible-when": {
+          "field": "handles",
+          "in": ["keep", "tab"]
+        }
+      },
+      "drawer_front": {
+        "type": "string",
+        "title": "Drawer front",
+        "description": "New box cabinets' drawers: a front board of their own, or the box's front.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "separate", "title": "Separate"},
+          {"const": "integrated", "title": "Integrated", "description": "No separate front: the box's front board is the front."}
+        ]
+      },
+      "drawer_joints": {
+        "type": "string",
+        "title": "Drawer box joints",
+        "description": "How new box cabinets' drawer boxes join at the corners.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "none", "title": "None"},
+          {"const": "finger", "title": "Finger joints", "description": "Interlocking fingers at the four corners."}
+        ]
+      },
+      "slide_type": {
+        "type": "string",
+        "title": "Slide type",
+        "description": "New cabinets' drawers: metal slides by how far they pull out, or wooden runners.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "partial", "title": "Partial extension", "description": "About three quarters out."},
+          {"const": "full", "title": "Full extension"},
+          {"const": "over", "title": "Over-travel", "description": "25 mm (1 in) further than full."},
+          {"const": "wood", "title": "Dado runners", "description": "No slides: the bottom runs in a groove in each side."},
+          {"const": "strips", "title": "Strip runners", "description": "No slides or groove: the bottom runs on a strip on each side."},
+          {"const": "under_partial", "title": "Undermount partial", "description": "Runners under the box: 42 mm (1 5/8 in) narrower inside, sides 16 mm (5/8 in)."},
+          {"const": "under_full", "title": "Undermount full", "description": "The same, pulling out fully."}
+        ],
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides"
+      },
+      "slide_position": {
+        "type": "string",
+        "title": "Slide position",
+        "description": "New cabinets' drawers: the slide at the bottom, middle or top of the box side.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "bottom", "title": "Bottom", "description": "The slide's lower edge just above the box's lower edge."},
+          {"const": "middle", "title": "Middle"},
+          {"const": "top", "title": "Top", "description": "The slide's upper edge just below the box side's top edge."}
+        ]
+      },
+      "strip_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Strip thickness",
+        "description": "Strip runners: thickness of the strip on each side.",
+        "default": 12,
+        "minimum": 6,
+        "maximum": 30,
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "eq": "strips"
+        }
+      },
+      "strip_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Strip height",
+        "description": "Strip runners: height of the strip.",
+        "default": 18,
+        "minimum": 10,
+        "maximum": 60,
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "eq": "strips"
+        }
+      },
+      "runner_pitch": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Runner pitch",
+        "description": "Dado runners: a groove every pitch, drawers whole pitches. 0 off.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "eq": "wood"
+        }
+      },
+      "false_back": {
+        "type": "number",
+        "unit": "mm",
+        "title": "False back",
+        "description": "Dado and strip runners: the false back from the box's back, 0 none. Inside depth ends at it.",
+        "default": 120,
+        "minimum": 0,
+        "maximum": 1000,
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "in": ["keep", "wood", "strips"]
+        }
+      },
+      "sled_bottom": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Sled bottom thickness",
+        "description": "The board a sled drawer stands on.",
+        "default": 18,
+        "minimum": 6,
+        "maximum": 40,
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "in": ["keep", "wood", "strips"]
+        }
+      },
+      "drawer_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Drawer box thickness",
+        "description": "The boxes' sides, front and back.",
+        "default": 12,
+        "minimum": 10,
+        "maximum": 25,
+        "x-solidcraft-section": "Box sizes",
+        "x-solidcraft-section-open": false
+      },
+      "drawer_bottom": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Drawer bottom thickness",
+        "description": "The boxes' bottoms.",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 19
+      },
+      "drawer_side_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Drawer side height",
+        "description": "How tall the boxes' sides are; 0 is as tall as the box. At least 50 mm (2 in).",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "drawer_back_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Drawer back height",
+        "description": "How tall the boxes' backs are; 0 is as tall as the sides.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000
+      }
+    }
+  }
+}

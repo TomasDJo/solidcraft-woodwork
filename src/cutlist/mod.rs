@@ -721,7 +721,7 @@ pub const FINGERED: &str = "finger jointed; size over the fingers";
 /// What a grooved side's line in the cut list says.
 pub const GROOVED: &str = "grooved for the drawer runners";
 
-/// The folder grant in `plugin.json` that a cut list is saved into.
+/// The folder grant in `manifest/plugin.json` that a cut list is saved into.
 pub const FOLDER: &str = "cutlists";
 
 /// A size in tenths of a mm, as the cut list groups boards by. It is rounded to a hundredth
