@@ -421,6 +421,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         p,
         "the dividers and the rail",
     )?;
+    // friction drawers' runner boards (#460): their run starts `STOP` behind the front
+    if boards {
+        let run = input.shelf_d - drawers::STOP;
+        joinery.fits(INNER, run, p, "the runner boards")?;
+    }
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
         joinery.slot_fits(CARCASS, RAIL_D, 0.0, "a top rail")?;

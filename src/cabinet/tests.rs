@@ -1987,6 +1987,17 @@ fn friction_drawers_run_on_a_board_under_each() {
     let e = build(&p).unwrap_err();
     assert!(e.contains("lower the panel thickness"), "{e}");
     assert!(!e.contains("strip"), "{e}");
+    // no negative play (the box wider than the opening), and the runner boards' own run
+    // (from `STOP` behind the front) has room for the joints' edge distances
+    let p = json!({"drawers": 2, "slide_type": "friction", "runner_play": -1});
+    assert!(build(&p).is_err());
+    let p = json!({"drawers": 2, "slide_type": "friction", "fronts": "inset", "depth": 200,
+        "false_back": 0, "joints_inner": "dowels", "joint_edge": 75});
+    let e = build(&p).unwrap_err();
+    assert!(
+        e.contains("joint_edge") && e.contains("runner boards"),
+        "{e}"
+    );
     // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
     // on bottom rails
     for p in [

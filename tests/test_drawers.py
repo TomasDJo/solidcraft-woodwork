@@ -264,6 +264,14 @@ def test_friction_drawers_run_on_a_board_under_each(approval):
     assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
     parts = [n for p in cutlist["parts"] for n in p["parts"]]
     assert "Cabinet Runner board 2" in parts and "Cabinet Runner board 3" in parts, parts
+    # the lowest on the carcass bottom whatever lifts its front: inset fronts under doors, and a
+    # grip edge at the bottom
+    for settings, params in [({"fronts": "inset"}, {"drawers": 1, "doors": 1, "drawers_at": "bottom"}),
+                             ({"handles": "grip", "handle_position": "bottom"}, {"drawers": 2})]:
+        low = designed(approval, {"slide_type": "friction", **settings}, [plugin(approval, "cabinet", params), MEASURE])
+        lb = boxes(low[1])
+        assert "Cabinet Runner board 1" not in lb, sorted(lb)
+        assert round(lb["Cabinet Drawer 1 Bottom"][2], 3) == round(lb["Cabinet Bottom"][5], 3), (settings, lb["Cabinet Drawer 1 Bottom"], lb["Cabinet Bottom"])
     # one drawer, 200 mm deep: on the carcass bottom, no board, and still no slides counted
     shallow = designed(approval, {"slide_type": "friction", "false_back": 0}, [
         plugin(approval, "cabinet", {"drawers": 1, "depth": 200}), MEASURE, plugin(approval, "cutlist")])

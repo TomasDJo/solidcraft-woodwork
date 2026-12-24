@@ -621,11 +621,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let on_bottom = kind_of == "friction" && !bottom_rails && !(mixed && drawers_top);
     // How far a box's (or a sled's) bottom on strips stands over its front's lower edge (#444):
     // the lowest over the board under it, the others level with the front below (`drawers`);
-    // a friction drawer's lowest on the carcass bottom, `BOX_CLEAR` and the reveal lower than
-    // a slide's.
+    // a friction drawer's lowest on the carcass bottom (`plinth + t`), from its front's lower
+    // edge (`drawer_z`; a grip gap at the bottom raises the front, so this is the least room).
     let strip_lift = |lowest: bool| {
         if lowest && on_bottom {
-            return lift_mm - BOX_CLEAR - g;
+            return plinth + t - drawer_z;
         }
         let lift = if lowest { lift_mm } else { BOX_CLEAR - g };
         lift + (strip_h - BOX_CLEAR).max(0.0)
@@ -942,7 +942,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // the bottom must bear on the strips: less play than a strip is thick
     let play = size("runner_play", 1.0)?;
     check(
-        !strips || drawers == 0.0 || friction || (0.0..strip[0]).contains(&play),
+        !strips || drawers == 0.0 || (play >= 0.0 && (friction || play < strip[0])),
         "the runner play must be less than the strips are thick",
     )?;
     // On strip runners each drawer but the top has the next drawer's strip above it as a

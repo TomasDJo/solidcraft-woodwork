@@ -487,11 +487,12 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        // A friction drawer's lowest box on the carcass bottom (#460): `BOX_CLEAR` and the
-        // reveal under its front lower.
+        // A friction drawer's lowest box on the carcass bottom (#460): from where the lift puts
+        // it (over its front's lower edge, raised by a grip gap at the bottom) down to the
+        // bottom panel's top.
         let floor = cabinet.input.on_bottom && i == 0;
         let rise = (strip.as_ref()).map(|[_, sh]| match floor {
-            true => format!("(-{} - {gap_mm})", mm(BOX_CLEAR)),
+            true => format!("(({} + {et}) - ({edge} + {lift}))", cabinet.epl),
             false => format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
         });
         let z = match &rise {
