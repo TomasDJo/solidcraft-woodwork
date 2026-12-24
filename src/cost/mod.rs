@@ -175,9 +175,10 @@ pub fn estimate(
         line(r, price, ask);
     }
     // `given`: Prices or the user's lists have entries, so the PDF shows the table even when
-    // none matches
+    // none matches; or the design's snapshot priced a line (a design opened elsewhere)
     let own = (materials.iter().chain(hardware)).any(|i| i["snapshot"] != true);
-    let given = !prices.is_empty() || own;
+    let snapshot = !(used_boards.is_empty() && used_hardware.is_empty());
+    let given = !prices.is_empty() || own || snapshot;
     let used = json!({"materials": used_boards, "hardware": used_hardware});
     Ok(
         json!({"lines": lines, "total": money(total), "missing": missing, "given": given, "used": used}),

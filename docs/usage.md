@@ -1777,8 +1777,9 @@ The cut list then adds `cost` to its reply: a line for each sheet, the banding a
 of hardware with its quantity, unit (`sheet` for one, `sheets` for more, `m`, `pcs`), price and total, the `total` of what has a price, and `missing`: an entry
 for each line that has none yet, such as `Birch plywood 12 = ?`, ready to fill in and copy into
 Prices. So the first run, with Prices empty, lists every price the design needs. A line priced
-by one of your items also has its `maker`, `article`, `store` and `link`. With Prices filled in
-or items saved, the PDF has a **To buy** table after the hardware: each line with its maker and
+by one of your items also has its `maker`, `article`, `store` and `link`. With Prices filled in,
+items saved, or a line priced from the design's own snapshot (a design opened on another
+machine), the PDF has a **To buy** table after the hardware: each line with its maker and
 article and where to buy it (a line without a price says so), and the CSV a Cost section with
 Maker, Article, Store and Link columns, the total and the lines still without a price. Worktops, bought to
 length, and a timber base's caster blocks are not priced.

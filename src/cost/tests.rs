@@ -197,8 +197,16 @@ fn the_snapshot_prices_last_and_is_not_kept_as_given() {
     let cost = estimate(&list, "", &[old], std::slice::from_ref(&old_hinge)).unwrap();
     assert_eq!(cost["lines"][0]["price"], json!(180.0));
     assert_eq!(cost["used"]["materials"], json!([walnut()])); // without its mark
-                                                              // only a snapshot: no table of its own
-    assert_eq!(cost["given"], json!(false));
+                                                              // only a snapshot, which priced a line: the table shows (a design opened elsewhere)
+    assert_eq!(cost["given"], json!(true));
+    // a snapshot that prices nothing here: none
+    let other = json!({"sheets": [{"material": "MDF", "thickness_mm": 18.0, "sheets": 1}]});
+    let mut old = walnut();
+    old["snapshot"] = json!(true);
+    assert_eq!(
+        estimate(&other, "", &[old], &[]).unwrap()["given"],
+        json!(false)
+    );
     // the user's own item beats the snapshot's
     let mine = json!({"type": "Hinge", "size": "", "price": 3.0});
     let cost = estimate(&list, "", &[], &[old_hinge, mine]).unwrap();

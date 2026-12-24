@@ -85,7 +85,7 @@ pub fn material(params: &Value) -> Result<Value, String> {
     }
     if crate::material::reserved(&name) {
         return Err(format!(
-            "`{name}` is a name Woodwork keeps for itself (none, glass, timber): give your board another"
+            "`{name}` is a name Woodwork keeps for itself (None, Glass, Softwood timber): give your board another"
         ));
     }
     let t = (params["thickness"]
