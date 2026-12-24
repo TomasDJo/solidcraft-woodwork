@@ -1193,7 +1193,9 @@ fn mode_auto_goes_by_what_is_picked_in_the_dialog_and_the_run() {
         reply["mode"],
         json!({"hint": "Auto: a new cabinet next to C"})
     );
-    assert_eq!(reply["fronts"], json!({"visible": false}));
+    assert_eq!(reply["back"], json!({"visible": false}));
+    // Fronts is a new cabinet's too: pocket doors are chosen per cabinet (#473)
+    assert!(reply["fronts"].get("visible").is_none(), "{reply}");
     assert!(reply["name"].get("visible").is_none(), "{reply}");
     // the run decides the same: a door picked edits C (a board of no cabinet is refused as
     // Edit refuses it), a side picked makes a new cabinet

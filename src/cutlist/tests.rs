@@ -318,6 +318,9 @@ fn hardware_is_counted_from_names() {
         // drilled before the counterbores (#260): still two washers
         "C Side R connector bolt 1 to D Side L", "D Side L connector hole 1 to C Side R",
         "A Bottom frame screw 1 into Bench Frame front",
+        // a pocket door (#473): its slides and shaft in the lower slide's first hole
+        "D Door hinge cup 1 (pocket door)", "D Pocket L slide 1.1 (20 in, shaft 455 mm)",
+        "D Pocket L slide 1.2", "D Pocket L slide 2.1",
     ])});
     let mut bodies = named(&[
         "A Shelf 1",
@@ -346,7 +349,8 @@ fn hardware_is_counted_from_names() {
     bodies.push(json!({"name": "A 2 Top", "face_types": {"cylinder": 3}}));
     let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
     let expected = json!([
-        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Hinge, cup, blind corner", "qty": 1}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
+        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Hinge, cup, blind corner", "qty": 1}, {"item": "Hinge, cup, pocket door", "qty": 1},
+        {"item": "Pocket door pinion shaft, 455 mm", "qty": 1}, {"item": "Pocket door slide, 20 in, pair", "qty": 1}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
         {"item": "Drawer slide, full extension, 450 mm, pair", "qty": 1}, {"item": "Drawer slide, pair", "qty": 1},
         {"item": "Shelf pin, 5 mm", "qty": 8}, {"item": "Confirmat screw, 7 x 50 mm", "qty": 12},
         {"item": "Dowel, 8 x 60 mm", "qty": 2}, {"item": "Adjustable leg", "qty": 3},
@@ -1441,6 +1445,34 @@ fn inch_sheets_are_exact_and_an_unknown_one_is_refused() {
         refused,
         "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
     );
+}
+
+#[test]
+fn a_pocket_wall_is_banded_in_front_with_its_grain_upright() {
+    for wall in ["Pocket L", "Pocket R"] {
+        assert!(matches!(role(wall, 0), (Edges::Front, Some(2))), "{wall}");
+    }
+}
+
+#[test]
+fn shelves_between_pocket_walls_get_their_pins_or_clips_once() {
+    // #473: the left end's holes are in the side or in its pocket wall: hinged left, hinged right
+    // and two doors
+    for ends in [
+        ["Pocket L", "Side R"],
+        ["Side L", "Pocket R"],
+        ["Pocket L", "Pocket R"],
+    ] {
+        for (feature, item) in [
+            ("pins", "Shelf pin, 5 mm"),
+            ("pilaster dado front", "Shelf clip"),
+        ] {
+            let features = ends.map(|end| json!({"name": format!("A {end} {feature}")}));
+            let measure = json!({"bodies": [{"name": "A Side L"}, {"name": "A Shelf 1"}, {"name": "A Shelf 2"}]});
+            let list = hardware(&measure, &BTreeMap::new(), &json!({ "timeline": features }));
+            assert_eq!(list, json!([{"item": item, "qty": 8}]), "{ends:?}");
+        }
+    }
 }
 
 #[test]

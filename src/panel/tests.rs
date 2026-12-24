@@ -69,6 +69,10 @@ fn end_panel_on_either_side_reaches_the_fronts() {
     let rails = made(json!({"top": "rails", "drawers": 3}));
     let rails = boxes(json!({"kind": "end", "side": "right"}), rails, false).unwrap();
     assert_eq!(rails[0].1[1], "A_depth - (-A_reveal - A_thickness)");
+    // pocket doors (#473) too, also with a tab left from drawers it had
+    let pocket = made(json!({"doors": 2, "fronts": "pocket", "handles": "tab"}));
+    let pocket = boxes(json!({"kind": "end", "side": "right"}), pocket, false).unwrap();
+    assert_eq!(pocket[0].1[1], "A_depth - (-A_reveal - A_thickness)");
     // inset fronts, a bottom tab's (inset whatever Fronts says, #247), or none: flush
     let tab = json!({"drawers": 2, "handles": "tab"});
     for params in [json!({"doors": 1, "fronts": "inset"}), tab, json!({})] {

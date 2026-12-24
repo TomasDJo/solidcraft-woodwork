@@ -40,11 +40,12 @@ fn lengths_out_of_bounds_are_refused_and_skipped() {
 #[test]
 fn stored_settings_are_the_cabinet_dialogs_defaults() {
     let stored = json!({"document": {"settings": {"material": "MDF", "thickness": 19.05,
-        "reveal": 3, "plinth": 100, "other": 1}}});
+        "reveal": 3, "plinth": 100, "fronts": "inset", "other": 1}}});
     let hint = "From Woodwork settings";
     let mm = fields("cabinet", &stored, false);
     assert_eq!(mm["thickness"], json!({"default": 19.05, "hint": hint}));
     assert_eq!(mm["material"]["default"], "MDF");
+    assert_eq!(mm["fronts"], json!({"default": "inset", "hint": hint}));
     assert!(mm.get("other").is_none());
     // in mm in an inch design too: the app draws them in its units
     let inch = fields("corner", &stored, true);
@@ -974,5 +975,44 @@ fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
             "{entry}: {changed:?}"
         );
         assert_eq!(params["hole_length"], json!(127.0));
+    }
+}
+
+#[test]
+fn apply_leaves_pocket_doors_alone() {
+    let mut built = json!({"doors": 2, "fronts": "pocket"});
+    design("cabinet", &mut built, &json!({}));
+    built["_defaults"] = defaults("cabinet", &json!({}));
+    let stored = json!({"document": {"settings": {"fronts": "inset", "reveal": 4}}});
+    let (p, changed) = apply("cabinet", &built, &stored, false).unwrap();
+    assert_eq!(p["fronts"], "pocket");
+    assert!(!changed.contains(&"fronts".to_string()) && changed.contains(&"reveal".to_string()));
+    for (why, field) in [
+        (
+            "pocket doors take no drawers yet: set Drawers to 0",
+            "drawers",
+        ),
+        (
+            "pocket doors take no dividers yet: set Dividers to 0",
+            "dividers",
+        ),
+        ("pocket doors need Doors 1 or 2", "doors"),
+        ("pocket doors need boards of 18 to 19.1 mm", "thickness"),
+        ("pocket doors need a Reveal of 2 mm or more", "reveal"),
+        ("pocket doors need a cabinet at least 333 mm deep", "depth"),
+        ("pocket doors are for box cabinets", "fronts"),
+        ("a pocket door must be higher than it is wide", "width"),
+        ("a pocket door is at most 660 mm wide", "width"),
+        ("a pocket door's height must be 641 to 1829 mm", "height"),
+        (
+            "a pocket door's hinge cups would cut into its glass",
+            "frame_width",
+        ),
+        (
+            "the grip gap must be 37 mm or less with pocket doors",
+            "grip_gap",
+        ),
+    ] {
+        assert_eq!(problem(why, false).0, field, "{why}");
     }
 }

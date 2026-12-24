@@ -403,7 +403,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // cross dividers (#380) are joined by the inside's method too, with no divider
     let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     // a blind panel and its stile (#461) too
-    let inner = inner || crossed || input.blind.contains(&true);
+    // and the pocket walls (#473)
+    let inner = inner || crossed || input.blind.contains(&true) || input.pocket.contains(&true);
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
@@ -540,11 +541,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         .filter(|_| input.drawer_h > 0.0);
     // The fronts from the plinth (or the bottom panel) up to the top (or under the top
     // panel). With doors the drawers take `stack` of that at the top or the bottom.
+    // Pocket doors (#473) go in between the bottom and the top.
+    let pocketed = input.pocket.contains(&true);
+    let eup = if pocketed { &et } else { &eopen };
     let (low, high) = (
-        format!("{epl} + {eopen} + {er}"),
-        format!("{eh} - {eopen} - {er}"),
+        format!("{epl} + {eup} + {er}"),
+        format!("{eh} - {eup} - {er}"),
     );
-    let door_h = format!("{high} - {epl} - {eopen} - {er}");
+    let door_h = format!("{high} - {epl} - {eup} - {er}");
     let stack = (edh.as_ref())
         .filter(|_| input.mixed)
         .map(|edh| format!("{}*({edh} + {er})", drawers as u32));
@@ -573,15 +577,24 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     kit.seat("R", false, &ew, &ed);
     let eiw = format!("({ew} - 2*{et})");
     let n = input.dividers as u32;
+    // the sides, or the pocket walls (#473), the shelves are between
+    let epocket = format!("({er} + HW_pocket + {et})");
+    let ends = input.pocket.map(|pocket| match pocket {
+        true => epocket.as_str(),
+        false => et.as_str(),
+    });
     let cabinet = Cabinet {
         kit: &kit,
         input,
         joinery,
-        ecell: format!(
-            "(({eiw} - {}*{et}) / {})",
-            n * (1 + u32::from(input.double)),
-            n + 1
-        ),
+        ecell: match pocketed {
+            true => format!("({ew} - {} - {})", ends[0], ends[1]),
+            false => format!(
+                "(({eiw} - {}*{et}) / {})",
+                n * (1 + u32::from(input.double)),
+                n + 1
+            ),
+        },
         eiw,
         ech: format!("({eh} - {epl} - 2*{et})"),
         ew,
@@ -955,8 +968,8 @@ impl Cabinet<'_> {
                 panel(&part, [&x0, ein, &z], [&wide, eshelf_d, et], false);
                 // the compartment's left end, then its right
                 let face = |k: u32, right: bool| match (k, input.double) {
-                    (0, _) => "Side L".to_string(),
-                    (k, _) if k > n => "Side R".to_string(),
+                    (0, _) => self.end_board(0),
+                    (k, _) if k > n => self.end_board(1),
                     (k, false) => format!("Divider {k}"),
                     (k, true) => format!("Divider {k} {}", if right { "L" } else { "R" }),
                 };
@@ -1336,6 +1349,17 @@ impl Cabinet<'_> {
         }
     }
 
+    /// The board the shelves end at on the left (0) or the right (1): the side, or the pocket
+    /// wall beside it (#473).
+    fn end_board(&self, k: usize) -> String {
+        let board = if self.input.pocket[k] {
+            "Pocket"
+        } else {
+            "Side"
+        };
+        format!("{board} {}", ["L", "R"][k])
+    }
+
     /// The recessed box plinth (#440): under the sides and the bottom, `kick` back from the
     /// front and flush with the sides and the back's edge. The front board runs the width, its
     /// ends and the side boards' fronts mitred at 45 degrees; the side boards run on back to the
@@ -1502,10 +1526,20 @@ impl Cabinet<'_> {
 
     /// Each divider's boards: its name, its left face and the face its shelves rest on (0 both,
     /// -1 its left, 1 its right). A double divider is two boards side by side, `L` and `R`,
-    /// each carrying the shelves on its outer face.
+    /// each carrying the shelves on its outer face. A pocket wall (#473) is one too, the shelves
+    /// on its face away from the pocket, `HW_pocket` in from its door's hinge edge.
     fn dividers(&self) -> Vec<(String, String, i32)> {
-        let Cabinet { input, et, .. } = self;
+        let Cabinet {
+            input, et, er, ew, ..
+        } = self;
         let mut boards = Vec::new();
+        if input.pocket[0] {
+            boards.push(("Pocket L".to_string(), format!("{er} + HW_pocket"), 1));
+        }
+        if input.pocket[1] {
+            let x = format!("{ew} - {er} - HW_pocket - {et}");
+            boards.push(("Pocket R".to_string(), x, -1));
+        }
         for k in 1..=input.dividers as u32 {
             let right = self.cell_x(k); // the compartment right of it
             match input.double {
@@ -1541,6 +1575,8 @@ impl Cabinet<'_> {
             ("Side L".to_string(), et.clone(), -1, ""),
             ("Side R".to_string(), format!("{ew} - {et}"), 1, ""),
         ];
+        // a side with a pocket (#473) carries no shelves
+        faces.retain(|f| (0..2).any(|k| f.0 == self.end_board(k)));
         for (part, x, face) in dividers {
             match face {
                 0 => {
@@ -1621,6 +1657,7 @@ impl Cabinet<'_> {
                 1,
             ),
         ];
+        rows.retain(|r| (0..2).any(|k| r.0 == self.end_board(k)));
         for (part, x, face) in dividers {
             rows.push(match face {
                 0 => (part.clone(), x.clone(), et.clone(), 1),
@@ -1671,8 +1708,15 @@ impl Cabinet<'_> {
     /// The left face of compartment `cell`.
     fn cell_x(&self, cell: u32) -> String {
         let Cabinet {
-            input, et, ecell, ..
+            input,
+            et,
+            er,
+            ecell,
+            ..
         } = self;
+        if input.pocket[0] {
+            return format!("({er} + HW_pocket + {et})"); // one compartment, right of the wall
+        }
         if let Some(at) = &self.inside.at {
             return match cell {
                 0 => et.clone(),

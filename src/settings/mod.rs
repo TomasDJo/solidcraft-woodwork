@@ -6,7 +6,7 @@ use crate::{joint, kit};
 use serde_json::{json, Map, Value};
 
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
-const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
+const FIELDS: [&str; 4] = ["material", "thickness", "reveal", "fronts"];
 
 /// The defaults of a design Woodwork started in inches (`in_inches`), in inches: the round size
 /// nearest in use to the metric one in `table`. A setting that is not here has the same default
@@ -611,6 +611,15 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let words = why.to_lowercase();
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
+        // pocket doors' (#473), before the words they share with the others
+        ("pocket doors are for", "fronts"),
+        ("pocket doors take no drawers", "drawers"),
+        ("pocket doors take no dividers", "dividers"),
+        ("pocket doors need boards", "thickness"),
+        ("pocket doors need a cabinet", "depth"),
+        ("a pocket door's height", "height"),
+        ("a pocket door's hinge cups", "frame_width"),
+        ("a pocket door", "width"),
         ("drawer front height", "drawer_height"),
         ("blind width", "blind_width"),
         ("blind side", "blind"),

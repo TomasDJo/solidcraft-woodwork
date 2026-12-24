@@ -115,8 +115,8 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `new` by default, never switched by what is picked, as a picked side means Match selected):
   `execute` and `dialog` turn it into the internal `edit` (no entry of its own any more;
   `build.entry_step` sends `edit` so). New-only fields (name, match, place, thickness,
-  material, corner, boards, reveal) show with `mode eq new`, Edit-only ones (fronts,
-  handle position, back, plinth type, labels) with `mode eq edit`; a box's Shape is greyed on Box
+  material, corner, boards, reveal) show with `mode eq new`, Edit-only ones (handles,
+  handle position, back, plinth type, labels) with `mode eq edit`; Fronts shows in both (#473: pocket doors are per cabinet) and starts at the setting (`settings::FIELDS`); a box's Shape is greyed on Box
   by the hook (`enabled: false`), and a corner refuses Box. Mode `auto` (the default) is decided by
   `select::auto` in both the hook and `execute`: a door, front, shelf, divider or drawer part
   picked is Edit (the hook answers Edit's patch with `edit::NEW_ONLY` hidden; Place is shown in Edit, see line.md), a carcass board

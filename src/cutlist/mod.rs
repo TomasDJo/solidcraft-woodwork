@@ -290,6 +290,8 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     let ending = |end: &str| features.iter().filter(|f| f.ends_with(end)).count();
     // Cabinets with a feature of this name, such as `<Cabinet> Side L pins`.
     let cabinets = |end: &'static str| features.iter().filter_map(move |f| f.strip_suffix(end));
+    // The same for the shelves' left end: the left side, or its pocket wall (#473), never both.
+    let shelved = |side: &'static str, pocket: &'static str| cabinets(side).chain(cabinets(pocket));
     // ponytail: a design drilled by the Joinery function of 0.2.0 and before: a screw or dowel
     // is a round hole in a board it drilled into (the bottom,
     // top or its rails), so a hole the user drills
@@ -342,6 +344,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
                     f.contains(" hinge cup ")
                         && !f.ends_with(" (half overlay)")
                         && !f.ends_with(" (blind corner)")
+                        && !f.ends_with(" (pocket door)")
                 })
                 .count() as u64,
         ),
@@ -362,13 +365,21 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
                 .count() as u64,
         ),
         (
+            // on a pocket door's slides (#473)
+            "Hinge, cup, pocket door",
+            features
+                .iter()
+                .filter(|f| f.contains(" hinge cup ") && f.ends_with(" (pocket door)"))
+                .count() as u64,
+        ),
+        (
             "Drawer slide, pair",
             (bodies.iter().filter(drawers).count() as u64).saturating_sub(slides.values().sum()),
         ),
         (
             "Shelf pin, 5 mm",
             // four under each shelf; eight under a corner cabinet's L-shaped one
-            cabinets(" Side L pins")
+            shelved(" Side L pins", " Pocket L pins")
                 .map(|c| {
                     let corner = features.contains(&format!("{c} Back return pins"));
                     shelves(c) * if corner { 8 } else { 4 }
@@ -379,12 +390,15 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
             // four under each shelf on pilaster strips (#264)
             "Shelf clip",
             // (eight under a corner cabinet's, which has strips in its backs too)
-            cabinets(" Side L pilaster dado front")
-                .map(|c| {
-                    let corner = features.contains(&format!("{c} Back return pilaster dado front"));
-                    shelves(c) * if corner { 8 } else { 4 }
-                })
-                .sum(),
+            shelved(
+                " Side L pilaster dado front",
+                " Pocket L pilaster dado front",
+            )
+            .map(|c| {
+                let corner = features.contains(&format!("{c} Back return pilaster dado front"));
+                shelves(c) * if corner { 8 } else { 4 }
+            })
+            .sum(),
         ),
         (
             "Confirmat screw, 7 x 50 mm",
@@ -491,6 +505,25 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     for (slide, qty) in slides.into_iter().rev() {
         let (length, kind) = slide.split_once(", ").unwrap_or((slide, ""));
         let item = format!("Drawer slide, {kind}, {length}, pair").replace(", ,", ",");
+        list.insert(at, json!({"item": item, "qty": qty}));
+    }
+    // A pocket door's slides and shaft (#473), in its lower slide's first screw hole's name:
+    // `<Cabinet> Pocket L slide 1.1 (20 in, shaft 455 mm)`
+    let mut pockets: BTreeMap<String, u64> = BTreeMap::new();
+    for f in &features {
+        let named = (f.split_once(" slide 1.1 ("))
+            .and_then(|(_, sizes)| sizes.trim_end_matches(')').split_once(", shaft "));
+        if let Some((slide, shaft)) = named {
+            for item in [
+                format!("Pocket door pinion shaft, {shaft}"),
+                format!("Pocket door slide, {slide}, pair"),
+            ] {
+                *pockets.entry(item).or_default() += 1;
+            }
+        }
+    }
+    for (item, qty) in pockets.into_iter().rev() {
+        let at = list.iter().take_while(hinge).count();
         list.insert(at, json!({"item": item, "qty": qty}));
     }
     // The joinery chosen when a cabinet was built counts its fasteners in its parameters
@@ -784,6 +817,7 @@ fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
         "Rail bottom back" | "Rail back top" | "Rail back bottom" => (Edges::None, Some(width)),
         _ if part.starts_with("Shelf ") => (Edges::Front, Some(width)),
         _ if part.starts_with("Divider ") => (Edges::Front, Some(2)),
+        "Pocket L" | "Pocket R" => (Edges::Front, Some(2)), // a pocket door's wall (#473)
         // a blind corner's panel (#461) is banded as a door; its stile is behind it
         _ if part.starts_with("Blind panel ") => (Edges::All, Some(2)),
         _ if part.starts_with("Blind stile ") => (Edges::None, Some(2)),

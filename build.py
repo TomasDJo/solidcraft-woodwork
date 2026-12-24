@@ -84,7 +84,7 @@ def entry_result(group, results):
 # The fields Woodwork settings keep for the whole design (no field of these entries any more):
 # the entry's name for each, the setting's, and the setting's default (lengths in mm).
 MOVED = {
-    "cabinets": {"back": ("back", "groove"), "back_thickness": ("back_thickness", 6), "fronts": ("fronts", "overlay"),
+    "cabinets": {"back": ("back", "groove"), "back_thickness": ("back_thickness", 6),
                  "handle_position": ("handle_position", "auto"), "plinth_type": ("plinth_type", "board"),
                  "plinth_setback": ("plinth_setback", 50), "labels": ("labels", "no"),
                  "cleat_height": ("cleat_height", 90), "cleat_thickness": ("cleat_thickness", 18),
@@ -238,6 +238,8 @@ def entry_step(approval, entry, params=None):
         # The tests were written for a box with a top: Top Auto (rails on a floor cabinet) only
         # where they give it.
         defaults["top"] = "full"
+        # Left out, so that it takes Woodwork settings' (the dialog starts it there).
+        defaults.pop("fronts", None)
     # The tests name their parts after the plugin's own fallback name, not the dialog's.
     if "name" in defaults and entry != "worktop":
         defaults["name"] = "Cabinet"

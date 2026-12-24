@@ -69,6 +69,13 @@ pub struct Input<'a> {
     pub hinge_right: bool, // the first door is hinged on its right
     /// Inset fronts sit inside the carcass opening; overlay ones cover its edges.
     pub inset: bool,
+    /// Pocket doors (`fronts` pocket, #473): whether a door slides in along the left and the
+    /// right side, behind a pocket wall.
+    pub pocket: [bool; 2],
+    /// The pocket doors' slides, a length in inches (`hardware::POCKET_SLIDES`), and how far the
+    /// doors go into the cabinet, in mm; 0 on other fronts.
+    pub pocket_slide: f64,
+    pub pocket_in: f64,
     /// The gap around and between the fronts.
     pub reveal: f64,
     /// A blind corner cabinet (#461): whether its left and its right end are blind, covered by
@@ -337,13 +344,41 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // A bottom tab (#247) is the drawer's lowest part, the front standing on it: only inset
     // fronts leave room for it at their lower edge, so it makes the cabinet's fronts inset.
     let tabbed = p.get("handles").and_then(Value::as_str) == Some("tab");
-    let inset = match p.get("fronts").and_then(Value::as_str).unwrap_or("overlay") {
+    let fronts_at = p.get("fronts").and_then(Value::as_str).unwrap_or("overlay");
+    let inset = match fronts_at {
         "overlay" => tabbed,
         "inset" => true,
-        _ => return Err("fronts must be overlay or inset".into()),
+        "pocket" => false,
+        _ => return Err("fronts must be overlay, inset or pocket".into()),
     };
     let g = num(p, "reveal", DOOR_GAP)?;
     check((0.5..=6.0).contains(&g), "the reveal must be 0.5 to 6 mm")?;
+    // Pocket doors (#473): KV's pocket and overlay fit together at 3/4 in boards only.
+    let pocketed = fronts_at == "pocket";
+    check(
+        !pocketed || drawers == 0.0,
+        "pocket doors take no drawers yet: set Drawers to 0, or Fronts to Overlay",
+    )?;
+    check(
+        !pocketed || dividers == 0.0,
+        "pocket doors take no dividers yet: set Dividers to 0, or Fronts to Overlay",
+    )?;
+    check(
+        !pocketed || blinds == 0.0,
+        "pocket doors take no blind side yet: set Blind side to None, or Fronts to Overlay",
+    )?;
+    check(
+        !pocketed || matches!(doors, 1.0 | 2.0),
+        "pocket doors need Doors 1 or 2",
+    )?;
+    check(
+        !pocketed || (18.0 - 1e-6..=19.1 + 1e-6).contains(&t),
+        "pocket doors need boards of 18 to 19.1 mm",
+    )?;
+    check(
+        !pocketed || g >= 2.0 - 1e-6,
+        "pocket doors need a Reveal of 2 mm or more",
+    )?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
     // Without a back its thickness is hidden in the dialog and not used: nor with the back
@@ -424,7 +459,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => 2.0 * (t + BOX_CLEAR) + 50.0,
     };
     // The fronts fill the opening: reveals round and between the doors and the drawer fronts.
-    let (room, n) = (h - plinth - 2.0 * o, drawers);
+    // Pocket doors overlay the sides only: they slide in between the bottom and the top.
+    let up = if inset || pocketed { t } else { 0.0 };
+    let (room, n) = (h - plinth - 2.0 * up, drawers);
     let drawer_h = match (mixed, drawers > 1.0) {
         (true, _) if dh == 0.0 => 150.0,
         (true, _) | (_, true) => dh, // the top drawer; the rest share what is left
@@ -564,7 +601,15 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         && doors == dividers + 1.0;
     // Dividers split the inside into equal compartments.
     let boards = if double { 2.0 * dividers } else { dividers };
-    let cell_w = (inner_w - boards * t) / (dividers + 1.0);
+    let first_right = p.get("door_hinge").and_then(Value::as_str) == Some("right");
+    let pocket = match (pocketed, doors > 1.0) {
+        (false, _) => [false, false],
+        (true, true) => [true, true],
+        (true, false) => [!first_right, first_right],
+    };
+    // a pocket's part of the inside: from the side's inner face to its wall's far face
+    let pockets = pocket.iter().filter(|p| **p).count() as f64 * (g + crate::hardware::POCKET);
+    let cell_w = (inner_w - pockets - boards * t) / (dividers + 1.0);
     check(
         cell_w >= 50.0,
         "width is too small for the panels and dividers",
@@ -759,6 +804,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
         false => None,
     };
+    let glass = p.get("front_style").and_then(Value::as_str) == Some("glass");
+    check(
+        !pocketed || !glass || frame.is_none_or(|f| f[0] >= crate::hardware::POCKET_FRAME - 1e-6),
+        "a pocket door's hinge cups would cut into its glass: set Frame width in Woodwork settings to 61 mm or more",
+    )?;
     let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
     let low = if drawer_h > 0.0 {
         front_h.min(drawer_h)
@@ -772,7 +822,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         && !integrated
         && (!no_front || any_sled)
         && frame.is_some_and(|[fw, _]| low.min(wide) >= crate::fittings::framed(fw));
-    let glass = p.get("front_style").and_then(Value::as_str) == Some("glass");
     // a glass drawer front's handle goes in the middle of its top rail (auto too) or bottom rail
     check(
         !(glass && framed_drawers && matches!(handles, "knob" | "pull") && handle_at == "middle"),
@@ -794,6 +843,36 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::grip_gap("grip", handle_at, size, lowest)?,
         false => None,
     };
+    if pocketed {
+        // the door as it is built, its grip gap off
+        let gap = grip_gap.unwrap_or(0.0);
+        let high = door_h - gap;
+        let sizes = format!(
+            "this one is {} x {}",
+            length((door_w * 10.0).round() / 10.0),
+            length((high * 10.0).round() / 10.0)
+        );
+        check(
+            high > door_w,
+            &format!("a pocket door must be higher than it is wide: {sizes}"),
+        )?;
+        check(
+            door_w <= 660.0 + 1e-6,
+            &format!("a pocket door is at most 660 mm wide: {sizes}"),
+        )?;
+        let least = crate::hardware::POCKET_DOOR_H;
+        check(
+            (least - 1e-6..=1829.0 + 1e-6).contains(&high),
+            &format!("a pocket door's height must be {least} to 1829 mm: {sizes}"),
+        )?;
+        check(
+            gap <= crate::hardware::POCKET_GRIP_GAP + 1e-6,
+            &format!(
+                "the grip gap must be {} mm or less with pocket doors: a hinge cup would come too close to the door's edge",
+                crate::hardware::POCKET_GRIP_GAP
+            ),
+        )?;
+    }
     // a grip edge's drawer box is the gap lower too: it must still fit (`box_front`)
     let lowest_drawer = match drawer_h > 0.0 {
         true => front_h.min(drawer_h),
@@ -872,6 +951,26 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "rails" => d - t,
         _ => d - mount_t,
     } - front_in;
+    // The pocket doors' slides, from the cabinet's front to the back panel, and how far the doors
+    // go in: a knob or a pull stays outside.
+    let (pocket_slide, pocket_in) = match pocketed {
+        false => (0.0, 0.0),
+        true => {
+            let slide = crate::hardware::pocket_slide(shelf_d, door_w).ok_or(format!(
+                "pocket doors need a cabinet at least {} deep",
+                length((crate::hardware::pocket_room(12.0) + d - shelf_d - 1e-6).ceil())
+            ))?;
+            let handle = match door_handles {
+                "knob" | "pull" => {
+                    let edge = frame.map_or(crate::fittings::HANDLE_EDGE, |f| f[0] / 2.0);
+                    edge + crate::hardware::POCKET_HANDLE
+                }
+                _ => 0.0,
+            };
+            let goes_in = crate::hardware::pocket_travel(slide).min(door_w - handle);
+            (slide, goes_in)
+        }
+    };
     check(
         blinds == 0.0 || shelf_d >= 80.0,
         "too shallow for a blind side: the shelves in it need 80 mm",
@@ -1259,6 +1358,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         grip_gap,
         hinge_right,
         inset,
+        pocket,
+        pocket_slide,
+        pocket_in,
         reveal: g,
         blind,
         blind_width,

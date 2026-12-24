@@ -130,3 +130,12 @@ def test_end_panel_beside_bottom_tab_drawers(approval):
                    select("T Side R"), plugin(approval, "panel", {"kind": "end"}), MEASURE])
     box = boxes(results[-1])
     assert box["T End panel R"][1] == box["T Side R"][1], (box["T End panel R"], box["T Side R"])
+
+
+def test_end_panel_beside_pocket_doors(approval):
+    # Pocket doors (#473) are overlay fronts, also with a tab left from drawers it had: the end
+    # panel reaches the doors' face.
+    results = cli([plugin(approval, "cabinet", {"name": "T", "width": 900, "doors": 2, "fronts": "pocket", "handles": "tab"}),
+                   select("T Side R"), plugin(approval, "panel", {"kind": "end"}), MEASURE])
+    box = boxes(results[-1])
+    assert box["T End panel R"][1] == box["T Door R"][1] < box["T Side R"][1], (box["T End panel R"], box["T Door R"])

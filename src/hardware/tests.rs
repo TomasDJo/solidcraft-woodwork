@@ -570,3 +570,61 @@ fn the_undermount_profile_has_a_web_up_to_the_runner() {
     assert_eq!(args["operation"], "join");
     assert_eq!(args["targets"], json!([model]));
 }
+
+#[test]
+fn a_pocket_slide_hides_the_door_or_is_the_longest_that_fits() {
+    assert_eq!(pocket_slide(542.0, 445.5), Some(20.0)); // 22 in would hide it, but needs 568.3
+    assert_eq!(pocket_slide(700.0, 445.5), Some(22.0));
+    assert_eq!(pocket_slide(700.0, 200.0), Some(12.0));
+    assert_eq!(pocket_slide(314.4, 445.5), Some(12.0));
+    assert_eq!(pocket_slide(314.3, 445.5), None);
+}
+
+#[test]
+fn pocket_door_models_have_their_own_shapes() {
+    let made = |model: &str| {
+        // ours, so no function takes one for a board
+        assert!(is_model(model), "{model}");
+        let commands = shape(model);
+        assert_eq!(commands[0].1["body_name"], model);
+        commands
+    };
+    let sized = |model: &str| {
+        let commands = made(model);
+        assert_eq!((commands.len(), commands[0].0), (1, "solid.box"), "{model}");
+        ["corner", "length", "width", "height"].map(|k| commands[0].1[k].clone())
+    };
+    assert_eq!(
+        sized("HW slide pocket 20 in"),
+        [
+            json!(["-6.35 mm", "0 mm", "-22.5 mm"]),
+            json!("12.7 mm"),
+            json!("20 in + 0.125 in"),
+            json!("45 mm")
+        ]
+    );
+    assert_eq!(
+        sized(POCKET_PLATE),
+        [
+            json!(["-3 mm", "0 mm", "-135 mm"]),
+            json!("6 mm"),
+            json!("65 mm"),
+            json!("270 mm")
+        ]
+    );
+    let rod = made("HW slide pocket shaft 455 mm");
+    assert_eq!((rod.len(), rod[0].0), (1, "solid.cylinder"));
+    let (rod, middle) = (&rod[0].1, "0 mm - 455 mm/2");
+    assert_eq!(rod["base"], json!(["0 mm", "0 mm", middle]));
+    assert_eq!(
+        (&rod["diameter"], &rod["height"]),
+        (&json!("8 mm"), &json!("455 mm"))
+    );
+    // the 40 mm cup, not an ordinary hinge's, and its boss
+    let hinge = made(POCKET_HINGE);
+    let kinds: Vec<_> = hinge.iter().map(|c| c.0).collect();
+    assert_eq!(kinds, ["solid.cylinder", "solid.box"]);
+    assert_eq!(hinge[0].1["diameter"], "HW_pocket_cup_d");
+    assert_eq!(hinge[0].1["height"], "HW_pocket_cup_depth");
+    assert_eq!(hinge[1].1["length"], "14 mm");
+}

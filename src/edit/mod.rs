@@ -126,10 +126,9 @@ pub const NEW_ONLY: [&str; 7] = [
     "match",
     "name",
 ];
-pub const EDIT_ONLY: [&str; 9] = [
+pub const EDIT_ONLY: [&str; 8] = [
     "handles",
     "door_handles",
-    "fronts",
     "front_style",
     "handle_position",
     "back",

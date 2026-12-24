@@ -43,6 +43,7 @@ pub fn build(cabinet: &Cabinet) {
         ..
     } = cabinet.input;
     let count = doors as usize;
+    let pocketed = cabinet.input.pocket.contains(&true);
     let first = usize::from(hinge_right && count != 2); // 1: the first door hinges on its right
     let per_cell = inset && dividers > 0.0 && doors == dividers + 1.0;
     // Between the blind ends (#461), where a stile's face stands as a side's does.
@@ -81,9 +82,14 @@ pub fn build(cabinet: &Cabinet) {
             true => format!("{} + {er}", cabinet.cell_x(i as u32)),
             false => format!("{from}{ein} + {er} + ({door_w} + {er}) * {i}"),
         };
-        kit.open(&part);
         // a shaker door's own name is its hinge stile's, which takes the cups
         let left = hinged_left(i, count, first, inset);
+        // A pocket door (#473) hangs on a carrier that slides, made and jointed before it.
+        let carrier = format!("{part} Carrier");
+        if pocketed {
+            pocket(cabinet, &carrier, !left);
+        }
+        kit.open(&part);
         // a grip edge's door stops the grip gap short of its grip edge (#230)
         let (gz, gh) = cabinet.gripped_door(z0, door_h, grip_top);
         cabinet.front(&part, [&x0, efront, &gz], [&door_w, et, &gh], left, true);
@@ -111,6 +117,13 @@ pub fn build(cabinet: &Cabinet) {
         // at a blind end, on a blind corner hinge: its plate is on the back of the blind panel
         let on_panel = at_blind && blind_on_panel;
         match on_panel {
+            _ if pocketed => {
+                let x = match left {
+                    true => format!("{x0} + HW_pocket_cup_inset"),
+                    false => format!("{x0} + {door_w} - HW_pocket_cup_inset"),
+                };
+                hardware::pocket_cups(kit, &part, |z| kit.at(&x, eback, z), toward, [z0, z1]);
+            }
             true => hardware::blind_cups(kit, &part, at, &cups),
             false => hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], Some(crank), &cups),
         }
@@ -124,6 +137,19 @@ pub fn build(cabinet: &Cabinet) {
         cabinet.grooves(&part, [&x0, efront, &gz], [&door_w, et, &gh]);
         cabinet.grip(&part, [&x0, efront, &gz], [&door_w, et, &gh], grip_top);
         cabinet.hand_hole(&part, [&x0, efront, &gz], [&door_w, et, &gh]);
+        if pocketed {
+            // The hinge, on the carrier: square at 90 degrees the door stands
+            // `POCKET_CLEAR` off the side's inner face, its hinge edge just before the carcass.
+            let (off, before) = (mm(hardware::POCKET_AXIS[0]), mm(hardware::POCKET_AXIS[1]));
+            let (x, turn) = match left {
+                true => (format!("{et} - {off}"), -1),
+                false => (format!("{ew} - {et} + {off}"), 1),
+            };
+            let line = kit.at(&x, &format!("{efront} - {before}"), z0);
+            let line = [0, 1].map(|i| line[i].as_str().unwrap_or_default());
+            kit.hinge(&part, Some(&carrier), "hinge", line, None, turn, 90.0);
+            continue;
+        }
         // The hinge: turning outwards up to `hinge_angle` (110 degrees by default) about the
         // front edge on the door's hinge side. A cup hinge carries the door out and round so that its edge clears the door of
         // the next cabinet; about the back edge it would swing a panel thickness into it. An
@@ -188,6 +214,45 @@ pub fn build(cabinet: &Cabinet) {
             hardware::plate_holes(kit, &board, at, [into, 0, 0], &cups, et);
         }
     }
+}
+
+/// What a pocket door (#473) hangs on: its two slides on the pocket wall's face, their screw
+/// holes there, and the carrier (the slides' hinge plates and the pinion shaft that keeps them
+/// level), a component on a slider joint that goes back into the cabinet.
+fn pocket(cabinet: &Cabinet, carrier: &str, right: bool) {
+    let Cabinet {
+        kit,
+        ew,
+        eh,
+        et,
+        er,
+        epl,
+        ..
+    } = cabinet;
+    let input = &cabinet.input;
+    // the wall's face toward the pocket, the way into the wall and the way into the pocket
+    let (wall, face, into, off) = match right {
+        false => ("Pocket L", format!("{er} + HW_pocket"), 1, "-"),
+        true => ("Pocket R", format!("{ew} - {er} - HW_pocket"), -1, "+"),
+    };
+    let centre = mm(hardware::POCKET_SLIDE_Z);
+    let heights = [
+        format!("{epl} + {et} + {centre}"),
+        format!("{eh} - {et} - {centre}"),
+    ];
+    let shaft = input.clear_h - hardware::POCKET_SHAFT;
+    let at = |out: f64, y: f64, z: &str| kit.at(&format!("{face} {off} {}", mm(out)), &mm(y), z);
+    hardware::pocket_slides(kit, wall, at, into, &heights, input.pocket_slide, shaft);
+    kit.open(carrier);
+    let middle = format!("{epl} + {et} + {}/2", cabinet.ech);
+    hardware::pocket_carrier(kit, carrier, at, &heights, &middle, shaft);
+    // The door goes `pocket_in` behind the carcass's front, from where its hinge edge stands
+    // before it at 90 degrees.
+    let [axis_x, axis_y] = hardware::POCKET_AXIS;
+    let before = (input.reveal + input.t + axis_y) - (input.t - axis_x - input.reveal);
+    let point = [0.0, -input.d / 2.0, input.h / 2.0];
+    let travel = input.pocket_in + before;
+    kit.close(carrier, None, "slider", "slide", point, [0, 1, 0], travel);
 }
 
 /// Whether door `i` of `count` hinges on its left: alternating from the first, which hinges

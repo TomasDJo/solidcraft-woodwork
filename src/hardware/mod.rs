@@ -25,7 +25,7 @@ use crate::Commands;
 use serde_json::{json, Value};
 
 /// The shared sizes: name, value in mm, comment.
-pub const PARAMETERS: [(&str, f64, &str); 11] = [
+pub const PARAMETERS: [(&str, f64, &str); 15] = [
     ("HW_cup_d", CUP_D, "hinge cup diameter"),
     ("HW_cup_depth", CUP_DEPTH, "hinge cup depth"),
     (
@@ -61,7 +61,167 @@ pub const PARAMETERS: [(&str, f64, &str); 11] = [
         8.0,
         "depth of the screw holes in a drawer box's sides",
     ),
+    (
+        "HW_pocket",
+        POCKET,
+        "pocket doors: the pocket wall, in from the door's hinge edge",
+    ),
+    ("HW_pocket_cup_d", 40.0, "pocket door hinge cup diameter"),
+    ("HW_pocket_cup_depth", 13.2, "pocket door hinge cup depth"),
+    (
+        "HW_pocket_cup_inset",
+        33.0,
+        "pocket door hinge cup centre, in from the door's edge",
+    ),
 ];
+
+// Pocket doors (#473), after Knape & Vogt's 8091 4x4 pocket door slide with its full overlay
+// kit, in mm.
+/// From a pocket door's hinge edge to its pocket wall: with 3/4 in boards and overlay, KV's
+/// pocket of 1 in and the door's thickness.
+pub const POCKET: f64 = 63.5;
+/// The narrowest frame whose panel's groove a pocket door's cup (40 mm, 33 in) stays out of.
+pub const POCKET_FRAME: f64 = 33.0 + 20.0 + fittings::PANEL_GROOVE;
+/// The slides' lengths, in inches.
+pub const POCKET_SLIDES: [f64; 12] = [
+    12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0,
+];
+/// The slides' middles, above the bottom panel and below the top.
+pub const POCKET_SLIDE_Z: f64 = 185.0;
+/// The pinion shaft is this much shorter than the opening is high (9 in).
+pub const POCKET_SHAFT: f64 = 228.6;
+/// A knob's or pull's screws stop this far before the cabinet's front.
+pub const POCKET_HANDLE: f64 = 15.0;
+/// The line a door turns about: in from the side's inner face, and before the door's face. It
+/// only sets how the model moves: open, the door is 2 mm off the side.
+pub const POCKET_AXIS: [f64; 2] = [7.0, 9.0];
+/// The slides start this far behind the pocket wall's front edge.
+const POCKET_START: f64 = 4.8;
+/// The hinge cups' middles, from the door's top and from its bottom: a pair on each slide.
+const POCKET_CUPS: [f64; 2] = [70.0, 294.0];
+/// The wood KV leaves outside a cup (13 mm), and a cup's half (40 mm wide).
+const POCKET_CUP_EDGE: f64 = 13.0 + 20.0;
+/// The lowest pocket door: KV says 24 in, but there its two inner cups would run into each other,
+/// so as much wood is left between them as outside a cup.
+pub const POCKET_DOOR_H: f64 = 2.0 * POCKET_CUPS[1] + 20.0 + POCKET_CUP_EDGE;
+/// The cups stay on the slides when a grip gap takes the door's end off, so it may take this much.
+pub const POCKET_GRIP_GAP: f64 = POCKET_CUPS[0] - POCKET_CUP_EDGE;
+
+/// The depth a pocket door slide `size` inches long needs, from the cabinet's front to its back
+/// panel: 3/8 in more.
+pub fn pocket_room(size: f64) -> f64 {
+    (size + 0.375) * 25.4
+}
+
+/// How far a door goes in on a pocket door slide `size` inches long: 4 in less.
+pub fn pocket_travel(size: f64) -> f64 {
+    (size - 4.0) * 25.4
+}
+
+/// The pocket door slide for a door `door_w` wide in `room` mm from the cabinet's front to its
+/// back panel: the smallest that fits and hides the whole door, else the largest that fits.
+pub fn pocket_slide(room: f64, door_w: f64) -> Option<f64> {
+    let fits = || (POCKET_SLIDES.iter().copied()).filter(|s| pocket_room(*s) <= room + 1e-6);
+    let hides = fits().find(|s| pocket_travel(*s) >= door_w - 1e-6);
+    hides.or(fits().next_back())
+}
+
+/// A pocket door's four hinge cups (`<Door> hinge cup n (pocket door)`) at `at(z)` on its back
+/// face, the door from `z0` up to `z1`, and a hinge model in each. Not on the pins' grid: the
+/// hinges sit on the slides, so the side gets no plate holes either.
+/// In a frame door only the hinge stile is drilled: in a frame narrower than `POCKET_FRAME` a cup
+/// reaches the panel's edge in its groove, which is no hole to drill in the loose panel.
+// ponytail: the cups are drilled with `hardware_models` cut too.
+pub fn pocket_cups(
+    kit: &Kit,
+    door: &str,
+    at: impl Fn(&str) -> Value,
+    toward: [i32; 3],
+    [z0, z1]: [&str; 2],
+) {
+    let into = [0, -1, 0];
+    let [end, inner] = POCKET_CUPS.map(mm);
+    let cups = [
+        format!("{z0} + {end}"),
+        format!("{z0} + {inner}"),
+        format!("{z1} - {inner}"),
+        format!("{z1} - {end}"),
+    ];
+    for (j, z) in cups.iter().enumerate() {
+        let what = format!("hinge cup {} (pocket door)", j + 1);
+        let [d, depth] = ["HW_pocket_cup_d", "HW_pocket_cup_depth"];
+        let component = format!("{} {door}", kit.name);
+        match kit.targets(door).len() {
+            1 => fittings::hole(kit, door, at(z), into, d, depth, &what),
+            _ => kit.push((
+                "solid.cylinder",
+                json!({"base": at(z), "axis": into, "diameter": d, "height": depth,
+                    "name": format!("{component} {what}"), "operation": "cut", "targets": [component]}),
+            )),
+        }
+        copy(kit, POCKET_HINGE, &component, at(z), [into, toward], None);
+    }
+}
+
+/// A pocket door's two slides, `size` inches long, at `heights` on the pocket wall `wall`: four
+/// screw holes each (`<Wall> slide k.n`, the first naming the slide and the shaft's length for
+/// the cut list), and their models. `at(out, y, z)` is a place `out` mm off the wall's face into
+/// the pocket, `into` the way into the wall along X.
+pub fn pocket_slides(
+    kit: &Kit,
+    wall: &str,
+    at: impl Fn(f64, f64, &str) -> Value,
+    into: i32,
+    heights: &[String; 2],
+    size: f64,
+    shaft: f64,
+) {
+    // the slide is 1/8 in longer than its size
+    let end = POCKET_START + (size + 0.125) * 25.4;
+    let holes = [
+        POCKET_START + 23.9,
+        POCKET_START + 142.2,
+        end - 142.2,
+        end - 18.3,
+    ];
+    let model = format!("{SLIDE_POCKET} {size} in");
+    for (k, z) in heights.iter().enumerate() {
+        for (n, y) in holes.iter().enumerate() {
+            let what = match (k, n) {
+                (0, 0) => format!("slide 1.1 ({size} in, shaft {} mm)", shaft.round()),
+                _ => format!("slide {}.{}", k + 1, n + 1),
+            };
+            let position = at(0.0, *y, z);
+            let [d, depth] = ["HW_box_screw_d", "HW_box_screw_depth"];
+            fittings::hole(kit, wall, position, [into, 0, 0], d, depth, &what);
+        }
+        let place = at(POCKET_BAR[0] / 2.0, POCKET_START, z);
+        copy(kit, &model, &kit.name, place, upright([0, -1, 0]), None);
+    }
+}
+
+/// The models of what a pocket door hangs on, in its `carrier`: a hinge plate on each slide and
+/// the pinion shaft behind them, `shaft` mm long, its middle at `middle`.
+pub fn pocket_carrier(
+    kit: &Kit,
+    carrier: &str,
+    at: impl Fn(f64, f64, &str) -> Value,
+    heights: &[String; 2],
+    middle: &str,
+    shaft: f64,
+) {
+    let parent = format!("{} {carrier}", kit.name);
+    let [t, depth, _] = POCKET_PLATE_SIZE;
+    let out = POCKET_BAR[0] + 1.0 + t / 2.0;
+    let turn = upright([0, -1, 0]);
+    for z in heights {
+        let place = at(out, POCKET_START, z);
+        copy(kit, POCKET_PLATE, &parent, place, turn, None);
+    }
+    let model = format!("{POCKET_ROD} {} mm", shaft.round());
+    let behind = POCKET_START + depth + 1.0 + POCKET_ROD_D / 2.0;
+    copy(kit, &model, &parent, at(out, behind, middle), turn, None);
+}
 
 /// The commands that make the shared parameters the design does not have yet. `design` is
 /// `document.inspect`'s reply.
@@ -204,6 +364,18 @@ pub const SLIDE_MIDDLE: &str = "HW slide middle";
 pub const SLIDE_DRAWER: &str = "HW slide drawer";
 /// An undermount slide's runner under each box side (`HW slide under 450 mm`).
 pub const SLIDE_UNDER: &str = "HW slide under";
+/// A pocket door's (#473) hinge, the plate that carries a pair of them on a slide, the slide
+/// (`HW slide pocket 20 in`) and the pinion shaft (`HW slide pocket shaft 455 mm`). They only
+/// show, so their sizes are plain round ones.
+pub const POCKET_HINGE: &str = "HW hinge pocket";
+pub const POCKET_PLATE: &str = "HW hinge pocket plate";
+pub const SLIDE_POCKET: &str = "HW slide pocket";
+pub const POCKET_ROD: &str = "HW slide pocket shaft";
+/// The slide's thickness off the wall and its height.
+const POCKET_BAR: [f64; 2] = [12.7, 45.0];
+/// The plate's thickness, depth and height.
+const POCKET_PLATE_SIZE: [f64; 3] = [6.0, 65.0, 270.0];
+const POCKET_ROD_D: f64 = 8.0;
 /// The runner's width and height (unconfirmed, from Blum's sheets), and how far the box's
 /// bottom stands above the sides' lower edge for it.
 pub const UNDER_SIZE: [f64; 2] = [12.0, 14.0];
@@ -479,6 +651,32 @@ fn shape(model: &str) -> Commands {
             "body_name": model, "name": model,
         })
     };
+    if let Some(length) = model.strip_prefix(POCKET_ROD) {
+        let length = length.trim();
+        let rod = json!({
+            "base": [mm(0.0), mm(0.0), format!("0 mm - {length}/2")], "axis": [0, 0, 1],
+            "diameter": mm(POCKET_ROD_D), "height": length, "body_name": model, "name": model,
+        });
+        return vec![("solid.cylinder", rod)];
+    }
+    // a bar centred on X and Z, from its front end back
+    let bar = |t: f64, length: &str, height: f64| {
+        let corner = [mm(-t / 2.0), mm(0.0), mm(-height / 2.0)];
+        let size = [mm(t), length.to_string(), mm(height)];
+        let args = block(
+            [&corner[0], &corner[1], &corner[2]],
+            [&size[0], &size[1], &size[2]],
+        );
+        vec![("solid.box", args)]
+    };
+    if let Some(size) = model.strip_prefix(SLIDE_POCKET) {
+        let length = format!("{} + 0.125 in", size.trim());
+        return bar(POCKET_BAR[0], &length, POCKET_BAR[1]);
+    }
+    if model == POCKET_PLATE {
+        let [t, depth, height] = POCKET_PLATE_SIZE;
+        return bar(t, &mm(depth), height);
+    }
     if let Some(length) = model.strip_prefix(SLIDE_PROFILE) {
         // its origin on the carcass side's face, level with the box's lower edge, +X off it
         let [t, height] = PROFILE_FLANGE;
@@ -544,6 +742,19 @@ fn shape(model: &str) -> Commands {
         part
     };
     match model {
+        // The cup and its rim, off the door as the hinge's below, and a boss.
+        POCKET_HINGE => {
+            let cup = json!({
+                "base": [mm(0.0), mm(0.0), mm(0.0)], "axis": [0, -1, 0],
+                "diameter": "HW_pocket_cup_d", "height": "HW_pocket_cup_depth",
+                "body_name": model, "name": format!("{model} cup"),
+            });
+            let boss = block(
+                [&mm(-7.0), &mm(-1.0), &mm(-7.0)],
+                [&mm(14.0), &mm(8.0), &mm(14.0)],
+            );
+            vec![("solid.cylinder", cup), ("solid.box", joined(boss, "boss"))]
+        }
         // A cruciform plate: its middle along the side carries the arm, its wings up and down
         // hold the two screws.
         PLATE => {

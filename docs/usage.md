@@ -108,7 +108,7 @@ component can hold its cabinets.
 | **First door hinged** | The side the first door is hinged on. The next ones alternate, and two doors always open from the middle. With three overlay doors or more the end doors always hinge on the sides, so only the doors between hinge on a divider; this is then the side the first of those hinges on (Right: the middle one of three hinges on its right), and the rest alternate. |
 | **Drawer box thickness**, **Drawer bottom thickness** (Woodwork settings) | The drawer boxes' sides, front and back (12 mm by default, 10 to 25) and their bottoms between the sides (6 mm, 3 to 19). The bottom sits in a groove in the sides, the box front (or an integrated front) and the back, 6 mm deep and 10 mm up from their lower edge, so it is 12 mm wider and deeper than the space between them; the cut list gives it so. On undermount slides the groove is at their 13 mm; on dado or strip runners the bottom carries the box and has no groove. The box keeps its outside size; the front, back and bottom get smaller. The parameters `Name_drawer_thickness` and `Name_drawer_bottom`: change them in Parameters for one cabinet, and Edit keeps them. |
 | **Drawer side height**, **Drawer back height** (Woodwork settings) | Lower drawer box sides and back: 0 (the default) keeps the sides as tall as the box and the back as tall as the sides; otherwise their height, at least 50 mm (a slide is 45 mm high). The back may be lower or taller than the sides, so low sides can have a tall back. More than a drawer's box is that box's height, for the sides and the back alike. They stand on the box's bottom edge, the slide's screw holes in the middle of the side; the box's front, or an integrated front, stays full height. A finger-jointed box takes it too: the back's corner fingers are laid out over the height it shares with the sides, and the taller board stands whole above the other. The parameters `Name_drawer_side_height` and `Name_drawer_back_height`: change them in Parameters for one cabinet; the sides never grow past the box. ![Lower drawer sides and an even lower back, the box's front full height.](images/drawer-heights.png) ![Low finger-jointed sides and a back taller than them.](images/drawer-back-taller.png) |
-| **Fronts** (Woodwork settings) | Overlay or inset. See [Fronts: overlay or inset](#fronts-overlay-or-inset). |
+| **Fronts** | Starts at Woodwork settings' (Fronts settings: overlay or inset); a cabinet can have its own. Overlay or inset, or on a box cabinet **Overlay, pocket doors** (chosen per cabinet, not in Woodwork settings). See [Fronts: overlay or inset](#fronts-overlay-or-inset) and [Pocket doors](#pocket-doors). |
 | **Reveal** | The gap around and between the fronts, 0.5 to 6 mm (2 by default). Overlay: also how far the fronts stop short of the carcass's outside edges. Inset: the gap all round inside the opening. On a cabinet with doors or drawers it is the design parameter `Name_reveal`: change it in Parameters and the fronts follow. |
 | **Drawer handles**, **Door handles** (Woodwork settings: Drawers and Doors; and Edit for one cabinet) | Each picks freely what the drawer fronts, or the doors (a corner cabinet's too), get; Bottom tab is for drawers only. Drills the doors and drawer fronts for a knob (one 5 mm hole) or a pull (two, 128 mm apart), or cuts a **Hand hole** to grab them by (see [Hand holes](#hand-holes)). Or no handle at all, the front is the grip: **Grip edge** bevels the back of the grip edge at 45 degrees (the panel thickness less 6 mm along both faces, 12 mm on an 18 mm front), so fingers reach behind the front; **Finger groove** routes a rounded groove 20 mm high and 10 mm deep along the front face, its middle 25 mm from the grip edge. Both run the front's whole width and follow a resize. They go on the edge Handle position gives: a drawer front's top (Top or Auto) or bottom (Bottom), a door's top or bottom (Auto: the top on a floor unit, the bottom on a wall unit); on a corner cabinet's folding pair on the door that folds. A grip edge's front stops **Grip gap** (Woodwork settings, 20 mm by default, 5 to 50; the parameter `Name_grip_gap`) short of its grip edge, the bevel on the new edge, so a finger fits in the gap and behind the bevel; a drawer's box is that much lower too. A grip edge with Handle position Middle is refused (a finger groove there goes on the top edge). **Bottom tab** (drawers only) makes each drawer's bottom panel the pull, and the cabinet's fronts inset whatever **Fronts** says: the bottom is the drawer's lowest part, at the front's lower edge, as wide as the front so their edges line up (out under the slides, below their mounting; a very low front with a thick bottom keeps it as wide as the box, clear of the slides), and the front and the box stand on it, so the front can be glued and nailed onto it. The front is shorter by the bottom's thickness, so front and bottom together keep the front's height and the reveal. The bottom runs on past the front's face by 12 mm, **Tab width** wide there (Woodwork settings, Drawer settings: 120 mm by default, never wider than the box), its two front corners rounded, with a shallow cove along its underside (a 6 mm radius, 3 mm deep, or half a thinner bottom) for a finger to hook from below; no notch in the front, no groove. (An overlay front's lower edge laps the carcass bottom, where the bottom cannot go: hence inset.) It works with a separate or an integrated front, on side-mount slides or dado runners; undermount slides, strip runners and drawers over doors are refused with it. The tab is as thick as **Drawer bottom thickness**: 12 mm or more takes the pull well. The cut list gives the bottom with its tab, that much longer. No handles go in the cut list's hardware. |
 | **Handle position** (Woodwork settings) | Near the top, in the middle or near the bottom of a door. On Auto: near the top on a floor unit, near the bottom on a wall unit. On a drawer front the handle lies across: in the middle on Auto, or 40 mm from the front's top or bottom edge. With a grip edge or finger groove: the door's top edge (Top, Middle, or Auto on a floor unit) or its bottom edge (Bottom, or Auto on a wall unit). **Top edge** and **Bottom edge** are for hand holes; other handles take them as Top and Bottom. |
@@ -217,6 +217,47 @@ Yes (the default): the plinth set in Woodwork settings, its height (100 mm unles
 
 Overlay: the doors and drawer fronts cover the carcass edges. Inset: they sit inside the opening between the panels, their faces flush with the carcass front; the shelves, dividers and drawer boxes stand back behind them. Inset doors in a cabinet with one door per compartment each fill their own compartment.
 
+### Pocket doors
+
+![A media cabinet with pocket doors: the left one open and pushed in beside its pocket wall, the right one closed.](images/pocket-doors.png)
+
+*A media cabinet with pocket doors: the left one open and pushed in beside its pocket wall, the right one closed.*
+
+**Fronts** Overlay, pocket doors is for a cabinet that stands open for hours: a TV, a coffee
+station, a bar. Its one or two doors open 90 degrees and then slide back into the cabinet, each
+into a pocket between the side and an upright board, the pocket wall (`Name Pocket L`, `Name
+Pocket R`). One door goes into the pocket on its hinge side (**First door hinged**), two go one
+each side. The sizes are for Knape & Vogt's 8091 4x4 pocket door slide with its full overlay kit.
+
+- **The doors** cover the sides as overlay doors do, but stop a reveal inside the bottom and the
+  top, whose front edges show: a higher door could not slide in between them.
+- **The pocket walls** are as thick as the other boards and as deep as a divider, joined by
+  **Joinery inside**. The shelves run between them, and their pin holes or pilaster strips are in
+  the walls. A pocket and its wall take about 65 mm of the inside a side, so check that what goes
+  in still fits.
+- **The slides**, two a door on the pocket wall, are the shortest that hide the whole door, or the
+  longest that fit the depth (12 to 30 in; a slide needs its length and 3/8 in up to the back
+  panel). A door goes in 4 in less than its slide's length, and what is left stands out in front.
+  In a cabinet 560 mm deep a 445 mm wide door is on 20 in slides and stands 39 mm out.
+- **A knob or a pull** stays outside: the door stops 15 mm before its screws reach the cabinet's
+  front. With a grip edge, a finger groove, a hand hole or no handle it goes all the way.
+- **To move them**, drive `Name Door L hinge` to 90 degrees first, then `Name Door L Carrier
+  slide`. The two joints do not know about each other: a closed door that is slid runs into the
+  cabinet.
+- **The cut list** has the pocket walls among the boards, and in the hardware the slides (a pair
+  a door), the pinion shaft with its length (one a door) and the pocket door hinges (four a door).
+
+They need boards of 18 to 19.1 mm, a reveal of 2 mm or more, a cabinet deep enough for the
+shortest slide (333 mm with a 6 mm back in a groove), and doors higher than they are wide, at
+most 660 mm wide and 641 to 1829 mm high, a grip edge's gap taken off. (KV allows doors from 24
+in, 610 mm, but there the two middle hinge cups would run into each other.) A **Grip gap** can
+be 37 mm at most. Glass doors need a **Frame width** of 61 mm or more, so that the hinge cups
+stay clear of the glass. Drawers, dividers and a blind side do not go with them yet. The slides,
+the shaft and how far a door goes in are worked out when the cabinet is made: after a change of
+its size in Parameters, run Edit on it before the cut list. Not drilled: the hinge cups' own
+screws, the guide rollers' in the top and bottom, and the holes in the pocket wall to reach the
+hinges' adjusting screws (see KV's instructions).
+
 ### Blind corner cabinets
 
 A blind corner cabinet is a straight cabinet that runs into the corner of a room, with the next
@@ -276,6 +317,8 @@ unless chosen), drawers slide out as far as their slides (**Slide type**, the sa
 turns about its front edge, as on a cup hinge, so it clears the door of the next cabinet; an
 inset door swings out of the opening clear of the side.
 
+[Pocket doors](#pocket-doors) have two joints: open the door first, then slide it in.
+
 The cabinet is grounded so they have something fixed to open against; unground it to move
 it. A cabinet placed against another is held to that one instead.
 
@@ -298,7 +341,10 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 | `HW_setback` | 37 mm | Those screw holes behind the front of the opening (the shelf pins' line); on a drawer box, behind the box's front |
 | `HW_pitch` | 32 mm | A hinge plate's two holes are this far apart, about the cup's height, and the cups go on this grid; a slide's two holes are whole pitches apart |
 | `HW_slide_t` | 12.7 mm | A slide's thickness: each drawer box is twice this narrower than the opening |
-| `HW_box_screw_d`, `HW_box_screw_depth` | 3 mm, 8 mm | A slide's screw holes in a drawer box's sides |
+| `HW_box_screw_d`, `HW_box_screw_depth` | 3 mm, 8 mm | A slide's screw holes in a drawer box's sides, and a pocket door slide's in the pocket wall |
+| `HW_pocket` | 63.5 mm | [Pocket doors](#pocket-doors): the pocket wall, in from the door's hinge edge |
+| `HW_pocket_cup_d`, `HW_pocket_cup_depth` | 40 mm, 13.2 mm | A pocket door's hinge cup |
+| `HW_pocket_cup_inset` | 33 mm | That cup's middle, in from the door's hinge edge |
 
 - Each door gets its cups (two up to 900 mm high, three up to 1600, four up to 2000, five
   above: about 100 mm from the ends and the rest evenly between) and the side it hangs on a
@@ -981,7 +1027,7 @@ cabinet is not built again. The fields are the cabinet's own: width, height, dep
 corner's return), the top (full or top rails) and the bottom (full or bottom rails) or a
 corner's shape, doors and the side the first door is hinged on, drawers, drawer front height
 and where the drawers go beside doors, shelves, shelf pin holes, dividers, the blind side, its
-width and what its door hinges on, fronts (overlay or inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
+width and what its door hinges on, fronts (overlay, inset or, on a box cabinet, [pocket doors](#pocket-doors): Edit changes a cabinet to them and back), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
 one the height of Woodwork settings; No takes it away), plinth type, wall mount and labels; a
 drawer at a time is [Drawers](#drawers). What is the
 same for the
@@ -1136,12 +1182,12 @@ plinth height and plinth type. Materials are chosen in each part's own dialog an
 [Material](#material); a material Woodwork settings stored earlier still starts the Cabinet
 dialog (and the worktop's material, thickness and stock, the Worktop dialog). Set the ones you want and run it; Keep or an empty field
 leaves what is stored, and the result shows everything stored now. The Cabinet
-dialog then opens with these values (the hint says "From Woodwork settings"). You can still
+dialog then opens with these values, and with the **Fronts** of Fronts settings (the hint says "From Woodwork settings"). You can still
 change any field before Run. A script's `plugin.run` that leaves a field out gets the stored
 value too.
 
 It also holds what is the same for the whole design and is no field of the Cabinet
-dialog: the back and its thickness, fronts (overlay or inset), **Double dividers**, handle position, the
+dialog: the back and its thickness, **Double dividers**, handle position, the
 plinth's height, type and set-back (a cabinet only says Yes or No), labels, a French cleat's
 height and thickness; for the cut list the edge banding, the sizes it gives, the sheet size,
 saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
