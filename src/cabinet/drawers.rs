@@ -222,7 +222,8 @@ pub fn build(cabinet: &Cabinet) {
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
     // runs in a groove `depth` deep in each side, `play` short of its end and round it.
     // On strip runners (#146) there is no groove: the bottom runs on a strip on each side.
-    // Friction drawers (#460) the same, on one board across the opening, `strip_height` thick.
+    // Friction drawers (#460) the same, on one board across the opening, a panel thick (`et`),
+    // as the fixed shelf's joint it takes is sized for.
     let friction = cabinet.input.friction;
     let strip = strip.map(|[st, sh]| {
         [
@@ -230,7 +231,10 @@ pub fn build(cabinet: &Cabinet) {
                 true => String::new(),
                 false => kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
             },
-            kit.parameter("strip_height", sh, "drawer runner strip height"),
+            match friction {
+                true => et.clone(),
+                false => kit.parameter("strip_height", sh, "drawer runner strip height"),
+            },
         ]
     });
     let wood = runner.map(|[depth, play]| {

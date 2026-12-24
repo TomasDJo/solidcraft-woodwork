@@ -107,7 +107,7 @@ pub struct Input<'a> {
     /// under the bottom, which is wider than the box and slides on them. With `runner` for the
     /// play. `None` otherwise.
     /// Friction drawers (`slide_type` friction, #460) the same, on one board across the opening
-    /// under each box instead of a strip a side (only the height counts: the board's thickness).
+    /// under each box instead of a strip a side, a panel thick (`t`).
     pub strip: Option<[f64; 2]>,
     /// Friction drawers (#460): `strip`'s runners are a board across the opening.
     pub friction: bool,
@@ -612,7 +612,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } else {
         t + BOX_CLEAR
     };
-    let strip_h = size("strip_height", 18.0)?;
+    // a friction drawer's runner board is a panel thick (#460), joined as a fixed shelf
+    let strip_h = match kind_of == "friction" {
+        true => t,
+        false => size("strip_height", 18.0)?,
+    };
     // Friction drawers (#460): the lowest on the carcass bottom where it is a full board.
     let on_bottom = kind_of == "friction" && !bottom_rails && !(mixed && drawers_top);
     // How far a box's (or a sled's) bottom on strips stands over its front's lower edge (#444):
@@ -922,11 +926,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // Friction drawers (#460) are strip runners whose strips are one board across the opening.
     let friction = kind_of == "friction";
     let strips = kind_of == "strips" || friction;
-    let strip = [size("strip_thickness", 12.0)?, size("strip_height", 18.0)?];
+    let strip = [size("strip_thickness", 12.0)?, strip_h];
     check(
         !strips
             || drawers == 0.0
-            || (friction && (10.0..=60.0).contains(&strip[1]))
+            || friction
             || ((6.0..=30.0).contains(&strip[0]) && (10.0..=60.0).contains(&strip[1])),
         "the runner strips must be 6 to 30 mm thick and 10 to 60 mm high",
     )?;

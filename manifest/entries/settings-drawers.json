@@ -128,13 +128,13 @@
         "type": "number",
         "unit": "mm",
         "title": "Strip height",
-        "description": "Strip runners: height of the strip. Friction: the board's thickness.",
+        "description": "Strip runners: height of the strip.",
         "default": 18,
         "minimum": 10,
         "maximum": 60,
         "x-solidcraft-visible-when": {
           "field": "slide_type",
-          "in": ["strips", "friction"]
+          "eq": "strips"
         }
       },
       "runner_pitch": {

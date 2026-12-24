@@ -420,8 +420,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
   *Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.*
 - **Friction** (Slide type Friction, #460): no slides, groove or strips. Each drawer's box
-  slides on a board across the opening under it (`Name Runner board 1` and on, as thick as
-  **Strip height**, 18 mm unless set, from 20 mm behind the front to the back), set out as on
+  slides on a board across the opening under it (`Name Runner board 1` and on, a panel thick,
+  from 20 mm behind the front to the back), set out as on
   strip runners: the box the opening less `Name_runner_play` (1 mm) a side, the board above a
   drawer its kicker. The lowest drawer runs on the carcass bottom, with no board (it keeps one
   over doors, on the rail, and on Bottom rails). The boards are joined to the sides by Joinery

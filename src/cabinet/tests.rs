@@ -1945,7 +1945,7 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
 #[test]
 fn friction_drawers_run_on_a_board_under_each() {
     // #460: no slides, groove or strips: each box slides on a board across the opening under
-    // it (`<Cabinet> Runner board <n>`, Strip height thick), the box the opening less the play
+    // it (`<Cabinet> Runner board <n>`, a panel thick), the box the opening less the play
     // a side, out two thirds of its depth, stopped by the back; no least slide depth. The
     // lowest runs on the carcass bottom, no board; the boards are joined to the sides as fixed
     // shelves are.
@@ -1956,7 +1956,7 @@ fn friction_drawers_run_on_a_board_under_each() {
         let board = named(&commands, &format!("Cabinet Runner board {n}"));
         assert_eq!(board["corner"][0], "Cabinet_thickness - Cabinet_width/2");
         assert_eq!(board["length"], "Cabinet_width - 2*Cabinet_thickness");
-        assert_eq!(board["height"], "Cabinet_strip_height");
+        assert_eq!(board["height"], "Cabinet_thickness");
         for side in ["Side L", "Side R"] {
             let joint = format!("Cabinet joint {side} Runner board {n}");
             assert!(
@@ -1965,6 +1965,20 @@ fn friction_drawers_run_on_a_board_under_each() {
             );
         }
     }
+    // a panel thick whatever the panel, so a dado sized for the panel fits it: 16 mm panels
+    let p = json!({"drawers": 2, "slide_type": "friction", "thickness": 16,
+        "joints_inner": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_height")));
+    let board = named(&commands, "Cabinet Runner board 2");
+    assert_eq!(board["height"], "Cabinet_thickness");
+    let dado = "Cabinet joint Side L Runner board 2 dado";
+    assert!(named(&commands, dado)["height"]
+        .as_str()
+        .unwrap()
+        .contains("Cabinet_thickness"));
     // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
     // on bottom rails
     for p in [

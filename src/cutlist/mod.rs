@@ -321,8 +321,9 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         }
     }
     // a drawer on wooden runners (`<Name> Side L runner <n>`), strips (`<Name> Side L strip
-    // <n>`, a body) or a friction drawer's board (`<Name> Runner board <n>`, #460) has no slides; with a Runner pitch (#259) one pattern up each side cuts
-    // every groove (`<Name> Side L runners`)
+    // <n>`, a body) or a friction drawer's board (`<Name> Runner board <n>`, #460) has no
+    // slides; with a Runner pitch (#259) one pattern up each side cuts every groove
+    // (`<Name> Side L runners`)
     // A box with no hole in its left side and no named slide (#460: a single friction drawer,
     // on the carcass bottom with no board): no slides. A drawer of before the slides' names
     // has its holes.
@@ -332,7 +333,11 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         let all = measure["bodies"].as_array().into_iter().flatten();
         let bare = all
             .filter(|b| b["name"] == left.as_str())
-            .any(|b| b["face_types"]["cylinder"].as_u64().unwrap_or(0) == 0);
+            // no `face_types` is unknown; face types with no cylinder are none
+            .any(|b| {
+                let faces = b["face_types"].as_object();
+                faces.map(|f| f.get("cylinder").and_then(Value::as_u64).unwrap_or(0)) == Some(0)
+            });
         bare && !(features.iter()).any(|f| f.starts_with(&drawer) && f.contains(" slide 1 ("))
     };
     // (split at the last ` Drawer `, as a cabinet's own name may hold one)

@@ -243,7 +243,7 @@ def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approv
 
 def test_friction_drawers_run_on_a_board_under_each(approval):
     # #460: Slide type Friction: no slides, groove or strips; each box slides on a board across
-    # the opening under it (Strip height, 18 mm, thick), joined to the sides as fixed shelves
+    # the opening under it (a panel, 18 mm, thick), joined to the sides as fixed shelves
     # are (dowels here), the lowest on the carcass bottom with no board; the box a play (1 mm)
     # off each side, and the boards in the cut list, no slides counted. 200 mm deep works too.
     results = designed(approval, {"slide_type": "friction", "joints_inner": "dowels"}, [

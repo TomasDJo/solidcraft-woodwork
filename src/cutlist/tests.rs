@@ -1181,6 +1181,12 @@ fn drawers_on_strips_or_runners_count_no_slides() {
     let none = json!({"timeline": []});
     assert_eq!(pairs(&hardware(&measure(0), &BTreeMap::new(), &none)), 0);
     assert_eq!(pairs(&hardware(&measure(2), &BTreeMap::new(), &none)), 1);
+    // face types with no round face listed are none; no face types at all is unknown
+    let bare = json!({"bodies": [{"name": "A Drawer 1 Front"},
+        {"name": "A Drawer 1 Left", "face_types": {"plane": 6}}]});
+    assert_eq!(pairs(&hardware(&bare, &BTreeMap::new(), &none)), 0);
+    let unknown = json!({"bodies": [{"name": "A Drawer 1 Front"}, {"name": "A Drawer 1 Left"}]});
+    assert_eq!(pairs(&hardware(&unknown, &BTreeMap::new(), &none)), 1);
     // a friction drawer's runner board (#460) too
     let bodies = named(&["A Drawer 1 Front", "A Runner board 1"]);
     assert_eq!(
