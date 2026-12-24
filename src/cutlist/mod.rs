@@ -768,7 +768,7 @@ pub fn file_name(entry: &str, params: &Value) -> Result<Option<String>, String> 
 /// part we do not know.
 fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
     // ponytail: by name only, no per-part override (that needs storage@0.1 or a body property).
-    let drawer = part.starts_with("Drawer ");
+    let drawer = part.starts_with("Drawer ") || part.starts_with("Rollout ");
     match part {
         "Side L" | "Side R" => (Edges::Front, Some(2)),
         "Top" | "Bottom" | "Rail front" | "Rail" => (Edges::Front, Some(width)),

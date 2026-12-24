@@ -9,6 +9,8 @@
 mod doors;
 mod drawers;
 mod input;
+mod rollouts;
+mod undermount;
 
 use crate::fittings::{
     self, PinRows, CLIP, HANDLE_D, LEG_INSET, PIN_SETBACK, PITCH, STRIP, STRIP_SETBACK,
@@ -76,6 +78,8 @@ struct Cabinet<'a> {
     edraw: String,
     edh: Option<String>,
     erail: Option<String>,
+    /// The rollouts' box height and their hinge spacers' thickness (#477), while there are any.
+    erollout: Option<[String; 2]>,
     /// What a worktop's torsion box (#380) adds, off on every other cabinet (`Inside`).
     inside: Inside,
 }
@@ -250,7 +254,7 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     // on strips the box's sides are at the cabinet's sides, the strips under its bottom.
     let clear = input.runner.map_or(drawers::SLIDE, |[_, play]| play);
     let w = match input.under {
-        true => inside[0] + 42.0 + 2.0 * input.t, // Blum's rule
+        true => inside[0] + input.undermount.narrower + 2.0 * input.t, // Blum's rule
         false => inside[0] + 2.0 * (bt + clear + input.t),
     };
     // An integrated front (#163) stands before the box: one box board in the depth, not two.
@@ -266,18 +270,25 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     } else {
         bt
     };
-    let mut box_d = inside[1] + front + behind;
+    let box_d = inside[1] + front + behind;
     // on runners the box reaches the back (#257), from a reveal before an overlay carcass
     let mut shelf_d = match input.runner {
         Some(_) => box_d - if input.inset { 0.0 } else { input.reveal },
         None => box_d + drawers::BOX_BEHIND,
     };
     if input.under {
-        // the box is as long as a standard undermount slide: the shortest that holds it
-        let mut ours = (crate::hardware::UNDER.iter()).filter(|s| s.0.ends_with(kit.unit));
-        let slide = ours.find(|s| s.1 >= box_d - 1e-9);
-        box_d = slide.ok_or("no standard undermount slide is that long")?.1;
-        shelf_d = box_d + 3.0;
+        // the box is as long as its slide, less what a custom one's is shorter: the one picked
+        // or the custom one, which must hold it, else the shortest standard one that does
+        let long = box_d + input.undermount.shorter;
+        let picked = p["slide_length"].as_str().is_some_and(|s| s != "auto");
+        let slide = match picked || input.custom {
+            true => Some(input.slide.0).filter(|s| *s >= long - 1e-9),
+            false => {
+                (crate::hardware::under_auto(kit.unit).map(|s| s.1)).find(|s| *s >= long - 1e-9)
+            }
+        };
+        shelf_d = slide.ok_or("no standard undermount slide is that long, or the one chosen is too short: pick a longer slide or a smaller drawer inside depth")?
+            + crate::hardware::SLIDE_CLEAR;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
     let round = crate::kit::round;
@@ -566,6 +577,20 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             ([z0, high, format!("{door_h} - {stack}")], low, Some(rail))
         }
     };
+    // Kept once made, as the reveal: an edit that puts the rollouts back takes them up again.
+    let rollouts = input.rollouts > 0.0;
+    let erollout = (rollouts || kit.has("rollout_height"))
+        .then(|| {
+            [
+                parameter("rollout_height", input.rollout_h, "rollout box height"),
+                parameter(
+                    "rollout_spacer",
+                    input.spacer,
+                    "rollouts' hinge spacer thickness",
+                ),
+            ]
+        })
+        .filter(|_| rollouts);
     // The cabinet stands on Z = 0, centred on the origin, so the view orbits around it.
     kit.centre(&ew, &ed);
     // Where a neighbour stands: the two back corners.
@@ -607,12 +632,15 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         edraw,
         edh,
         erail,
+        erollout,
         inside,
     };
     let pins = cabinet.carcass(); // holes, run after the panels exist
     doors::build(&cabinet);
     drawers::build(&cabinet);
+    rollouts::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
+    let at_hinge = rollouts::at_hinge(&cabinet.input);
     let screwed = crate::joint::plinth_pocketed(p, input.plinth);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
@@ -635,6 +663,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     if screwed {
         summary["message"] =
             json!("The recessed box plinth is screwed, with pocket screws up into the sides.");
+    }
+    if let Some(said) = at_hinge {
+        summary["message"] = json!(match summary["message"].as_str() {
+            Some(before) => format!("{before} {said}"),
+            None => said,
+        });
     }
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
@@ -696,7 +730,11 @@ impl Cabinet<'_> {
         let s = input.shelves as u32;
         let bottom_top = format!("{epl} + {et}");
         let (ebase, ezone) = self.shelf_zone();
-        let egap = format!("(({ezone} - {s}*{et}) / {})", s + 1); // between shelves
+        // between shelves, which start over the rollouts (#477)
+        let (egap, over_trays) = match rollouts::places(self) {
+            Some(rollouts::Places { gap, over, .. }) => (gap, format!("{over} + ")),
+            None => (format!("(({ezone} - {s}*{et}) / {})", s + 1), String::new()),
+        };
         let elast = fittings::top_pin_row(&ezone);
 
         // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
@@ -929,7 +967,7 @@ impl Cabinet<'_> {
             let mut ends: [Vec<Joint>; 2] = Default::default();
             for i in 0..s {
                 // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
-                let mut over = format!("{egap}*{} + {et}*{i}", i + 1);
+                let mut over = format!("{over_trays}{egap}*{} + {et}*{i}", i + 1);
                 if input.pins {
                     over = fittings::on_pin_row(&over, &elast);
                 }

@@ -181,6 +181,13 @@ pub fn cup_heights(z0: &str, z1: &str, door_h: f64) -> Vec<String> {
     cups
 }
 
+/// `cup_heights` in mm, `end` in from the door's ends: `z0` its lower edge.
+pub fn cup_places(z0: f64, door_h: f64, end: f64) -> Vec<f64> {
+    let n = HINGES.iter().filter(|&&up_to| door_h > up_to).count() + 2;
+    let step = (door_h - 2.0 * end) / (n - 1) as f64;
+    (0..n).map(|k| z0 + end + step * k as f64).collect()
+}
+
 /// The door heights in mm past which a door takes one hinge more (a hinge maker's chart for
 /// 18 to 19 mm doors).
 const HINGES: [f64; 3] = [900.0, 1600.0, 2000.0];

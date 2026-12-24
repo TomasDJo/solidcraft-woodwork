@@ -12,7 +12,7 @@ const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
 /// nearest in use to the metric one in `table`. A setting that is not here has the same default
 /// in both (0, or hardware that only comes in mm: the cam locks).
 #[rustfmt::skip]
-const INCHES: [(&str, f64); 31] = [
+const INCHES: [(&str, f64); 32] = [
     ("thickness", 0.75), ("reveal", 0.09375), ("back_thickness", 0.25),
     ("drawer_thickness", 0.5), ("drawer_bottom", 0.25), ("tab_width", 4.75),
     ("strip_thickness", 0.5), ("strip_height", 0.75), ("false_back", 4.75),
@@ -22,6 +22,7 @@ const INCHES: [(&str, f64); 31] = [
     ("worktop_thickness", 1.5), ("worktop_stock_depth", 24.0), ("worktop_stock_length", 120.0),
     ("joint_spacing", 10.0), ("joint_edge", 2.0), ("dowel_d", 0.3125), ("dowel_length", 1.375),
     ("dado_depth", 0.25), ("hole_length", 4.0), ("hole_height", 1.25),
+    ("slide_size", 21.0),
 ];
 
 /// What a setting is: a choice and its default, or a length with its default and bounds, in mm
@@ -99,6 +100,13 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("hinge_angle", "", Choice("110"), Cabinets),
         ("slide_type", "", Choice("full"), Box),
         ("slide_position", "", Choice("middle"), Box),
+        // Slide type Undermount custom's own numbers (#477); its holes a text as the prices are
+        ("slide_size", "", Length(500.0, 150.0, 1500.0), Box),
+        ("slide_narrower", "", Length(42.0, 20.0, 200.0), Box),
+        ("slide_shorter", "", Length(0.0, 0.0, 100.0), Box),
+        ("slide_recess", "", Length(13.0, 3.0, 30.0), Box),
+        ("slide_hole_height", "", Length(14.5, -8.0, 100.0), Box),
+        ("slide_holes", "", Choice("standard"), Box),
         ("drawer_joints", "", Choice("none"), Box),
         ("drawer_front", "", Choice("separate"), Box),
         ("fastener_models", "", Choice("off"), Cabinets),
@@ -419,6 +427,16 @@ pub const PER_CABINET: [&str; 9] = [
     "labels",
 ];
 
+/// Slide type Undermount custom's own settings (#477).
+const CUSTOM: [&str; 6] = [
+    "slide_size",
+    "slide_narrower",
+    "slide_shorter",
+    "slide_recess",
+    "slide_hole_height",
+    "slide_holes",
+];
+
 /// What the `PER_CABINET` fields of a cabinet made now with `stored` would be, as its params
 /// hold them (labels a flag, the plinth a height).
 /// A cabinet remembers it as `_defaults` (`lib.rs`), so Apply settings knows later which of its
@@ -523,6 +541,14 @@ pub fn apply(
             all.remove("runner_pitch");
         }
     }
+    // Custom slides' numbers (#477) are for a cabinet that has them, likewise.
+    let custom = wanted["slide_type"] == "under_custom"
+        && (on(&params["drawers"]) || on(&params["rollouts"]));
+    if let Some(all) = wanted.as_object_mut().filter(|_| !custom) {
+        for key in CUSTOM {
+            all.remove(key);
+        }
+    }
     // A hand hole's sizes are for a cabinet that gets one: on another they cut nothing, and
     // writing them would list it as changed and build it again (one made before them has none).
     let hand =
@@ -617,6 +643,17 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("a reveal of", "reveal"),
         // the sled's (#393), before the generic words
         ("sled bottom", "sled_bottom"),
+        // the rollouts' and the slides' (#477)
+        ("side holes", "slide_holes"),
+        ("custom slide", "slide_size"),
+        ("pick a shorter one", "slide_length"),
+        ("rollout positions", "rollout_positions"),
+        ("rollouts are too close", "rollout_positions"),
+        ("lowest rollout", "rollout_positions"),
+        ("a position for each", "rollout_positions"),
+        ("rollout's height", "rollout_height"),
+        ("hinge spacer", "rollout_spacer"),
+        ("rollout", "rollouts"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
         ("drawer box", "drawer_thickness"),
@@ -676,7 +713,8 @@ pub fn on_cabinet(field: &'static str) -> &'static str {
     match field {
         "cleat_height" | "cleat_thickness" => "wall_mount",
         "back_thickness" | "drawer_thickness" | "sled_bottom" | "groove_depth" | "frame_width"
-        | "grip_gap" | "hole_length" | "hole_height" | "hole_radius" => "shape",
+        | "grip_gap" | "hole_length" | "hole_height" | "hole_radius" | "slide_size"
+        | "slide_holes" => "shape",
         f => f,
     }
 }
@@ -835,6 +873,12 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "drawer_front",
             "slide_type",
             "slide_position",
+            "slide_size",
+            "slide_narrower",
+            "slide_shorter",
+            "slide_recess",
+            "slide_hole_height",
+            "slide_holes",
             "strip_thickness",
             "strip_height",
             "runner_pitch",

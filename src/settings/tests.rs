@@ -976,3 +976,24 @@ fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
         assert_eq!(params["hole_length"], json!(127.0));
     }
 }
+
+#[test]
+fn custom_slide_numbers_are_applied_only_to_cabinets_on_them() {
+    let made = json!({"drawers": 2, "slide_type": "full"});
+    let changed = |params: &Value, settings: Value| {
+        let stored = json!({"document": {"settings": settings}});
+        let all = apply("cabinet", params, &stored, false).map_or(vec![], |a| a.1);
+        all.into_iter()
+            .filter(|k| k.starts_with("slide_"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        changed(&made, json!({"slide_size": 533})),
+        ["slide_position"]
+    );
+    let custom = json!({"slide_type": "under_custom", "slide_size": 533, "slide_holes": "37, 261"});
+    let on = changed(&made, custom.clone());
+    assert!(on.contains(&"slide_size".into()) && on.contains(&"slide_holes".into()));
+    let none = changed(&json!({"doors": 1, "slide_type": "full"}), custom);
+    assert!(!none.contains(&"slide_size".into()), "{none:?}");
+}

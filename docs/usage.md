@@ -97,6 +97,8 @@ component can hold its cabinets.
 | **Blind side**, **Blind width**, **Blind door hinged on** | For a straight cabinet that runs into a corner, where the next run butts against its front: that end closed by a fixed panel, the doors over the rest. See [Blind corner cabinets](#blind-corner-cabinets). |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
+| **Rollouts**, **Rollout height**, **Rollout positions**, **Hinge spacer** | Pull-out trays behind the doors on undermount slides, 0 to 6: see [Rollouts](#rollouts). |
+| **Slide length** | With drawers or rollouts on metal slides: Longest that fits (the default) or one standard length, in mm or in inches whatever the design is in. One that does not fit, or that the slide type does not come in, is refused. Dado and strip runners have none. See [Hinges and slides](#hinges-and-slides). |
 | **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
 | **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
@@ -279,6 +281,32 @@ inset door swings out of the opening clear of the side.
 The cabinet is grounded so they have something fixed to open against; unground it to move
 it. A cabinet placed against another is held to that one instead.
 
+### Rollouts
+
+**Rollouts** puts 0 to 6 pull-out trays behind the doors (or in an open cabinet), each a box in
+a component of its own, `Name Rollout 1` at the bottom, on a slide you can drag it out by. The shelves
+go over them.
+
+- **Rollout height**: each tray's box, 50 to 400 mm; 0 is Auto, 100 mm (4 in in an inch design).
+- **Rollout positions**: `even` (the default) spaces the trays and the shelves over them evenly. Otherwise each
+  tray's lower edge over the floor inside (the bottom, or the rail over drawers), lowest first,
+  with commas between: `8, 200, 400`. A number without a unit is in the cabinet's own; `9 in` and `200 mm`
+  work in any. The lowest is at least 8 mm up, for its slides, and each at least 10 mm over the
+  tray below; the shelves share what is left above. Changed with Edit, not in Parameters.
+- **Hinge spacer**: on each side a door hinges on, a strip this thick (25 mm, 1 in in an inch design), 50 mm high and as
+  long as the slide keeps the tray clear of the hinges (`Name Rollout 1 Spacer L`). The slide is
+  screwed through it into the side. 0 is none. Where a spacer would stand on a hinge's plate the
+  run says so: move the tray, or notch the spacer.
+
+The height and the spacer are the design parameters `Name_rollout_height` and
+`Name_rollout_spacer`. The trays run on the undermount slides of Slide type, or on full extension
+ones when Slide type is a side-mount slide or runners, and are sized for them as [undermount
+drawers](#hinges-and-slides) are, 10 mm behind the front of the opening; Slide length picks
+their length too. The cut list has their boards, the spacers and a pair of slides each. Open the
+door before you pull a tray out: nothing stops one going through a shut door.
+
+Not with dividers, a blind side or in a cabinet of only drawers.
+
 ### Hinges and slides
 
 ![Dado runners: each drawer's bottom runs in a groove in the sides.](images/wood-runners.png)
@@ -337,7 +365,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   like): the box is made to fit them. Inside it is 42 mm narrower than the opening (Blum's
   rule), so its sides may be 16 mm at most (thicker is refused). It is as long as the slide:
   250, 270, 300 to 600 mm or 9, 12, 15, 18 or 21 in, the longest that fits the inside depth
-  with 3 mm behind it, or the one Edit picks. Its bottom sits 13 mm up, the back is notched
+  with 3 mm behind it, or the one Slide length picks (24 in only so). Its bottom sits 13 mm up, the back is notched
   35 mm in from each side and 13 mm high for the runner, with a 6 mm hole 10 mm deep for its
   rear hook beside each notch, and a runner model (12 x 14 mm) under each side. Each runner
   hangs on a cabinet profile on the carcass side (a 45 mm flange as long as the slide), and the
@@ -347,6 +375,16 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   six drawers) or it is refused as too many parts, as with side-mount slides. The sizes come from the makers' sheets and are not all confirmed:
   check yours. Partial pulls out three quarters of the length, full all of it; the cut list
   names them `Drawer slide, undermount full extension, 500 mm, pair`.
+- **Undermount custom** (Slide type): the same with the numbers of your own slide, from its
+  maker's sheet, in Woodwork settings, Drawer settings. **Slide size** is its length (Slide
+  length is not used, and a cabinet it does not fit is refused); **Box narrower by** the box's
+  inside width less than the opening's (42 mm); **Box shorter by** its length less than the
+  slide's (0); **Bottom recess** its bottom up from its sides' lower edge (13 mm). **Side holes**
+  are the screw holes in the cabinet's sides, back from the front of the opening (a rollout's
+  from its own front), such as `37, 261`, up to 8, or `standard` for the usual two; **Side hole height**
+  is how far they are over the box's lower edge (14.5 mm). The back's notches and hook holes and
+  the slide's model stay the usual ones: check them against yours. The cut list names it `Drawer
+  slide, undermount custom, 533 mm, pair`.
 
   ![Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.](images/undermount.png)
 
@@ -1148,7 +1186,7 @@ saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimat
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
-**Hinge opening**: 95, 110 or 165 degrees, **Slide type**: partial, full, over-travel, dado runners, strip runners or undermount partial or full,
+**Hinge opening**: 95, 110 or 165 degrees, **Slide type**: partial, full, over-travel, dado runners, strip runners or undermount partial, full or custom (with its own sizes),
 **Slide position**: bottom, middle or top of the drawer box's side,
 **Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate, integrated with the box, or none), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
 defaults (dowels inside and out, 250 mm apart, 50 from the edges, 8 x 35 mm dowels, models

@@ -514,6 +514,90 @@ def test_undermount_slides_screw_a_profile_to_the_carcass_sides(approval):
     assert not models(off[1], "HW slide")
 
 
+def apart(a, b):
+    """Whether two bounding boxes share no room."""
+    return any(a[i + 3] <= b[i] + 0.01 or b[i + 3] <= a[i] + 0.01 for i in range(3))
+
+
+def test_rollouts_behind_a_door(approval):
+    # #477's cabinet: 500 wide, 695 deep, 19 mm panels, four trays behind one door on 21 in
+    # (533.4 mm) undermount slides, a 19 mm spacer on the hinge side. Each tray 42 mm narrower
+    # inside than what the spacer leaves of the opening (500 - 2*19 - 19), clear of the door,
+    # its hinges and every other board, shut and pulled out; the slides' screw holes in both
+    # sides and through the spacers; the cut list has the boxes, the spacers and the slides.
+    tall = {"width": 500, "depth": 695, "height": 900, "thickness": 19, "doors": 1, "shelves": 0}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {**tall, "rollouts": 4, "rollout_spacer": 19, "slide_length": "21 in",
+                                     "rollout_positions": "8, 200, 400, 560"}),
+        MEASURE, faces("Cabinet Side L"), faces("Cabinet Side R"), faces("Cabinet Rollout 2 Spacer L"),
+        plugin(approval, "cutlist"), drive("Cabinet Rollout 2 slide", 533), MEASURE])
+    box = boxes(results[1])
+    front, left = box["Cabinet Rollout 1 Box front"], box["Cabinet Rollout 1 Left"]
+    assert round(front[3] - front[0], 3) == 500 - 3 * 19 - 42, front
+    assert round(left[4] - left[1], 1) == 533.4 and round(left[5] - left[2], 3) == 100, left
+    assert [round(box[f"Cabinet Rollout {n} Left"][2] - box["Cabinet Bottom"][5], 3) for n in (1, 2, 3, 4)] == [8, 200, 400, 560]
+    spacer = box["Cabinet Rollout 1 Spacer L"]
+    assert round(spacer[3] - spacer[0], 3) == 19 and "Cabinet Rollout 1 Spacer R" not in box, sorted(box)
+    every = boxes(results[1], models=True)
+    trays = {n: b for n, b in every.items() if "Rollout" in n and "HW " not in n and "Spacer" not in n}
+    rest = {n: b for n, b in every.items() if n.startswith("HW hinge") and "(Cabinet:" in n or n.startswith("Cabinet ") and n not in trays}
+    rest = {n: b for n, b in rest.items() if n != "Cabinet Back"}
+    clash = [(a, b) for a in trays for b in rest if not apart(trays[a], rest[b])]
+    assert trays and not clash, clash
+    # 37 mm and 14 whole pitches further behind the tray's front, 10 mm in the opening
+    along = {-347.5 + 10 + 37, -347.5 + 10 + 37 + 32 * 14}
+    for side in (2, 3):
+        drilled = {round(y, 1) for x, y, z in holes(results[side], 2.5) if z < 890}
+        assert along <= drilled, (along, drilled)
+    assert len({(y, z) for x, y, z in holes(results[4], 2.5)}) == 2, results[4]
+    listed = results[5]["result"]
+    names = " ".join(n for part in listed["parts"] for n in part["parts"])
+    assert "Rollout 1 Left" in names and "Rollout 2 Spacer L" in names, names
+    hardware = {h["item"]: h["qty"] for h in listed["hardware"]}
+    assert hardware.get("Drawer slide, undermount full extension, 21 in, pair") == 4, hardware
+    out = boxes(results[7])
+    assert abs(out["Cabinet Rollout 2 Left"][1] - (box["Cabinet Rollout 2 Left"][1] - 533)) < 0.01
+
+
+def test_rollouts_through_edit_and_parameters(approval):
+    # Evenly spaced under a shelf; Edit gives the cabinet one tray more and keeps the height set
+    # in Parameters; without them the shelf is back in the middle.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"doors": 2, "rollouts": 1, "shelves": 1}), MEASURE,
+        change("Cabinet_rollout_height", "150 mm"), select("Cabinet Top"),
+        plugin(approval, "edit", {"rollouts": 2}), MEASURE,
+        select("Cabinet Top"), plugin(approval, "edit", {"rollouts": 0}), MEASURE])
+    one, two, none = (boxes(results[i]) for i in (1, 5, 8))
+    assert one["Cabinet Shelf 1"][2] > one["Cabinet Rollout 1 Left"][5] and "Cabinet Rollout 2 Left" not in one
+    trays = [two[f"Cabinet Rollout {n} Left"] for n in (1, 2)]
+    assert [round(b[5] - b[2], 3) for b in trays] == [150, 150], trays
+    # the same gap over each tray (to the next one's foot, 8 mm under it) and over the shelf
+    shelf, top = two["Cabinet Shelf 1"], two["Cabinet Top"]
+    gaps = [trays[1][2] - 8 - trays[0][5], shelf[2] - trays[1][5], top[2] - shelf[5]]
+    assert max(gaps) - min(gaps) < 0.01, gaps
+    assert not [n for n in none if "Rollout" in n], sorted(none)
+    middle = none["Cabinet Shelf 1"]
+    assert abs((middle[2] - none["Cabinet Bottom"][5]) - (none["Cabinet Top"][2] - middle[5])) < 0.01, middle
+
+
+def test_a_custom_undermount_slide(approval):
+    # Slide type Undermount custom (#477): the numbers typed from a slide's sheet size the box
+    # and drill the cabinet's sides, for drawers.
+    custom = {"slide_type": "under_custom", "slide_size": 533, "slide_narrower": 49, "slide_shorter": 10,
+              "slide_recess": 15, "slide_hole_height": 20, "slide_holes": "37, 69, 261"}
+    results = designed(approval, custom, [
+        plugin(approval, "cabinet", {"drawers": 2, "depth": 695}), MEASURE, faces("Cabinet Side L"),
+        plugin(approval, "cutlist")])
+    box = boxes(results[1])
+    front, left = box["Cabinet Drawer 1 Box front"], box["Cabinet Drawer 1 Left"]
+    assert round(front[3] - front[0], 3) == 564 - 49 and round(left[4] - left[1], 3) == 523, (front, left)
+    assert round(box["Cabinet Drawer 1 Bottom"][2] - left[2], 3) == 15, box["Cabinet Drawer 1 Bottom"]
+    drilled = {(round(y + 347.5, 1), round(z - left[2], 1)) for x, y, z in holes(results[2], 2.5) if z < left[5]}
+    assert drilled == {(37, 20), (69, 20), (261, 20)}, drilled
+    hardware = {h["item"]: h["qty"] for h in results[3]["result"]["hardware"]}
+    assert hardware.get("Drawer slide, undermount custom, 533 mm, pair") == 2, hardware
+
+
 def test_pilaster_strips_clear_the_hinge_plates(approval):
     # Pilaster strips with doors: the front strip stands 68 mm behind the opening's front, so
     # its strip (and dado) is clear of each hinge plate (37 +- 20 mm) on every board a door

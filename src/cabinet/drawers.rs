@@ -1,6 +1,7 @@
 //! Drawers: an overlay front with a box behind it, a component of its own on a slider joint.
 
 use super::input::Input;
+use super::undermount;
 use super::Cabinet;
 use crate::fittings;
 use crate::hardware;
@@ -156,6 +157,7 @@ pub fn build(cabinet: &Cabinet) {
         runner,
         strip,
         under,
+        undermount: spec,
         box_fingers: fingers,
         integrated,
         no_front,
@@ -165,7 +167,7 @@ pub fn build(cabinet: &Cabinet) {
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
-    // A slide's screw holes in each carcass side, at `z`: `HW_setback` behind the front of the
+    // A side-mount slide's screw holes in each carcass side, at `z`: `HW_setback` behind the front of the
     // opening and the last whole `HW_pitch` the slide's length allows, as in a box's sides.
     let carcass_holes = |kit: &Kit, drawer: &str, z: &str| {
         let label = cabinet.input.slide.1;
@@ -297,23 +299,24 @@ pub fn build(cabinet: &Cabinet) {
         used.then(|| kit.parameter(key, mm_value, comment))
     });
     // Undermount slides (Blum's rule): the box 42 mm narrower inside than the opening, and as
-    // long as the slide.
+    // long as the slide; or as the custom slide's own numbers say (`hardware::Undermount`).
     // On runners (dado or strip) the box stands the play off each side (#285): on strips the
     // box's sides are at the cabinet's sides, the strips under its bottom.
     let (box_w, gap_x) = match (&wood, under) {
         (Some([_, play]), _) => (format!("({eiw} - 2*{play})"), play.clone()),
         (_, true) => (
-            format!("({eiw} - 42 mm + 2*{bt})"),
-            format!("(21 mm - {bt})"),
+            format!("({eiw} - {} + 2*{bt})", mm(spec.narrower)),
+            format!("({} - {bt})", mm(spec.narrower / 2.0)),
         ),
         _ => (format!("({eiw} - 2*HW_slide_t)"), "HW_slide_t".into()),
     };
-    let label = cabinet.input.slide.1;
+    let label = cabinet.input.slide_label(kit);
+    let label = label.as_str();
     // On runners (dado or strip, no stop) the box runs to the back and stops against it (#257),
     // so a push lands on the back and not on the front: from where it starts (`eback`, a reveal
     // before the carcass under an overlay front) to the back's front face.
     let box_d = match (under, &wood) {
-        (true, _) => label.to_string(),
+        (true, _) => undermount::box_length(&spec, label),
         (_, Some(_)) => format!("({eshelf_d} + {ein} - ({eback}))"),
         (_, None) => format!("({eshelf_d} - {})", mm(BOX_BEHIND)),
     };
@@ -737,71 +740,23 @@ pub fn build(cabinet: &Cabinet) {
         let back_mm = if inset { t } else { -reveal };
         let at = [0.0, -d / 2.0 + back_mm, *z_mm];
         if under {
-            // The bottom raised for the runners, the back notched over them at each lower
-            // corner (35 mm from the box's outside), the runners' rear hooks' holes in the
-            // back (the left one named as a slide's first hole, which the cut list counts),
-            // and a runner model under each side, hung on its cabinet profile, which is screwed
-            // to the carcass side.
-            let lift_b = format!("{z} + {}", mm(hardware::UNDER_RECESS));
-            grooved(&lift_b);
-            let back = format!("{drawer} Box back");
-            let target = [format!("{} {back}", kit.name)];
-            let (y0, hook_z) = (format!("{back_y} - 1 mm"), format!("{lift_b} + 7 mm"));
-            let kind = cabinet.input.slide_type.0;
-            let ends = [
-                (x.clone(), format!("{x} + 17.5 mm"), "Left"),
-                (
-                    format!("{x} + {box_w} - 35 mm"),
-                    format!("{x} + {box_w} - 17.5 mm"),
-                    "Right",
-                ),
-            ];
-            for (k, (notch_x, hook_x, side)) in ends.iter().enumerate() {
-                kit.panel(
-                    &format!("{back} notch {}", k + 1),
-                    [notch_x, &y0, &format!("{z} - 1 mm")],
-                    [
-                        "35 mm",
-                        &format!("{bt} + 2 mm"),
-                        &format!("{} + 1 mm", mm(hardware::UNDER_RECESS)),
-                    ],
-                    Some(&target),
-                );
-                let at = kit.at(hook_x, &format!("{back_y} + {bt}"), &hook_z);
-                let what = format!("{side} slide 1 ({label}, {kind})");
-                fittings::hole(kit, &back, at, [0, -1, 0], "6 mm", "10 mm", &what);
-                let runner_x = match k {
-                    0 => format!("{inner_x} + {}", mm(hardware::UNDER_SIZE[0] / 2.0)),
-                    _ => format!("{right} - {}", mm(hardware::UNDER_SIZE[0] / 2.0)),
-                };
-                let model = format!("{} {label}", hardware::SLIDE_UNDER);
-                let component = format!("{} {drawer}", kit.name);
-                let upright = hardware::upright([0, -1, 0]);
-                hardware::copy(
-                    kit,
-                    &model,
-                    &component,
-                    kit.at(&runner_x, &y, &z),
-                    upright,
-                    None,
-                );
-            }
-            // The cabinet profiles, in the cabinet's component so that they stay when the drawer
-            // is out. One model for both sides: the right one is turned half round, so it starts
-            // at the slide's back end.
-            let model = format!("{} {label}", hardware::SLIDE_PROFILE);
-            let profiles = [
-                (et.to_string(), y.clone(), [0, -1, 0]),
-                (format!("{ew} - {et}"), format!("{y} + {label}"), [0, 1, 0]),
-            ];
-            for (face, from, into) in &profiles {
-                let at = kit.at(face, from, &z);
-                let upright = hardware::upright(*into);
-                hardware::copy(kit, &model, &kit.name, at, upright, None);
-            }
+            // the bottom raised for the runners, and what hangs the box on them
+            grooved(&format!("{z} + {}", mm(spec.recess)));
+            let slides = undermount::Slides {
+                part: &drawer,
+                corner: [&x, &y, &z],
+                box_w: &box_w,
+                back_y: &back_y,
+                boards: &bt,
+                kind: cabinet.input.slide_type.0,
+                label,
+                spec,
+                from: ein,
+                spacers: [None, None],
+            };
+            slides.hang(cabinet);
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
-            let screws = format!("{z} + {}", mm(hardware::PROFILE_SCREWS));
-            carcass_holes(kit, &drawer, &screws);
+            slides.screws(cabinet);
             continue;
         }
         if let (Some([depth, play]), Some(out)) = (&wood, &out) {

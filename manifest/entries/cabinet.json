@@ -38,6 +38,11 @@
       "shelves",
       "shelf_pins",
       "shelf_support",
+      "rollouts",
+      "rollout_height",
+      "rollout_positions",
+      "rollout_spacer",
+      "slide_length",
       "fronts",
       "front_style",
       "reveal",
@@ -472,6 +477,196 @@
           "field": "shelf_pins",
           "eq": true
         }
+      },
+      "rollouts": {
+        "type": "integer",
+        "title": "Rollouts",
+        "description": "Pull-out trays behind the doors, on undermount slides. The shelves go over them.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 6,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {
+              "field": "shape",
+              "eq": "box"
+            },
+            {
+              "field": "dividers",
+              "eq": 0
+            },
+            {
+              "field": "blind",
+              "eq": "none"
+            },
+            {
+              "any": [
+                {
+                  "field": "drawers",
+                  "eq": 0
+                },
+                {
+                  "field": "doors",
+                  "in": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#rollouts"
+      },
+      "rollout_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Rollout height",
+        "description": "Each tray's box height. 0 is Auto: 100 mm (4 in).",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 400,
+        "x-solidcraft-visible-when": {
+          "field": "rollouts",
+          "in": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      },
+      "rollout_positions": {
+        "type": "string",
+        "title": "Rollout positions",
+        "description": "Each tray's lower edge over the floor inside, lowest first: 8, 200, 400. Or even, for evenly spaced.",
+        "default": "even",
+        "maxLength": 120,
+        "x-solidcraft-visible-when": {
+          "field": "rollouts",
+          "in": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      },
+      "rollout_spacer": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hinge spacer",
+        "description": "Thickness of the strip that keeps the trays clear of the hinges, on the sides the doors hinge on. 0 is none.",
+        "default": 25,
+        "minimum": 0,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {
+              "field": "rollouts",
+              "in": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ]
+            },
+            {
+              "field": "doors",
+              "in": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11
+              ]
+            }
+          ]
+        }
+      },
+      "slide_length": {
+        "type": "string",
+        "title": "Slide length",
+        "description": "Drawers' and rollouts' metal slides: the longest that fits, or one length. Undermount boxes are as long.",
+        "default": "auto",
+        "oneOf": [
+          {"const": "auto", "title": "Longest that fits"},
+          {"const": "200 mm", "title": "200 mm"},
+          {"const": "250 mm", "title": "250 mm"},
+          {"const": "270 mm", "title": "270 mm"},
+          {"const": "300 mm", "title": "300 mm"},
+          {"const": "350 mm", "title": "350 mm"},
+          {"const": "400 mm", "title": "400 mm"},
+          {"const": "450 mm", "title": "450 mm"},
+          {"const": "500 mm", "title": "500 mm"},
+          {"const": "550 mm", "title": "550 mm"},
+          {"const": "600 mm", "title": "600 mm"},
+          {"const": "650 mm", "title": "650 mm"},
+          {"const": "8 in", "title": "8 in (203 mm)"},
+          {"const": "9 in", "title": "9 in (229 mm)"},
+          {"const": "10 in", "title": "10 in (254 mm)"},
+          {"const": "12 in", "title": "12 in (305 mm)"},
+          {"const": "14 in", "title": "14 in (356 mm)"},
+          {"const": "15 in", "title": "15 in (381 mm)"},
+          {"const": "16 in", "title": "16 in (406 mm)"},
+          {"const": "18 in", "title": "18 in (457 mm)"},
+          {"const": "20 in", "title": "20 in (508 mm)"},
+          {"const": "21 in", "title": "21 in (533 mm)"},
+          {"const": "22 in", "title": "22 in (559 mm)"},
+          {"const": "24 in", "title": "24 in (610 mm)"},
+          {"const": "26 in", "title": "26 in (660 mm)"},
+          {"const": "28 in", "title": "28 in (711 mm)"}
+        ],
+        "x-solidcraft-visible-when": {
+          "any": [
+            {
+              "field": "drawers",
+              "in": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+              ]
+            },
+            {
+              "field": "rollouts",
+              "in": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ]
+            }
+          ]
+        },
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides"
       },
       "fronts": {
         "type": "string",

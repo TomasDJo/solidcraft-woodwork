@@ -29,7 +29,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
     bottom, middle or top of the box side, or undermount, screwed to the cabinet sides), dado runners (on a runner pitch grid
     if you like) or wooden strip runners (with a false back so they do not tip out), the bottom in a
-    groove, with lower sides and back if you like.
+    groove, with lower sides and back if you like. Undermount boxes are sized to a slide length you
+    pick or to your own slide's numbers, and pull-out trays go behind the doors, clear of the hinges.
   - Fronts flat, Shaker (a frame round a panel), glass in a Shaker frame, or with
     vertical or horizontal grooves (square, round or V), and drawer fronts separate, integrated or none (the drawer
     box's own front is the front). Where overlay doors meet on a divider: half overlay
