@@ -136,6 +136,10 @@ take the cabinet's handle. The slot is cut through the front only: behind a sepa
 front stands its box, which closes a slot lower than the box's front. An integrated front is
 the box's own front, so its slot is open into the drawer.
 
+![Hand holes: a slot through each door (left) and each drawer front (right), no handles to fit.](images/hand-holes.png)
+
+*Hand holes: a slot through each door (left) and each drawer front (right), no handles to fit.*
+
 ![Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.](images/grip-edges.png)
 
 ![Bottom tab: inset fronts stand on each drawer's bottom, which sticks out past them to pull by.](images/bottom-tab.png)
@@ -256,6 +260,10 @@ side takes no drawers and no dividers, and a width too small for the panel and t
 with a message that says how much is left. The filler strip in the corner is not made: it belongs
 to the next run (see [Panel](#panel)).
 
+![A blind corner cabinet: a panel at its left end, behind the next run's cabinet (seen through), the door over the rest.](images/blind-corner.png)
+
+*A blind corner cabinet: a panel at its left end, behind the next run's cabinet (seen through), the door over the rest.*
+
 ### Doors and drawers move
 
 ![Doors and drawers open on their joints, with the hinge and slide models.](images/open.png)
@@ -338,6 +346,11 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   six drawers) or it is refused as too many parts, as with side-mount slides. The sizes come from the makers' sheets and are not all confirmed:
   check yours. Partial pulls out three quarters of the length, full all of it; the cut list
   names them `Drawer slide, undermount full extension, 500 mm, pair`.
+
+  ![Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.](images/undermount.png)
+
+  *Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.*
+
 - **Dado runners** (Slide type Dado runners, the drawer's bottom running in a groove, a dado, in each side): no slides, holes or models. The box stands 1 mm
   clear of each side on a bottom wider than it, whose edges run in a groove in each carcass
   side (`Name Side L runner 1` and on, front to back), as high as the bottom plus 1 mm of play
@@ -564,6 +577,11 @@ are drilled as the cabinet is made:
   or over the top at that end; the screws themselves are drawn only with Fastener models on.
   The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
   each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
+
+  ![Screws on hidden sides, cut through: the touching sides of two cabinets screwed through, the outer ones pocket screwed.](images/hidden-screws.png)
+
+  *Screws on hidden sides, cut through: the touching sides of two cabinets screwed through, the outer ones pocket screwed.*
+
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -1460,6 +1478,10 @@ outline on a horizontal plane (the top face, the floor plane, any height), pick 
 sketch's own outline, curves and all. The outline may be any closed shape: a sink template with
 rounded corners, a slot, an insert.
 
+![A worktop cut-out along a sketch's own outline: a sink with a drainer beside it.](images/sketch-cutout.png)
+
+*A worktop cut-out along a sketch's own outline: a sink with a drainer beside it.*
+
 The sketch is drawn on a horizontal plane, at any height: the cut goes straight down through the
 whole top whether the sketch is on its face, above it or on the floor, and takes only the worktop
 (the top skin of a torsion box). A sketch on a plane that is not horizontal is refused, as is one
@@ -1848,6 +1870,8 @@ quarter turn) is drawn from its own front.
 
 - **A corner cabinet gets no dimensions**, only its views and boards, seen from the side of its
   open corner, and its iso view looks into that corner (from the front left for a right corner).
+- **A torsion box worktop** is built as a cabinet a piece, so each piece gets a sheet too, its
+  sizes measured over the top and bottom skins.
 - **The board list is text, not the drawing's parts list.** A parts list counts components, and a
   cabinet's boards are bodies of one component, so it would only list the doors and drawers.
 - **Every cabinet draws only the sheets that changed**: a cabinet whose sheet would come out the

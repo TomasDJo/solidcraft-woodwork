@@ -381,7 +381,7 @@
       "cutout_sketch": {
         "type": "array",
         "title": "Sketch",
-        "description": "Any line of the closed sketch, drawn on or above the worktop.",
+        "description": "Any line of the closed sketch, on a horizontal plane over the worktop, at any height.",
         "maxItems": 1,
         "x-solidcraft-selection": {
           "version": 1,
