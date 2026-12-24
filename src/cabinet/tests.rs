@@ -5285,3 +5285,42 @@ fn a_low_recessed_box_plinth_refuses_a_biscuit_that_does_not_fit() {
     )
     .is_ok());
 }
+
+#[test]
+fn the_recessed_box_plinth_sides_are_pocket_screwed_up_into_the_carcass_sides() {
+    // #440: a screw or confirmat from inside a carcass side into its end grain is undrivable
+    for method in ["screws", "confirmat", "dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        for (side, board) in [("L", "left"), ("R", "right")] {
+            let joint = format!("Cabinet joint Side {side} Plinth {board}");
+            assert!(
+                names.contains(&format!("{joint} pocket").as_str()),
+                "{method} {joint}"
+            );
+            for wrong in ["screws", "confirmat", "confirmats"] {
+                assert!(
+                    !names
+                        .iter()
+                        .any(|n| n.starts_with(&joint) && n.contains(wrong)),
+                    "{method} {wrong}"
+                );
+            }
+        }
+        assert!(summary["message"]
+            .as_str()
+            .unwrap()
+            .contains("pocket screws up into the sides"));
+    }
+    // other joints keep their method: the rear board's ends, dowels all round
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"});
+    let (commands, summary) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Plinth left dowels"));
+    assert!(summary.get("message").is_none());
+}

@@ -49,6 +49,17 @@ pub fn plinth_screwed(p: &Value) -> bool {
         && matches!(p["joints"].as_str(), Some("dado" | "finger"))
 }
 
+/// Whether a recessed box plinth's side boards are pocket-screwed up into the carcass sides:
+/// screws and confirmats would go into the sides' end grain from inside (#440).
+pub fn plinth_pocketed(p: &Value) -> bool {
+    p["plinth_type"] == "box"
+        && p["plinth"].as_f64().is_some_and(|h| h > 0.0)
+        && matches!(
+            p["joints"].as_str(),
+            Some("screws" | "confirmat" | "dado" | "finger")
+        )
+}
+
 /// The methods with fasteners in a row along the joint, spaced by `joint_spacing`.
 const SPACED: [&str; 6] = ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"];
 
@@ -226,6 +237,9 @@ impl<'a> Joinery<'a> {
         };
         let uses = |m: &str| {
             let has = |x: &str| carcass == x || inside == x || bottom == x;
+            if m == "pocket" && plinth_pocketed(p) {
+                return true;
+            }
             // a hidden side is screwed through where Screws on hidden sides is ticked (#305)
             has(m) || (m == "screws" && (screw_hidden(p) || plinth_screwed(p)))
         };

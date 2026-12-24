@@ -601,7 +601,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     doors::build(&cabinet);
     drawers::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
-    let screwed = input.plinth > 0.0 && crate::joint::plinth_screwed(p);
+    let screwed = input.plinth > 0.0 && crate::joint::plinth_pocketed(p);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
     let (commands, mut summary) = kit.finish(drill, [w, h, d]);
@@ -622,7 +622,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     )?;
     if screwed {
         summary["message"] =
-            json!("The recessed box plinth is screwed: dado and finger joints don't suit it.");
+            json!("The recessed box plinth is screwed, with pocket screws up into the sides.");
     }
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
@@ -1322,10 +1322,15 @@ impl Cabinet<'_> {
     /// joined up into the sides, the front and rear into the bottom.
     fn plinth_box(&self, kick: &str) {
         // dado and finger joints need an end board that reaches into the face board: screws
-        let method = match self.joinery.method(CARCASS) {
+        let carcass = self.joinery.method(CARCASS);
+        let method = match carcass {
             "dado" | "finger" => "screws",
             other => other,
         };
+        // a screw or confirmat from a side board up into the carcass side would be driven into
+        // its end grain from inside: those two joints take pocket screws, the pocket on the
+        // side board's inside face
+        let up = matches!(carcass, "screws" | "confirmat" | "dado" | "finger");
         let Cabinet {
             kit,
             input,
@@ -1421,7 +1426,12 @@ impl Cabinet<'_> {
                 single: false,
                 between: false,
                 fixed: None,
-                inward,
+                inward: inward || (up && face.starts_with("Side")),
+            };
+            let method = if up && face.starts_with("Side") {
+                "pocket"
+            } else {
+                method
             };
             self.joinery.joint_by(method, &joint);
         }

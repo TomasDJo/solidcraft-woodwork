@@ -706,7 +706,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the box `Plinth rear` between them. Joined by the carcass's joinery up into the sides (`Plinth left`, `right`) and the bottom
   (`Plinth front`; none with bottom rails); `Plinth rear`'s two ends go into `Plinth left` and `right` (a vertical
   run of the plinth's height, one fastener in the middle, as the board plinth's), never up into the bottom, where
-  a back's groove or rabbet is. Under dado or finger carcass joints its joints use `screws` (`joint::plinth_screwed`
+  a back's groove or rabbet is. Under screws, confirmat, dado or finger carcass joints the side boards' joints up into the sides are `pocket` (`inward`; `joint::plinth_pocketed`, which also makes the pocket check apply), and under dado or finger the others use `screws` (`joint::plinth_screwed`
   makes the spacing parameters, `joint_by("screws")`; its boards are not extended into the face board as the board plinth's
   are) and `message` says so; `slot_fits` checks the biscuit as for `board`. The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
   `<Name> <Side> notch` (`plinth_setback` deep, plinth high) out of each side's (a corner's two
