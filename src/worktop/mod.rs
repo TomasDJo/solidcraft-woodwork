@@ -759,6 +759,19 @@ pub fn piece_of(body: &str, name: &str) -> bool {
     })
 }
 
+/// What a worktop of values `p` takes off the height of each cabinet under it, in mm (#421):
+/// with Keep overall height its thickness, a torsion box's box height; without, none. One made
+/// before the field (no `keep_height`) goes with the base the cabinet is on (`base_keeps`), as
+/// the base took it off then (#303).
+pub fn kept_height(p: &Value, base_keeps: bool) -> f64 {
+    let keeps = p["keep_height"].as_str().map_or(base_keeps, |k| k == "yes");
+    match (keeps, p["construction"] == "torsion") {
+        (false, _) => 0.0,
+        (true, true) => p["box_height"].as_f64().unwrap_or(120.0),
+        (true, false) => p["thickness"].as_f64().unwrap_or(38.0),
+    }
+}
+
 /// The file (`worktop/<prefix>.json`) holding the values a worktop was made with, for the
 /// dialog hook to fill the dialog when a piece of it is picked.
 pub fn file(name: &str) -> String {

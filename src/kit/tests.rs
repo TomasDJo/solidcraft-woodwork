@@ -577,7 +577,7 @@ fn a_rebuilt_height_keeps_the_users_own_expression() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base with Keep overall height took 170 mm off the height (`base::fitted`)
-    assert!(crate::base::fitted(&mut params, 170.0, true));
+    assert!(crate::base::fitted(&mut params, 170.0, 0.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
     assert_eq!(change.1["expression"], "Tall - 100 mm - 170 mm");
@@ -594,7 +594,7 @@ fn a_height_keeps_the_users_own_expression_when_the_base_goes() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base is gone (`fitted` with lift 0, as `lib.rs` does)
-    assert!(crate::base::fitted(&mut params, 0.0, false));
+    assert!(crate::base::fitted(&mut params, 0.0, 0.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
     assert_eq!(change.1["expression"], "Tall - 100 mm");
@@ -613,7 +613,7 @@ fn a_height_whose_expression_the_app_rewrote_keeps_the_height_the_base_asks_for(
     let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base lifts by 180 now (`base::fitted`)
-    assert!(crate::base::fitted(&mut params, 180.0, true));
+    assert!(crate::base::fitted(&mut params, 180.0, 0.0));
     assert_eq!(params["height"], json!(720.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
@@ -662,7 +662,7 @@ fn a_height_whose_last_term_the_plugin_cannot_read_keeps_the_height_the_base_ask
     let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base lifts by 180 now (`base::fitted`)
-    assert!(crate::base::fitted(&mut params, 180.0, true));
+    assert!(crate::base::fitted(&mut params, 180.0, 0.0));
     assert_eq!(params["height"], json!(720.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
@@ -681,7 +681,7 @@ fn a_height_whose_last_term_the_plugin_cannot_read_gets_its_lift_back() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base is gone (`fitted` with lift 0, as `lib.rs` does)
-    assert!(crate::base::fitted(&mut params, 0.0, false));
+    assert!(crate::base::fitted(&mut params, 0.0, 0.0));
     assert_eq!(params["height"], json!(900.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
@@ -697,7 +697,7 @@ fn a_height_with_no_expression_of_its_own_keeps_its_number() {
     ]});
     let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
-    assert!(crate::base::fitted(&mut params, 170.0, true));
+    assert!(crate::base::fitted(&mut params, 170.0, 0.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
     assert_eq!(change.1["expression"], "730 mm");
@@ -750,7 +750,7 @@ fn a_rebuilt_height_keeps_an_expression_over_the_runs_parameter() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "B"}});
     let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
     // the base with Keep overall height took 170 mm off the height (`base::fitted`)
-    assert!(crate::base::fitted(&mut params, 170.0, true));
+    assert!(crate::base::fitted(&mut params, 170.0, 0.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "B_height").unwrap();
     assert_eq!(change.1["expression"], "Run_A_height + 100 mm - 170 mm");
@@ -767,7 +767,7 @@ fn a_height_given_another_value_is_not_the_users_own_expression() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
     let (_, mut params) =
         crate::edit::merge(&remembered, &json!({"height": 800}), &design).unwrap();
-    assert!(crate::base::fitted(&mut params, 170.0, true));
+    assert!(crate::base::fitted(&mut params, 170.0, 0.0));
     let commands = crate::cabinet::build(&params).unwrap().0;
     let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
     assert_eq!(change.1["expression"], "630 mm");

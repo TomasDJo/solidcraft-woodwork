@@ -30,9 +30,14 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
 - Keep overall height (#303, #293; `keep_height`, `base::keeps_height`: yes by default on feet
   or a riser, no on casters, the dialog's default by `x-solidcraft-defaults` on `under`): in the
   same rebuild as the plinth's (#281), `base::fitted` lowers each cabinet's height by the lift
-  (`base::lift`, the same as `build`'s summary) plus the thickness of a worktop that remembers it
-  (`base::worktop_on`), and notes it as `base_lift` (mm) in its params, so a base made again
-  takes off only the difference and one run with No gives it back; no rebuild when it is the
+  (`base::lift`, the same as `build`'s summary) plus what a worktop that remembers it takes off
+  (`base::worktop_on`, `worktop::kept_height`: its thickness, a torsion box's `box_height`, when
+  the worktop keeps the overall height, #421; a worktop made before that field goes with the
+  base's Keep overall height, as before), and notes the sum as `base_lift` (mm) in its params,
+  the worktop's part also as `worktop_lift`, so a base made again takes off only the difference
+  and one run with No gives the base's part back. Worktop's own run (#421) writes the same record
+  (`docs/dev/worktop.md`), so the two never take the thickness twice and either order ends the
+  same; no rebuild when it is the
   same; a line cabinet's numeric height too, the fallback when its line cannot be read. Height
   from line reads the line less `base_lift` (`along_line`, the expression `<dim> - <lift> mm`),
   so Edit and Apply settings keep it. A line with no driving dimension gives no expression to
@@ -56,14 +61,15 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   with a subtraction of their own (`Top_l1 - 50 mm`) keeps its members in the run, and the base
   lowers them as it lowers any other (#354). A cabinet whose base is gone
   (`reached_base` none)
-  gets its height back in Apply settings and Edit (`fitted` with lift 0). A base's component
+  gets the base's part back in Apply settings and Edit (`fitted` with lift 0 and its
+  `worktop_lift`: it keeps the worktop's part while a worktop still lists it, #421). A base's component
   deleted is such a case (#359): the cabinet still notes it, and the walk for the base stops
   where the component is not in the design (`component.list`'s tree), so the app is never asked
   for the metadata of a component that is gone: it keeps the first failed command of a run and
   fails the whole run at the end. The worktops over the cabinets are made again at the end,
   kept height or not (`execute("worktop")` with their remembered values, nothing picked).
 - The cabinets a base rebuilds are checked with the same `lost` as Edit before the base rebuilds
-  any of them (#297): the run stops and names the ones that would lose something, unless
+  any of them (#297, `lib.rs` `refit`, which Worktop's Keep overall height shares): the run stops and names the ones that would lose something, unless
   Rebuild anyway is ticked (Apply settings' tick, passed on in the base's parameters). The
   base's turn is at the end of the run, so a refusal there leaves the cabinets the run picked
   already built; the base's own cabinets are not touched.

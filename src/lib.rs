@@ -419,8 +419,13 @@ fn apply(
         };
         let entry = entry.to_string();
         let (_, mut base) = edit::merge(ours, &json!({}), &design)?;
-        // off the base it was lowered for (#303): its own height back
-        let left = on_base.is_none() && base::fitted(&mut base, 0.0, false);
+        // off the base it was lowered for (#303): its own height back, but the worktop's part
+        // (#421)
+        let top = match on_base {
+            Some(_) => 0.0,
+            None => worktop_part(&base, &name, &tree, stored, run),
+        };
+        let left = on_base.is_none() && base::fitted(&mut base, 0.0, top);
         match settings {
             false => todo.push((name, about, entry, base, vec![])),
             true => {
@@ -935,6 +940,68 @@ fn lost(
     }))
 }
 
+/// The cabinets a base or worktop rebuilds (#281, #303, #421: `rebuilds`, each its name, entry,
+/// metadata and the values it is built with), built again: first each checked with `lost` (#297),
+/// and the run stops and names what they would lose unless Rebuild anyway is ticked (Apply
+/// settings' tick, passed on in `params`). `who` names the function in the refusal. What they
+/// lost, for the reply.
+/// ponytail: a base's turn in Apply settings is at the end of the run, so a refusal here leaves
+/// the cabinets the run picked already built; the base's own cabinets are not touched.
+fn refit(
+    who: &str,
+    rebuilds: &[(String, String, Value, Value)],
+    params: &Value,
+    measure: &Value,
+    run: Run,
+) -> Result<Vec<(String, Value)>, String> {
+    if rebuilds.is_empty() {
+        return Ok(Vec::new());
+    }
+    let design = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": false}),
+    )?;
+    let timeline = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": "summary"}),
+    )?;
+    let mut losses: Vec<(String, Value)> = Vec::new();
+    for (cabinet, entry, _, plain) in rebuilds {
+        let (ready, _) = settle(entry, plain, &design, run)?;
+        let theirs = lost(cabinet, entry, &ready, &timeline, run)?;
+        if anything_lost(&theirs) {
+            losses.push((cabinet.clone(), theirs));
+        }
+    }
+    if !losses.is_empty() && params["rebuild_anyway"] != true {
+        let each: Vec<String> = losses
+            .iter()
+            .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
+            .collect();
+        let what = each.join("; ");
+        return Err(match params.get("rebuild_anyway") {
+            // Apply settings: the tick is in the dialog the run came from
+            Some(_) => format!(
+                "Apply settings would lose what Woodwork did not make: {what}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
+            ),
+            // the Base and Worktop dialogs have no tick: Apply settings has one
+            None => format!(
+                "{who} would lose what Woodwork did not make: {what}. Move them out of the cabinets first, or run Apply settings with Rebuild anyway."
+            ),
+        });
+    }
+    for (cabinet, entry, about, plain) in rebuilds {
+        let design = run(
+            "document.inspect",
+            json!({"bodies": false, "timeline": false}),
+        )?;
+        rebuild(
+            cabinet, about, entry, plain, None, &design, measure, false, run,
+        )?;
+    }
+    Ok(losses)
+}
+
 /// Whether a `lost` reply has anything in it.
 fn anything_lost(lost: &Value) -> bool {
     ["features", "bodies"]
@@ -1293,6 +1360,66 @@ fn live_base<'a>(about: &'a Value, tree: &Value) -> Option<&'a str> {
     let was = &about["metadata"][edit::KEY]["link"];
     let base = was["to"].as_str().filter(|_| was["place"] == "base")?;
     in_tree(tree, base).then_some(base)
+}
+
+/// What a worktop still takes off `cabinet`'s height off its base (#421): its `worktop_lift`
+/// while a worktop in the design (`tree`; one with a file in `stored`, as every worktop made
+/// since #397 has) lists it, else 0, so a cabinet whose worktop is gone gets that part back
+/// too. Reads nothing when it has no `worktop_lift`.
+fn worktop_part(params: &Value, cabinet: &str, tree: &Value, stored: &Value, run: Run) -> f64 {
+    let Some(top) = params["worktop_lift"].as_f64().filter(|t| *t > 0.0) else {
+        return 0.0;
+    };
+    let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .collect();
+    let tops = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .filter(|c| files.contains(&worktop::file(c).as_str()));
+    for name in tops {
+        let Ok(about) = run("component.metadata", json!({"component": name})) else {
+            continue;
+        };
+        let ours = &about["metadata"][edit::KEY];
+        let lists = |c: &Value| c.as_str() == Some(cabinet);
+        if ours["entry"] == "worktop"
+            && ours["cabinets"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(lists))
+        {
+            return top;
+        }
+    }
+    0.0
+}
+
+/// Whether a worktop remembered without Keep overall height (made before #421) took its
+/// thickness off then: a cabinet it lists stands on a base that keeps the overall height, which
+/// counted the worktop (#303). The dialog starts the field at that, so a run from it changes no
+/// height unasked.
+/// False for one that remembers the field.
+fn kept_before(worktop: &str, run: Run) -> Result<bool, String> {
+    let about = run("component.metadata", json!({"component": worktop}))?;
+    let ours = &about["metadata"][edit::KEY];
+    if ours["params"].get("keep_height").is_some() {
+        return Ok(false);
+    }
+    let tree = run("component.list", json!({}))?;
+    let all = ours["cabinets"].as_array().cloned().unwrap_or_default();
+    for cabinet in all
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|c| in_tree(&tree, c))
+    {
+        let about = run("component.metadata", json!({"component": cabinet}))?;
+        if let Some(base) = reached_base(&about, &tree, run) {
+            let of = run("component.metadata", json!({"component": base}))?;
+            if base::keeps_height(&of["metadata"][edit::KEY]["params"]) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// The live base a cabinet stands on, held to it directly or through the cabinets it is
@@ -2556,7 +2683,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // below, which builds the cabinet it is given: a draft height would refuse a
             // replacement the rebuild itself accepts (#297).
             if base.is_none() {
-                base::fitted(&mut params, 0.0, false);
+                // but the worktop's part (#421)
+                let top = worktop_part(&params, &name, &tree, stored, run);
+                base::fitted(&mut params, 0.0, top);
             }
             // The sizes the rebuild settles, taken before the check so both build one cabinet
             // (#297): its drawers' outside, and the line it stands on read again.
@@ -2915,61 +3044,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 };
                 let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
                 // and kept at its overall height (#303): lower by the lift
-                let top = base::worktop_on(cabinet, &worktops);
-                let fitted = base::fitted(&mut plain, lift + top, keep);
+                let top = base::worktop_on(cabinet, &worktops, keep);
+                let fitted = base::fitted(&mut plain, if keep { lift } else { 0.0 }, top);
                 if plain["plinth"].as_f64().unwrap_or(0.0) <= 0.0 && !fitted {
                     continue;
                 }
                 plain["plinth"] = json!(0);
                 rebuilds.push((cabinet.clone(), entry.to_string(), about.clone(), plain));
             }
-            // #297: what rebuilding each of them would throw away, checked before any of them
-            // is deleted: the run stops and names them, unless Rebuild anyway is ticked.
-            // ponytail: the base's turn is at the end of the run, so a refusal here leaves the
-            // cabinets the run picked already built; the base's own cabinets are not touched.
-            let timeline = run(
-                "document.inspect",
-                json!({"bodies": false, "timeline": "summary"}),
-            )?;
-            let mut losses: Vec<(String, Value)> = Vec::new();
-            for (cabinet, entry, _, plain) in &rebuilds {
-                let (ready, _) = settle(entry, plain, &design, run)?;
-                let theirs = lost(cabinet, entry, &ready, &timeline, run)?;
-                if anything_lost(&theirs) {
-                    losses.push((cabinet.clone(), theirs));
-                }
-            }
-            // Rebuild anyway is Apply settings' tick (#297): the run may rebuild the cabinets
-            // without what they hold.
-            let rebuild_anyway = params["rebuild_anyway"] == true;
-            if !losses.is_empty() && !rebuild_anyway {
-                let each: Vec<String> = losses
-                    .iter()
-                    .map(|(name, found)| format!("`{name}`: {}", lost_parts(found)))
-                    .collect();
-                let what = each.join("; ");
-                return Err(match params.get("rebuild_anyway") {
-                    // Apply settings: the tick is in the dialog the run came from
-                    Some(_) => format!(
-                        "Apply settings would lose what Woodwork did not make: {what}. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first."
-                    ),
-                    // the Base dialog has no tick: Apply settings has one
-                    None => format!(
-                        "Base would lose what Woodwork did not make: {what}. Move them out of the cabinets first, or run Apply settings with Rebuild anyway."
-                    ),
-                });
-            }
-            let mut dropped = false;
-            for (cabinet, entry, about, plain) in &rebuilds {
-                let design = run(
-                    "document.inspect",
-                    json!({"bodies": false, "timeline": false}),
-                )?;
-                rebuild(
-                    cabinet, about, entry, plain, None, &design, &measure, false, run,
-                )?;
-                dropped = true;
-            }
+            let losses = refit("Base", &rebuilds, &params, &measure, run)?;
+            let dropped = !rebuilds.is_empty();
             let measure = match dropped {
                 true => measured(body_names(run)?, &cabinets, run)?,
                 false => measure,
@@ -3333,10 +3417,78 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
-            let measure = measured(names.clone(), &cabinets, run)?;
+            let mut measure = measured(names.clone(), &cabinets, run)?;
             cabinets.retain(|c| select::named(&measure, c).is_ok());
             let mut seen = std::collections::BTreeSet::new();
             cabinets.retain(|c| seen.insert(c.clone()));
+            // Keep overall height (#421): each cabinet under it built again lower by the
+            // worktop's thickness, with what its base takes off (#303) in the same record
+            // (`base::fitted`), so a base run before or after ends the same. A worktop made
+            // before the field (no `keep_height`) leaves its cabinets as they are.
+            // A worktop made before Keep overall height over a base that keeps it, which took
+            // the thickness off then (#303): the dialog's No (its default) would give that back
+            // unasked, so the run keeps it as it applied (`kept_before`), and says so. (The
+            // dialog's hook may not read metadata, so it cannot start the field at Yes.)
+            let mut kept_note = None;
+            if params["keep_height"] == "no" {
+                for top in &old {
+                    if kept_before(top, run)? {
+                        params["keep_height"] = json!("yes");
+                        kept_note = Some(format!("Keep overall height is Yes: `{top}` was made before the field over a base that keeps the overall height, which took its thickness off; run it again with No to give that back"));
+                        break;
+                    }
+                }
+            }
+            let (mut losses, mut refitted) = (Vec::new(), false);
+            if params.get("keep_height").is_some() {
+                // the sizes are checked before any cabinet is built again
+                worktop::build(&params, &cabinets, &measure)?;
+                let mut rebuilds: Vec<(String, String, Value, Value)> = Vec::new();
+                let mut bases: Vec<(String, f64, bool)> = Vec::new();
+                for cabinet in &cabinets {
+                    let about = run("component.metadata", json!({"component": cabinet}))?;
+                    let ours = &about["metadata"][edit::KEY];
+                    let Some(entry) = ours["entry"]
+                        .as_str()
+                        .filter(|e| matches!(*e, "cabinet" | "corner"))
+                    else {
+                        continue;
+                    };
+                    edit::refuse_newer(ours)?;
+                    // what its base takes off: its lift, when it keeps the overall height
+                    let (lift, keep) = match reached_base(&about, &tree, run) {
+                        Some(name) => match bases.iter().find(|b| b.0 == name) {
+                            Some(b) => (b.1, b.2),
+                            None => {
+                                let of = run("component.metadata", json!({"component": name}))?;
+                                let p = &of["metadata"][edit::KEY]["params"];
+                                let (lift, keep) = (base::lift(p)?, base::keeps_height(p));
+                                bases.push((name, lift, keep));
+                                (lift, keep)
+                            }
+                        },
+                        None => (0.0, false),
+                    };
+                    let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
+                    let top = worktop::kept_height(&params, keep);
+                    if base::fitted(&mut plain, if keep { lift } else { 0.0 }, top) {
+                        rebuilds.push((cabinet.clone(), entry.to_string(), about.clone(), plain));
+                    }
+                }
+                losses = refit("Worktop", &rebuilds, &params, &measure, run)?;
+                refitted = !rebuilds.is_empty();
+            }
+            // the cabinets built again: measured again, and the design's features renumbered
+            let design = match refitted {
+                true => {
+                    measure = measured(body_names(run)?, &cabinets, run)?;
+                    run(
+                        "document.inspect",
+                        json!({"bodies": false, "timeline": false}),
+                    )?
+                }
+                false => design,
+            };
             // The cut-out's sketch (#328): read again now, so that a remake follows its
             // edits. A sketch that is gone is not an error: the top is made without the
             // cut-out, and says so. A pick that names no sketch is refused here, before
@@ -3510,6 +3662,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             if !old.is_empty() {
                 summary["replaced"] = json!(old);
+            }
+            if let Some(note) = kept_note {
+                summary["message"] = json!(note);
+            }
+            // what the cabinets it built again lost (#297), as a base's run says it
+            if !losses.is_empty() {
+                summary["lost"] = Value::Object(losses.into_iter().collect());
             }
             Ok(summary)
         }
