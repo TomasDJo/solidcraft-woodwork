@@ -1,0 +1,55 @@
+{
+  "name": "settings-doors",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Doors settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": ["door_handles", "hinge_angle", "double_dividers"],
+    "properties": {
+      "door_handles": {
+        "type": "string",
+        "title": "Door handles",
+        "description": "New cabinets' door handles: holes, a grip edge or a groove.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "none", "title": "None", "x-solidcraft-icon": "icons/options/none.svg"},
+          {"const": "knob", "title": "Knob", "x-solidcraft-icon": "icons/options/handle-knob.svg"},
+          {"const": "pull", "title": "Pull", "description": "Two holes 128 mm (5 in) apart.", "x-solidcraft-icon": "icons/options/handle-pull.svg"},
+          {"const": "grip", "title": "Grip edge", "description": "No handle: a 45° bevel.", "x-solidcraft-icon": "icons/options/handle-grip.svg"},
+          {"const": "groove", "title": "Finger groove", "description": "No handle: a groove along an edge.", "x-solidcraft-icon": "icons/options/handle-groove.svg"},
+          {"const": "hand", "title": "Hand hole", "x-solidcraft-icon": "icons/options/handle-hand.svg"}
+        ]
+      },
+      "hinge_angle": {
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides",
+        "type": "string",
+        "title": "Hinge opening",
+        "description": "How far new cabinets' doors open.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "95", "title": "95 degrees"},
+          {"const": "110", "title": "110 degrees"},
+          {"const": "165", "title": "165 degrees"}
+        ]
+      },
+      "double_dividers": {
+        "type": "string",
+        "title": "Double dividers",
+        "description": "Two boards where two overlay doors meet on a divider.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "no", "title": "No"},
+          {"const": "yes", "title": "Yes"}
+        ]
+      }
+    }
+  }
+}

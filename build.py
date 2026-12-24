@@ -33,6 +33,8 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from scripts import manifest as parts  # the manifest's part files (#465)
+
 ROOT = Path(__file__).parent
 PKG = ROOT / "dist" / "woodwork"
 os.environ["PATH"] += os.pathsep + str(Path.home() / ".cargo" / "bin")
@@ -169,7 +171,7 @@ def resetting(approval, reset, given):
     shows goes first, with its controller still as given (a section entry wants the controller
     with it, and leaves out a field its value hides: Flat hides the groove shape); then the
     rest, the controllers among them."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     shows = {k: f["x-solidcraft-visible-when"].get("field") for e in manifest["runtime"]["entries"]
              if e["name"].startswith("settings-") for k, f in e["input_schema"]["properties"].items()
              if "x-solidcraft-visible-when" in f}
@@ -185,7 +187,7 @@ def resetting(approval, reset, given):
 def settings_steps(approval, settings):
     """Woodwork settings as runs of their section entries (`settings-general`, ...), each with
     its own fields; none given is one General run."""
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     sections = [e for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     steps, left = [], dict(settings)
     for section in sections:
@@ -216,7 +218,7 @@ def entry_step(approval, entry, params=None):
         if isinstance(params.get("shelf_pins"), str):  # Cabinet's is a tick box
             params["shelf_pins"] = params["shelf_pins"] == "yes"
         return {"command": "plugin.run", "params": {"path": str(PKG), "approval": approval, "entry": "cabinet", "params": params}}
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     schema = next(e["input_schema"] for e in manifest["runtime"]["entries"] if e["name"] == entry)
     # Woodwork settings' hook starts its fields at the stored values, as for plugin.run: all
     # but these, which start at Keep.
@@ -251,7 +253,7 @@ def workshop():
         return
     path = ROOT / "solidcraft-workshop.json"
     listing = json.loads(path.read_text(encoding="utf-8"))
-    version = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+    version = parts.load()["version"]
     ci = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     app = ci.split("SOLIDCRAFT:", 1)[1].split()[0]
     package = {"asset": f"woodwork-{version}.zip", "role": "package"}
@@ -269,7 +271,7 @@ def build():
     sh("wasm-tools", "component", "new",
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB): the packaged one carries no white space.
-    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    manifest = parts.load()
     # A nightly build packages "0.7.0-nightly.20261201" (.github/workflows/nightly.yml); plugin.json
     # and the Workshop listing keep the release's version.
     manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")

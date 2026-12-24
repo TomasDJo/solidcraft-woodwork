@@ -1,0 +1,32 @@
+{
+  "name": "drawing",
+  "effect": "edit",
+  "slots": [
+    {"kind": "menu", "name": "Drawing"},
+    {"kind": "ribbon", "name": "Drawing"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/drawing.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["scope"],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected cabinet",
+        "description": "Any board of the cabinet to draw.",
+        "maxItems": 1
+      },
+      "scope": {
+        "type": "string",
+        "title": "Draw",
+        "description": "A sheet per cabinet in the drawing Woodwork.",
+        "default": "selected",
+        "oneOf": [
+          {"const": "selected", "title": "Selected cabinet"},
+          {"const": "all", "title": "Every cabinet"}
+        ]
+      }
+    }
+  }
+}

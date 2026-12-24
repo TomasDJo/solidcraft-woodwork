@@ -202,7 +202,7 @@ pub fn started(entry: &str, values: &Value) -> Value {
 }
 
 /// The bounds in mm of the fields that start at what a part remembers or measures: entry, field,
-/// minimum, maximum, as plugin.json has them (a test compares them). A base's were mm in every
+/// minimum, maximum, as the manifest has them (a test compares them). A base's were mm in every
 /// release, Woodwork settings' are in `settings::table`.
 #[rustfmt::skip]
 const LIMITS: [(&str, &str, f64, f64); 41] = [
@@ -354,6 +354,18 @@ pub fn inches(mut values: Value) -> Value {
 mod tests {
     use super::*;
 
+    /// The manifest's entries, from `manifest/entries/` (#465), as `{"runtime": {"entries": [..]}}`.
+    fn manifest() -> Value {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/manifest/entries");
+        let entries: Vec<Value> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|f| {
+                serde_json::from_str(&std::fs::read_to_string(f.unwrap().path()).unwrap()).unwrap()
+            })
+            .collect();
+        serde_json::json!({"runtime": {"entries": entries}})
+    }
+
     #[test]
     fn an_inch_designs_parameters_are_clean() {
         for (mm, inches) in [
@@ -374,7 +386,7 @@ mod tests {
 
     #[test]
     fn the_limits_are_the_fields() {
-        let manifest: Value = serde_json::from_str(include_str!("../plugin.json")).unwrap();
+        let manifest = manifest();
         let mut fields = Vec::new();
         for entry in manifest["runtime"]["entries"].as_array().unwrap() {
             let name = entry["name"].as_str().unwrap();
@@ -431,7 +443,7 @@ mod tests {
 
     #[test]
     fn the_manifest_starts_where_the_table_says() {
-        let manifest: Value = serde_json::from_str(include_str!("../plugin.json")).unwrap();
+        let manifest = manifest();
         for (entry, field, mm, inches) in STARTS {
             if entry == "corner" {
                 continue; // the Cabinet dialog's conditional default

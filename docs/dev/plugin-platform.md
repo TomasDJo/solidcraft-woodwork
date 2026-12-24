@@ -4,6 +4,9 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 
 ## How SolidCraft plugins work
 
+- The source manifest is `manifest/plugin.json` plus one file per entry in `manifest/entries/` (order in
+  `manifest/entries.txt`); edit those, never a packed `plugin.json`. `build.py` assembles them into the package
+  (`scripts/manifest.py`). Keep the format: indent 2, one property per line, one `oneOf` option per line.
 - A plugin is a folder with `plugin.json` and one WebAssembly **component**. It exports
   `execute(entry, params_json)` and can only call the app's ordinary commands through
   `commands.run` (the same commands MCP and `solidcraft-cli` use). Interface: `wit/plugin.wit`,

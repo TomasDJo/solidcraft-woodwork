@@ -20,7 +20,7 @@ takes `develop` at a release, and release tags are on `main`.
   (`.github/workflows/pr-checks.yml`).
 - The PR body has `Closes #N` (or `Fixes`, `Part of`, `Refs`) or `No issue: <reason>`, and a
   picture before and one after (or one and `No before: <reason>`, or `No picture: <reason>`)
-  when it touches `plugin.json` or `src/`: PR checks.
+  when it touches `manifest/` or `src/`: PR checks.
 - PR title: `Area: what the user now gets`, plain words, no issue number (the merge adds it),
   no `feat:`/`fix:`: review, CodeRabbit's title check.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `python build.py` pass:

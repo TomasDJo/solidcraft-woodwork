@@ -283,15 +283,9 @@ pub fn design_wide(entry: &str, params: &Value) -> Result<(), String> {
     }
     // Woodwork settings' fields the Cabinet dialog has too (material, plinth, ...) come with
     // every Edit from the dialog, so only those it lacks are refused.
-    let manifest: Value =
-        serde_json::from_str(include_str!("../../plugin.json")).unwrap_or_default();
-    let entries = manifest["runtime"]["entries"]
-        .as_array()
-        .cloned()
+    let cabinet: Value = serde_json::from_str(include_str!("../../manifest/entries/cabinet.json"))
         .unwrap_or_default();
-    let cabinet = entries.iter().find(|e| e["name"] == "cabinet");
-    let dialog =
-        |k: &str| cabinet.is_some_and(|c| c["input_schema"]["properties"].get(k).is_some());
+    let dialog = |k: &str| cabinet["input_schema"]["properties"].get(k).is_some();
     match wide.into_iter().find(|k| !dialog(k)) {
         Some(k) => Err(format!(
             "`{k}` is a Woodwork setting, for the whole design: set it in Woodwork settings, then Apply settings to this cabinet"

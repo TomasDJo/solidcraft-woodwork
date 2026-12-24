@@ -1,0 +1,21 @@
+{
+  "name": "bolts",
+  "effect": "edit",
+  "slots": [
+    {"kind": "menu", "name": "Connector bolts"},
+    {"kind": "ribbon", "name": "Connector bolts"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/bolts.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": [],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected cabinets",
+        "description": "A board of each cabinet: M6 bolts through touching sides."
+      }
+    }
+  }
+}

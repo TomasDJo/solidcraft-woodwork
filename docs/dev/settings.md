@@ -15,7 +15,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   hidden by the hook when the stored `plinth_type` is legs or casters.
   **About (#336):** General's last field, `about`, under an `x-solidcraft-section` heading (0.52),
   is a one-choice dropdown whose title `build.py` sets to "Woodwork <version>" in the package from
-  plugin.json's `version` (no copy in the source); its `x-solidcraft-help` opens README.md's top heading (the repo's front page; help links must name a docs heading).
+  manifest/plugin.json's `version` (no copy in the source); its `x-solidcraft-help` opens README.md's top heading (the repo's front page; help links must name a docs heading).
   `patch` keeps only `kept()` keys, so it is never stored, applied or reported as changed.
   There is no bare `settings` entry (it showed as an empty button): scripts and agents
   run the section entries, and `build.plugin(approval, "settings", {...})` splits the fields

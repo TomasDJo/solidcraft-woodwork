@@ -1,0 +1,66 @@
+{
+  "name": "panel",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Panel"},
+    {"kind": "ribbon", "name": "Panel"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/panel.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["kind", "width", "side", "thickness"],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected cabinet",
+        "description": "The side of the box cabinet that gets the panel.",
+        "maxItems": 1
+      },
+      "kind": {
+        "type": "string",
+        "title": "Kind",
+        "description": "A finishing board on the cabinet's end.",
+        "default": "end",
+        "oneOf": [
+          {"const": "end", "title": "End panel", "description": "Over the side, floor to top, back to the fronts."},
+          {"const": "filler", "title": "Filler", "description": "A strip beside the fronts closing a gap to a wall."}
+        ]
+      },
+      "width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Filler width",
+        "description": "How far the filler reaches out, its thickness included.",
+        "default": 50,
+        "minimum": 10,
+        "maximum": 1000,
+        "x-solidcraft-visible-when": {
+          "field": "kind",
+          "eq": "filler"
+        }
+      },
+      "side": {
+        "type": "string",
+        "title": "Side",
+        "description": "Which end, seen from the front.",
+        "default": "auto",
+        "oneOf": [
+          {"const": "auto", "title": "Auto"},
+          {"const": "left", "title": "Left"},
+          {"const": "right", "title": "Right"}
+        ]
+      },
+      "thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Thickness",
+        "description": "0 follows the cabinet's board thickness.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 50
+      }
+    }
+  }
+}
