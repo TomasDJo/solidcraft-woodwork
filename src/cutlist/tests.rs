@@ -1172,6 +1172,31 @@ fn drawers_on_strips_or_runners_count_no_slides() {
         )),
         1
     );
+    // a single friction drawer (#460), on the carcass bottom with no board: no hole in its box
+    // side and no named slide; one of before the slides' names has its holes
+    let measure = |holes: u64| {
+        json!({"bodies": [{"name": "A Drawer 1 Front"},
+            {"name": "A Drawer 1 Left", "face_types": {"cylinder": holes}}]})
+    };
+    let none = json!({"timeline": []});
+    assert_eq!(pairs(&hardware(&measure(0), &BTreeMap::new(), &none)), 0);
+    assert_eq!(pairs(&hardware(&measure(2), &BTreeMap::new(), &none)), 1);
+    // face types with no round face listed are none; no face types at all is unknown
+    let bare = json!({"bodies": [{"name": "A Drawer 1 Front"},
+        {"name": "A Drawer 1 Left", "face_types": {"plane": 6}}]});
+    assert_eq!(pairs(&hardware(&bare, &BTreeMap::new(), &none)), 0);
+    let unknown = json!({"bodies": [{"name": "A Drawer 1 Front"}, {"name": "A Drawer 1 Left"}]});
+    assert_eq!(pairs(&hardware(&unknown, &BTreeMap::new(), &none)), 1);
+    // a friction drawer's runner board (#460) too
+    let bodies = named(&["A Drawer 1 Front", "A Runner board 1"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &json!({"timeline": []})
+        )),
+        0
+    );
     // a groove (dado runners) is a feature, also under such a name
     let design = json!({"timeline": named(&["B Drawer C Side L runner 1"])});
     let bodies = named(&["B Drawer C Side L", "B Drawer C Drawer 1 Front"]);
@@ -1492,4 +1517,12 @@ fn a_built_in_board_saved_for_its_price_keeps_its_kind() {
     let list = cutlist(&top, &BTreeMap::new(), false, &params).unwrap();
     assert_eq!(list["worktops"].as_array().map(Vec::len), Some(1), "{list}");
     assert!(list["oversize"].as_array().unwrap().is_empty(), "{list}");
+}
+
+#[test]
+fn a_mitred_plinth_board_is_measured_like_any_board() {
+    // #440: it is not exempt from `turned`, so a cabinet turned along a line lists its true size
+    let body = json!({"name": "Cabinet Plinth front", "volume_mm3": 0.96 * 600.0 * 18.0 * 100.0,
+                      "bbox": {"min": [0, 0, 0], "max": [600.0, 18.0, 100.0]}});
+    assert_eq!(turned(&json!({"bodies": [body]})), ["Cabinet Plinth front"]);
 }

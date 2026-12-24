@@ -70,6 +70,7 @@ TWO = cam([375, 0, 380], 2500, yaw=-0.45)
 FOUR = cam([1125, 0, 420], 3300, yaw=-0.3, pitch=0.15)
 CORNER = cam([0, -100, 330], 2100)
 BASE = {"plinth": 100, "handles": "knob"}
+SMALL = {"width": 400, "height": 400, "depth": 400}
 
 # name, caption, steps (a step may be a function, called when the picture is drawn), snapshot options
 SHOTS = [
@@ -84,6 +85,9 @@ SHOTS = [
     ("grip-edges", "Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.",
      [*row("cabinet", [{"doors": 2, "plinth": 100, "handles": "grip"},
                        {"drawers": 3, "plinth": 100, "handles": "groove"}])],
+     cam([375, -100, 420], 2000, yaw=-0.5, pitch=0.4)),
+    ("hand-holes", "Hand holes: a slot through each door (left) and each drawer front (right), no handles to fit.",
+     row("cabinet", [{"doors": 2, "plinth": 100, "handles": "hand"}, {"drawers": 3, "plinth": 100, "handles": "hand"}]),
      cam([375, -100, 420], 2000, yaw=-0.5, pitch=0.4)),
     ("grooved-fronts", "Grooved fronts: vertical square grooves on the doors (left), round horizontal ones on the drawers (right).",
      row("cabinet", [{"doors": 2, **BASE, "front_style": "vertical"},
@@ -149,12 +153,21 @@ SHOTS = [
     ("joinery", "Dowels at build, with fastener models on and see-through boards.",
      [lambda: run("settings", {"see_through": "on", "fastener_models": "on"}), lambda: run("cabinet", {})],
      ONE),
+    ("hidden-screws", "Screws on hidden sides, cut through: the touching sides of two cabinets screwed through, the outer ones pocket screwed.",
+     [lambda: run("settings", {"joints": "pocket", "screw_hidden": True, "fastener_models": "on"}),
+      lambda: run("cabinet", {"name": "A", "shelves": 0, "place": "origin", **SMALL}), pick("A Side R"),
+      lambda: run("cabinet", {"name": "B", "shelves": 0, "place": "right", **SMALL}),
+      lambda: run("rebuild", {"with": "settings"})],
+     [*cam([200, 0, 200], 880, yaw=-0.15, pitch=0.15), "--section", "y=0,flip"]),
     ("wood-runners", "Wooden runners: each drawer's bottom runs in a groove in the sides.",
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}), lambda: run("cabinet", {"drawers": 3})],
      [*cam([-100, 0, 420], 1000, yaw=-0.3, pitch=0.1), "--section", "y=150,flip"]),
     ("strip-runners", "Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.",
      [lambda: run("settings", {"slide_type": "strips", "drawer_bottom": 9}), lambda: run("cabinet", {"drawers": 3})],
      [*cam([-100, 0, 420], 1000, yaw=-0.3, pitch=0.1), "--section", "y=150,flip"]),
+    ("undermount", "Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.",
+     [lambda: run("settings", {"slide_type": "under_full"}), lambda: run("cabinet", {"drawers": 3})],
+     [*cam([-220, 150, 270], 420, yaw=-0.3, pitch=0.15), "--section", "y=150,flip"]),
     ("false-back", "Runner drawers cut through: each box's false back in front of its back.",
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
       lambda: run("cabinet", {"drawers": 3, "plinth": 100, "handles": "pull"})],
@@ -178,6 +191,12 @@ SHOTS = [
      [lambda: run("corner", {"shape": "diagonal", "doors": "hinged left", **BASE})], CORNER),
     ("corner-split", "Split boards: the L-shaped top, bottom and shelves in two dowelled pieces.",
      [lambda: run("corner", {"boards": "split", "plinth": 100})], cam([0, -100, 330], 2100, pitch=0.7)),
+    ("blind-corner", "A blind corner cabinet: a panel at its left end, behind the next run's cabinet (seen through), the door over the rest.",
+     [lambda: run("cabinet", {"name": "A", "width": 1200, "blind": "left", "doors": 1, **BASE}),
+      lambda: run("cabinet", {"name": "B", "doors": 1, "door_hinge": "right", **BASE}),
+      *turn("B", [0, -1, 0, -320, 1, 0, 0, -600, 0, 0, 1, 0])],
+     [*cam([-150, -350, 400], 3000, yaw=-0.5, pitch=0.35),
+      *[o for b in ("B Side L", "B Side R", "B Top", "B Door") for o in ("--body", f"{b}:opacity=0.25")]]),
     ("run", "A run: each cabinet placed against the side of the one picked.",
      [lambda: run("cabinet", {"name": "A", "doors": 2, **BASE}), pick("A Side R"),
       lambda: run("cabinet", {"name": "B", "place": "auto", "drawers": 3, "plinth": 100, "handles": "pull"}),
@@ -276,6 +295,15 @@ SHOTS = [
       lambda: run("cabinet", {"name": "C", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Side R"),
       lambda: run("cabinet", {"name": "A", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Top", "A Side L", "C Side R"),
       lambda: run("worktop", {"cutout": "plain", "cutout_x": 300, "cutout_y": 300})], cam([300, -300, 450], 2700)),
+    ("sketch-cutout", "A worktop cut-out along a sketch's own outline: a sink with a drainer beside it.",
+     [{"command": "sketch.create", "params": {"name": "Sink", "plane": {"origin": [0, 0, 858], "x_dir": [1, 0, 0],
+                                                                        "y_dir": [0, 1, 0]}}},
+      {"command": "sketch.line", "params": {"sketch": "Sink", "closed": True, "points": [
+          [-450, -200], [0, -200], [0, 0], [400, 0], [400, 200], [-450, 200]]}},
+      {"command": "sketch.finish", "params": {}},
+      lambda: run("cabinet", {"name": "A", "width": 1200, "doors": 2, **BASE}), pick("A Top"),
+      lambda: run("worktop", {"cutout": "sketch", "cutout_sketch": [{"type": "sketch_curve", "sketch": 1, "id": "l1"}]})],
+     cam([0, 0, 600], 2400, pitch=0.6)),
     ("island-bench", "A mobile bench: two runs back to back, a cabinet across the end and a lower one for a table "
                      "saw, under one oak top in two pieces with the saw's opening.",
      [lambda: run("cabinet", {"name": "A", "drawers": 3, "handles": "pull"}),

@@ -861,3 +861,93 @@ def test_dog_holes_of_another_size_and_spacing(approval):
     assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(xs, xs[1:])), xs
     assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(ys, ys[1:])), ys
     assert made["dog_holes"] == len(xs) * len(ys), (made["dog_holes"], len(xs), len(ys))
+
+
+def test_keep_overall_height_with_a_base_in_either_order(approval):
+    # #421: A, 900 tall, a 100 mm riser keeping the overall height and a 38 mm worktop with
+    # Keep overall height: base then worktop, or worktop then base, end the same (A 762 tall,
+    # its top at 862, the worktop's at 900). The base deleted, A keeps the worktop's part;
+    # the worktop run again with No gives it back.
+    a = plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0})
+    riser = plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100})
+    top = plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"})
+    first_base = designed(approval, NONE, [a, pick("A Side L"), riser, pick("A Side L"), top, MEASURE])
+    results = designed(approval, NONE, [
+        a, pick("A Side L"), top, MEASURE, pick("A Side L"), riser, MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}), MEASURE,
+        reopen(approval, "Worktop", keep_height="no"), MEASURE])
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 0 and box["A Side L"][5] == 862, box["A Side L"]
+    assert box["Worktop"][2] == 862 and box["Worktop"][5] == 900, box["Worktop"]
+    for box in (boxes(first_base[5]), boxes(results[6])):
+        assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
+        assert box["Worktop"][2] == 862 and box["Worktop"][5] == 900, box["Worktop"]
+    # the base gone: A keeps the worktop's part, 862 tall, where it stands
+    side = boxes(results[9])["A Side L"]
+    assert side[5] - side[2] == 862, side
+    # run again with No: A 900 tall again, the worktop on it
+    box = boxes(results[11])
+    assert box["A Side L"][5] - box["A Side L"][2] == 900, box["A Side L"]
+    assert box["Worktop"][2] == box["A Side L"][5], (box["A Side L"], box["Worktop"])
+
+
+def test_keep_overall_height_under_a_torsion_box(approval):
+    # #421: a torsion box takes its box height (120 mm) off the cabinet: its top stays at 720
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "keep_height": "yes"}), MEASURE])
+    box = boxes(results[3])
+    assert box["A Side L"][5] == 600 and box["Bench box Top"][5] == 720, (box["A Side L"], box["Bench box Top"])
+
+
+def test_keep_overall_height_names_what_the_cabinets_would_lose(approval):
+    # #421: a fillet the user put on A's door would be lost when Worktop builds A again lower:
+    # refused, naming it, as Base and Apply settings do
+    error = refused([
+        plugin(approval, "cabinet", {"name": "A", "doors": 2}),
+        {"command": "component.activate", "params": {"component": "A"}},
+        {"command": "solid.fillet", "params": {"body": "A Door L", "radius": "5 mm", "name": "Fillet 1",
+                                               "edges": [{"body": "A Door L", "index": 1}]}},
+        {"command": "component.activate", "params": {"component": "Untitled"}},
+        pick("A Top"), plugin(approval, "worktop", {"keep_height": "yes"})])
+    assert error.removeprefix("Woodwork: ") == (
+        "Worktop would lose what Woodwork did not make: `A`: features `Fillet 1`. Move them out "
+        "of the cabinets first, or run Apply settings with Rebuild anyway."), error
+
+
+def test_an_old_worktop_run_from_its_dialog_keeps_the_heights(approval):
+    # #421: a worktop made before Keep overall height (its metadata without the field), then a
+    # riser that keeps it, which takes the worktop's 38 mm off A too: run from its dialog with
+    # only an overhang changed and the field at its default No, the run keeps it as it applied,
+    # says so, and A's top stays at 862
+    saved = ROOT / "dist" / "worktop-old.sc"
+    a = plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0})
+    made = designed(approval, NONE, [a, pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+                                     {"command": "component.metadata", "params": {"component": "Worktop"}}],
+                    "--save", str(saved))
+    key = "io.github.tomasdjo.woodwork"
+    blob = made[3]["metadata"][key]
+    del blob["params"]["keep_height"]
+    results = cli([{"command": "component.metadata.set", "params": {"component": "Worktop", "values": {key: blob}}},
+                   pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+                   MEASURE, reopen(approval, "Worktop", front_overhang=10, keep_height="no"), MEASURE], "--in", str(saved))
+    for i in (3, 5):
+        box = boxes(results[i])
+        assert box["A Side L"][5] == 862 and box["Worktop"][5] == 900, (i, box["A Side L"], box["Worktop"])
+    assert "Keep overall height is Yes" in results[4]["result"]["message"], results[4]
+
+
+def test_a_deleted_worktop_gives_its_part_back(approval):
+    # #421: the worktop and the base deleted, Apply settings gives A all its 900 back
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Worktop"}},
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}), MEASURE])
+    side = boxes(results[5])["A Side L"]
+    assert side[5] - side[2] == 762, side
+    side = boxes(results[9])["A Side L"]
+    assert side[5] - side[2] == 900, side

@@ -96,15 +96,15 @@ component can hold its cabinets.
 | **Bottom** | A full bottom board, or bottom rails on a cabinet with only drawers: see [Bottom](#top-and-bottom-rails). The field shows only then, and bottom rails need Plinth No. |
 | **Blind side**, **Blind width**, **Blind door hinged on** | For a straight cabinet that runs into a corner, where the next run butts against its front: that end closed by a fixed panel, the doors over the rest. See [Blind corner cabinets](#blind-corner-cabinets). |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
-| **Shelves** | Shelves in each compartment, evenly spaced. |
-| **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
-| **Drawer front height** | 0 is Auto: 150 mm beside doors, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
+| **Shelves** | Shelves in each compartment, evenly spaced. With drawers and no doors: open shelves above or below the drawers (0 by default there, the drawers filling the front; see Drawers). |
+| **Drawers** | Or changed one at a time, each its own height and kind: see [Drawers](#drawers). Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves; give **Shelves** (1 or more) and they are laid out as beside doors, with the rail, and the rest is open shelving: no door, no hinges (an open shelf unit with drawers below). With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
+| **Drawer front height** | 0 is Auto: 150 mm beside doors or open shelves, all alike for drawers only. Otherwise at least 100 mm (4 in; more with boards thicker than 16 mm beside doors, as the box needs room), and a lower value is refused with a message that names the minimum. With doors: the height of each drawer front. Drawers only: the top drawer's front, and the others share what is left equally (a lower top drawer, deeper ones below). Typical: 150 mm beside doors, 140 mm for the top of a stack. Once used it is the design parameter `Name_drawer_height`: change it in Parameters and the fronts, doors and rail follow. Going back to all alike (or 150 mm) is done with an Edit, not by setting the parameter to 0. |
 | **Size by**, **Drawer inside width** and **depth** | With drawers: Outside or Drawer inside. See [Size by drawer inside](#size-by-drawer-inside). |
-| **Drawers at** | With doors too: Top puts the drawers at the top and the doors below them, Bottom the drawers at the bottom on the plinth and the doors above. |
+| **Drawers at** | With doors or open shelves too: Top puts the drawers at the top and the doors (or shelves) below them, Bottom the drawers at the bottom on the plinth and the doors (or shelves) above. |
 | **Plinth / toe kick** | Yes (the default) or No. See [Plinth / toe kick](#plinth--toe-kick). |
 | **Shelf pin holes** | 32 mm system rows of 5 mm holes; the shelves rest on them. Off, the shelves are fixed and joined by Joinery inside (a cabinet made before 0.2.0 keeps them unjoined, as it has no method). |
 | **Shelf support** | With Shelf pin holes on: **Pin holes** (the rows above, the default) or **Pilaster strips**: a 16 mm wide, 5 mm deep dado at the front and back of each side (and each divider face carrying shelves; on a corner cabinet each end and each back) over the shelves' height, the back one 37 mm from the shelf's back and the front one 68 mm behind the opening's front, clear of the doors' hinge plates (so the shelves need 121 mm of depth), a metal strip in each, flush with the face, and four clips under each shelf (eight under a corner cabinet's). The strips and clips are models, as the hinges are: the cut list leaves them out of the boards and buys them in the hardware, the strips by their length ("Shelf pilaster strip, 652 mm") and the clips by count. ![Shelves on pilaster strips: a strip at the front and back of each side, four clips under each shelf, the front strip behind the doors' hinge plates.](images/pilaster-strips.png) |
-| **Doors** | Doors with 35 mm hinge cup holes, and the hinge plates' screw holes in the sides: one, two, or one per compartment. |
+| **Doors** | Doors with 35 mm hinge cup holes, and the hinge plates' screw holes in the sides: one, two, or one per compartment. The cups are 13 mm deep, so panels must be 15 mm or more (15 mm boards are standard in many countries; a thinner board is refused with a message), a corner cabinet's too. |
 | **First door hinged** | The side the first door is hinged on. The next ones alternate, and two doors always open from the middle. With three overlay doors or more the end doors always hinge on the sides, so only the doors between hinge on a divider; this is then the side the first of those hinges on (Right: the middle one of three hinges on its right), and the rest alternate. |
 | **Drawer box thickness**, **Drawer bottom thickness** (Woodwork settings) | The drawer boxes' sides, front and back (12 mm by default, 10 to 25) and their bottoms between the sides (6 mm, 3 to 19). The bottom sits in a groove in the sides, the box front (or an integrated front) and the back, 6 mm deep and 10 mm up from their lower edge, so it is 12 mm wider and deeper than the space between them; the cut list gives it so. On undermount slides the groove is at their 13 mm; on dado or strip runners the bottom carries the box and has no groove. The box keeps its outside size; the front, back and bottom get smaller. The parameters `Name_drawer_thickness` and `Name_drawer_bottom`: change them in Parameters for one cabinet, and Edit keeps them. |
 | **Drawer side height**, **Drawer back height** (Woodwork settings) | Lower drawer box sides and back: 0 (the default) keeps the sides as tall as the box and the back as tall as the sides; otherwise their height, at least 50 mm (a slide is 45 mm high). The back may be lower or taller than the sides, so low sides can have a tall back. More than a drawer's box is that box's height, for the sides and the back alike. They stand on the box's bottom edge, the slide's screw holes in the middle of the side; the box's front, or an integrated front, stays full height. A finger-jointed box takes it too: the back's corner fingers are laid out over the height it shares with the sides, and the taller board stands whole above the other. The parameters `Name_drawer_side_height` and `Name_drawer_back_height`: change them in Parameters for one cabinet; the sides never grow past the box. ![Lower drawer sides and an even lower back, the box's front full height.](images/drawer-heights.png) ![Low finger-jointed sides and a back taller than them.](images/drawer-back-taller.png) |
@@ -135,6 +135,10 @@ or Glass front takes the notch only, at Top edge or Bottom edge. A drawer stack'
 take the cabinet's handle. The slot is cut through the front only: behind a separate drawer
 front stands its box, which closes a slot lower than the box's front. An integrated front is
 the box's own front, so its slot is open into the drawer.
+
+![Hand holes: a slot through each door (left) and each drawer front (right), no handles to fit.](images/hand-holes.png)
+
+*Hand holes: a slot through each door (left) and each drawer front (right), no handles to fit.*
 
 ![Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.](images/grip-edges.png)
 
@@ -201,9 +205,9 @@ With drawers: Outside (the default) takes Width and Depth as they are. Drawer in
 
 Yes (the default): the plinth set in Woodwork settings, its height (100 mm unless set), type and set-back. No: none, for a wall cabinet or a cabinet on top. With Match selected the plinth is the selected cabinet's, as before.
 
-**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`); on a box cabinet, joined to the sides by Joinery (with dowels, biscuits, cam locks, confirmats, screws or pocket screws, one fastener in the middle of its height at each end; a groove in a dado; interlocking fingers with finger joints). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
+**Plinth / toe kick type** (Woodwork settings): **Board**: a board under the cabinet, Plinth set-back from the front (`Name Plinth`); on a box cabinet, joined to the sides by Joinery (with dowels, biscuits, cam locks, confirmats, screws or pocket screws, one fastener in the middle of its height at each end; a groove in a dado; interlocking fingers with finger joints). **Recessed box**: four boards as high as the plinth under the cabinet, Plinth set-back from the front and flush with its sides and rear edge (`Name Plinth front`, `Plinth left`, `Plinth right`, `Plinth rear`): the front board runs the whole width and meets the side boards at 45 degree mitres, the side boards run back to the outside rear edge, and the rear board stands between them. The sides and the bottom stand on it, as on legs; each board is fixed up into them by Joinery (the rear board into the side boards), but its side boards go up into the carcass sides with pocket screws (the pocket on the plinth board's inside face) under Screws, Confirmat, Dado or Finger, as a screw from inside a side would go into its end grain, and under Dado or Finger its other joints are screwed too, as its boards do not reach into each other; the run says so; a biscuit that does not fit the plinth height is refused, as for the Board. The cut list gives each at its bounding box. Box cabinets only (a corner cabinet given it gets its plain **Board** and says so), and the cabinet must be at least the set-back and four panels deep (a board too short for a row of fasteners, Joint edge clear at each end, gets one in the middle). **Notched sides**: no board; each side has a toe kick Plinth set-back deep cut out of its front bottom corner, as high as the plinth, and the bottom sits on top of it, so you can fit one long plinth board along a whole run yourself (the cut list gives a notched side's size over the notch and says so). **Legs**: no board; the whole carcass stands on adjustable legs as high as the plinth (`Name Leg 1` and on, 40 mm round, 50 mm in from the edges: four, six on a cabinet over 900 mm wide), which the cut list counts as hardware and leaves out of the boards. An end panel still reaches the floor. **Casters**: the same, on locking casters so the cabinet rolls (`Name Caster 1` and on: an 80 mm plate under the bottom and a wheel, at the legs' places but 50 mm in from the inside of the sides; four 4 mm pilot holes for each plate in the bottom panel, 60 mm apart). Needs a plinth of at least 50 mm, counted as "Caster, locking" in the cut list's hardware; an end panel stops at the cabinet's bottom. Corner cabinets too.
 
-**Plinth / toe kick set-back** (Woodwork settings): With a Board or Notched sides plinth: how far the board, or the notch, is back from the front. 50 mm (2 in) by default, 0 to 200, less than the depth less a panel. The parameter `Name_plinth_setback`.
+**Plinth / toe kick set-back** (Woodwork settings): With a Board, Recessed box or Notched sides plinth: how far the board, the box, or the notch, is back from the front. 50 mm (2 in) by default, 0 to 200, less than the depth less a panel. The parameter `Name_plinth_setback`.
 
 ### Fronts: overlay or inset
 
@@ -256,6 +260,10 @@ side takes no drawers and no dividers, and a width too small for the panel and t
 with a message that says how much is left. The filler strip in the corner is not made: it belongs
 to the next run (see [Panel](#panel)).
 
+![A blind corner cabinet: a panel at its left end, behind the next run's cabinet (seen through), the door over the rest.](images/blind-corner.png)
+
+*A blind corner cabinet: a panel at its left end, behind the next run's cabinet (seen through), the door over the rest.*
+
 ### Doors and drawers move
 
 ![Doors and drawers open on their joints, with the hinge and slide models.](images/open.png)
@@ -285,6 +293,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 |---|---|---|
 | `HW_cup_d`, `HW_cup_depth` | 35 mm, 13 mm | The hinge cup, from the door's back face |
 | `HW_cup_inset` | 22.5 mm | The cup's middle, in from the door's hinge edge |
+| `HW_cup_from_end` | 100 mm | The hinge cups, in from the door's top and bottom (then moved onto the 32 mm grid) |
 | `HW_screw_d`, `HW_screw_depth` | 5 mm, 10 mm | Screw holes in the sides, for hinge plates and slides |
 | `HW_setback` | 37 mm | Those screw holes behind the front of the opening (the shelf pins' line); on a drawer box, behind the box's front |
 | `HW_pitch` | 32 mm | A hinge plate's two holes are this far apart, about the cup's height, and the cups go on this grid; a slide's two holes are whole pitches apart |
@@ -315,8 +324,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
 - Each drawer box gets two holes in each side, in the middle of its height, and the carcass
   side beside it two more at the same height: `HW_setback` behind the front, and as many whole
-  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 250 mm deep, for the shortest
-  slide.
+  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 200 mm deep, for the shortest
+  slide (a cabinet about 260 mm deep, #460; on dado or strip runners shallower still).
 - **Slide position** (Woodwork settings, Drawer settings: Middle by default): where the slide
   sits on the drawer box's side. Bottom puts the slide's lower edge 5 mm above the box's lower
   edge, or a little higher when the drawer bottom is thick, so the hole stays clear of the
@@ -338,15 +347,26 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   six drawers) or it is refused as too many parts, as with side-mount slides. The sizes come from the makers' sheets and are not all confirmed:
   check yours. Partial pulls out three quarters of the length, full all of it; the cut list
   names them `Drawer slide, undermount full extension, 500 mm, pair`.
+
+  ![Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.](images/undermount.png)
+
+  *Undermount slides: each drawer's box runs on a runner under it, screwed to a profile on the side.*
+
 - **Dado runners** (Slide type Dado runners, the drawer's bottom running in a groove, a dado, in each side): no slides, holes or models. The box stands 1 mm
   clear of each side on a bottom wider than it, whose edges run in a groove in each carcass
-  side (`Name Side L runner 1` and on, front to back), as high as the bottom plus 1 mm of play
-  above and below, 6 mm deep, the bottom 1 mm short of its end. The parameters
+  side (`Name Side L runner 1` and on, from 20 mm behind the front out through the sides'
+  back edges, so an empty slot shows a clean face), as high as the bottom plus 1 mm of play above and below, 6 mm deep,
+  the bottom 1 mm short of its end. The bottom's edges run in the grooves only behind the
+  drawer's travel: in front of that they are notched (`Name Drawer 1 Bottom notch L` and `R`), so
+  the groove's end stops the drawer when it is out, and the drawer goes in from the back, before
+  the back panel. A cabinet so shallow that the bottom would keep less than 20 mm in the
+  grooves when the drawer is out is refused. The parameters
   `Name_runner_depth` (3 mm up to the panel thickness less 6) and `Name_runner_play`. With no
   slide to stop it, the box runs all the way to the cabinet's back and stops against it (not with
-  Back None, where nothing stops it), so
+  Back None, where nothing stops it, nor with Back rails unless the drawer overlaps a rail: the
+  grooves run out at the back, so the run's message says to fit a stop block behind each), so
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
-  front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
+  front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth, where the groove's end stops it. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
 - **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off,
   else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. Whole
@@ -399,7 +419,17 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   ![Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.](images/strip-runners.png)
 
   *Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.*
-- **False back** (dado and strip runners, #258): a runner drawer has no stop, and pulled too far
+- **Friction** (Slide type Friction, #460): no slides, groove or strips. Each drawer's box
+  slides on a board across the opening under it (`Name Runner board 1` and on, a panel thick,
+  from 20 mm behind the front to the back), set out as on
+  strip runners: the box the opening less `Name_runner_play` (1 mm) a side, the board above a
+  drawer its kicker. The lowest drawer runs on the carcass bottom, with no board (it keeps one
+  over doors, on the rail, and on Bottom rails). The boards are joined to the sides by Joinery
+  inside, as fixed shelves are. It pulls out two thirds of its box's depth and runs to the back,
+  which stops it (with Back rails or None nothing does, and the run's message says to fit a
+  stop block). There is no least slide depth. The boards are in the cut list; no slides are
+  counted.
+- **False back** (dado and strip runners and friction, #258): a runner drawer has no stop, and pulled too far
   it tips out. So each runner drawer's box gets a second back inside it,
   `Name Drawer 1 False back`: a board between the box's sides, as high as them and as thick as
   the box's boards, its back face **False back** (Woodwork settings' Drawers, 120 mm unless set)
@@ -414,8 +444,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
   *A runner drawer pulled out: its false back in front of the box's back.*
 - **Slide length** (Auto, set by the cabinet's depth): the standard side-mount
-  ball-bearing lengths, 250, 270 and 300 to 650 mm in steps of 50, or 10 to 28 in in steps of
-  2. **Auto**
+  ball-bearing lengths, 200, 250, 270 and 300 to 650 mm in steps of 50, or 8 to 28 in in
+  steps of 2. **Auto**
   takes the longest one in the cabinet's unit that fits the drawer boxes with 3 mm behind it
   (a 560 mm deep cabinet: 500 mm, or 20 in); a length that does not fit is refused. The cut
   list's hardware names it with the type ("Drawer slide, full extension, 500 mm, pair");
@@ -564,6 +594,11 @@ are drilled as the cabinet is made:
   or over the top at that end; the screws themselves are drawn only with Fastener models on.
   The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
   each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
+
+  ![Screws on hidden sides, cut through: the touching sides of two cabinets screwed through, the outer ones pocket screwed.](images/hidden-screws.png)
+
+  *Screws on hidden sides, cut through: the touching sides of two cabinets screwed through, the outer ones pocket screwed.*
+
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -610,7 +645,14 @@ are drilled as the cabinet is made:
   beside it shows. The rest of the box stays as it was, butted against the front, or with
   Drawer box joints Finger, its sides' fingers running through the front and showing on its
   face. The box's bottom starts right behind the front. The cut list then has one board fewer a
-  drawer.
+  drawer. **None** (utility drawers) makes no front board at all: the drawer box's own front, a
+  board of the box's thickness between the sides (the strongest way, as a box is built), is the
+  face. The box stands where it does behind a separate front, so its slides line up, and keeps
+  its size: with overlay fronts its face is the reveal in front of the carcass, with inset ones
+  it is set back by a panel thickness; the gap between drawers is as with a separate front less
+  the front. The handle's holes (Knob, Pull; a pull needs a box 150 mm wide) or the Hand hole go
+  through the box's front, sized by that board and not the front it replaces (a pull needs a face 150 mm wide, 5 mm and two board thicknesses more than a pull with finger joints; a knob or pull at the top or bottom, 40 mm from the edge, a box front 45 mm high; a sled keeps its own front and is checked on it); Grip edge, Finger groove and Bottom tab are refused with it. The cut
+  list has no front for a drawer, and hardware stays. A sled keeps its front.
 
   ![Integrated drawer fronts with finger joints: the box's own front is the front.](images/integrated-fronts.png)
 - **None**: butted boards, no holes (as cabinets made before 0.2.0, which an Edit keeps so).
@@ -957,7 +999,8 @@ whole design (joinery, hardware models, hinge opening, slide type, board thickne
 the plinth's height and set-back) is changed in [Woodwork settings](#woodwork-settings), then
 Apply settings. Drawers added to a cabinet with doors go at the top unless Drawers at says
 Bottom; an edit that takes the doors away from a cabinet with drawers makes the drawers all
-alike again unless it gives another drawer front height. Name, Match selected, Place and what
+alike again unless it gives another drawer front height, and fill the front unless it changes
+Shelves (a Shelves you type gives open shelves beside them instead). Name, Match selected, Place and what
 only a new cabinet takes (board thickness, material, the drawer sizing) are hidden:
 renaming would cut the cabinets matched to it loose.
 
@@ -1051,8 +1094,8 @@ the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm b
 Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
 runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
-at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
-Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
+at full thickness, and with Friction on its board. A sled has no sides for metal slides and is refused on them (Woodwork settings,
+Drawers: Dado runners, Strip runners or Friction), and so is a change to metal slides while a cabinet has a
 sled. With a Runner pitch (see [Hinges and slides](#hinges-and-slides)), a front height is
 rounded up to whole pitches: `Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal.`
 
@@ -1119,7 +1162,7 @@ chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel d
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
 **Hinge opening**: 95, 110 or 165 degrees, **Slide type**: partial, full, over-travel, dado runners, strip runners or undermount partial or full,
 **Slide position**: bottom, middle or top of the drawer box's side,
-**Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate or integrated with the box), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
+**Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate, integrated with the box, or none), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
 defaults (dowels inside and out, 250 mm apart, 50 from the edges, 8 x 35 mm dowels, models
 shown, 110 degrees, full extension). Every new cabinet takes them and remembers them: changing
 them later leaves the cabinets made before as they are, and Apply settings gives them the
@@ -1370,8 +1413,10 @@ stands them on it:
   A height with an expression of your own keeps it too: the base takes the lift off the
   expression (`A_height = Tall - 100 mm - 170 mm`), so the cabinet still follows what it
   followed.
-  Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
-  on it, so the height you typed is the finished height (worktop + base + box).
+  Under a worktop with its own **Keep overall height** Yes, the box is lower by the worktop's
+  thickness too and the worktop is made again on it, so the height you typed is the finished
+  height (worktop + base + box); with No, only the lift is taken off. Base then Worktop, or
+  Worktop then Base, end the same, and nothing is taken off twice.
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
   remembered cabinets, with its name and options kept, whatever is picked.
 - **Made again:** run Base with the same **Name** to make it again, for example after a
@@ -1487,6 +1532,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
 | **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
+| **Keep overall height** | **Yes**: each cabinet under it is built again lower by the worktop's thickness (a torsion box's Box height), so the worktop's top lands where the cabinets' tops were: the height you typed is the finished height. With a [Base](#base) that keeps the overall height too, both are taken off, in either order, never twice. Run again with **No**, the cabinets get the worktop's part back, as they do when the worktop is deleted (at their next Apply settings or Edit); a cabinet whose base is deleted keeps it. A cabinet holding something Woodwork did not make (a fillet, a body of yours) is not built again: the run stops and names it; move it out, or run Apply settings with Rebuild anyway first. **No** by default, as before; a worktop made before this version leaves its cabinets as they are, and run from its dialog over a base that keeps the overall height it keeps Yes (that base took the thickness off), as the reply says; run it again with No to give that back. Worktop runs as a long job, so its dialog has no Preview. |
 
 An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
 the dialog's **Stock depth** and **Stock length**; in a sheet material (birch
@@ -1509,6 +1555,10 @@ A sink, a hob or a router plate is not a rectangle: with the cut-out **Sketch**,
 outline on a horizontal plane (the top face, the floor plane, any height), pick any line of it, and the top is cut along the
 sketch's own outline, curves and all. The outline may be any closed shape: a sink template with
 rounded corners, a slot, an insert.
+
+![A worktop cut-out along a sketch's own outline: a sink with a drainer beside it.](images/sketch-cutout.png)
+
+*A worktop cut-out along a sketch's own outline: a sink with a drainer beside it.*
 
 The sketch is drawn on a horizontal plane, at any height: the cut goes straight down through the
 whole top whether the sketch is on its face, above it or on the floor, and takes only the worktop
@@ -1908,6 +1958,8 @@ quarter turn) is drawn from its own front.
 
 - **A corner cabinet gets no dimensions**, only its views and boards, seen from the side of its
   open corner, and its iso view looks into that corner (from the front left for a right corner).
+- **A torsion box worktop** is built as a cabinet a piece, so each piece gets a sheet too, its
+  sizes measured over the top and bottom skins.
 - **The board list is text, not the drawing's parts list.** A parts list counts components, and a
   cabinet's boards are bodies of one component, so it would only list the doors and drawers.
 - **Every cabinet draws only the sheets that changed**: a cabinet whose sheet would come out the

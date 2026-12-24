@@ -36,7 +36,11 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
     bottom = box["Cabinet Drawer 2 Bottom"]
     assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 249, 287, 267], bottom
     deep = bottom[4] - bottom[1]
-    assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - deep * (574 * 18 - 2 * 6 * 12)) < 1, deep
+    # #261: the tongue notched where it reaches into the sides and the play off them (all 6 mm
+    # of it, 6 thick) from the bottom's front to 20 mm behind the carcass front (-280) plus the travel (544 * 2/3, 363),
+    # so it runs in the stopped grooves only behind its travel, and their end stops it
+    notches = 2 * 6 * 6 * (-280 + 20 + 363 - bottom[1])
+    assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - (deep * (574 * 18 - 2 * 6 * 12) - notches)) < 1, deep
     assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
     assert bottom[1] == box["Cabinet Drawer 2 Front"][1] + 9, (bottom, box["Cabinet Drawer 2 Front"])
     # drawer 3 removed: the top 140 down where it was, and no fourth drawer
@@ -63,6 +67,11 @@ def test_drawers_on_metal_slides_and_on_a_cabinet_made_with_drawers(approval):
     assert fronts(boxes(three[4])) == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts(boxes(three[4]))
     why = refused([plugin(approval, "cabinet", {"drawers": 3}), *run("Cabinet Side L", action="top", front=140)])
     assert "Front height: 140 mm doesn't fit; 0 mm is left" in why, why
+    # #460: a 260 mm deep cabinet takes drawers on 200 mm slides, two holes in each box side
+    shallow = cli([plugin(approval, "cabinet", {"drawers": 2, "depth": 260}), MEASURE])
+    assert cylinders(shallow[1], "Cabinet Drawer 1 Left") == 2, cylinders(shallow[1], "Cabinet Drawer 1 Left")
+    slides = [n for n in boxes(shallow[1], models=True) if n.startswith("HW slide drawer 200 mm")]
+    assert slides, sorted(boxes(shallow[1], models=True))
 
 
 def test_drawers_on_the_runner_pitch(approval):
@@ -90,8 +99,13 @@ def test_drawers_on_the_runner_pitch(approval):
     assert [bottom[2], bottom[5]] == [464, 482], bottom
     names = [f["name"] for f in results[11]["timeline"]]
     assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
-    grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
-    assert len(grooves) == 11, [f["centroid"] for f in grooves]
+    # #261: they stop 20 mm behind the front (-280), so an empty slot shows a clean face, and
+    # run to the back's groove (262; on behind it out through the side's back edge): the
+    # grooves' floors in front of it centred between
+    floors = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    grooves = [f for f in floors if f["centroid"][1] < 262]
+    assert len(grooves) == 11 and len(floors) == 22, [f["centroid"] for f in floors]
+    assert all(abs(f["centroid"][1] - (-260 + 262) / 2) < 0.01 for f in grooves), [f["centroid"] for f in grooves]
 
 
 def no_overlaps(box):
@@ -157,7 +171,8 @@ def test_apply_settings_puts_an_existing_cabinet_on_a_pitch_it_does_not_fit(appr
     bottom = box["Cabinet Drawer 2 Bottom"]
     assert [bottom[2], bottom[5]] == [176, 194], bottom
     side = next(r for r in replies if "faces" in r)
-    grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01)
+    # the grooves' floors in front of the back's groove (#261: they run on behind it)
+    grooves = sorted(f["centroid"][2] for f in side["faces"] if abs(f["centroid"][0] + 288) < 0.01 and f["centroid"][1] < 262)
     assert [round(z - 4, 3) for z in grooves] == [27 + 40 * i for i in range(17)], grooves
     message = next(r["result"]["message"] for r in replies if "result" in r and "Drawers from" in str(r["result"].get("message", "")))
     assert message.endswith("Front height: 140 mm rounded to 4 pitches, 158 + 2 mm reveal."), message
@@ -180,3 +195,86 @@ def test_a_front_that_does_not_fit_rounded_up_is_rounded_down(approval):
     assert message.endswith("Front height: 151 mm rounded down to fit to 3 pitches, 148 + 2 mm reveal."), message
     spans = no_overlaps(boxes(replies[-1]))
     assert spans == [[102, 300], [302, 550], [552, 718]], spans
+
+
+def test_drawers_with_no_front_show_the_boxs_own_front(approval):
+    # #433: drawer front None: no Front board, the box's 12 mm front (between its sides) is the
+    # face, a reveal before the carcass; the cut list has no front, the slides stay hardware
+    results = cli([setting(approval, {"drawer_front": "none"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 2, "handles": "pull"}), MEASURE,
+                   select("Cabinet Side L"), plugin(approval, "cutlist"),
+                   setting(approval, {"drawer_front": "separate"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "cabinet", {"name": "T", "shelves": 0, "drawers": 2, "place": "right"}), MEASURE])
+    box = boxes(results[2])
+    assert "Cabinet Drawer 1 Front" not in box and "Cabinet Drawer 2 Front" not in box, sorted(box)
+    front = box["Cabinet Drawer 1 Box front"]
+    assert front[4] - front[1] == 12 and front[1] == -282, front  # a box board, 2 mm before the carcass
+    assert cylinders(results[2], "Cabinet Drawer 1 Box front") >= 2  # the pull's two holes
+    cutlist = results[4]["result"]
+    parts = str(cutlist["parts"])
+    assert "Drawer 1 Box front" in parts and "Drawer 1 Front" not in parts, parts
+    assert any("slide" in h["item"].lower() for h in cutlist["hardware"]), cutlist["hardware"]
+    # a cabinet made with separate fronts after it keeps its front boards
+    assert "T Drawer 1 Front" in boxes(results[-1])
+
+
+def test_a_no_front_drawer_on_strip_runners_has_the_height_the_check_reads(approval):
+    # #433: the hand hole check reads the box front's height (`box_front_mm`); built, it is that
+    results = cli([setting(approval, {"drawer_front": "none", "slide_type": "strips"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 6}), MEASURE])
+    front = boxes(results[2])["Cabinet Drawer 1 Box front"]
+    # the unit test `a_drawer_with_no_front_is_sized_by_the_boxs_own_front` puts the hand hole's
+    # limit at this height: 35 mm of wall and inset round a 39 mm hole
+    assert abs(front[5] - front[2] - 74.667) < 0.01, front
+
+
+def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approval):
+    # #433: 100 x 30 mm slot through the 12 mm box front
+    results = cli([setting(approval, {"drawer_front": "none", "handles": "hand"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 2}),
+                   setting(approval, {"handles": "none"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "cabinet", {"name": "P", "shelves": 0, "drawers": 2, "place": "right"}), MEASURE])
+    plain, holed = volume(results[-1], "P Drawer 1 Box front"), volume(results[-1], "Cabinet Drawer 1 Box front")
+    assert 100 * 30 * 12 * 0.9 < plain - holed < 100 * 30 * 12, (plain, holed)
+
+
+
+def test_friction_drawers_run_on_a_board_under_each(approval):
+    # #460: Slide type Friction: no slides, groove or strips; each box slides on a board across
+    # the opening under it (a panel, 18 mm, thick), joined to the sides as fixed shelves
+    # are (dowels here), the lowest on the carcass bottom with no board; the box a play (1 mm)
+    # off each side, and the boards in the cut list, no slides counted. 200 mm deep works too.
+    results = designed(approval, {"slide_type": "friction", "joints_inner": "dowels"}, [
+        plugin(approval, "cabinet", {"drawers": 3}), MEASURE, plugin(approval, "cutlist")])
+    b = boxes(results[1])
+    assert "Cabinet Runner board 1" not in b, sorted(b)
+    assert round(b["Cabinet Drawer 1 Bottom"][2], 3) == round(b["Cabinet Bottom"][5], 3), (b["Cabinet Drawer 1 Bottom"], b["Cabinet Bottom"])
+    for n in (2, 3):
+        board = b[f"Cabinet Runner board {n}"]
+        assert (board[0], board[3], round(board[5] - board[2], 3)) == (-300 + 18, 300 - 18, 18), board
+        bottom = b[f"Cabinet Drawer {n} Bottom"]
+        assert round(board[5], 3) == round(bottom[2], 3), (board, bottom)
+        assert cylinders(results[1], f"Cabinet Runner board {n}") >= 4, cylinders(results[1], f"Cabinet Runner board {n}")
+    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 1, b["Cabinet Drawer 1 Left"]
+    assert not [n for n in b if " strip " in n], sorted(b)
+    assert not [n for n in boxes(results[1], models=True) if n.startswith("HW slide")], "slide models"
+    cutlist = results[2]["result"]
+    assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
+    parts = [n for p in cutlist["parts"] for n in p["parts"]]
+    assert "Cabinet Runner board 2" in parts and "Cabinet Runner board 3" in parts, parts
+    # the lowest on the carcass bottom whatever lifts its front: inset fronts under doors, and a
+    # grip edge at the bottom
+    for settings, params in [({"fronts": "inset"}, {"drawers": 1, "doors": 1, "drawers_at": "bottom"}),
+                             ({"handles": "grip", "handle_position": "bottom"}, {"drawers": 2})]:
+        low = designed(approval, {"slide_type": "friction", **settings}, [plugin(approval, "cabinet", params), MEASURE])
+        lb = boxes(low[1])
+        assert "Cabinet Runner board 1" not in lb, sorted(lb)
+        assert round(lb["Cabinet Drawer 1 Bottom"][2], 3) == round(lb["Cabinet Bottom"][5], 3), (settings, lb["Cabinet Drawer 1 Bottom"], lb["Cabinet Bottom"])
+    # one drawer, 200 mm deep: on the carcass bottom, no board, and still no slides counted
+    shallow = designed(approval, {"slide_type": "friction", "false_back": 0}, [
+        plugin(approval, "cabinet", {"drawers": 1, "depth": 200}), MEASURE, plugin(approval, "cutlist")])
+    assert not [n for n in boxes(shallow[1]) if "Runner board" in n], sorted(boxes(shallow[1]))
+    hardware = shallow[2]["result"]["hardware"]
+    assert not [h for h in hardware if "slide" in h["item"].lower()], hardware

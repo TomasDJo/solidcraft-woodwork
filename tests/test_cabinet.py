@@ -190,6 +190,41 @@ def test_plinth_types(approval):
     assert "A Plinth" not in box and box["A Side L"][2] == 100 and box["A Side L"][0] == boxes(results[7])["A Side L"][0], box["A Side L"]
 
 
+def test_the_recessed_box_plinth_reaches_the_rear_edge(approval):
+    # #440: four boards 100 high, 50 back from the front; the sides run to the rear board's
+    # outside face (the cabinet's rear edge), the rear board between them; an Edit onto it
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "A", "plinth": 100, "plinth_type": "box"}),
+                   MEASURE,
+                   select("A Side L"),
+                   plugin(approval, "cutlist"),
+                   plugin(approval, "cabinet", {"name": "B", "plinth": 100, "place": "right"}),
+                   select("B Side L"),
+                   plugin(approval, "edit", {"plinth_type": "box"}),
+                   MEASURE])
+    box = boxes(results[1])
+    names = [f"A Plinth {side}" for side in ("front", "left", "right", "rear")]
+    assert all(n in box for n in names) and "A Plinth" not in box, sorted(box)
+    rear, left, right, front = (box[n] for n in (names[3], names[1], names[2], names[0]))
+    assert left[4] == right[4] == rear[4] == box["A Side L"][4], (left, rear)  # the rear edge
+    assert left[3] - left[0] == 18 and rear[4] - rear[1] == 18, (left, rear)
+    assert front[1] == box["A Side L"][1] + 50 and front[3] - front[0] == 600, front
+    assert left[5] == 100 and box["A Side L"][2] == 100 and box["A Bottom"][2] == 100, box["A Side L"]
+    # the cut list: four boards, the front at its bounding box
+    parts = str(results[3]["result"]["parts"])
+    assert all(n in parts for n in names), parts
+    rows = {n: next(p for p in results[3]["result"]["parts"] if n in p["parts"]) for n in names}
+    size = lambda n: sorted((rows[n]["length"], rows[n]["width"]))
+    assert size(names[0]) == [100, 600] and size(names[3]) == [100, 564], {n: size(n) for n in names}
+    assert size(names[1]) == size(names[2]) == [100, 510], {n: size(n) for n in names}
+    assert all(rows[n]["thickness"] == 18 for n in names), rows
+    # every joinery method builds it
+    for method in ("dowels", "biscuit", "finger", "dado", "pocket", "none"):
+        designed(approval, {"joints": method}, [plugin(approval, "cabinet", {"plinth": 100, "plinth_type": "box"})])
+    # Edit board -> box: the single board is gone, four stand there
+    box = boxes(results[7])
+    assert "B Plinth" not in box and all(f"B Plinth {s}" in box for s in ("front", "left", "right", "rear")), sorted(box)
+
+
 def test_the_plinth_board_is_joined_to_the_sides(approval):
     # #402: biscuit joinery with dominos holds the toekick too: one slot in the middle of its
     # height at each end, half in the side and half in the board.
@@ -209,6 +244,15 @@ def test_the_plinth_board_is_joined_to_the_sides(approval):
     # 3 a carcass joint (to the bottom and the top) and one at each end of the plinth
     listed = {h["item"]: h["qty"] for h in results[3]["result"]["hardware"]}
     assert listed["Domino, 5 x 30 mm"] == 14, listed
+
+
+def test_doors_on_fifteen_millimetre_panels(approval):
+    # #460: 13 mm hinge cups in 15 mm doors leave a 2 mm skin; the cups are in the doors
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"thickness": 15, "doors": 2}), MEASURE])
+    measure = results[1]
+    assert cylinders(measure, "Cabinet Door L") >= 2 and cylinders(measure, "Cabinet Door R") >= 2, boxes(measure)
+    door = boxes(measure)["Cabinet Door L"]
+    assert round(door[4] - door[1]) == 15, door
 
 
 def test_back_in_a_rabbet(approval):
@@ -379,11 +423,15 @@ def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
     fronts = [boxes(results[1])[f"Cabinet Drawer {i} Front"] for i in (1, 2, 3)]
     assert [round(f[5] - f[2], 3) for f in fronts] == [254, 254, 190], fronts
     assert [round(f[2], 3) for f in fronts] == [2, 258, 514], fronts
-    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, front to back
-    grooves = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, from 20 mm
+    # behind the front to the back's groove (#261), and on behind it out through the side's
+    # back edge (268 to 280), so the drawers go in from the back
+    floors = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    grooves = [f for f in floors if f["centroid"][1] < 262]
+    assert len([f for f in floors if abs(f["centroid"][1] - 274) < 0.01]) == 11, [f["centroid"] for f in floors]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
     assert [round(f["centroid"][2] - 4, 3) for f in sorted(grooves, key=lambda f: f["centroid"][2])] == [27 + 64 * i for i in range(11)]
-    assert all(abs(f["area"] - 8 * 542) < 0.01 for f in grooves), [f["area"] for f in grooves]
+    assert all(abs(f["area"] - 8 * (542 - 20)) < 0.01 for f in grooves), [f["area"] for f in grooves]
     names = [f["name"] for f in results[2]["timeline"]]
     assert "Cabinet Side L runners" in names and "Cabinet Side R runners" in names, names
     listed = results[4]["result"]
@@ -571,3 +619,21 @@ def test_a_door_hinged_on_the_blind_panel(approval):
             assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, fronts)
             panel, door = (boxes(made[1])[f"Cabinet {part}"] for part in ("Blind panel R", "Door"))
             assert (panel[0], door[3]) == ((15, 13) if fronts == "overlay" else (-3, -5)), (joint, panel, door)
+
+
+def test_open_shelves_over_drawers_with_no_doors(approval):
+    # #460: two drawers and no doors fill the front (Shelves starts at 0 then); Edit to Shelves 2
+    # with the drawers at the bottom: two 150 mm fronts from the floor, the rail over them and two
+    # shelves above it, no door or hinge; Apply settings keeps it so
+    results = cli([setting(approval, NONE),
+                   plugin(approval, "cabinet", {"name": "A", "drawers": 2, "height": 720}), MEASURE,
+                   select("A Side L"), plugin(approval, "edit", {"doors": 0, "drawers": 2, "shelves": 2, "drawers_at": "bottom"}), MEASURE,
+                   plugin(approval, "rebuild", {}), MEASURE])
+    box = boxes(results[2])
+    assert box["A Drawer 2 Front"][5] == 718 and "A Shelf 1" not in box and "A Rail" not in box, sorted(box)
+    for i in (5, 7):
+        box = boxes(results[i])
+        assert [box[f"A Drawer {n} Front"][2:6:3] for n in (1, 2)] == [[2, 152], [154, 304]], (i, sorted(box))
+        assert "A Rail" in box and "A Shelf 2" in box, (i, sorted(box))
+        assert box["A Shelf 1"][2] > box["A Rail"][5], (box["A Shelf 1"], box["A Rail"])
+        assert not any("Door" in n or "hinge" in n for n in box), sorted(box)

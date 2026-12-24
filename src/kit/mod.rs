@@ -457,6 +457,34 @@ impl Kit {
         ));
     }
 
+    /// A board that is not a box: the plan `outline` (corners from the front left, expressions)
+    /// extruded up `height` from the floor, a body of the cabinet like a panel (a mitred board).
+    pub fn prism(&self, part: &str, outline: &[[String; 2]], corner: [&str; 3], size: [&str; 3]) {
+        let body = format!("{} {part}", self.name);
+        let sketch = format!("{body} outline");
+        let zero = mm(0.0);
+        self.push((
+            "sketch.create",
+            json!({
+                "plane": {"origin": self.at(&zero, &zero, &zero), "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]},
+                "frame": "component", "name": sketch,
+            }),
+        ));
+        self.push(("sketch.line", json!({"points": outline, "closed": true})));
+        self.push(("sketch.finish", json!({})));
+        self.push((
+            "solid.extrude",
+            json!({
+                "sketch": sketch, "distance": size[2], "operation": "new",
+                "name": body, "body_name": body,
+            }),
+        ));
+        if self.labels {
+            self.label(&body, &self.at(corner[0], corner[1], corner[2]), size);
+        }
+        self.bodies.borrow_mut().push(body);
+    }
+
     /// A panel, or with `cut` its volume taken out of those bodies.
     pub fn panel(&self, part: &str, corner: [&str; 3], size: [&str; 3], cut: Option<&[String]>) {
         self.panel_at(part, self.at(corner[0], corner[1], corner[2]), size, cut)

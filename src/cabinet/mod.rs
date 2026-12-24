@@ -403,9 +403,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // cross dividers (#380) are joined by the inside's method too, with no divider
     let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     // a blind panel and its stile (#461) too
-    let inner = inner || crossed || input.blind.contains(&true);
+    // and friction drawers' runner boards (#460), as fixed shelves
+    let boards =
+        input.friction && (input.drawers > 1.0 || (input.drawers > 0.0 && !input.on_bottom));
+    let inner = inner || crossed || input.blind.contains(&true) || boards;
     // The sides reach the floor below a raised bottom (not on legs or casters).
-    let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters");
+    let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
     let side_mm = if back == "overlay" { d - input.bt } else { d };
     joinery.fits(CARCASS, side_mm, p, "the sides")?;
@@ -418,6 +421,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         p,
         "the dividers and the rail",
     )?;
+    // friction drawers' runner boards (#460): their run starts `STOP` behind the front
+    if boards {
+        let run = input.shelf_d - drawers::STOP;
+        joinery.fits(INNER, run, p, "the runner boards")?;
+    }
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
         joinery.slot_fits(CARCASS, RAIL_D, 0.0, "a top rail")?;
@@ -437,8 +445,22 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     }
     // the plinth board's ends into the sides: a biscuit runs up its height, a millimetre clear
     // of each edge; fingers need room for one pair along it (#402)
-    if input.plinth > 0.0 && input.plinth_type == "board" {
+    if input.plinth > 0.0 && matches!(input.plinth_type, "board" | "box") {
         joinery.slot_fits(CARCASS, input.plinth, 1.0, "the plinth board")?;
+    }
+    if input.plinth > 0.0 && input.plinth_type == "box" {
+        // the side boards' runs between the front mitre and the rear board, the front's between
+        // the sides' boards
+        let side = side_mm - input.plinth_setback - 2.0 * input.t;
+        joinery.plinth_fits(side, "the plinth side boards")?;
+        joinery.slot_fits(CARCASS, side, 1.0, "the plinth side boards")?;
+        if !input.bottom_rails {
+            let front = input.w - 4.0 * input.t;
+            joinery.plinth_fits(front, "the plinth front board")?;
+            joinery.slot_fits(CARCASS, front, 1.0, "the plinth front board")?;
+        }
+    }
+    if input.plinth > 0.0 && input.plinth_type == "board" {
         joinery.finger_fits(CARCASS, input.plinth, "the plinth board")?;
     }
     // a divider between fixed shelves in dados is grooved from both sides at the same height
@@ -599,6 +621,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     doors::build(&cabinet);
     drawers::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
+    let screwed = crate::joint::plinth_pocketed(p, input.plinth);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
     let (commands, mut summary) = kit.finish(drill, [w, h, d]);
@@ -617,6 +640,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         cost <= 230,
         "too many parts for one run: fewer doors, drawers or shelves, or no labels",
     )?;
+    if screwed {
+        summary["message"] =
+            json!("The recessed box plinth is screwed, with pocket screws up into the sides.");
+    }
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
     if let Some(stack) = input.stack {
@@ -634,6 +661,21 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         if let Some(said) = fitted(stack, &fronts) {
             summary["drawers"] = json!(said);
         }
+    }
+    // The dado grooves run out at the back (#261), and friction drawers (#460) have no stop of
+    // their own: only a back board stops a drawer pushed shut. Built all the same with Back
+    // rails or None, which the run says.
+    let dado = input.runner.is_some() && (input.strip.is_none() || input.friction);
+    if dado && input.drawers > 0.0 && matches!(input.back, "rails" | "none") {
+        let kind = if input.friction {
+            "friction"
+        } else {
+            "dado runner"
+        };
+        summary["message"] = json!(format!(
+            "Nothing stops the {kind} drawers at the back with Back rails or None (only one \
+             overlapping a rail): fit a stop block behind each."
+        ));
     }
     // one compartment
     summary["inner"] =
@@ -694,7 +736,7 @@ impl Cabinet<'_> {
         };
         // On legs or casters the whole carcass stands on them; else the sides reach the floor.
         let (side_z, side_h) = match plinth {
-            "legs" | "casters" => (epl.clone(), format!("{eh} - {epl}")),
+            "legs" | "casters" | "box" => (epl.clone(), format!("{eh} - {epl}")),
             _ => (zero.clone(), eh.clone()),
         };
         // Under skins (#380) the sides stand between the bottom and the top, in a dado into them.
@@ -987,7 +1029,7 @@ impl Cabinet<'_> {
             }
         }
         // A parameter while it is used, or once made (as the reveal): an edit takes it up.
-        let kick = match matches!(plinth, "board" | "notch") || kit.has("plinth_setback") {
+        let kick = match matches!(plinth, "board" | "box" | "notch") || kit.has("plinth_setback") {
             true => kit.parameter("plinth_setback", input.plinth_setback, "plinth set-back"),
             false => mm(input.plinth_setback),
         };
@@ -1001,6 +1043,7 @@ impl Cabinet<'_> {
                 panel("Plinth", [&x0, &kick, &zero], [&wide, et, epl], false);
                 self.plinth_joints(&kick);
             }
+            "box" => self.plinth_box(&kick),
             // The toe kick cut out of each side's front bottom corner: a board across a whole
             // run goes there later. Named `<Side> notch`, which the cut list notes.
             "notch" => {
@@ -1304,6 +1347,170 @@ impl Cabinet<'_> {
                 inward: true,
             };
             self.joinery.joint(CARCASS, &joint);
+        }
+    }
+
+    /// The recessed box plinth (#440): under the sides and the bottom, `kick` back from the
+    /// front and flush with the sides and the back's edge. The front board runs the width, its
+    /// ends and the side boards' fronts mitred at 45 degrees; the side boards run on back to the
+    /// outside rear edge of the rear board, which stands between them. The side boards are
+    /// joined up into the sides, the front and rear into the bottom.
+    fn plinth_box(&self, kick: &str) {
+        // dado and finger joints need an end board that reaches into the face board: screws
+        let carcass = self.joinery.method(CARCASS);
+        let method = match carcass {
+            "dado" | "finger" => "screws",
+            other => other,
+        };
+        // a screw or confirmat from a side board up into the carcass side would be driven into
+        // its end grain from inside: those two joints take pocket screws, the pocket on the
+        // side board's inside face
+        let up = matches!(carcass, "screws" | "confirmat" | "dado" | "finger");
+        let Cabinet {
+            kit,
+            input,
+            ew,
+            eside_d,
+            et,
+            epl,
+            ..
+        } = self;
+        let p = |x: &str, y: &str| [x.to_string(), y.to_string()];
+        let (front, inner, right) = (kick, format!("{kick} + {et}"), format!("{ew} - {et}"));
+        let (zero, rear) = (mm(0.0), format!("{eside_d} - {et}"));
+        let boxed = [
+            (
+                "front",
+                vec![
+                    p(&zero, front),
+                    p(ew, front),
+                    p(&right, &inner),
+                    p(et, &inner),
+                ],
+            ),
+            (
+                "left",
+                vec![
+                    p(&zero, front),
+                    p(et, &inner),
+                    p(et, eside_d),
+                    p(&zero, eside_d),
+                ],
+            ),
+            (
+                "right",
+                vec![
+                    p(ew, front),
+                    p(ew, eside_d),
+                    p(&right, eside_d),
+                    p(&right, &inner),
+                ],
+            ),
+        ];
+        // each board's bounding box, for its label
+        let deep = format!("{eside_d} - {kick}");
+        let boxes = [
+            ([zero.clone(), kick.to_string()], [ew.clone(), et.clone()]),
+            ([zero.clone(), kick.to_string()], [et.clone(), deep.clone()]),
+            ([right.clone(), kick.to_string()], [et.clone(), deep]),
+        ];
+        for ((side, outline), (at, size)) in boxed.into_iter().zip(boxes) {
+            let corner = [at[0].as_str(), at[1].as_str(), zero.as_str()];
+            let size = [size[0].as_str(), size[1].as_str(), epl.as_str()];
+            kit.prism(&format!("Plinth {side}"), &outline, corner, size);
+        }
+        kit.panel(
+            "Plinth rear",
+            [et, &rear, &zero],
+            [&format!("{ew} - 2*{et}"), et, epl],
+            None,
+        );
+        let run = format!("{eside_d} - {kick} - 2*{et}");
+        // a run too short for a row (a narrow or shallow cabinet) takes one fastener
+        let side_mm = if input.back == "overlay" {
+            input.d - input.bt
+        } else {
+            input.d
+        };
+        let side_single = self
+            .joinery
+            .plinth_single(side_mm - input.plinth_setback - 2.0 * input.t);
+        let front_single = self.joinery.plinth_single(input.w - 4.0 * input.t);
+        let mut joints = vec![
+            (
+                "Side L",
+                "Plinth left",
+                [format!("{et}/2"), inner.clone(), epl.clone()],
+                [-1, 0, 0],
+                [0, 1, 0],
+                &run,
+                false,
+            ),
+            (
+                "Side R",
+                "Plinth right",
+                [format!("{ew} - {et}/2"), inner.clone(), epl.clone()],
+                [1, 0, 0],
+                [0, 1, 0],
+                &run,
+                false,
+            ),
+        ];
+        let across = format!("{ew} - 4*{et}");
+        if !input.bottom_rails {
+            joints.push((
+                "Bottom",
+                "Plinth front",
+                [format!("2*{et}"), format!("{kick} + {et}/2"), epl.clone()],
+                [0, -1, 0],
+                [1, 0, 0],
+                &across,
+                true,
+            ));
+        }
+        for (face, end, at, out, along, run, inward) in joints {
+            let joint = Joint {
+                face: face.into(),
+                end: end.into(),
+                at,
+                into: [0, 0, -1],
+                out,
+                along,
+                run: run.clone(),
+                single: match face.starts_with("Side") {
+                    true => side_single,
+                    false => front_single,
+                },
+                between: false,
+                fixed: None,
+                inward: inward || (up && face.starts_with("Side")),
+            };
+            let method = if up && face.starts_with("Side") {
+                "pocket"
+            } else {
+                method
+            };
+            self.joinery.joint_by(method, &joint);
+        }
+        // The rear board's ends into the side boards, as the board plinth's into the sides: a
+        // vertical run of the plinth's height, one fastener in the middle, its pocket in the
+        // inside face. Not up into the bottom, where a back's groove or rabbet is.
+        let mid = format!("{eside_d} - {et}/2");
+        for (face, x, into) in [("Plinth left", et.clone(), 1), ("Plinth right", right, -1)] {
+            let joint = Joint {
+                face: face.into(),
+                end: "Plinth rear".into(),
+                at: [x, mid.clone(), zero.clone()],
+                into: [into, 0, 0],
+                out: [0, 1, 0],
+                along: [0, 0, 1],
+                run: epl.clone(),
+                single: true,
+                between: false,
+                fixed: None,
+                inward: true,
+            };
+            self.joinery.joint_by(method, &joint);
         }
     }
 
@@ -2409,9 +2616,14 @@ impl Cabinet<'_> {
     /// Screw holes for a knob (one) or a pull (two), through a front from its back face.
     /// `along` is the axis the pull lies on: 0 across, 2 upright.
     fn handle(&self, body: &str, x: &str, z: &str, along: usize) {
+        self.handle_in(body, x, z, along, &self.eback, &self.et);
+    }
+
+    /// `handle` for a board whose back face is `back_y`, `depth` thick (a box's front, #433).
+    fn handle_in(&self, body: &str, x: &str, z: &str, along: usize, back_y: &str, depth: &str) {
         let offsets = fittings::screw_offsets(self.handles(body));
         for (j, offset) in offsets.iter().enumerate() {
-            let mut at = [x.to_string(), self.eback.clone(), z.to_string()];
+            let mut at = [x.to_string(), back_y.to_string(), z.to_string()];
             at[along] = format!("{} + {}", at[along], mm(*offset));
             let position = self.kit.at(&at[0], &at[1], &at[2]);
             let what = format!("handle {}", j + 1);
@@ -2421,7 +2633,7 @@ impl Cabinet<'_> {
                 position,
                 [0, -1, 0],
                 &mm(HANDLE_D),
-                &self.et,
+                depth,
                 &what,
             );
         }

@@ -118,6 +118,25 @@ def test_inset_doors(approval):
     assert boxes(results[3])["C Door"] == [42, -110, 120, 480, -92, 700], boxes(results[3])["C Door"]
 
 
+def test_a_recessed_box_plinth_is_a_plain_board_on_a_corner_cabinet(approval):
+    # #440: Recessed box is for box cabinets; a corner cabinet gets its board and says so
+    corner = {**CORNER, "doors": "none", "plinth_type": "box"}
+    results = cli([plugin(approval, "corner", corner), MEASURE])
+    box = boxes(results[1])
+    assert "C Plinth" in box and "C Plinth return" in box, sorted(box)
+    assert not [n for n in box if n.startswith(("C Plinth front", "C Plinth left", "C Plinth rear"))], sorted(box)
+    assert "plain plinth board" in results[0]["result"]["message"], results[0]
+
+
+def test_a_corner_cabinet_with_doors_on_fifteen_millimetre_panels(approval):
+    # #460: 15 mm panels take the doors' 13 mm hinge cups, leaving a 2 mm skin
+    results = cli([plugin(approval, "corner", {**CORNER, "thickness": 15}), MEASURE])
+    box, measure = boxes(results[1]), results[1]
+    door, fold = box["C Door"], box["C Door return"]
+    assert round(door[4] - door[1], 3) == 15 and round(fold[3] - fold[0], 3) == 15, (door, fold)
+    assert cylinders(measure, "C Door") >= 2 and cylinders(measure, "C Door return") >= 2, box
+
+
 def test_plinth_types(approval):
     # Notched ends (no plinth boards), and on legs: six under the L, five under the diagonal.
     corner = {**CORNER, "doors": "none"}

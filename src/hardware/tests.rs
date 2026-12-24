@@ -7,6 +7,12 @@ fn only_the_missing_parameters_are_made() {
     // every length carries its unit
     let slide = all.iter().find(|c| c.1["name"] == "HW_slide_t").unwrap();
     assert_eq!(slide.1["expression"], "12.7 mm");
+    // an old design without it gets it at the old 100 mm
+    let end = all
+        .iter()
+        .find(|c| c.1["name"] == "HW_cup_from_end")
+        .unwrap();
+    assert_eq!(end.1["expression"], "100 mm");
     let design = json!({"params": [{"name": "HW_cup_d"}, {"name": "Cabinet_width"}]});
     let some = parameters(&design);
     assert_eq!(some.len(), PARAMETERS.len() - 1);
@@ -188,10 +194,13 @@ fn the_slide_length_is_a_standard_one_that_fits() {
     assert_eq!(slide_length("auto", "mm", 553.0), Ok((550.0, "550 mm")));
     assert_eq!(slide_length("auto", "mm", 275.0), Ok((270.0, "270 mm")));
     assert_eq!(slide_length("auto", "in", 532.0), Ok((508.0, "20 in")));
-    assert!(slide_length("auto", "mm", 252.0)
+    // #460: 200 mm (8 in) slides for shallow cabinets
+    assert_eq!(slide_length("auto", "mm", 252.0), Ok((200.0, "200 mm")));
+    assert_eq!(slide_length("auto", "in", 256.0), Ok((203.2, "8 in")));
+    assert!(slide_length("auto", "mm", 202.0)
         .unwrap_err()
         .contains("no standard slide fits"));
-    assert!(slide_length("auto", "in", 256.0).is_err());
+    assert!(slide_length("auto", "in", 206.0).is_err());
     // one chosen: any standard length that fits, either unit
     assert_eq!(slide_length("450 mm", "in", 532.0), Ok((450.0, "450 mm")));
     assert_eq!(slide_length("18 in", "mm", 532.0), Ok((457.2, "18 in")));
@@ -407,8 +416,11 @@ fn a_door_takes_hinges_by_its_height() {
     );
     // the ends first, as before, then evenly between them
     let cups = crate::fittings::cup_heights("A", "B", 1700.0);
-    assert_eq!(cups[..2], ["A + 100 mm", "B - 100 mm"]);
-    assert_eq!(cups[2], "A + 100 mm + (B - (A) - 2*100 mm) * 1 / 3");
+    assert_eq!(cups[..2], ["A + HW_cup_from_end", "B - HW_cup_from_end"]);
+    assert_eq!(
+        cups[2],
+        "A + HW_cup_from_end + (B - (A) - 2*HW_cup_from_end) * 1 / 3"
+    );
 }
 
 #[test]

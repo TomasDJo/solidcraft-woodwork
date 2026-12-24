@@ -341,21 +341,21 @@
         "type": "number",
         "unit": "mm",
         "title": "Drawer front height",
-        "description": "0 is Auto: 150 mm (6 in) beside doors, else alike. Else at least 100 mm (4 in); drawers only: the top, the rest share.",
+        "description": "0 is Auto: 150 mm (6 in) beside doors or shelves, else alike. Else at least 100 mm (4 in); drawers only: the top, the rest share.",
         "default": 0,
         "minimum": 0,
         "maximum": 1000,
         "x-solidcraft-visible-when": {
           "any": [
             {"field": "drawers", "in": [2, 3, 4, 5, 6, 7, 8]},
-            {"all": [{"field": "drawers", "eq": 1}, {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}]}
+            {"all": [{"field": "drawers", "eq": 1}, {"any": [{"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}, {"field": "shelves", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}]}]}
           ]
         }
       },
       "drawers_at": {
         "type": "string",
         "title": "Drawers at",
-        "description": "Where the drawers go beside doors.",
+        "description": "Where the drawers go beside doors or shelves.",
         "default": "top",
         "oneOf": [
           {"const": "top", "title": "Top"},
@@ -364,7 +364,7 @@
         "x-solidcraft-visible-when": {
           "all": [
             {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]},
-            {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+            {"any": [{"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}, {"field": "shelves", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}]}
           ]
         }
       },
@@ -428,17 +428,13 @@
       "shelves": {
         "type": "integer",
         "title": "Shelves",
-        "description": "Shelves, evenly spaced; in each compartment.",
+        "description": "Shelves, evenly spaced; in each compartment. With drawers and no doors, open above or below them.",
         "default": 1,
         "minimum": 0,
         "maximum": 20,
-        "x-solidcraft-visible-when": {
-          "any": [
-            {"not": {"field": "shape", "eq": "box"}},
-            {"field": "drawers", "eq": 0},
-            {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-          ]
-        }
+        "x-solidcraft-defaults": [
+          {"when": {"all": [{"field": "shape", "eq": "box"}, {"field": "doors", "eq": 0}, {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}]}, "value": 0}
+        ]
       },
       "shelf_pins": {
         "type": "boolean",
@@ -446,11 +442,7 @@
         "description": "Rows of holes for movable shelves, on the 32 mm system. Off: fixed ones.",
         "default": false,
         "x-solidcraft-visible-when": {
-          "any": [
-            {"not": {"field": "shape", "eq": "box"}},
-            {"field": "drawers", "eq": 0},
-            {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
-          ]
+          "not": {"field": "shelves", "eq": 0}
         }
       },
       "shelf_support": {
@@ -605,6 +597,7 @@
         "default": "board",
         "oneOf": [
           {"const": "board", "title": "Board", "x-solidcraft-icon": "icons/options/plinth-board.svg"},
+          {"const": "box", "title": "Recessed box", "description": "Four mitred boards under the cabinet, set back from the front.", "x-solidcraft-icon": "icons/options/plinth-box.svg"},
           {"const": "notch", "title": "Notched sides", "x-solidcraft-icon": "icons/options/plinth-notch.svg"},
           {"const": "legs", "title": "Legs", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
           {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"}
@@ -644,7 +637,8 @@
           "all": [
             {"field": "shape", "eq": "box"},
             {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]},
-            {"field": "doors", "eq": 0}
+            {"field": "doors", "eq": 0},
+            {"field": "shelves", "eq": 0}
           ]
         }
       },

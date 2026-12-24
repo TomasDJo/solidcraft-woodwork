@@ -25,13 +25,18 @@ use crate::Commands;
 use serde_json::{json, Value};
 
 /// The shared sizes: name, value in mm, comment.
-pub const PARAMETERS: [(&str, f64, &str); 10] = [
+pub const PARAMETERS: [(&str, f64, &str); 11] = [
     ("HW_cup_d", CUP_D, "hinge cup diameter"),
     ("HW_cup_depth", CUP_DEPTH, "hinge cup depth"),
     (
         "HW_cup_inset",
         CUP_CENTRE,
         "hinge cup centre, in from the door's edge",
+    ),
+    (
+        "HW_cup_from_end",
+        100.0,
+        "hinge cups, in from the door's top and bottom",
     ),
     (
         "HW_screw_d",
@@ -268,12 +273,13 @@ pub fn hinge(crank: f64) -> String {
 }
 
 /// The slide types, as the `slide_type` field names them, and as the cut list does.
-pub const SLIDE_TYPES: [(&str, &str); 7] = [
+pub const SLIDE_TYPES: [(&str, &str); 8] = [
     ("partial", "partial extension"),
     ("full", "full extension"),
     ("over", "over-travel"),
     ("wood", "dado runners"),
     ("strips", "strip runners"),
+    ("friction", "friction (runner boards)"),
     ("under_partial", "undermount partial extension"),
     ("under_full", "undermount full extension"),
 ];
@@ -291,7 +297,8 @@ pub fn travel(kind: &str, length: f64) -> f64 {
 
 /// The standard side-mount ball-bearing slide lengths, in mm and in inches, as the
 /// `slide_length` field names them, and in mm.
-pub const SLIDES: [(&str, f64); 20] = [
+pub const SLIDES: [(&str, f64); 22] = [
+    ("200 mm", 200.0),
     ("250 mm", 250.0),
     ("270 mm", 270.0),
     ("300 mm", 300.0),
@@ -302,6 +309,7 @@ pub const SLIDES: [(&str, f64); 20] = [
     ("550 mm", 550.0),
     ("600 mm", 600.0),
     ("650 mm", 650.0),
+    ("8 in", 203.2),
     ("10 in", 254.0),
     ("12 in", 304.8),
     ("14 in", 355.6),

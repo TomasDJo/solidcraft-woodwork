@@ -534,7 +534,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
 /// one after it. A step is `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys
 /// it is about. A step is idempotent: it does nothing when the params are already at the
 /// shape it makes, so a cabinet that already has the field keeps it.
-const STEPS: [fn(&mut Map<String, Value>); 2] = [migrate_0, migrate_1];
+const STEPS: [fn(&mut Map<String, Value>); 3] = [migrate_0, migrate_1, migrate_2];
 
 /// The params of a cabinet remembered by an older release, brought up to date: the steps from
 /// the shape it was written in (`spec`, 0 when it has none) to the current one. A step never
@@ -624,6 +624,18 @@ fn migrate_1(values: &mut Map<String, Value>) {
     crate::units::to_mm(values);
 }
 
+/// Drawers with no doors filled the front, whatever Shelves said: the dialog hid it, and the
+/// app still sent its default (1). Shelves there means open shelves beside the drawers now
+/// (#460), so such a cabinet keeps its drawers full height: Shelves 0.
+fn migrate_2(values: &mut Map<String, Value>) {
+    let count = |key: &str| values.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let stack = values.get("drawer_stack").is_some_and(|s| !s.is_null());
+    if (count("drawers") > 0.0 || stack) && count("doors") == 0.0 && values.contains_key("shelves")
+    {
+        values.insert("shelves".into(), json!(0));
+    }
+}
+
 /// The entry and the values to build a cabinet again with: what it `remembered`, its sizes as
 /// they are in the design now, and the fields of the Edit dialog that were filled in.
 /// `design` is `document.inspect`'s reply. `_existing` in the result tells `Kit` which
@@ -696,9 +708,10 @@ pub fn merge(
             existing.insert(key.into(), json!(v));
         }
     }
+    // beside doors, or open shelves with no doors (#460)
     let mixed = |p: &Map<String, Value>| {
         let count = |key: &str| p.get(key).and_then(Value::as_f64).unwrap_or(0.0);
-        count("drawers") > 0.0 && count("doors") > 0.0
+        count("drawers") > 0.0 && (count("doors") > 0.0 || count("shelves") > 0.0)
     };
     let was_mixed = mixed(&params);
     let was_height = params.get("drawer_height").cloned().unwrap_or(json!(0));
@@ -758,6 +771,19 @@ pub fn merge(
     let kept = changes["drawer_height"].is_null() || same(&changes["drawer_height"], &was_height);
     if was_mixed && !mixed(&params) && kept {
         params.insert("drawer_height".into(), json!(0));
+    }
+    // Drawers with no doors given by this edit, Shelves left as the dialog showed it (#460): they
+    // fill the front, as before, not open shelves under the Shelves the cabinet had beside its
+    // doors. Another Shelves, typed in this edit, is open shelves.
+    let count =
+        |p: &Map<String, Value>, key: &str| p.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let drawers_only =
+        |p: &Map<String, Value>| count(p, "drawers") > 0.0 && count(p, "doors") == 0.0;
+    let had = before.as_object().cloned().unwrap_or_default();
+    let shelves_kept =
+        changes["shelves"].is_null() || changes["shelves"].as_f64() == Some(count(&had, "shelves"));
+    if shelves_kept && drawers_only(&params) && !drawers_only(&had) {
+        params.insert("shelves".into(), json!(0));
     }
     stack(&mut params, &before, changes)?;
     // Holes drilled by the Joinery function of 0.2.0 and before (`joinery` beside the values):

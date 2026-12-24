@@ -41,6 +41,25 @@ pub fn screw_hidden(p: &Value) -> bool {
             .as_str()
             .is_some_and(|m| SCREWS_HIDDEN.contains(&m))
 }
+/// Whether a recessed box plinth (#440) is screwed: dado and finger joints need the end board to
+/// reach into the face board, which its boards do not, so its joints use plain screws.
+pub fn plinth_screwed(p: &Value, plinth: f64) -> bool {
+    p["plinth_type"] == "box"
+        && plinth > 0.0
+        && matches!(p["joints"].as_str(), Some("dado" | "finger"))
+}
+
+/// Whether a recessed box plinth's side boards are pocket-screwed up into the carcass sides:
+/// screws and confirmats would go into the sides' end grain from inside (#440).
+pub fn plinth_pocketed(p: &Value, plinth: f64) -> bool {
+    p["plinth_type"] == "box"
+        && plinth > 0.0
+        && matches!(
+            p["joints"].as_str(),
+            Some("screws" | "confirmat" | "dado" | "finger")
+        )
+}
+
 /// The methods with fasteners in a row along the joint, spaced by `joint_spacing`.
 const SPACED: [&str; 6] = ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"];
 
@@ -216,10 +235,15 @@ impl<'a> Joinery<'a> {
             true => "none".to_string(), // butted, the plugin's default joint
             false => carcass.clone(),
         };
+        // the height the build resolves (Match selected may give another than `p`'s)
+        let plinth = kit.size(p, "plinth", 0.0)?;
         let uses = |m: &str| {
             let has = |x: &str| carcass == x || inside == x || bottom == x;
+            if m == "pocket" && plinth_pocketed(p, plinth) {
+                return true;
+            }
             // a hidden side is screwed through where Screws on hidden sides is ticked (#305)
-            has(m) || (m == "screws" && screw_hidden(p))
+            has(m) || (m == "screws" && (screw_hidden(p) || plinth_screwed(p, plinth)))
         };
         let mut sizes = Vec::new();
         for (key, default) in SIZES {
@@ -382,6 +406,21 @@ impl<'a> Joinery<'a> {
             run_mm > 2.0 * edge + 10.0,
             &format!("`joint_edge` leaves no room for the joints along {what}"),
         )
+    }
+
+    /// Checks that a recessed box plinth's run of `run_mm` (#440) has room for one fastener: a
+    /// run too short for a row takes one in the middle (`plinth_single`).
+    pub fn plinth_fits(&self, run_mm: f64, what: &str) -> Result<(), String> {
+        check(
+            self.method(CARCASS) == "none" || run_mm > 10.0,
+            &format!("the cabinet is too narrow or shallow for the joints along {what}"),
+        )
+    }
+
+    /// Whether a recessed box plinth's run of `run_mm` is too short for a row of fasteners
+    /// (`joint_edge` clear at each end): one goes in the middle.
+    pub fn plinth_single(&self, run_mm: f64) -> bool {
+        run_mm <= 2.0 * self.mm_size("joint_edge") + 10.0
     }
 
     /// Checks that a biscuit or domino slot of `scope` fits along a single joint `run_mm` long

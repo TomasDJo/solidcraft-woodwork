@@ -175,7 +175,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 - A log message is at most 1024 bytes: the app stops the plugin on a longer one, so `log_line`
   cuts it (#441).
 - Limits per run: 256 app commands, 30 s (native command time included), 1 MiB result (`"job": true` entries have other
-  limits: a Base run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
+  limits: a Base or Worktop run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
   manifest asks for `runtime.permissions.clock` so that `clock.now` gives Unix seconds (0
   without it), which Drawing uses to stop in time (`lib.rs` `now`). No network access. Plugin
   data in the design (`storage@0.1`) holds Woodwork settings and the cut list's snapshot of the

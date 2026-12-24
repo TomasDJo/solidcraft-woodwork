@@ -320,9 +320,26 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
             *slides.entry(length).or_default() += 1;
         }
     }
-    // a drawer on wooden runners (`<Name> Side L runner <n>`) or strips (`<Name> Side L strip
-    // <n>`, a body) has no slides; with a Runner pitch (#259) one pattern up each side cuts
-    // every groove (`<Name> Side L runners`)
+    // a drawer on wooden runners (`<Name> Side L runner <n>`), strips (`<Name> Side L strip
+    // <n>`, a body) or a friction drawer's board (`<Name> Runner board <n>`, #460) has no
+    // slides; with a Runner pitch (#259) one pattern up each side cuts every groove
+    // (`<Name> Side L runners`)
+    // A box with no hole in its left side and no named slide (#460: a single friction drawer,
+    // on the carcass bottom with no board): no slides. A drawer of before the slides' names
+    // has its holes.
+    let holeless = |cabinet: &str, n: &str| {
+        let left = format!("{cabinet} Drawer {n} Left");
+        let drawer = format!("{cabinet} Drawer {n} ");
+        let all = measure["bodies"].as_array().into_iter().flatten();
+        let bare = all
+            .filter(|b| b["name"] == left.as_str())
+            // no `face_types` is unknown; face types with no cylinder are none
+            .any(|b| {
+                let faces = b["face_types"].as_object();
+                faces.map(|f| f.get("cylinder").and_then(Value::as_u64).unwrap_or(0)) == Some(0)
+            });
+        bare && !(features.iter()).any(|f| f.starts_with(&drawer) && f.contains(" slide 1 ("))
+    };
     // (split at the last ` Drawer `, as a cabinet's own name may hold one)
     let runners = |b: &String| {
         let Some((cabinet, n)) = b.trim_end_matches(" Front").rsplit_once(" Drawer ") else {
@@ -330,7 +347,11 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         };
         features.contains(&format!("{cabinet} Side L runner {n}"))
             || bodies.contains(&format!("{cabinet} Side L strip {n}"))
+            || bodies.contains(&format!("{cabinet} Runner board {n}"))
+            // the lowest friction drawer has none: it runs on the carcass bottom
+            || bodies.contains(&format!("{cabinet} Runner board 2"))
             || features.contains(&format!("{cabinet} Side L runners"))
+            || holeless(cabinet, n)
     };
     let drawers = |b: &&String| b.contains(" Drawer ") && b.ends_with(" Front") && !runners(b);
     let counts = [

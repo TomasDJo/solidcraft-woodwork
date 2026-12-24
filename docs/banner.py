@@ -82,7 +82,7 @@ def font(size, bold=False):
 
 def shot(design, camera, size):
     """The design rendered at `size` from `camera`, cut out of its background."""
-    subprocess.run(["solidcraft-cli", "snapshot", "--in", str(design), "--out", str(SHOT), "--camera", camera,
+    subprocess.run([build.CLI, "snapshot", "--in", str(design), "--out", str(SHOT), "--camera", camera,
                     "--no-grid", "--no-axes", "--width", str(size[0]), "--height", str(size[1]), "--quality", "fine"],
                    check=True, stdout=subprocess.DEVNULL)
     return cut_out(Image.open(SHOT).convert("RGB"))

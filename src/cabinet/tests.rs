@@ -344,7 +344,14 @@ fn the_plinth_board_is_joined_to_the_sides() {
 
 #[test]
 fn drawers_replace_shelves() {
-    let (commands, summary) = build(&json!({"drawers": 3, "shelves": 2, "plinth": 100})).unwrap();
+    // no Shelves, or 0: the drawers fill the front (#460: Shelves with no doors is open shelves)
+    let (commands, summary) = build(&json!({"drawers": 3, "plinth": 100})).unwrap();
+    assert_eq!(
+        build(&json!({"drawers": 3, "shelves": 0, "plinth": 100}))
+            .unwrap()
+            .0,
+        commands
+    );
     let named = |n: &str| {
         commands
             .iter()
@@ -1085,7 +1092,7 @@ fn drawers_over_doors() {
     assert_eq!(
         named(&commands, "Cabinet Door L hinge cup 2")["base"][2],
         crate::hardware::on_grid(
-            &format!("{z1} - 100 mm"),
+            &format!("{z1} - HW_cup_from_end"),
             "Cabinet_plinth + Cabinet_thickness"
         )
     );
@@ -1101,6 +1108,49 @@ fn drawers_over_doors() {
     assert!(build(&json!({"drawers": 1, "doors": 1, "height": 400})).is_err());
     assert!(build(&json!({"drawers": 1, "doors": 1, "drawer_height": 50})).is_err());
     assert!(build(&json!({"drawers": 1, "doors": 1, "drawers_at": "middle"})).is_err());
+}
+
+#[test]
+fn open_shelves_over_drawers() {
+    // #460: Shelves with no doors: the drawers laid out as under a door (two 140 mm fronts from
+    // the plinth up, the rail over them), the shelves over the rail, no door and no hinges
+    let p = json!({"drawers": 2, "doors": 0, "shelves": 2, "drawers_at": "bottom", "height": 870,
+                   "plinth": 150, "drawer_height": 140});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert!(input.mixed);
+    assert_eq!(input.drawer_z, 152.0);
+    assert_eq!(input.clear_h, 852.0 - 444.0);
+    let (commands, _) = build(&p).unwrap();
+    let low = "Cabinet_plinth + 0 mm + Cabinet_reveal";
+    let z0 = format!("{low} + 2*(Cabinet_drawer_height + Cabinet_reveal)");
+    let rail = format!("{z0} - Cabinet_reveal/2 - Cabinet_thickness/2");
+    assert_eq!(named(&commands, "Cabinet Rail")["corner"][2], rail);
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 2 Front")["height"],
+        "Cabinet_drawer_height"
+    );
+    named(&commands, "Cabinet Shelf 2");
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.contains("Door") || n.contains("hinge")),
+        "{names:?}"
+    );
+    // Auto: 150 mm each, as beside doors
+    let p = json!({"drawers": 2, "shelves": 1, "height": 870});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!((input.front_h, input.drawer_h), (150.0, 150.0));
+    // a drawer stack would drop the shelves and the rail: refused, as with doors
+    let stack = json!([{"front": 150, "kind": "box"}, {"front": 150, "kind": "box"}]);
+    let err = build(&json!({"shelves": 2, "drawer_stack": stack})).unwrap_err();
+    assert_eq!(err, "a drawer stack takes no shelves: set Shelves to 0");
+    assert!(build(&json!({"shelves": 0, "drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"drawer_stack": stack})).is_ok());
+    assert!(build(&json!({"shelves": 2, "drawer_stack": []})).is_ok());
 }
 
 #[test]
@@ -1305,7 +1355,7 @@ fn drawer_slides_set_the_box_width_and_drill_both_sides() {
     );
     // 8 drawers still fit in one run, and a box shorter than the slides is refused
     assert!(build(&json!({"drawers": 8, "height": 1400})).is_ok());
-    assert!(build(&json!({"drawers": 1, "depth": 260})).is_err());
+    assert!(build(&json!({"drawers": 1, "depth": 230})).is_err());
     assert!(build(&json!({"drawers": 1, "depth": 300})).is_ok());
 }
 
@@ -1704,6 +1754,23 @@ fn wooden_runners_run_the_bottom_in_grooves_in_the_sides() {
 }
 
 #[test]
+fn a_shallow_cabinet_takes_drawers_on_200_mm_slides() {
+    // #460: 260 deep, the box 232 (260 less the back's 18 and 10 behind it) takes 200 mm slides,
+    // which pull out their length; their holes whole pitches apart
+    let (commands, _) = build(&json!({"drawers": 2, "depth": 260})).unwrap();
+    let models = commands
+        .iter()
+        .filter(|c| c.1.to_string().contains("HW slide drawer 200 mm"))
+        .count();
+    assert!(models > 0);
+    let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+    assert_eq!(limit.1["max"], 200.0);
+    // shallower than a 200 mm slide and 3 mm behind it: refused, naming the shortest
+    let e = build(&json!({"drawers": 1, "depth": 230})).unwrap_err();
+    assert!(e.contains("200 mm"), "{e}");
+}
+
+#[test]
 fn runner_drawers_stop_against_the_back_and_slides_keep_their_room() {
     // #257: with no slide stops the box runs to the back's front face, so a push lands on the
     // back; on slides it stays BOX_BEHIND short of it
@@ -1861,6 +1928,182 @@ fn the_runner_strips_stop_short_of_the_front() {
         named(&commands, "Cabinet Drawer 1 Box front")["corner"][1],
         "-Cabinet_reveal - Cabinet_depth/2"
     );
+}
+
+#[test]
+fn the_dado_runner_grooves_stop_short_of_the_front() {
+    // #261: the grooves start a set-back behind the front, the drawer's own and the grid's, so
+    // the face of the carcass stays clean with an empty slot; the bottom runs in them only
+    // behind its travel, notched in front, so the groove's end is the drawer's stop.
+    for p in [
+        json!({"drawers": 2, "slide_type": "wood"}),
+        json!({"drawers": 2, "slide_type": "wood", "runner_pitch": 64}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L runner 1", "Side R runner 1"] {
+            let groove = named(&commands, &format!("Cabinet {side}"));
+            assert_eq!(
+                groove["corner"][1], "(0 mm + 20 mm) - Cabinet_depth/2",
+                "{side}"
+            );
+            // out through the sides' back edges, so the drawer goes in from the back
+            assert_eq!(
+                groove["width"], "(Cabinet_depth - 0 mm - 20 mm + 1 mm)",
+                "{side}"
+            );
+        }
+        let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+        let travel = limit.1["max"].as_f64().unwrap();
+        for side in ["L", "R"] {
+            let notch = named(&commands, &format!("Cabinet Drawer 1 Bottom notch {side}"));
+            assert_eq!(notch["operation"], "cut");
+            // its inner edge the play off the carcass side's inside face, as the box's sides
+            let out = "Cabinet_thickness - Cabinet_runner_depth + Cabinet_runner_play";
+            assert_eq!(
+                notch["length"],
+                format!("Cabinet_thickness - ({out}) + 1 mm + Cabinet_runner_play")
+            );
+            if side == "R" {
+                assert_eq!(
+                    notch["corner"][0],
+                    "Cabinet_width - Cabinet_thickness - Cabinet_runner_play - Cabinet_width/2"
+                );
+            }
+            assert_eq!(
+                notch["corner"][1],
+                "-Cabinet_reveal - Cabinet_thickness - 1 mm - Cabinet_depth/2"
+            );
+            // up to the tongue the bottom keeps in the groove at full travel (542 deep inside,
+            // 20 mm set-back), from the back's face, so a depth edit keeps the tongue
+            let tongue = 542.0 - 20.0 - travel;
+            assert_eq!(
+                notch["width"],
+                format!(
+                    "(0 mm + (Cabinet_depth - 12 mm - Cabinet_back_thickness) - {tongue} mm) - (-Cabinet_reveal - Cabinet_thickness - 1 mm)"
+                )
+            );
+        }
+    }
+    // a box so shallow that its bottom would keep no tongue in the grooves is refused
+    let p = json!({"drawers": 1, "slide_type": "wood", "depth": 200, "thickness": 50,
+        "back_thickness": 50, "fronts": "inset", "wall_mount": "cleat", "cleat_thickness": 50,
+        "false_back": 0});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("too shallow for dado runners"), "{e}");
+}
+
+#[test]
+fn friction_drawers_run_on_a_board_under_each() {
+    // #460: no slides, groove or strips: each box slides on a board across the opening under
+    // it (`<Cabinet> Runner board <n>`, a panel thick), the box the opening less the play
+    // a side, out two thirds of its depth, stopped by the back; no least slide depth. The
+    // lowest runs on the carcass bottom, no board; the boards are joined to the sides as fixed
+    // shelves are.
+    let p = json!({"drawers": 3, "slide_type": "friction", "joints_inner": "dowels"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!has(&commands, "Cabinet Runner board 1"));
+    for n in [2, 3] {
+        let board = named(&commands, &format!("Cabinet Runner board {n}"));
+        assert_eq!(board["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+        assert_eq!(board["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert_eq!(board["height"], "Cabinet_thickness");
+        for side in ["Side L", "Side R"] {
+            let joint = format!("Cabinet joint {side} Runner board {n}");
+            assert!(
+                commands.iter().any(|c| c.1.to_string().contains(&joint)),
+                "{joint}"
+            );
+        }
+    }
+    // a panel thick whatever the panel, so a dado sized for the panel fits it: 16 mm panels
+    let p = json!({"drawers": 2, "slide_type": "friction", "thickness": 16,
+        "joints_inner": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_height")));
+    let board = named(&commands, "Cabinet Runner board 2");
+    assert_eq!(board["height"], "Cabinet_thickness");
+    let dado = "Cabinet joint Side L Runner board 2 dado";
+    assert!(named(&commands, dado)["height"]
+        .as_str()
+        .unwrap()
+        .contains("Cabinet_thickness"));
+    // too little room under the next drawer's board names the panel thickness, not the hidden
+    // strip height
+    let stack = json!([{"front": 100, "kind": "box"}, {"front": 100, "kind": "box"}]);
+    let p = json!({"drawer_stack": stack, "slide_type": "friction", "thickness": 50,
+        "fronts": "inset"});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("lower the panel thickness"), "{e}");
+    assert!(!e.contains("strip"), "{e}");
+    // no negative play (the box wider than the opening), and the runner boards' own run
+    // (from `STOP` behind the front) has room for the joints' edge distances
+    let p = json!({"drawers": 2, "slide_type": "friction", "runner_play": -1});
+    let e = build(&p).unwrap_err();
+    assert_eq!(e, "the runner play must be 0 or more");
+    let p = json!({"drawers": 2, "slide_type": "friction", "fronts": "inset", "depth": 200,
+        "false_back": 0, "joints_inner": "dowels", "joint_edge": 75});
+    let e = build(&p).unwrap_err();
+    assert!(
+        e.contains("joint_edge") && e.contains("runner boards"),
+        "{e}"
+    );
+    // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
+    // on bottom rails
+    for p in [
+        json!({"drawers": 2, "doors": 1, "slide_type": "friction"}),
+        json!({"drawers": 2, "bottom": "rails", "slide_type": "friction"}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        assert!(has(&commands, "Cabinet Runner board 1"), "{p}");
+    }
+    let p = json!({"drawers": 2, "doors": 1, "drawers_at": "bottom", "slide_type": "friction"});
+    assert!(!has(&build(&p).unwrap().0, "Cabinet Runner board 1"));
+    for part in ["Side L strip 1", "Side L runner 1"] {
+        assert!(!has(&commands, &format!("Cabinet {part}")), "{part}");
+    }
+    assert!(!commands.iter().any(|c| c.1.to_string().contains("HW_")));
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_thickness")));
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 1 Left")["corner"][0],
+        "Cabinet_thickness + Cabinet_runner_play - Cabinet_width/2"
+    );
+    let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+    assert_eq!(
+        limit.1["max"],
+        ((560.0 - 12.0 - 6.0 + 2.0) * 2.0 / 3.0_f64).round()
+    );
+    // shallower than the shortest slide: built
+    let p = json!({"drawers": 1, "slide_type": "friction", "depth": 200, "false_back": 0});
+    assert!(build(&p).is_ok());
+    // nothing stops them at the back without a back board, as on dado runners
+    let p = json!({"drawers": 2, "slide_type": "friction", "back": "none"});
+    let message = build(&p).unwrap().1["message"].to_string();
+    assert!(message.contains("fit a stop block"), "{message}");
+}
+
+#[test]
+fn dado_runner_drawers_with_no_back_board_say_nothing_stops_them() {
+    // #261: the grooves run out at the back, so only a back board stops a drawer pushed shut;
+    // with Back rails or None the run says so (built all the same)
+    let said = |back: &str| {
+        let p = json!({"drawers": 2, "slide_type": "wood", "back": back});
+        let (_, summary) = build(&p).unwrap();
+        summary["message"].as_str().unwrap_or_default().to_string()
+    };
+    for back in ["rails", "none"] {
+        assert!(
+            said(back).contains("fit a stop block"),
+            "{back}: {}",
+            said(back)
+        );
+    }
+    assert_eq!(said("groove"), "");
+    let p = json!({"drawers": 2, "back": "none"});
+    assert!(build(&p).unwrap().1.get("message").is_none());
 }
 
 #[test]
@@ -2852,7 +3095,7 @@ fn a_bottom_tab_sticks_out_under_the_front() {
         let (commands, _) = build(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
         assert!(has(&commands, "Cabinet Drawer 1 Bottom tab 1"), "{p}");
         assert!(
-            !any(&commands, "notch") && !any(&commands, "Bottom groove"),
+            !any(&commands, "Box back notch") && !any(&commands, "Bottom groove"),
             "{p}"
         );
     }
@@ -5163,4 +5406,359 @@ fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
     assert_eq!(build(&p).unwrap_err(), narrow);
     p["hole_height"] = json!(60);
     build(&p).unwrap();
+}
+
+#[test]
+fn recessed_box_plinth_sides_reach_the_rear_boards_outside_edge() {
+    // #440: four boards, the front and the sides mitred; the sides run to the rear board's
+    // outside face, not to its inside one.
+    let (commands, summary) = build(&json!({"plinth": 100, "plinth_type": "box"})).unwrap();
+    let names: Vec<_> = commands
+        .iter()
+        .filter_map(|c| c.1["body_name"].as_str())
+        .collect();
+    for side in ["front", "left", "right", "rear"] {
+        assert!(
+            names.contains(&format!("Cabinet Plinth {side}").as_str()),
+            "{side}"
+        );
+    }
+    assert!(!names.contains(&"Cabinet Plinth"));
+    // the sketches' outlines, a plan polygon each
+    let lines: Vec<&Value> = commands
+        .iter()
+        .filter(|c| c.0 == "sketch.line")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(lines.len(), 3);
+    let left = &lines[1]["points"];
+    let rear = commands
+        .iter()
+        .find(|c| c.1["name"] == "Cabinet Plinth rear")
+        .unwrap();
+    // the side's rear corners are at the depth the rear board's outside face is at
+    let depth = left[2][1].as_str().unwrap();
+    assert_eq!(left[3][1], depth);
+    assert_eq!(
+        rear.1["corner"][1],
+        format!("{depth} - Cabinet_thickness - Cabinet_depth/2")
+    );
+    assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+    // the front mitres: the front board's inside corners are a thickness in and back
+    let front = &lines[0]["points"];
+    assert_eq!(front[3][0], "Cabinet_thickness");
+    assert_eq!(front[3][1], "Cabinet_plinth_setback + Cabinet_thickness");
+    assert_eq!(left[1], front[3]);
+    // the sides stand on the plinth, as on legs, and the box is a body of the cabinet
+    assert_eq!(summary["bodies"].as_array().unwrap().len(), 10);
+    // a shallow one is refused
+    assert!(build(&json!({"plinth": 100, "plinth_type": "box", "depth": 100})).is_err());
+}
+
+#[test]
+fn the_recessed_box_rear_board_is_joined_into_the_side_boards() {
+    // #440: dowels from Plinth left and right into its ends, none up from the bottom
+    for back in ["groove", "rabbet", "overlay"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "back": back, "joints": "dowels"});
+        let (commands, _) = build(&p).unwrap();
+        let said = |what: &str| commands.iter().any(|c| c.1.to_string().contains(what));
+        for side in ["left", "right"] {
+            let joint = format!("Cabinet joint Plinth {side} Plinth rear dowels");
+            assert!(said(&joint), "{back}: {joint}");
+        }
+        assert!(!said("Bottom Plinth rear"), "{back}");
+    }
+    // no plinth, no depth check
+    let shallow = build(&json!({"plinth_type": "box", "depth": 300, "plinth_setback": 250}));
+    assert!(shallow.is_ok(), "{:?}", shallow.err());
+}
+
+#[test]
+fn the_recessed_box_plinth_is_screwed_under_dado_and_finger_joints() {
+    // #440: its boards do not reach into the face board, so a groove or fingers would be empty
+    for method in ["dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        let plinth = |n: &&&str| n.contains("Plinth") && n.contains("joint");
+        assert!(
+            !names.iter().filter(plinth).any(|n| n.ends_with(method)),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Plinth left Plinth rear screws"),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Bottom Plinth front screws"),
+            "{method}"
+        );
+        let rear = commands
+            .iter()
+            .find(|c| c.1["name"] == "Cabinet Plinth rear")
+            .unwrap();
+        assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert!(
+            summary["message"].as_str().unwrap().contains("is screwed"),
+            "{method}"
+        );
+    }
+    // the carcass's own joints stay dado, and a box plinth with other joints says nothing
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Bottom dado"));
+    let (_, summary) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"})).unwrap();
+    assert!(summary.get("message").is_none());
+}
+
+#[test]
+fn a_low_recessed_box_plinth_refuses_a_biscuit_that_does_not_fit() {
+    let low = json!({"plinth": 50, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"});
+    assert!(build(&low)
+        .unwrap_err()
+        .starts_with("that biscuit is too long for the plinth board"));
+    assert!(build(
+        &json!({"plinth": 64, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"})
+    )
+    .is_ok());
+}
+
+#[test]
+fn the_recessed_box_plinth_sides_are_pocket_screwed_up_into_the_carcass_sides() {
+    // #440: a screw or confirmat from inside a carcass side into its end grain is undrivable
+    for method in ["screws", "confirmat", "dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        for (side, board) in [("L", "left"), ("R", "right")] {
+            let joint = format!("Cabinet joint Side {side} Plinth {board}");
+            assert!(
+                names.contains(&format!("{joint} pocket").as_str()),
+                "{method} {joint}"
+            );
+            for wrong in ["screws", "confirmat", "confirmats"] {
+                assert!(
+                    !names
+                        .iter()
+                        .any(|n| n.starts_with(&joint) && n.contains(wrong)),
+                    "{method} {wrong}"
+                );
+            }
+        }
+        assert!(summary["message"]
+            .as_str()
+            .unwrap()
+            .contains("pocket screws up into the sides"));
+    }
+    // other joints keep their method: the rear board's ends, dowels all round
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"});
+    let (commands, summary) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Plinth left dowels"));
+    assert!(summary.get("message").is_none());
+}
+
+#[test]
+fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards() {
+    // thickness 18, depth 200: a set-back of 150 leaves under four panels; 128 just enough
+    let box_plinth = |setback: f64, joints: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "depth": 200, "plinth_setback": setback,
+                       "joints": joints});
+        build(&p).map(|_| ())
+    };
+    assert!(box_plinth(150.0, "none")
+        .unwrap_err()
+        .contains("recessed box plinth needs a depth"));
+    assert!(box_plinth(128.0, "none").is_ok());
+    // dowels: the side boards' run is 36 mm, under a row's room: one fastener in the middle
+    assert!(box_plinth(128.0, "dowels").is_ok());
+    assert!(box_plinth(50.0, "dowels").is_ok());
+    // a narrow cabinet builds too (its front's run is 78 mm; bottom rails take no plinth, so
+    // none to test there; the width minimum comes before a run too short for one fastener)
+    for width in [150.0, 100.0] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": width, "joints": "dowels"});
+        assert!(build(&p).is_ok(), "{width}");
+    }
+    // a biscuit's slot must fit a short run too: #20 is 62 mm, the front's run 28 mm
+    let wide = |joints: &str, biscuit: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": 100, "joints": joints,
+                       "biscuit": biscuit});
+        build(&p).map(|_| ())
+    };
+    let refused = wide("biscuit", "20").unwrap_err();
+    assert!(
+        refused.starts_with("that biscuit is too long for the plinth front board"),
+        "{refused}"
+    );
+    assert!(wide("dowels", "20").is_ok());
+    // every board of it has its label when labels are on, the mitred ones too
+    let (commands, _) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "labels": true})).unwrap();
+    for side in ["front", "left", "right", "rear"] {
+        let label = format!("Cabinet Plinth {side} label");
+        assert!(
+            commands.iter().any(|c| c.1["name"] == label.as_str()),
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn a_drawer_with_no_front_shows_the_boxs_own_front() {
+    // #433: no `Front` board; the box front is the face, drilled for the handle
+    let none = json!({"drawers": 2, "drawer_front": "none", "handles": "pull"});
+    let (commands, _) = build(&none).unwrap();
+    let has = |name: &str| commands.iter().any(|c| c.1["name"] == name);
+    assert!(!has("Cabinet Drawer 1 Front") && !has("Cabinet Drawer 2 Front"));
+    assert!(has("Cabinet Drawer 1 Box front") && has("Cabinet Drawer 2 Box front"));
+    // two pull holes through the box front, as deep as the box board is thick
+    let holes: Vec<&Value> = (commands.iter())
+        .filter(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.contains("Drawer 1 Box front handle"))
+        })
+        .map(|c| &c.1)
+        .collect();
+    assert!(holes.len() >= 2, "{holes:?}");
+    assert!(
+        holes
+            .iter()
+            .any(|h| h["height"] == "Cabinet_drawer_thickness"),
+        "{holes:?}"
+    );
+    // the same cabinet with a separate front (and keys absent) keeps it
+    let (separate, _) = build(&json!({"drawers": 2, "handles": "pull"})).unwrap();
+    assert!(separate
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front"));
+    // no grip edge, groove or tab into a plain box board, nor a bad choice
+    for handles in ["grip", "groove", "tab"] {
+        let p = json!({"drawers": 2, "drawer_front": "none", "handles": handles});
+        assert!(build(&p).is_err(), "{handles}");
+    }
+    assert!(build(&json!({"drawers": 2, "drawer_front": "wrong"})).is_err());
+}
+
+#[test]
+fn a_drawer_with_no_front_is_sized_by_the_boxs_own_front() {
+    // #433: the pull and the hand hole must fit the box front, not the front a box would have
+    let narrow = |front: &str| {
+        let p = json!({"width": 220, "drawers": 1, "drawer_front": front, "handles": "pull"});
+        build(&p).map(|_| ())
+    };
+    assert!(narrow("integrated").is_ok());
+    assert!(narrow("none").unwrap_err().contains("too narrow for pulls"));
+    let low = |front: &str| {
+        let p = json!({"drawers": 6, "drawer_front": front, "handles": "hand",
+                       "handle_position": "top", "hole_height": 40});
+        build(&p).map(|_| ())
+    };
+    assert!(low("separate").is_ok(), "{:?}", low("separate"));
+    assert!(
+        low("none").unwrap_err().contains("too low"),
+        "{:?}",
+        low("none")
+    );
+    // on strip runners the box front is shorter (74.667 mm for six drawers, tests/test_drawers.py)
+    let strips = |hole: f64| {
+        let p = json!({"drawers": 6, "drawer_front": "none", "handles": "hand", "slide_type": "strips",
+                       "handle_position": "top", "hole_height": hole});
+        build(&p).map(|_| ())
+    };
+    assert!(strips(39.0).is_ok(), "{:?}", strips(39.0));
+    assert!(strips(40.0).unwrap_err().contains("too low"));
+}
+
+#[test]
+fn a_drawer_with_no_front_checks_each_face_by_what_it_is() {
+    // #433: a short box front cannot hold a handle 40 mm from its edge
+    let short = |at: &str| {
+        let p = json!({"height": 106, "drawers": 1, "drawer_front": "none", "slide_type": "wood",
+                       "drawer_bottom": 19, "handles": "knob", "handle_position": at});
+        build(&p).map(|_| ())
+    };
+    assert!(short("top").unwrap_err().contains("box's front is too low"));
+    assert!(short("bottom")
+        .unwrap_err()
+        .contains("box's front is too low"));
+    assert!(short("middle").is_ok(), "{:?}", short("middle"));
+    // finger-jointed corners: the pull's holes (a 5 mm hole at +-64) clear them from 157 mm
+    let pulled = |width: f64, front: &str| {
+        let p = json!({"width": width, "drawers": 1, "drawer_front": front, "handles": "pull",
+                       "drawer_joints": "finger"});
+        build(&p).map(|_| ())
+    };
+    assert!(pulled(215.0, "none")
+        .unwrap_err()
+        .contains("too narrow for pulls"));
+    assert!(pulled(225.0, "none").is_ok());
+    // a sled keeps its front: its hand hole and pull are checked on that, not a box face
+    let stack = json!([{"front": 240, "kind": "box"}, {"front": 100, "kind": "sled"}]);
+    let hand = json!({"drawer_stack": stack, "slide_type": "wood", "drawer_front": "none",
+                      "handles": "hand", "handle_position": "top"});
+    assert!(build(&hand).is_ok(), "{:?}", build(&hand).err());
+    let sleds = json!([{"front": 200, "kind": "sled"}]);
+    let pull = json!({"width": 180, "drawer_stack": sleds, "slide_type": "wood",
+                      "drawer_front": "none", "handles": "pull"});
+    assert!(build(&pull).is_ok(), "{:?}", build(&pull).err());
+    // and keeps its Shaker frame, as under separate fronts
+    let shaker = |front: &str| {
+        let p = json!({"drawer_stack": [{"front": 240, "kind": "sled"}], "slide_type": "wood",
+                       "front_style": "shaker", "drawer_front": front});
+        let (commands, _) = build(&p).unwrap();
+        commands
+            .iter()
+            .filter(|c| c.1.to_string().contains("Drawer 1 Front"))
+            .count()
+    };
+    assert_eq!(shaker("none"), shaker("separate"));
+    assert!(shaker("none") > 1);
+    // a plain box face is not framed: a glass style's middle knob is fine on it
+    let glass = json!({"drawers": 2, "drawer_front": "none", "front_style": "glass",
+                       "handles": "knob", "handle_position": "middle"});
+    assert!(build(&glass).is_ok(), "{:?}", build(&glass).err());
+}
+
+#[test]
+fn a_hand_hole_is_cut_through_the_box_front_when_a_drawer_has_no_front() {
+    // #433
+    let p = json!({"drawers": 1, "drawer_front": "none", "handles": "hand"});
+    let (commands, _) = build(&p).unwrap();
+    let cut = named(&commands, "Cabinet Drawer 1 Box front hand hole");
+    assert_eq!(cut["operation"], "cut");
+    assert_eq!(cut["distance"], "Cabinet_drawer_thickness + 1 mm");
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front hand hole"));
+}
+
+#[test]
+fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
+    // #460: the 13 mm cup and a 2 mm skin: 15 mm is the least, 14 and 12 are refused
+    let (commands, _) = build(&json!({"thickness": 15, "doors": 2})).unwrap();
+    // the cups are cut `HW_cup_depth` (13 mm, from the shared parameters) deep: not through
+    const { assert!(crate::fittings::CUP_DEPTH + 2.0 <= 15.0) };
+    let cups = commands.iter().filter(|c| {
+        c.1["name"]
+            .as_str()
+            .is_some_and(|n| n.contains("hinge cup"))
+    });
+    assert!(cups.clone().count() >= 2);
+    assert!(cups.into_iter().all(|c| c.1["height"] == "HW_cup_depth"));
+    for t in [14.0, 12.0] {
+        let refused = build(&json!({"thickness": t, "doors": 2})).unwrap_err();
+        assert!(refused.contains("panels of 15 mm or more"), "{t} {refused}");
+    }
+    assert!(build(&json!({"thickness": 12, "doors": 0})).is_ok());
 }

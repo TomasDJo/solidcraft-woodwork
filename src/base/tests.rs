@@ -821,22 +821,22 @@ fn a_timber_frames_blocks_are_doweled() {
 fn a_base_keeps_the_cabinets_overall_height() {
     // #303: lower by the lift; a frame made again takes off the difference; No gives it back
     let mut p = json!({"height": 900.0});
-    assert!(fitted(&mut p, 170.0, true));
+    assert!(fitted(&mut p, 170.0, 0.0));
     assert_eq!(
         (p["height"].clone(), p["base_lift"].clone()),
         (json!(730.0), json!(170.0))
     );
-    assert!(!fitted(&mut p, 170.0, true), "a run again changes nothing");
-    assert!(fitted(&mut p, 120.0, true));
+    assert!(!fitted(&mut p, 170.0, 0.0), "a run again changes nothing");
+    assert!(fitted(&mut p, 120.0, 0.0));
     assert_eq!(p["height"], 780.0);
-    assert!(fitted(&mut p, 120.0, false));
+    assert!(fitted(&mut p, 0.0, 0.0));
     assert_eq!(p["height"], 900.0);
     // in inches, and a height from a line
     let mut p = crate::units::inches(json!({"height": 36.0}));
-    fitted(&mut p, 101.6, true);
+    fitted(&mut p, 101.6, 0.0);
     assert_eq!(p["height"], 812.8);
     let mut p = json!({"height": 900.0, "height_line": [{"id": "l1"}]});
-    fitted(&mut p, 100.0, true);
+    fitted(&mut p, 100.0, 0.0);
     // a height from a line too, the fallback when the line cannot be read again
     assert_eq!(
         (p["height"].clone(), p["base_lift"].clone()),
@@ -862,6 +862,36 @@ fn a_base_keeps_the_cabinets_overall_height() {
 }
 
 #[test]
+fn a_base_and_a_worktop_share_one_record_of_the_height() {
+    // #421: base then worktop, or worktop then base, end the same: 900 less 170 and 38
+    let mut first_base = json!({"height": 900.0});
+    fitted(&mut first_base, 170.0, 0.0);
+    fitted(&mut first_base, 170.0, 38.0);
+    let mut first_top = json!({"height": 900.0});
+    fitted(&mut first_top, 0.0, 38.0);
+    fitted(&mut first_top, 170.0, 38.0);
+    assert_eq!(first_base, first_top);
+    assert_eq!(
+        (
+            first_base["height"].clone(),
+            first_base["base_lift"].clone()
+        ),
+        (json!(692.0), json!(208.0))
+    );
+    assert_eq!(first_base["worktop_lift"], 38.0);
+    // the worktop run again with No: its part back, the base's kept
+    assert!(fitted(&mut first_base, 170.0, 0.0));
+    assert_eq!(first_base["height"], 730.0);
+    assert!(first_base.get("worktop_lift").is_none());
+    // the base gone: the worktop's part stays
+    assert!(fitted(&mut first_top, 0.0, 38.0));
+    assert_eq!(
+        (first_top["height"].clone(), first_top["base_lift"].clone()),
+        (json!(862.0), json!(38.0))
+    );
+}
+
+#[test]
 fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
     let worktops = vec![
         (
@@ -875,7 +905,18 @@ fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
             vec!["B".to_string()],
         ),
     ];
-    assert_eq!(worktop_on("A", &worktops), 40.0);
-    assert!((worktop_on("B", &worktops) - 38.1).abs() < 1e-9);
-    assert_eq!(worktop_on("C", &worktops), 0.0);
+    // made before Keep overall height (#421): taken off with the base's Keep overall height
+    assert_eq!(worktop_on("A", &worktops, true), 40.0);
+    assert_eq!(worktop_on("A", &worktops, false), 0.0);
+    assert!((worktop_on("B", &worktops, true) - 38.1).abs() < 1e-9);
+    assert_eq!(worktop_on("C", &worktops, true), 0.0);
+    // its own Keep overall height decides, whatever the base's
+    let ours = |p: Value| vec![("Top".to_string(), p, vec!["A".to_string()])];
+    let no = ours(json!({"thickness": 40, "keep_height": "no"}));
+    assert_eq!(worktop_on("A", &no, true), 0.0);
+    let yes = ours(json!({"thickness": 40, "keep_height": "yes"}));
+    assert_eq!(worktop_on("A", &yes, false), 40.0);
+    // a torsion box by its box height
+    let boxed = json!({"construction": "torsion", "box_height": 120, "keep_height": "yes"});
+    assert_eq!(worktop_on("A", &ours(boxed), false), 120.0);
 }
