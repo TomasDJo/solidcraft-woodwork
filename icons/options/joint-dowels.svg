@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Dowels</title>
+  <path d="M2 6L30 6L30 58L2 58Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M30 6L62 6L62 58L30 58Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12 24L52 24L52 40L12 40Z" fill="currentColor"/>
+</svg>

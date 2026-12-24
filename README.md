@@ -1,7 +1,7 @@
 # solidcraft-woodwork
 
 A woodworking plugin for SolidCraft: parametric cabinets, joinery, materials, shop drawings
-and a cut list. Woodwork 0.8.0 needs SolidCraft 0.59 or later; for older SolidCraft, see
+and a cut list. Woodwork 0.9.0 needs SolidCraft 0.71 or later; for older SolidCraft, see
 [SolidCraft versions](#solidcraft-versions). Where it is going: [ROADMAP.md](ROADMAP.md).
 
 ![Woodwork, a SolidCraft plugin: parametric cabinets, joinery and cut lists](docs/banner.png)
@@ -21,12 +21,13 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   new one on its own.
   - A box cabinet with shelves, dividers, a back (in a groove, in a rabbet, overlaid, or back
     rails instead of a panel), a bottom board or bottom rails, and a plinth / toe kick (a board,
-    notched sides, legs or casters).
+    notched sides, legs or casters). Or a blind corner cabinet: a fixed panel over the end the
+    next run covers, the doors over the rest.
   - Doors, drawers, or drawers above or below doors, overlay or inset, that open on their
-    joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, or no handles at all:
+    joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, hand holes, or no handles at all:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
-    bottom, middle or top of the box side, or undermount), dado runners (on a runner pitch grid
+    bottom, middle or top of the box side, or undermount, screwed to the cabinet sides), dado runners (on a runner pitch grid
     if you like) or wooden strip runners (with a false back so they do not tip out), the bottom in a
     groove, with lower sides and back if you like.
   - Fronts flat, Shaker (a frame round a panel), glass in a Shaker frame, or with
@@ -53,7 +54,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   fillet, a body you modelled), it lists that and stops, unless **Rebuild anyway** is ticked.
 - **Joinery** (in Woodwork settings): dowels, finger joints, confirmat screws, plain screws,
   pocket screws, cam locks, biscuits or Dominos, or a dado, drilled as the cabinet is made and counted in
-  the cut list. Finger joints also for the drawer boxes.
+  the cut list. Finger joints also for the drawer boxes. **Screws on hidden sides** screws
+  through the sides a neighbour or an end panel hides; the sides that show keep the joint.
 - **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
   parts you pick (the doors, say).
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
@@ -68,7 +70,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
 - **Worktop**: over the picked cabinets: kitchen runs with butt or mitred corners, or one top
   over an island or bench, split into pieces that fit your stock or sheets, solid or a
   torsion box (skins over a grid of ribs). Front, back and
-  end overhangs, dog holes, a sink cut-out, an opening for a benchtop tool set flush with the
+  end overhangs, dog holes, a sink cut-out (or one along a sketch you draw), an opening for a benchtop tool set flush with the
   top (its shelf drilled for the tool's bolts, also in a lower or turned cabinet), and a side
   wing past one end, on two legs or folding down. Pick a piece of it to change it.
 - **Drawing**: an A3 shop drawing per cabinet, with front, right and iso views, its sizes and
@@ -79,7 +81,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   cutting layouts for the sheets (saw kerf, trim, grain). As a printable PDF with a cutting
   diagram per sheet, CSV, part labels for A4 sticker sheets, or a DXF per sheet for a CNC.
 
-Every size is a design parameter: change one in Parameters and the cabinet follows.
+Every size is a design parameter: change one in Parameters and the cabinet follows. The dialogs
+show sizes in the design's units, inches too, and an inch design's cut list starts on 4 x 8 ft sheets.
 
 **[How to use each function](docs/usage.md)**
 
@@ -109,6 +112,7 @@ offered: take it from the releases page.
 
 | SolidCraft | Plugin | Notes |
 |---|---|---|
+| 0.71+ | 0.9.0 | Tested on 0.71.0. Blind corner cabinets; hand holes through the fronts; undermount runners screwed to the cabinet sides; Screws on hidden sides; a worktop cut-out along a sketch; every size in the design's units, inches included, with inch sheets and a 3/4 in board as one cut-list row; a picture beside each shape option and seldom-used fields folded away; and a torsion box worktop's shop drawing. |
 | 0.59+ | 0.8.0 | Tested on 0.59.0. A Drawers function that changes, adds or removes a cabinet's drawers one at a time, box or sled; a runner pitch that puts dado-runner drawers on a grid; a torsion box worktop, built as a cabinet; back rails and bottom rails instead of a back panel and a bottom board; domino joinery for the toe kick; a grooved back's groove through the sides; an older cabinet migrated on Edit, not rebuilt, and a rebuild that says what it would lose first; a cut list of Woodwork's own parts only; and SolidCraft offering new Woodwork releases. |
 | 0.53+ | 0.7.0 | Tested on 0.53.0. One Base function on casters, feet or as a riser, with a toe recess and kick board, that keeps the cabinets' overall height, follows their line and holds matched cabinets; Top: full or top rails (the sink base is gone); a back in a rabbet; Depth from line, and Edit puts a cabinet on a line, changes it or takes it off; the worktop as one island or bench top split to stock or sheets, with a back overhang, edited by picking a piece, and in a sheet material laid out on the sheets; a benchtop tool in a lower or turned cabinet; runner drawers as wide as the opening and the false back as a setting; the slide at the bottom, middle or top of the box side; the Woodwork version under About; faster tall cabinets; and the mobile workbench example. |
 | 0.51.2+ | 0.6.0 | Tested on 0.51.2. Cabinets placed along a wall or sketch line; Mobile base of boards or timber, with stiffeners, connector bolts and frame screws, that you can edit and add cabinets to; handle-less fronts (grip edge, finger groove, bottom tab), Shaker, glass and grooved fronts, and integrated drawer fronts; drawers on wooden strip runners, and lower drawer sides and backs; half overlay hinges or double dividers where doors meet on a divider; a cost estimate in the cut list; Match selected as one shared group per run; the worktop's side wing on legs or folding down, and tool bolt holes; counterbored connector bolts without a base; V grooves and shelf pilaster strips; separate door and drawer handle settings; a false back in runner drawers; a warning for doors that clash; Woodwork settings as a dialog per group under one ribbon dropdown; links from the dialogs' fields to the usage guide; and the hardware models' definitions hidden. |
@@ -160,7 +164,7 @@ The package lands in `dist/woodwork-<version>.zip`; it can also be installed fro
 
 ## Layout
 
-- `plugin.json`: the manifest: the functions, their dialogs and the app commands they use.
+- `manifest/`: the manifest (`plugin.json`, one file per function in `entries/`): the functions, their dialogs and the app commands they use.
 - `src/lib.rs`: runs each function and talks to the app.
 - `src/cabinet/` (Cabinet and Drawers), `src/corner/`, `src/edit/` (Cabinet in Edit mode), `src/panel/`, `src/base/` (Base and
   Connector bolts), `src/worktop/`, `src/settings/`,

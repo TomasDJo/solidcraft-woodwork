@@ -41,7 +41,7 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   - Validation: what you ran and what came out (measured sizes for geometry).
   - `Closes #N` (`Part of #N` when the issue stays open), or `No issue: <reason>`. The PR
     checks fail without one.
-  - Before and after when the PR touches `plugin.json` or `src/`: a picture of the dialog and
+  - Before and after when the PR touches `manifest/` or `src/`: a picture of the dialog and
     the result on `develop`, and one with your change, from the same view and the same design.
     One picture and a line `No before: <reason>` when there is nothing to compare (a new
     function); a line `No picture: <reason>` when nothing is visible (a refactor). The PR

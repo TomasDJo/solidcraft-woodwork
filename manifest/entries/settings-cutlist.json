@@ -1,0 +1,72 @@
+{
+  "name": "settings-cutlist",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Cut list settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
+    "properties": {
+      "banding": {
+        "type": "string",
+        "title": "Edge banding",
+        "description": "The cut list's edge strip: fronts all round, other boards in front.",
+        "x-solidcraft-choices": "hook",
+        "default": "keep"
+      },
+      "cut_sizes": {
+        "type": "string",
+        "title": "Cut list sizes",
+        "description": "The size the cut list gives a banded part.",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "finished", "title": "Finished"},
+          {"const": "cut", "title": "Cut", "description": "Less the banding."}
+        ],
+        "default": "keep",
+        "x-solidcraft-visible-when": {
+          "not": {
+            "field": "banding",
+            "eq": "none"
+          }
+        }
+      },
+      "sheet": {
+        "type": "string",
+        "title": "Sheet size",
+        "description": "The sheets you buy, for the cutting layouts.",
+        "x-solidcraft-choices": "hook",
+        "default": "keep"
+      },
+      "kerf": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Saw kerf",
+        "description": "The saw blade's width.",
+        "default": 4,
+        "minimum": 0,
+        "maximum": 10
+      },
+      "trim": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Edge trim",
+        "description": "Cut off each sheet edge first.",
+        "default": 10,
+        "minimum": 0,
+        "maximum": 50
+      },
+      "prices": {
+        "type": "string",
+        "title": "Prices",
+        "description": "Cost estimate: name = price; e.g. White melamine 18 = 42 (sheets by material and thickness).",
+        "default": "",
+        "maxLength": 2000
+      }
+    }
+  }
+}

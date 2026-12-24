@@ -161,9 +161,9 @@ fn sizes_are_checked() {
         json!({"joints": "dowels", "depth": 250, "joint_edge": 120}),
         "joint_edge",
     );
-    // inches: the sizes in the dialog's unit
-    let p = json!({"name": "I", "units": "in", "width": 24, "height": 30, "depth": 22,
-        "thickness": 0.75, "joints": "dowels", "dowel_d": 0.3125, "dowel_length": 1.5});
+    // a cabinet made in inches: the sizes written in them
+    let p = crate::units::inches(json!({"name": "I", "width": 24, "height": 30, "depth": 22,
+        "thickness": 0.75, "joints": "dowels", "dowel_d": 0.3125, "dowel_length": 1.5}));
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     let d = commands
         .iter()
@@ -838,6 +838,23 @@ fn a_corner_cabinet_is_finger_jointed_where_its_corners_are_open() {
     // a right corner: mirrored
     let right = finger(json!({"corner": "right"}));
     assert!(fingered(&right, "Back", "Side L") && fingered(&right, "Bottom", "Side R"));
+}
+
+#[test]
+fn screws_on_hidden_sides_is_for_the_sides_of_a_box_cabinet() {
+    // a corner cabinet ignores it (#305)
+    assert!(crate::corner::build(&json!({"joints": "pocket", "screw_hidden": true})).is_ok());
+    // boards of 40 mm or more are too thick for the screws it uses, only when it is ticked
+    let error =
+        crate::cabinet::build(&json!({"joints": "pocket", "screw_hidden": true, "thickness": 40}))
+            .unwrap_err();
+    assert!(error.contains("50 mm screws"), "{error}");
+    assert!(crate::cabinet::build(&json!({"joints": "pocket", "thickness": 40})).is_ok());
+    // a method it cannot change leaves it off: no screws to size
+    assert!(crate::cabinet::build(
+        &json!({"joints": "dado", "screw_hidden": true, "thickness": 40})
+    )
+    .is_ok());
 }
 
 #[test]

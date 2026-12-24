@@ -1,9 +1,9 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
 use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
-use super::{BACK_RAIL_H, GROOVE_INSET, RAIL_D};
+use super::{BACK_RAIL_H, BLIND_ARM, BLIND_GAP, BLIND_SHELF, BLIND_STILE, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
-use crate::kit::{check, num, Kit};
+use crate::kit::{check, length, num, Kit};
 use serde_json::Value;
 
 // ponytail: the shortest slide for the default `HW_` sizes; a slide's holes changed in
@@ -51,6 +51,10 @@ pub struct Input<'a> {
     /// The doors' handles (`door_handles`); `handles` is the drawer fronts'.
     pub door_handles: &'a str,
     pub handle_at: &'a str,
+    /// `handle_at` is the edge itself (Top edge, Bottom edge): a hand hole there is a notch.
+    pub handle_edge: bool,
+    /// The hand hole's length, height and radius in mm, where a front has one.
+    pub hand: Option<[f64; 3]>,
     /// Grooves cut into the fronts' faces (`front_style`, #182): `None` for flat fronts.
     pub grooves: Option<crate::fittings::Grooves<'a>>,
     /// Shaker fronts (`front_style` shaker, #183): the frame's width and the panel's thickness.
@@ -67,6 +71,18 @@ pub struct Input<'a> {
     pub inset: bool,
     /// The gap around and between the fronts.
     pub reveal: f64,
+    /// A blind corner cabinet (#461): whether its left and its right end are blind, covered by
+    /// the run that butts against them, and how wide each blind part is, from the cabinet's
+    /// outside to where the doors start: as asked (`blind_width`, 0 for Auto) and in mm.
+    pub blind: [bool; 2],
+    pub blind_width: f64,
+    pub blind_w: f64,
+    /// Whether a door at a blind end hinges on the blind panel, on blind corner hinges, and not
+    /// on a stile behind it.
+    pub blind_on_panel: bool,
+    /// How far behind the carcass's front the shelves start: behind inset fronts, or a blind
+    /// panel and the stile a door hinges on.
+    pub front_in: f64,
     /// One compartment's width, and the height between the bottom and top panels.
     pub cell_w: f64,
     pub clear_h: f64,
@@ -279,6 +295,41 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } else {
         (shelves, pins)
     };
+    // A blind corner cabinet (#461): the next run butts against this one's front at a blind end,
+    // so a fixed panel closes it and the doors are laid out over what is left.
+    let blind = match p.get("blind").and_then(Value::as_str).unwrap_or("none") {
+        "none" => [false, false],
+        "left" => [true, false],
+        "right" => [false, true],
+        "both" => [true, true],
+        _ => return Err("blind must be none, left, right or both".into()),
+    };
+    let blinds = blind.iter().filter(|b| **b).count() as f64;
+    let blind_width = match blinds > 0.0 {
+        true => size("blind_width", 0.0)?,
+        false => 0.0,
+    };
+    check(
+        blind_width >= 0.0,
+        "the blind width must be 0 (Auto) or more",
+    )?;
+    let blind_w = match blind_width > 0.0 {
+        true => blind_width,
+        false => d + BLIND_GAP, // Auto: a neighbour as deep as this cabinet
+    };
+    let blind_on_panel = match p.get("blind_hinge").and_then(Value::as_str) {
+        None | Some("stile") => false,
+        Some("panel") => true,
+        _ => return Err("blind_hinge must be stile or panel".into()),
+    };
+    check(
+        blinds == 0.0 || drawers == 0.0,
+        "a blind side takes no drawers: their boxes need a side at each end of the opening",
+    )?;
+    check(
+        blinds == 0.0 || dividers == 0.0,
+        "a blind side takes no dividers yet: set Dividers to 0",
+    )?;
     let back = p.get("back").and_then(Value::as_str).unwrap_or("groove");
     // A bottom tab (#247) is the drawer's lowest part, the front standing on it: only inset
     // fronts leave room for it at their lower edge, so it makes the cabinet's fronts inset.
@@ -288,7 +339,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "inset" => true,
         _ => return Err("fronts must be overlay or inset".into()),
     };
-    let g = num(p, "reveal", DOOR_GAP)?; // mm, whatever the units
+    let g = num(p, "reveal", DOOR_GAP)?;
     check((0.5..=6.0).contains(&g), "the reveal must be 0.5 to 6 mm")?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
@@ -342,6 +393,20 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
 
     let inner_w = w - 2.0 * t;
+    // The fronts' part of the width: all of it, less the blind ends.
+    let fronts_w = w - blinds * blind_w;
+    check(
+        blinds == 0.0 || blind_w >= t + 50.0,
+        "the blind width must be 50 mm more than the panel thickness, or 0 for Auto",
+    )?;
+    check(
+        blinds == 0.0 || fronts_w >= 2.0 * t + 150.0,
+        &format!(
+            "the blind width, {} a side, leaves {} of the front: make the cabinet wider or the blind width smaller",
+            kit.length(blind_w),
+            kit.length(fronts_w.max(0.0))
+        ),
+    )?;
     // How far inside the carcass's outside the fronts' opening is: inset fronts sit between
     // the panels.
     let o = if inset { t } else { 0.0 };
@@ -407,15 +472,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     }
     if grid {
         let whole = |count: f64| (count - count.round()).abs() < 1e-4;
-        // A number in the cabinet's unit, without the unit: the message names it once.
-        let amount = |mm_value: f64| {
-            let length = kit.length(mm_value);
-            length.split(' ').next().unwrap_or_default().to_string()
-        };
+        // A number without the unit: the message names it once.
+        let amount = crate::kit::round;
         let many = drawers as u32;
         let too_low = format!(
             "too low for that many drawers: each needs {k_min} pitches of {} here",
-            kit.length(pitch)
+            length(pitch)
         );
         match (stack, drawer_h > 0.0 && many > 1) {
             // a remembered stack: each front a whole number of pitches less the reveal
@@ -439,9 +501,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
                     whole(exact) && exact.round() >= k_min as f64,
                     &format!(
                         "with a runner pitch of {} the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as {} or {}",
-                        kit.length(pitch),
+                        length(pitch),
                         amount(below as f64 * pitch - g),
-                        kit.length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
+                        length((below + 1).max(exact.ceil() as u32) as f64 * pitch - g)
                     ),
                 )?;
                 let top = exact.round() as u32;
@@ -537,11 +599,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         t + BOX_CLEAR
     };
     let strip_h = size("strip_height", 18.0)?;
+    // How far a box's (or a sled's) bottom on strips stands over its front's lower edge (#444):
+    // the lowest over the board under it, the others level with the front below (`drawers`).
+    let strip_lift = |lowest: bool| {
+        let lift = if lowest { lift_mm } else { BOX_CLEAR - g };
+        lift + (strip_h - BOX_CLEAR).max(0.0)
+    };
     let sled_least = |lowest: bool| {
         let lip = 5.0;
         let least = match (grid, kind_of == "strips") {
             (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
-            (_, true) => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom,
+            (_, true) => strip_lift(lowest) + sled_bottom,
             _ => match lowest && !inset {
                 true => (t + 1.0 - g).max(lip) + sled_bottom + lip,
                 false => sled_bottom + 2.0 * lip,
@@ -561,7 +629,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         grid || dh == 0.0 || drawer_h == 0.0 || drawer_h >= floor - 1e-6,
         &format!(
             "the drawer front height must be 0 (Auto) or at least {}",
-            kit.length(floor)
+            length(floor)
         ),
     )?;
     // A stack (#393): the drawer just added at least `floor` (the others, kept as they were, at
@@ -572,7 +640,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let least = least_of(&sled)[i];
         check(
             *front >= least - 1e-6,
-            &format!("Front height: at least {}", kit.length(least)),
+            &format!("Front height: at least {}", length(least)),
         )?;
     }
     let open = open_above(room, g, &fronts);
@@ -585,8 +653,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         };
         return Err(format!(
             "Front height: {} doesn't fit; {} is left",
-            kit.length(front),
-            kit.length(left.max(0.0))
+            length(front),
+            length(left.max(0.0))
         ));
     }
     // A remembered stack that no longer fits, or that filled the room before it grew, is fitted
@@ -597,7 +665,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         let leasts = least_of(&sled);
         fronts = fit(&fronts, room, g, &leasts, full, step).ok_or(format!(
             "a drawer at its least, {}, doesn't fit: make the cabinet taller",
-            kit.length(leasts[0])
+            length(leasts[0])
         ))?;
         sled.truncate(fronts.len());
         front_h = box_low(&fronts, &sled).min(room);
@@ -645,7 +713,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             drawers == 0.0 || *value == 0.0 || *value >= MIN_BOX_SIDE,
             &format!(
                 "the drawer {what} height must be 0 or at least {}",
-                kit.length(MIN_BOX_SIDE)
+                length(MIN_BOX_SIDE)
             ),
         )?;
     }
@@ -666,9 +734,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         matches!(
             handles,
-            "none" | "knob" | "pull" | "grip" | "groove" | "tab"
+            "none" | "knob" | "pull" | "grip" | "groove" | "tab" | "hand"
         ),
-        "handles must be none, knob, pull, grip, groove or tab",
+        "handles must be none, knob, pull, grip, groove, tab or hand",
     )?;
     crate::fittings::profile_fits(handles, t)?;
     let door_handles = crate::fittings::door_handles(p)?;
@@ -678,13 +746,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::grooves(p, size, t, doors > 0.0)?,
         false => None,
     };
-    let door_w = (w - 2.0 * o - (doors + 1.0) * g) / doors.max(1.0);
+    let door_w = (fronts_w - 2.0 * o - (doors + 1.0) * g) / doors.max(1.0);
     let smallest = (doors > 0.0).then_some(door_w.min(door_h));
     let frame = match doors > 0.0 || drawers > 0.0 {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
         false => None,
     };
-    let handle_at = crate::fittings::handle_position(p)?;
+    let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
     let low = if drawer_h > 0.0 {
         front_h.min(drawer_h)
     } else {
@@ -737,9 +805,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("door_hinge must be left or right".into()),
     };
     check(
-        door_handles == "none"
-            || doors == 0.0
-            || (w - 2.0 * o - (doors + 1.0) * g) / doors >= 150.0,
+        door_handles == "none" || doors == 0.0 || door_w >= 150.0,
         "doors are too narrow for handles",
     )?;
     check(
@@ -755,6 +821,36 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !pins || clear_h >= 4.0 * PITCH,
         "too low for shelf pin holes",
     )?;
+    // The shelves clear a blind panel, and the stile behind it that a door hinges on.
+    let hung = hung_at_blind(blind, doors as usize, hinge_right).contains(&true);
+    let on_panel = hung && blind_on_panel;
+    // Overlay, the blind panel is in front of the carcass: only the stile or the hinges' arms
+    // stand in the shelves' way.
+    let front_in = match (blinds > 0.0, hung) {
+        (true, true) if on_panel => o + BLIND_ARM,
+        (true, true) => o + BLIND_STILE + 2.0,
+        (true, false) if inset => t + BLIND_SHELF,
+        _ => o,
+    };
+    // What a blind corner hinge takes: the panel's thickness (by its plate's height), room for
+    // its arm along the panel, and an inset door's gap to the panel.
+    check(
+        !on_panel || (16.0..=22.0).contains(&t),
+        "blind corner hinges need panels of 16 to 22 mm: hinge the door on an upright",
+    )?;
+    check(
+        !on_panel || blind_w >= t + 75.0,
+        "the blind width must be 75 mm more than the panel thickness for blind corner hinges",
+    )?;
+    check(
+        !on_panel || !inset || (1.0..=5.0).contains(&g),
+        "blind corner hinges need a reveal of 1 to 5 mm beside an inset door",
+    )?;
+    // Overlay, the hinge plates' screws stand 37 mm behind the carcass's front: in the stile.
+    check(
+        inset || !hung || on_panel || t <= 30.0,
+        "the blind panel is too thick for a door to hinge behind it: panels of 30 mm or less",
+    )?;
     let shelf_d = match back {
         "overlay" | "rabbet" => d - bt,
         // a frame back (#380) is a board of the carcass, a panel thick
@@ -765,7 +861,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         // the back rails (#306) stand at the back, a panel thick: the shelves stop in front
         "rails" => d - t,
         _ => d - mount_t,
-    } - o;
+    } - front_in;
+    check(
+        blinds == 0.0 || shelf_d >= 80.0,
+        "too shallow for a blind side: the shelves in it need 80 mm",
+    )?;
     // Rails instead of a top (#282): Auto (the dialog's default) on a floor cabinet, a worktop
     // goes over them; with a wall mount a top. Absent is a top, as a cabinet made before has.
     // They run from the front and from where the shelves' depth ends.
@@ -776,7 +876,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("top must be auto, full or rails".into()),
     };
     check(
-        (!rails && !bottom_rails) || shelf_d + o >= 2.0 * RAIL_D,
+        (!rails && !bottom_rails) || shelf_d + front_in >= 2.0 * RAIL_D,
         "too shallow for rails: the two 100 mm rails would overlap",
     )?;
     // The front strip stands `STRIP_SETBACK` in and the back one `PIN_SETBACK` from the back:
@@ -812,29 +912,29 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // On strip runners each drawer but the top has the next drawer's strip above it as a
     // kicker, and its box's sides reach up to it (#285): room for them under the front.
     // a stack's box drawers only: a sled has no sides (its own check is below)
-    let box_low = match stack {
-        Some(s) => (s.iter().filter(|d| d["kind"] != "sled"))
-            .filter_map(|d| d["front"].as_f64())
+    let side_room = |i: usize, front: f64| front - strip_lift(i == 0) - play - box_t[1];
+    let lower = match stack {
+        Some(_) => (fronts.iter().zip(&sled).enumerate())
+            .filter(|(_, (_, sled))| !**sled)
+            .map(|(i, (front, _))| side_room(i, *front))
             .fold(f64::MAX, f64::min),
-        None => front_h,
+        None => side_room(0, front_h),
     };
-    let lower = box_low + g - strip[1] - play - box_t[1];
     // What the user can change: the strip height always, and the drawer front height when the
-    // drawers are with the doors (every front alike), or the cabinet's height when they are
-    // alone (their fronts share what is left of the top one's).
-    let lower_lever = match mixed {
+    // drawers are with the doors (every front alike) or a stack's (each its own), or the
+    // cabinet's height when they are alone (their fronts share what is left of the top one's).
+    let lower_lever = match mixed || stack.is_some() {
         true => "raise the drawer front height",
         false => "make the cabinet taller",
     };
     check(
         !strips
             || (drawers < 2.0 && stack.is_none())
-            || box_low == f64::MAX
             || lower >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
-            kit.length((MIN_BOX_SIDE - lower).max(0.0)),
-            kit.length(MIN_BOX_SIDE)
+            length((MIN_BOX_SIDE - lower).max(0.0)),
+            length(MIN_BOX_SIDE)
         ),
     )?;
     // The top drawer's box reaches up to just under the top, or under the rail between the
@@ -844,7 +944,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } else {
         t + BOX_CLEAR
     };
-    let rise = (strip[1] - BOX_CLEAR).max(0.0);
     // A grip edge at the bottom of the drawer fronts raises them, and their boxes with them
     // (#343): the room under the top is that much less.
     let grip = match (handles == "grip", handle_at == "bottom") {
@@ -854,7 +953,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // The top drawer's box stands on the top drawer's front: from the drawers' lower edge
     // (`drawer_z`, at the top of the cabinet when they are over the doors), not from the
     // cabinet's bottom, or a cabinet with the drawers at the top would have too much room.
-    let base = drawer_z + (drawers - 1.0) * (front_h + g) + lift + rise + box_t[1] + grip;
+    let base =
+        drawer_z + (drawers - 1.0) * (front_h + g) + strip_lift(drawers < 2.0) + box_t[1] + grip;
     let over = match (mixed, drawers_top) {
         (true, false) => plinth + o + g + drawers * (drawer_h + g) - g / 2.0 - t / 2.0,
         _ => h - t,
@@ -877,8 +977,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !strips || drawers == 0.0 || stack.is_some() || room >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower the strip height or {lever}",
-            kit.length((MIN_BOX_SIDE - room).max(0.0)),
-            kit.length(MIN_BOX_SIDE)
+            length((MIN_BOX_SIDE - room).max(0.0)),
+            length(MIN_BOX_SIDE)
         ),
     )?;
     // Dado runners (`wood`), and strip runners in the same way but on strips, not in grooves:
@@ -911,7 +1011,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             !sled || *front >= least - 1e-6,
             &format!(
                 "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
-                kit.length(*least)
+                length(*least)
             ),
         )?;
     }
@@ -925,8 +1025,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !(grid && sleds) || lift >= sled_bottom - box_t[1] - 1e-6,
         &format!(
             "on the runner grid a sled's bottom stands {} lower than a box drawer's, more than the {} under it: use a thinner sled bottom or overlay fronts",
-            kit.length(sled_bottom - box_t[1]),
-            kit.length(lift)
+            length(sled_bottom - box_t[1]),
+            length(lift)
         ),
     )?;
     // Undermount (Blum's rule): the box 42 mm narrower inside than the opening, which leaves
@@ -999,6 +1099,35 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !(integrated && drawers > 0.0 && handles == "pull") || box_w >= 150.0,
         "integrated drawer fronts are too narrow for pulls",
     )?;
+    let hand_doors = doors > 0.0 && door_handles == "hand";
+    let hand_drawers = drawers > 0.0 && handles == "hand";
+    let hand = match hand_doors || hand_drawers {
+        true => Some(crate::fittings::hand_hole_sizes(size)?),
+        false => None,
+    };
+    if let Some(sizes) = hand {
+        use crate::fittings::{hand_hole_fits, slot};
+        if hand_doors {
+            let at = slot(handle_at, handle_edge, true);
+            // inset doors one a compartment are each their compartment wide (`doors::build`)
+            let width = match inset && dividers > 0.0 && doors == dividers + 1.0 {
+                true => cell_w - 2.0 * g,
+                false => door_w,
+            };
+            hand_hole_fits(sizes, at, [width, door_h], frame.map(|f| f[0]))?;
+        }
+        if hand_drawers {
+            let at = slot(handle_at, handle_edge, false);
+            let width = if integrated { box_w } else { wide };
+            // the lowest front: a stack's own, else the top one's or the others'
+            let height = match stack {
+                Some(_) => fronts.iter().copied().fold(f64::MAX, f64::min),
+                None => lowest_drawer,
+            };
+            let framed = frame.filter(|_| framed_drawers).map(|f| f[0]);
+            hand_hole_fits(sizes, at, [width, height], framed)?;
+        }
+    }
     // the tab's bottom lies under the box at the front's lower edge: undermount runners and
     // strips go under the bottom, and drawers over doors have the rail under them
     check(
@@ -1041,6 +1170,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         handles,
         door_handles,
         handle_at,
+        handle_edge,
+        hand,
         grooves,
         frame,
         glass,
@@ -1049,6 +1180,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         hinge_right,
         inset,
         reveal: g,
+        blind,
+        blind_width,
+        blind_w,
+        blind_on_panel,
+        front_in,
         cell_w,
         clear_h,
         shelf_d,
@@ -1081,6 +1217,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         slide_type,
         slide_position,
     })
+}
+
+/// Which blind ends (#461) a door hinges at, on the blind panel or a stile behind it: with a door
+/// hinged on its left first, the left one, and so on; two doors are a pair, hung at both ends.
+pub fn hung_at_blind(blind: [bool; 2], doors: usize, hinge_right: bool) -> [bool; 2] {
+    let at = match doors {
+        0 => [false, false],
+        1 => [!hinge_right, hinge_right],
+        _ => [true, true],
+    };
+    [blind[0] && at[0], blind[1] && at[1]]
 }
 
 /// A stack's fronts fitted to the fronts' `room` (#393), bottom up, in mm. Too tall: the open

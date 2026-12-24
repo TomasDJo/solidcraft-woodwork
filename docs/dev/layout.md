@@ -4,7 +4,9 @@ Every source file and folder of the plugin, one table row each.
 
 | File | What |
 |---|---|
-| `plugin.json` | Manifest: entries, dialog schemas, allowed commands, version |
+| `manifest/plugin.json` | Manifest without its entries: id, version, allowed commands, permissions, limits |
+| `manifest/entries/<name>.json` | One function's entry and dialog schema; the order is `manifest/entries.txt` (a new entry is a file and a line there) |
+| `scripts/manifest.py` | `load()` assembles the manifest from those files (`build.py` packs it as `plugin.json`, tests read it); `dump()` is the format: indent 2, one property per line, a `oneOf` option on one line |
 | `src/lib.rs` | Entry dispatch (`execute`) and the wasm guest. The only place that runs commands |
 | `src/<module>/mod.rs`, `tests.rs` | Each module below that has unit tests is a folder: the code in `mod.rs`, its tests in `tests.rs` beside it |
 | `src/kit/` | Shared by the cabinet builders: size fields, design parameters, panels, moving parts on joints, history folder, summary |
@@ -25,8 +27,10 @@ Every source file and folder of the plugin, one table row each.
 | `src/dxf/` | The cutting layouts as DXF R12, a file per sheet, written by hand: sheet, part outlines and names, and holes (read with `model.faces`, mapped onto the part as it lies on the sheet) on a layer per diameter and depth |
 | `src/drawing/` | Shop drawings: a sheet per cabinet in the drawing `Woodwork`, as steps whose args name ids from earlier replies (`$sheet`, `$front`): scale, layout, the dimension corners and the board list as notes |
 | `src/select/` | Finds the selected cabinet and its parts by body name |
+| `src/units.rs` | Lengths in a design set to inches: expressions, start sizes, messages, and what 0.8.0 remembered in inches |
 | `src/settings/` | Woodwork settings: the storage patch from its dialog, and the Cabinet and Corner dialogs' defaults from what is stored |
 | `icons/*.svg` | One icon a function, named in its input schema (`x-solidcraft-icon`), shown on the ribbon, in the menu and in the dialog. In the app's icon subset: `viewBox="0 0 64 64"`, absolute `M L C Q A Z` paths, colours from its icon palette only (`crates/look/icons/design/palette.toml` in `tangency-labs/solidcraft`), strokes with round joins and caps. The app leaves out an icon that breaks a rule, without a message |
+| `icons/options/*.svg` | The pictures beside the options of a choice that is a shape (a back in a rabbet, a cam lock), named on the option in `manifest/entries/`: the same rules, but line art in `currentColor` only, as the app paints them in one colour at 16 px (`docs/dev/plugin-platform.md`). Drawn on 16 x 16 cells of 4 units, a cell a pixel: lines 4 wide with their middle on 2, 6, 10..., solid parts and thick lines on multiples of 4, for what the option is about. File names start with the field (`back-`, `joint-`, `wall-`...); `keep.svg` is Keep and Auto, `none.svg` is None |
 | `build.py` | Unit tests, wasm build, package, runs the end-to-end tests, optional install |
 | `tests/test_*.py` | End-to-end tests, one file per function of the plugin; every `test_*(approval)` function in them is run. `tests/helpers.py` has the shared steps and readers |
 | `docs/intro-video.jpg` | The introduction video's thumbnail with a play button, the README's second picture; it links to the video on YouTube |

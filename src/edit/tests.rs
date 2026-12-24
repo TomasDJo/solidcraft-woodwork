@@ -6,7 +6,10 @@ use super::*;
 /// written by the plugin of that release, built and run (a worktree at the tag). Its
 /// `metadata` is the blob that release wrote, and its `params` the design's parameters
 /// (`document.inspect`), so the fixture rebuilds the cabinet as it was made.
-const FIXTURES: [(&str, &str); 1] = [("0.5.0", include_str!("fixtures/0.5.0.json"))];
+const FIXTURES: [(&str, &str); 2] = [
+    ("0.5.0", include_str!("fixtures/0.5.0.json")),
+    ("0.8.0", include_str!("fixtures/0.8.0.json")), // made with Units Inches
+];
 
 /// A fixture: the blob that release wrote, and the design it was made in.
 fn fixture(index: usize) -> (Value, Value) {
@@ -168,13 +171,12 @@ fn the_drawer_front_height_and_side_are_kept_or_changed() {
 }
 
 #[test]
-fn sizes_come_back_in_the_unit_they_were_given_in() {
-    let made = remember("cabinet", &json!({"units": "in", "width": 24}), "A");
+fn sizes_come_back_in_mm() {
+    let made = remember("cabinet", &crate::units::inches(json!({"width": 24})), "A");
     let design = json!({"params": [{"name": "A_width", "value": 609.6}]});
     let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
-    assert_eq!(params["width"], 24.0);
+    assert_eq!(params["width"], 609.6);
     assert_eq!(params["_existing"]["width"], 609.6);
-    // the reveal stays in mm (the design gives every value in mm)
     let design = json!({"params": [{"name": "A_reveal", "value": 2.0}]});
     let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
     assert_eq!(params["reveal"], 2.0);
@@ -344,13 +346,17 @@ fn the_plinth_type_survives_an_edit() {
 
 #[test]
 fn the_plinth_set_back_survives_an_edit() {
-    let made = remember("cabinet", &json!({"units": "in", "plinth_setback": 3}), "A");
+    let made = remember(
+        "cabinet",
+        &crate::units::inches(json!({"plinth_setback": 3})),
+        "A",
+    );
     let (_, params) = merge(&made[KEY], &json!({}), &design()).unwrap();
-    assert_eq!(params["plinth_setback"], 3);
-    // the parameter, where the user may have changed it, in the cabinet's unit
+    assert_eq!(params["plinth_setback"], 76.2);
+    // the parameter, where the user may have changed it
     let design = json!({"params": [{"name": "A_plinth_setback", "value": 101.6}]});
     let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
-    assert_eq!(params["plinth_setback"], 4.0); // Woodwork settings' field, not Edit's
+    assert_eq!(params["plinth_setback"], 101.6); // Woodwork settings' field, not Edit's
     assert_eq!(params["_existing"]["plinth_setback"], 101.6);
 }
 
@@ -358,7 +364,7 @@ fn the_plinth_set_back_survives_an_edit() {
 fn the_wall_mount_is_kept_or_changed() {
     let made = remember(
         "cabinet",
-        &json!({"units": "in", "wall_mount": "cleat"}),
+        &crate::units::inches(json!({"wall_mount": "cleat"})),
         "A",
     );
     let design = json!({"params": [{"name": "A_cleat_height", "value": 88.9},
@@ -366,9 +372,9 @@ fn the_wall_mount_is_kept_or_changed() {
                                    {"name": "A_wall_rail", "value": 0.0}]});
     let (_, params) = merge(&made[KEY], &json!({"wall_mount": "keep"}), &design).unwrap();
     assert_eq!(params["wall_mount"], "cleat");
-    // the cleat's sizes come back from the design, in the cabinet's unit
-    assert_eq!(params["cleat_height"], 3.5);
-    assert_eq!(params["cleat_thickness"], 0.75);
+    // the cleat's sizes come back from the design
+    assert_eq!(params["cleat_height"], 88.9);
+    assert_eq!(params["cleat_thickness"], 19.05);
     // the steel rail's parameter is known, so a rebuild changes it rather than adds it
     assert_eq!(params["_existing"]["wall_rail"], 0.0);
     let (_, params) = merge(&made[KEY], &json!({"wall_mount": "steel"}), &design).unwrap();
@@ -566,30 +572,30 @@ fn a_design_wide_setting_is_refused_not_ignored() {
 
 #[test]
 fn the_grip_gap_comes_from_its_parameter() {
-    // an inch cabinet with grip edges: the gap as the design has it now, in the cabinet's unit
+    // an inch cabinet with grip edges: the gap as the design has it now
     let made = remember(
         "cabinet",
-        &json!({"units": "in", "handles": "grip", "grip_gap": 0.75}),
+        &crate::units::inches(json!({"handles": "grip", "grip_gap": 0.75})),
         "A",
     );
     let design = json!({"params": [{"name": "A_grip_gap", "value": 25.4}]});
     let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
-    assert_eq!(params["grip_gap"], 1.0);
+    assert_eq!(params["grip_gap"], 25.4);
     assert_eq!(params["_existing"]["grip_gap"], 25.4);
 }
 
 #[test]
 fn the_false_back_comes_from_its_parameter() {
-    // an inch cabinet: the distance as the design has it now (0 when taken away), in its unit
+    // an inch cabinet: the distance as the design has it now (0 when taken away)
     let made = remember(
         "cabinet",
-        &json!({"units": "in", "slide_type": "wood", "false_back": 4.0}),
+        &crate::units::inches(json!({"slide_type": "wood", "false_back": 4.0})),
         "A",
     );
-    for (mm, shown) in [(50.8, 2.0), (0.0, 0.0)] {
+    for mm in [50.8, 0.0] {
         let design = json!({"params": [{"name": "A_false_back", "value": mm}]});
         let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
-        assert_eq!(params["false_back"], shown);
+        assert_eq!(params["false_back"], mm);
         assert_eq!(params["_existing"]["false_back"], mm);
     }
 }
@@ -801,6 +807,54 @@ fn a_cabinet_from_an_older_release_keeps_its_door_pull() {
     }
 }
 
+/// A cabinet 0.8.0 made in inches (#408) keeps every size: its remembered inches are mm now, and
+/// built again it changes none of its parameters.
+#[test]
+fn an_inch_cabinet_of_0_8_0_keeps_its_sizes() {
+    let (metadata, design) = fixture(1);
+    assert_eq!(metadata[KEY]["params"]["width"], 24);
+    let (entry, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(
+        (&params["units"], &params["unit"]),
+        (&json!(null), &json!("in"))
+    );
+    for (key, mm) in [
+        ("width", 609.6),
+        ("height", 876.3),
+        ("thickness", 19.05),
+        ("drawer_height", 139.7),
+        ("plinth", 101.6),
+        ("reveal", 3.0), // was mm already
+    ] {
+        assert_eq!(params[key].as_f64(), Some(mm), "{key}");
+    }
+    assert_eq!(params["_defaults"]["plinth"], 101.6);
+    let (commands, _) = crate::cabinet::build(&params).unwrap();
+    let written: Vec<_> = commands
+        .iter()
+        .filter(|c| c.0.starts_with("parameters."))
+        .filter(|c| !c.1["name"].as_str().unwrap_or("").starts_with("HW_"))
+        .filter(|c| c.1["name"] != "A_dowels") // a count, given again each time
+        .collect();
+    assert!(written.is_empty(), "{written:?}");
+    // Apply settings with what that design stored has nothing to build again
+    let stored = json!({"document": {"settings": {"units": "in", "thickness": 19.05, "reveal": 3.0,
+        "plinth": 101.6, "back_thickness": 6.35}}});
+    let applied = crate::settings::apply(&entry, &params, &stored, false);
+    assert!(applied.is_none(), "{:?}", applied.map(|a| a.1));
+    // the file Edit reads, from that release too: brought to mm as it is read
+    let mut file =
+        json!({"entry": "cabinet", "spec": 1, "units": "in", "shown": {"drawer_height": 5.5}});
+    crate::units::remembered("_get_blob", &mut file);
+    let reply = fields(
+        "cabinet",
+        file["shown"].as_object().unwrap(),
+        &Map::new(),
+        1,
+    );
+    assert_eq!(reply["drawer_height"]["default"], 139.7);
+}
+
 /// The first step of the chain: the handles were one field for every front of the cabinet, the
 /// doors' and the drawer fronts' alike (#298). A cabinet of a release that already has the
 /// field keeps it, and a handle the doors do not take is none for them.
@@ -884,9 +938,10 @@ fn a_cabinet_of_a_newer_release_is_refused() {
     let newer = json!({"entry": "cabinet", "spec": SPEC + 1,
         "params": {"name": "A", "doors": 1, "handles": "pull"}});
     let why = merge(&newer, &json!({}), &design()).unwrap_err();
+    let spec = SPEC + 1;
     assert_eq!(
         why,
-        "`A` was made by a newer Woodwork (spec 2): update Woodwork to edit it"
+        format!("`A` was made by a newer Woodwork (spec {spec}): update Woodwork to edit it")
     );
     // asked on its own too, before a run that would change several cabinets builds any
     assert_eq!(refuse_newer(&newer), Err(why));
@@ -974,14 +1029,14 @@ fn an_old_cabinet_left_as_it_is_is_not_built_again() {
 fn the_file_the_dialog_reads_remembers_its_shape() {
     let file = copy(
         "cabinet",
-        &json!({"units": "mm", "handles": "pull", "doors": 1}),
+        &json!({"handles": "pull", "doors": 1}),
         "A",
         std::iter::empty(),
     );
     assert_eq!(file["spec"], json!(SPEC));
     assert_eq!(spec(&file), SPEC as u64);
     // a file written before this release has none: the oldest shape
-    let old = json!({"entry": "cabinet", "units": "mm", "shown": {"handles": "pull"}});
+    let old = json!({"entry": "cabinet", "shown": {"handles": "pull"}});
     assert_eq!(spec(&old), 0);
     assert_eq!(spec(&json!({"spec": 2})), 2);
     assert_eq!(spec(&Value::Null), 0);
@@ -991,7 +1046,7 @@ fn the_file_the_dialog_reads_remembers_its_shape() {
 fn a_panels_list_made_before_is_read_as_panel_extras() {
     // #299: the add-ons a cabinet remembers are one list, `extras`; an older cabinet's `panels`
     // are its `panel` extras, one per record
-    let panel = json!({"kind": "end", "side": "left", "units": "mm", "width": 50});
+    let panel = json!({"kind": "end", "side": "left", "width": 50});
     let old = json!({"entry": "cabinet", "params": {"name": "A"}, "panels": [panel.clone()]});
     assert_eq!(
         extras(&old),
@@ -1034,18 +1089,18 @@ fn the_drawers_function_adds_changes_and_removes_drawers_in_the_stack() {
     // 720 less three fronts and four reveals
     assert_eq!(
         said,
-        "Drawers from the bottom: 240 box, 140 box, 140 box; 192 mm open above."
+        "Drawers from the bottom: 240 mm box, 140 mm box, 140 mm box; 192 mm open above."
     );
     // below drawer 2: the two 140s move up
     let (said, _) = step(drawer("below", 2, 160.0, "sled"));
     assert_eq!(
         said,
-        "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above."
+        "Drawers from the bottom: 240 mm box, 160 mm sled, 140 mm box, 140 mm box; 30 mm open above."
     );
     let (said, kept) = step(drawer("remove", 3, 0.0, "box"));
     assert_eq!(
         said,
-        "Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above."
+        "Drawers from the bottom: 240 mm box, 160 mm sled, 140 mm box; 172 mm open above."
     );
     // the stack's count is the cabinet's Drawers; the change is never remembered
     assert_eq!(kept["drawers"], 3);
@@ -1056,7 +1111,7 @@ fn the_drawers_function_adds_changes_and_removes_drawers_in_the_stack() {
     let (said, kept) = step(drawer("change", 2, 180.0, "box"));
     assert_eq!(
         said,
-        "Drawers from the bottom: 240 box, 180 box, 140 box; 152 mm open above."
+        "Drawers from the bottom: 240 mm box, 180 mm box, 140 mm box; 152 mm open above."
     );
     assert_eq!(
         kept["drawer_stack"][1],
@@ -1345,4 +1400,26 @@ fn a_changed_drawer_counts_its_front_as_fitted() {
     let (_, p) = merge(&made[KEY], &drawer("change", 2, 198.0, "box"), &grid).unwrap();
     assert_eq!(p["drawer_stack"][1]["front"], 158.0);
     crate::cabinet::checked(&p).unwrap();
+}
+
+#[test]
+fn edit_keeps_a_blind_side_and_reads_its_width_from_the_parameter() {
+    let made = remember(
+        "cabinet",
+        &json!({"width": 1200, "blind": "left", "blind_hinge": "panel", "blind_width": 400}),
+        "A",
+    );
+    let design = json!({"params": [{"name": "A_blind_width", "value": 450.0}]});
+    let (entry, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["blind"], "left");
+    assert_eq!(params["blind_hinge"], "panel");
+    assert_eq!(params["blind_width"], 450.0);
+    let shown = shown(&entry, &params);
+    assert_eq!(shown["blind"], "left");
+    assert_eq!(shown["blind_hinge"], "panel");
+    assert_eq!(shown["blind_width"], 450.0);
+    // a cabinet made before there were blind sides
+    assert_eq!(assumed("blind"), Some(json!("none")));
+    assert_eq!(assumed("blind_hinge"), Some(json!("stile")));
+    assert_eq!(assumed("blind_width"), Some(json!(0)));
 }

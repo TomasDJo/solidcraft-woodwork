@@ -2,6 +2,10 @@
 from helpers import *
 
 
+def change(name, expression):
+    return {"command": "parameters.change", "params": {"name": name, "expression": expression}}
+
+
 def test_carcass_pins_and_doors(approval):
     cabinet = {"width": 800, "height": 900, "depth": 400, "shelves": 2, "plinth": 100,
                "shelf_pins": True, "doors": 2}
@@ -88,10 +92,10 @@ def test_plinth_setback(approval):
                    plugin(approval, "cabinet", {"name": "B", "plinth": 100, "plinth_type": "notch",
                                                 "plinth_setback": 80, "place": "right"}),
                    select("B Side R"),
-                   plugin(approval, "cabinet", {"name": "C", "units": "in", "plinth": 4, "plinth_type": "notch",
-                                                "plinth_setback": 3, "place": "right"}),
+                   plugin(approval, "cabinet", {"name": "C", "thickness": 19.05, "plinth": 4 * 25.4, "plinth_type": "notch",
+                                                "plinth_setback": 3 * 25.4, "place": "right"}),
                    select("C Side R"),
-                   plugin(approval, "cabinet", {"name": "D", "units": "in", "plinth": 4, "plinth_setback": 3,
+                   plugin(approval, "cabinet", {"name": "D", "thickness": 19.05, "plinth": 4 * 25.4, "plinth_setback": 3 * 25.4,
                                                 "place": "right"}),
                    MEASURE,
                    select("A Side L"),
@@ -447,3 +451,123 @@ def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):
     # as the bounds' messages have it, so the dialog's hint lands on Runner pitch.
     error = refused([plugin(approval, "settings", {"slide_type": "wood", "runner_pitch": 20})])
     assert "`runner_pitch` must be 0 (off) or 32 mm or more" in error, error
+
+
+def test_an_inch_design_starts_at_round_inches(approval):
+    # #408: a cabinet, a panel and a worktop given no sizes in a design set to inches: 24 x 22 x
+    # 28 1/2 in of 3/4 in boards, and every parameter a clean number of inches. A run takes mm
+    # whatever the design's units, and a refusal gives inches.
+    def run(entry, **params):
+        return {"command": "plugin.run", "params": {
+            "path": str(PKG), "approval": approval, "entry": entry, "params": params}}
+    inches = {"command": "document.units", "params": {"units": "in"}}
+    results = cli([inches, run("cabinet", mode="new", name="K", doors=1), MEASURE,
+                   {"command": "parameters.list", "params": {}},
+                   select("K Side R"), run("panel", kind="filler", side="right"),
+                   select("K Side L"), run("worktop"), MEASURE,
+                   {"command": "select.clear", "params": {}},
+                   run("cabinet", mode="new", name="L", shape="L-shaped"), MEASURE])
+    box = boxes(results[2])
+    size = [max(b[i + 3] for b in box.values()) - min(b[i] for b in box.values()) for i in (0, 2)]
+    assert [round(v, 2) for v in size] == [609.6, 723.9], size
+    side = box["K Side L"]
+    assert round(side[3] - side[0], 3) == 19.05 and round(side[4] - side[1], 2) == 558.8, side
+    listed = results[3].get("result", results[3])["parameters"]
+    made = {p["name"]: p["expression"] for p in listed if p["name"].startswith("K_")}
+    assert (made["K_width"], made["K_depth"], made["K_height"], made["K_thickness"]) == ("24 in", "22 in", "28.5 in", "0.75 in"), made
+    for name, expression in made.items():
+        value = re.fullmatch(r"([\d.]+) in", expression)
+        assert not value or len(value[1].partition(".")[2]) <= 5, (name, expression)
+    box = boxes(results[8])
+    assert round(box["K Filler R"][3] - box["K Filler R"][0], 1) == 50.8, box["K Filler R"]
+    top = box["Worktop"]
+    assert round(top[5] - top[2], 2) == 38.1, top
+    corner = boxes(results[11])
+    wide = max(b[3] for n, b in corner.items() if n.startswith("L ")) - min(b[0] for n, b in corner.items() if n.startswith("L "))
+    assert round(wide, 1) == 914.4, wide
+    error = refused([inches, run("cabinet", mode="new", drawers=2, drawer_height=50)])
+    assert "at least 4 1/8 in" in error and " mm" not in error, error
+
+
+def test_a_blind_corner_cabinet(approval):
+    # 1200 wide, 560 deep, blind on the left (#461). Auto: 560 + 75 = 635 from the left end to the
+    # doors. The panel is in the door's plane, 18 thick and the 2 reveal off the carcass's front at
+    # -280, and ends there; the stile behind the gap is shared, half under each.
+    blind = {"width": 1200, "blind": "left", "doors": 1, "handles": "knob"}
+    results = cli([plugin(approval, "cabinet", blind), MEASURE, drive("Cabinet Door hinge", 90), MEASURE,
+                   drive("Cabinet Door hinge", 0),
+                   select("Cabinet Top"), plugin(approval, "edit", {"blind": "both", "blind_width": 400, "doors": 2, "width": 1500}), MEASURE,
+                   change("Cabinet_blind_width", "450 mm"), MEASURE,
+                   plugin(approval, "cutlist")],
+                  "--save", str(ROOT / "dist" / "blind.sc"))
+    box = boxes(results[1])
+    assert box["Cabinet Blind panel L"][:2] + box["Cabinet Blind panel L"][3:5] == [-600, -300, 35, -282], box
+    assert box["Cabinet Blind stile L"][:2] + box["Cabinet Blind stile L"][3:5] == [27, -280, 45, -220], box
+    assert (box["Cabinet Door"][0], box["Cabinet Door"][3]) == (37, 598), box["Cabinet Door"]
+    # the shelf runs the whole inside, behind the stile
+    assert (box["Cabinet Shelf 1"][0], box["Cabinet Shelf 1"][1], box["Cabinet Shelf 1"][3]) == (-582, -218, 582), box
+    # the hinge plates are screwed to the stile: 2 hinges, 2 holes each
+    assert cylinders(results[1], "Cabinet Blind stile L") >= 4
+    # open, the door stands out of the blind part
+    opened = boxes(results[3])["Cabinet Door"]
+    assert (opened[0], opened[3]) == (37, 55), opened
+    # Edit: both ends, 400 each. 700 left for a pair, then 600 when the parameter changes
+    for step, start in ((7, -350), (9, -300)):
+        box = boxes(results[step])
+        assert (box["Cabinet Door L"][0], box["Cabinet Door R"][3]) == (start + 2, -start - 2), box
+        assert (box["Cabinet Blind panel L"][3], box["Cabinet Blind panel R"][0]) == (start, -start), box
+        assert (box["Cabinet Blind stile L"][3], box["Cabinet Blind stile R"][0]) == (start + 10, -start - 10), box
+    csv = results[10]["result"]["csv"]
+    assert "Cabinet Blind panel L, Cabinet Blind panel R" in csv, csv
+
+
+def test_a_blind_corner_cabinet_with_every_joint(approval):
+    # Each inside joint cuts its boards (a cut that misses would warn), overlay and inset, with top
+    # rails and movable shelves too
+    for joint in ("dowels", "confirmat", "cam", "pocket", "biscuit", "dado"):
+        for extra in ({"fronts": "overlay", "top": "rails"}, {"fronts": "inset", "top": "full", "shelf_pins": True}):
+            params = {"width": 1300, "blind": "right", "doors": 1, "door_hinge": "right", **extra}
+            made = designed(approval, {"joints_inner": joint, "biscuit": "10"}, [plugin(approval, "cabinet", params), MEASURE,
+                            {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}])
+            assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, extra)
+            box = boxes(made[1])
+            stile, door = box["Cabinet Blind stile R"], box["Cabinet Door"]
+            assert (stile[0], stile[3]) == ((5, 23) if extra["fronts"] == "overlay" else (-3, 15)), (joint, box)
+            assert door[3] == (13 if extra["fronts"] == "overlay" else -5), (joint, door)
+
+
+def test_a_door_hinged_on_the_blind_panel(approval):
+    # Blind corner hinges (#461): no stile, the plates' screws in the panel's back. Auto: the panel
+    # ends 635 from the left end, at 35, flush with the door, which starts at 37.
+    blind = {"width": 1200, "blind": "left", "doors": 1, "blind_hinge": "panel"}
+    results = cli([plugin(approval, "cabinet", blind), MEASURE, drive("Cabinet Door hinge", 95), MEASURE,
+                   drive("Cabinet Door hinge", 0),
+                   change("Cabinet_reveal", "3 mm"), MEASURE,
+                   {"command": "document.inspect", "params": {"bodies": False, "timeline": True}},
+                   plugin(approval, "cutlist"),
+                   select("Cabinet Top"), plugin(approval, "edit", {"blind": "left", "doors": 1, "blind_hinge": "stile"}), MEASURE],
+                  "--save", str(ROOT / "dist" / "blind-panel.sc"))
+    box = boxes(results[1])
+    assert "Cabinet Blind stile L" not in box, box
+    assert (box["Cabinet Blind panel L"][0], box["Cabinet Blind panel L"][3]) == (-600, 35), box
+    assert cylinders(results[1], "Cabinet Blind panel L") == 4
+    assert box["Cabinet Door"][0] == 37, box
+    # another reveal moves the door, not the panel's end
+    box = boxes(results[6])
+    assert (box["Cabinet Blind panel L"][3], box["Cabinet Door"][0]) == (35, 38), box
+    names = {f["name"]: f["warning"] for f in results[7]["timeline"]}
+    assert not any(names.values()), names
+    assert all(f"Cabinet Blind panel L hinge plate {n}.{k}" in names for n in (1, 2) for k in (1, 2)), names
+    assert "Hinge, cup, blind corner" in str(results[8]), results[8]
+    # Edit puts the upright back
+    box = boxes(results[11])
+    assert (box["Cabinet Blind stile L"][0], box["Cabinet Blind stile L"][3]) == (27.5, 45.5), box
+    # fastened and grooved in, overlay and inset, on the right
+    for joint in ("confirmat", "dado"):
+        for fronts in ("overlay", "inset"):
+            params = {**blind, "width": 1300, "blind": "right", "door_hinge": "right", "fronts": fronts}
+            made = designed(approval, {"joints_inner": joint}, [plugin(approval, "cabinet", params), MEASURE,
+                            {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}])
+            assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, fronts)
+            panel, door = (boxes(made[1])[f"Cabinet {part}"] for part in ("Blind panel R", "Door"))
+            assert (panel[0], door[3]) == ((15, 13) if fronts == "overlay" else (-3, -5)), (joint, panel, door)

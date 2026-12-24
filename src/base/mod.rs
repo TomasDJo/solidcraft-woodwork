@@ -134,10 +134,7 @@ pub fn keeps_height(p: &Value) -> bool {
 pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f64 {
     (worktops.iter())
         .find(|w| w.2.iter().any(|c| c == cabinet))
-        .map_or(0.0, |(_, p, _)| {
-            let unit = if p["units"] == "in" { 25.4 } else { 1.0 };
-            p["thickness"].as_f64().unwrap_or(38.0 / unit) * unit
-        })
+        .map_or(0.0, |(_, p, _)| p["thickness"].as_f64().unwrap_or(38.0))
 }
 
 /// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
@@ -153,8 +150,7 @@ pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
     }
     // a height from a line too: the line read again overrides it, and one that cannot be read
     // keeps this
-    let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
-    let height = params["height"].as_f64().unwrap_or(0.0) + (was - now) / unit;
+    let height = params["height"].as_f64().unwrap_or(0.0) + was - now;
     params["height"] = json!((height * 1e6).round() / 1e6);
     params["base_lift"] = json!(now);
     true
@@ -453,6 +449,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             },
         );
     }

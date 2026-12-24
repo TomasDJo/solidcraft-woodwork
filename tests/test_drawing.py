@@ -91,24 +91,51 @@ def test_drawing_of_every_cabinet_twice(approval):
     assert sorted(round(d["value"]) for d in replies) == [400, 560, 720], replies
 
 
-def test_drawing_in_mm_in_an_inch_design(approval):
+def test_drawing_of_a_torsion_box_worktop(approval):
+    # #471: its Top and Bottom skins lie over its sides; the sizes go to the skins' corners
+    saved = ROOT / "dist" / "drawing-torsion.sc"
+    torsion = {"name": "Bench", "layout": "island", "left_overhang": 610, "right_overhang": 610,
+               "front_overhang": 320, "back_overhang": 320, "construction": "torsion"}
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), select("A Top"),
+                   plugin(approval, "worktop", torsion), select("Bench box Top"),
+                   plugin(approval, "drawing", {"scope": "selected"})], "--save", str(saved))
+    assert results[4]["result"]["sheets"] == ["Bench box"], results[4]
+    drawing, _ = read(saved)
+    dims = [d for v in drawing["sheets"][0]["views"] for d in v["dimensions"]]
+    _, replies = read(saved, lambda _: [step("drawing.dimension.inspect", dimension=d) for d in dims])
+    # its outer size, over both skins: 120 high (720 to 840)
+    assert sorted(round(d["value"]) for d in replies) == [120, 1200, 2420], replies
+
+
+def test_drawing_in_inches_in_an_inch_design(approval):
     saved = ROOT / "dist" / "drawing-in.sc"
-    cabinet = plugin(approval, "cabinet", {"units": "in", "width": 24, "height": 30, "depth": 22})
+    cabinet = plugin(approval, "cabinet", {"width": 609.6, "height": 762, "depth": 558.8})
     draw = plugin(approval, "drawing", {"scope": "all"})
     cli([step("document.units", units="in"), cabinet, draw], "--save", str(saved))
-    # Set to inches by hand, then drawn again: back in mm.
+    # Set to mm by hand, then drawn again: back in inches.
     listed = cli([step("drawing.list")], "--in", str(saved))[0]["drawings"]
-    cli([step("drawing.open", drawing=listed[0]["id"]), step("drawing.set", units="in"), step("drawing.close"), draw],
+    cli([step("drawing.open", drawing=listed[0]["id"]), step("drawing.set", units="mm"), step("drawing.close"), draw],
         "--in", str(saved), "--save", str(saved))
 
     def dims(drawing):
         sheet = drawing["sheets"][0]
         return [step("drawing.dimension.inspect", dimension=d) for v in sheet["views"] for d in v["dimensions"]]
 
-    drawing, replies = read(saved, dims)
-    assert drawing["units"] == {"fixed": {"unit": "mm"}}, drawing["units"]
-    texts = sorted(d["text"] for d in replies)
-    assert texts == ["559", "610", "762"], texts  # 22, 24 and 30 in, as whole mm
+    def notes(drawing):
+        return [step("drawing.note.inspect", note=n) for n in drawing["sheets"][0]["notes"]]
+
+    drawing, replies = read(saved, dims, notes)
+    assert drawing["units"] == {"fixed": {"unit": "in"}}, drawing["units"]
+    assert drawing["length_format"] == {"fractional_inch": {"denominator": 32}}, drawing["length_format"]
+    texts = sorted(d["text"] for d in replies[:3])
+    assert texts == ["22", "24", "30"], texts
+    # the board list as the cut list gives it: a side 30 x 22 x 23/32 in (18 mm)
+    sizes = next(n["text"] for n in replies[3:] if n["text"].startswith("L x W x T"))
+    assert "30 x 22 x 23/32" in sizes, sizes
+    # each column, as the app draws it, ends before the next one starts
+    boxes = sorted((min(p[0] for p in n["layout"]["text_box"]), max(p[0] for p in n["layout"]["text_box"]))
+                   for n in replies[3:] if n["text"].split("\n")[0] in ("Qty", "Part", "L x W x T", "Material"))
+    assert len(boxes) == 4 and all(a[1] < b[0] for a, b in zip(boxes, boxes[1:])), boxes
 
 
 def test_drawing_of_appliance_cabinets(approval):

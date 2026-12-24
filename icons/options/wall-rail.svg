@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hanging rail</title>
+  <path d="M62 2L62 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26 6L50 6L50 58L26 58Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 20L8 20L8 44L0 44Z" fill="currentColor"/>
+  <path d="M4 28L64 28L64 36L4 36Z" fill="currentColor"/>
+</svg>

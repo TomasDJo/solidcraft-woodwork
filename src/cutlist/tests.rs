@@ -33,6 +33,36 @@ fn groups_equal_boards() {
     );
 }
 
+#[test]
+fn a_board_on_the_half_is_one_thickness_whatever_its_measure() {
+    // a 3/4 in board as SolidCraft measures it on two parts of one cabinet (#455)
+    assert_eq!(in_tenths(19.049999999999955), 191);
+    assert_eq!(in_tenths(19.050000000000004), 191);
+    assert_eq!(in_tenths(19.05), 191);
+    assert_eq!(in_tenths(18.0), 180);
+    assert_eq!(in_tenths(558.8), 5588);
+    let body = |name: &str, x: f64| json!({"name": name, "material": "Birch plywood", "bbox": {"min": [0, 0, 0], "max": [x, 558.8, 762.0]}});
+    let design = json!({"bodies": [body("Base Side L", 19.049999999999955), body("Base Side R", 19.050000000000004)]});
+    let list = cutlist(&design, &BTreeMap::new(), true, &json!({})).unwrap();
+    // one row, one sheet group, one banding line
+    let parts = list["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1, "{parts:?}");
+    assert_eq!(parts[0]["qty"], 2);
+    assert_eq!(parts[0]["thickness"], "3/4");
+    assert_eq!(
+        list["sheets"].as_array().unwrap().len(),
+        1,
+        "{}",
+        list["sheets"]
+    );
+    assert_eq!(
+        list["banding"].as_array().unwrap().len(),
+        1,
+        "{}",
+        list["banding"]
+    );
+}
+
 /// The names of the bodies, in the order they are given.
 fn names_of<'a>(bodies: &'a [&'a Value]) -> Vec<&'a str> {
     bodies.iter().filter_map(|b| b["name"].as_str()).collect()
@@ -273,7 +303,7 @@ fn hardware_is_counted_from_names() {
         |names: &[&str]| -> Vec<Value> { names.iter().map(|n| json!({"name": n})).collect() };
     let design = json!({"timeline": named(&[
         "A Door hinge cup 1", "A Door hinge cup 2",
-        "A Door 2 hinge cup 1 (half overlay)", "A Door 2 hinge cup 2 (half overlay)", "A Door handle 1", "A Door handle 2",
+        "A Door 2 hinge cup 1 (half overlay)", "B Door hinge cup 1 (blind corner)", "A Door 2 hinge cup 2 (half overlay)", "A Door handle 1", "A Door handle 2",
         "A Side L pins", "A Side R pins", "A 2 Drawer 1 Front handle 1",
         "A joint Side L Bottom pilot", "A joint Side L Bottom row",
         "C Bottom return dowel 1", "C Bottom return dowel 2",
@@ -316,7 +346,7 @@ fn hardware_is_counted_from_names() {
     bodies.push(json!({"name": "A 2 Top", "face_types": {"cylinder": 3}}));
     let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
     let expected = json!([
-        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
+        {"item": "Hinge, cup", "qty": 2}, {"item": "Hinge, cup, half overlay", "qty": 2}, {"item": "Hinge, cup, blind corner", "qty": 1}, {"item": "Drawer slide, partial extension, 18 in, pair", "qty": 1},
         {"item": "Drawer slide, full extension, 450 mm, pair", "qty": 1}, {"item": "Drawer slide, pair", "qty": 1},
         {"item": "Shelf pin, 5 mm", "qty": 8}, {"item": "Confirmat screw, 7 x 50 mm", "qty": 12},
         {"item": "Dowel, 8 x 60 mm", "qty": 2}, {"item": "Adjustable leg", "qty": 3},
@@ -704,9 +734,14 @@ fn cut_size_takes_off_the_banding() {
             "{bad}"
         );
     }
-    // imperial: feet beside the metres
+    // imperial: feet beside the metres, and the tape in inches
     let list = cutlist(&cabinet(false), &BTreeMap::new(), true, &json!({})).unwrap();
     assert_eq!(list["banding"][1]["feet"], 11.909);
+    let csv = list["csv"].as_str().unwrap();
+    assert!(
+        csv.contains("Edge banding 0.039 in,") && !csv.contains(" mm"),
+        "{csv}"
+    );
 }
 
 #[test]
@@ -1373,6 +1408,12 @@ fn a_worktop_in_a_sheet_material_is_laid_out_and_oak_is_stock() {
         "{csv}"
     );
     assert!(csv.ends_with(",38,3000,3\n"), "{csv}");
+    // in inches in an inch design (#408), as the rest of the list
+    let params = json!({"_stock_length": 3048});
+    let list = cutlist(&oak, &BTreeMap::new(), true, &params).unwrap();
+    let csv = list["csv"].as_str().unwrap();
+    assert!(csv.contains("Worktop stock,Thickness (in),Length (in),Count\n"));
+    assert!(csv.ends_with(",1 1/2,120,3\n"), "{csv}");
 }
 
 #[test]
@@ -1385,4 +1426,25 @@ fn stock_lengths_longest_first_into_the_first_with_room() {
     assert_eq!(along_stock(1760.0, 600.0, 610.0), 1760.0);
     // longer than the stock: as many lengths as cover it
     assert_eq!(stock_count(&[3300.0, 500.0], 3000.0, 4.0), 3);
+}
+
+#[test]
+fn inch_sheets_are_exact_and_an_unknown_one_is_refused() {
+    let size = |sheet: &str| {
+        let options = json!({"sheet": sheet});
+        cutlist(&measure(), &BTreeMap::new(), true, &options).map(|l| l["sheet_mm"].clone())
+    };
+    assert_eq!(size("48x96in"), Ok(json!([2438.4, 1219.2])));
+    assert_eq!(size("49x97in"), Ok(json!([2463.8, 1244.6])));
+    let refused = size("1x1").unwrap_err();
+    assert_eq!(
+        refused,
+        "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
+    );
+}
+
+#[test]
+fn a_blind_panel_is_banded_as_a_door_and_its_stile_not() {
+    assert!(matches!(role("Blind panel L", 0), (Edges::All, Some(2))));
+    assert!(matches!(role("Blind stile R", 0), (Edges::None, Some(2))));
 }

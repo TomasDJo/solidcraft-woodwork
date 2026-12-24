@@ -26,6 +26,16 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   from the base's `Frame front` body) and the pieces of a worktop not named `Worktop ...` (the
   reply names them in `left_out`).
 
+- Units (#408): in a design set to inches or feet the rows, the banding's and the worktop stock's
+  sizes are inches to 1/32 (`cutlist::inches`, text), the reply's `units` `in`; so is the sheet's
+  size in the PDF (`pdf::sheet_size`: the tile, the sheets note and over each diagram, 96 1/16 ×
+  48 1/32 in for 2440 × 1220). The other notes that name a size in mm (the tape, kerf, trim,
+  oversize, timber section) go through
+  `units::listed`: from 1/8 in up the rows' rounding to 1/32, under it (the tape, a thin kerf)
+  as `units::text` and the dialogs' messages, an exact 64th as a fraction, else three decimals
+  (1 mm tape is 0.039 in). The
+  layouts (`layout_units`), the `_mm` keys and the DXF stay mm (its header has `$INSUNITS` 4);
+  the cost lines keep their mm names, as they are the keys the Prices are matched by.
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own
@@ -39,6 +49,12 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
   the whole run (measured on 0.51.2 and 0.53.0), so no fallback in the plugin can rescue it: a
   board denser than about 810 20 mm holes still stops the cut list (#392).
+- Boards are grouped by their sizes in tenths of a mm (`cutlist::in_tenths`), rounded to a
+  hundredth first: a 3/4 in board, 19.05 mm, lies on the half, and the measure gives
+  19.049999999999955 on one part and 19.050000000000004 on another, which rounded straight to a
+  tenth split one board into a 19.0 and a 19.1 row, with two sheet counts and two banding lines
+  (#455).
+
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within
@@ -65,7 +81,11 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   all open sheets: eight tries (four orders, best area or best short side fit, each piece split
   along its shorter leftover), the fewest sheets wins, then the emptiest last sheet. Free
   pieces are never joined again, so a cutting optimiser may save a sheet on a big job (the
-  sample kitchen's 18 mm melamine: 13 sheets for 10.4 sheets of area). A part bigger than the
+  sample kitchen's 18 mm melamine: 13 sheets for 10.4 sheets of area). `cutlist::SHEETS` holds six sheets in exact mm (`48x96in`, `49x97in` are the American ones; the reply's
+  `sheet_title` names them for the PDF, empty for metric). The Cut list settings hook lists them
+  with `settings::LISTED`; in an inch design it puts the two inch sheets first, and a design started in
+  inches (`settings::in_inches`) has `48x96in` as its sheet until one is stored, for the dialog and, through
+  `settings::sheet`, the cut list and a sheet-material worktop's split. A part bigger than the
   sheet is only reported (`oversize`), not split. A corner's one-piece L board (`cutlist::l_boards`: its `<Board> notch` cut) is laid out
   as its square; `lib.rs` reads its open corner from the `model.mesh` it already takes (it fills
   no box: `turned`), `cutlist::open_corner` (the box corner no point reaches), passed as

@@ -1,4 +1,5 @@
 """Drawers, handle holes, and the joints doors and drawers move on."""
+import math
 import subprocess
 
 from helpers import *
@@ -431,13 +432,24 @@ def test_strip_runners(approval):
     b = boxes(three[1])
     assert round(b["Cabinet Drawer 3 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 3 Left"]
     assert round(b["Cabinet Drawer 2 Left"][5], 3) < 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+    # #444: a drawer pulled out clears the front above it: with overlay fronts each box ends
+    # under its own front's top edge, where the strip above it starts
+    for settings in ({"back": "none"}, {"fronts": "inset"}):
+        issue = designed(approval, {"slide_type": "strips", "false_back": 0, **settings}, [
+            plugin(approval, "cabinet", {"drawers": 4, "height": 800, "depth": 650, "top": "rails", "bottom": "rails"}), MEASURE])
+        b = boxes(issue[1])
+        for n in (1, 2, 3):
+            front, over = b[f"Cabinet Drawer {n} Front"], b[f"Cabinet Drawer {n + 1} Front"]
+            assert round(b[f"Cabinet Side L strip {n + 1}"][2] - front[5], 3) == 0, (n, b)
+            for part in ("Left", "Right", "Box front", "Box back"):
+                assert round(b[f"Cabinet Drawer {n} {part}"][5] - front[5], 3) == -1, (n, part, b)
+                assert b[f"Cabinet Drawer {n} {part}"][5] < over[2], (n, part, b)
 
 
 def test_an_integrated_front_with_finger_joints(approval):
     # #343: with an integrated front and finger joints the side runs forward through the
-    # front's depth, and its raised section (up to the strip above) would run into the front
-    # of the drawer above: the front's top edge cuts the side's front top corner off, so the
-    # raised section stays behind the front.
+    # front's depth, so it must not reach above its own front, into the front of the drawer
+    # above. The strip above starts at the front's top edge (#444), so it ends below it.
     results = designed(approval, {"slide_type": "strips", "drawer_front": "integrated",
                                   "drawer_joints": "finger"}, [
         plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
@@ -445,11 +457,11 @@ def test_an_integrated_front_with_finger_joints(approval):
     b = boxes(results[1])
     side = b["Cabinet Drawer 1 Left"]
     front = b["Cabinet Drawer 1 Box front"]
-    # the side's front top corner is cut off, so its top face starts at the front's back face
-    # and not at the front's face: the raised section stays behind the front above it
+    # the side ends under its front's top edge and keeps its front top corner
+    assert round(side[5] - front[5], 3) == -1, (side, front)
     top = [f["centroid"] for f in results[2]["faces"] if abs(f["centroid"][2] - side[5]) < 0.01]
     assert len(top) == 1, top
-    assert abs(top[0][1] - (front[4] + side[4]) / 2) < 0.01, (top, side, front)
+    assert abs(top[0][1] - (side[1] + side[4]) / 2) < 0.01, (top, side, front)
     # the top drawer's side has no strip above it and reaches no higher than its own front,
     # so it keeps its front top corner
     upper = b["Cabinet Drawer 2 Left"]
@@ -677,9 +689,9 @@ def test_v_grooved_fronts(approval):
     # in an inch design the same 3 mm V (Groove depth 1/8 in), and a deeper Groove depth makes
     # the V deeper too: 4 mm, 16 mm2 in section
     inch = cli([{"command": "document.units", "params": {"units": "in"}},
-                plugin(approval, "cabinet", {"name": "V", "units": "in", "doors": 1, "front_style": "vertical",
-                                             "groove_shape": "v", "groove_depth": 0.125}),
-                plugin(approval, "cabinet", {"name": "N", "units": "in", "doors": 1}),
+                plugin(approval, "cabinet", {"name": "V", "doors": 1, "front_style": "vertical",
+                                             "groove_shape": "v", "groove_depth": 0.125 * 25.4}),
+                plugin(approval, "cabinet", {"name": "N", "doors": 1}),
                 MEASURE,
                 {"command": "parameters.change", "params": {"name": "V_groove_depth", "expression": "4 mm"}},
                 MEASURE])
@@ -880,3 +892,54 @@ def test_drawer_bottom_in_a_groove(approval):
     parts = results[2]["result"]["parts"]
     sizes = [sorted([round(p["length"], 1), round(p["width"], 1)]) for p in parts if "Drawer 1 Bottom" in " ".join(p["parts"])]
     assert sorted([round(bottom[3] - bottom[0], 1), round(bottom[4] - bottom[1], 1)]) in sizes, sizes
+
+
+def test_hand_holes(approval):
+    # A Hand hole (#399) is a 100 x 30 mm slot with round ends, 2806.86 mm2, through an 18 mm
+    # front: all of it in the middle, half of it as a notch at the top edge. Against the same
+    # cabinet with no handles, on a drawer front and a door; Apply settings changes Pull to it.
+    area = 70 * 30 + math.pi * 15 ** 2
+
+    def cut(handles, position, key, front):
+        made = [plugin(approval, "cabinet", {**key, handles: kind, "handle_position": position}) for kind in ("none", "hand")]
+        plain, slotted = (volume(cli([m, MEASURE])[1], front) for m in made)
+        return plain - slotted
+
+    drawers = {"drawers": 2}
+    assert abs(cut("handles", "top edge", drawers, "Cabinet Drawer 1 Front") - area / 2 * 18) <= 2
+    assert abs(cut("handles", "middle", drawers, "Cabinet Drawer 1 Front") - area * 18) <= 2
+    assert abs(cut("door_handles", "auto", {"doors": 1}, "Cabinet Door") - area * 18) <= 2
+    results = cli([plugin(approval, "cabinet", {"drawers": 2, "handles": "pull"}), MEASURE,
+                   setting(approval, {"handles": "hand"}), plugin(approval, "rebuild", {}), MEASURE])
+    assert cylinders(results[1], "Cabinet Drawer 1 Front") == 2
+    assert results[3]["result"]["applied"] == ["Cabinet"], results[3]
+    # the pull's two holes are gone, and the slot's two round ends are there
+    assert cylinders(results[4], "Cabinet Drawer 1 Front") == 2
+    assert volume(results[4], "Cabinet Drawer 1 Front") < volume(results[1], "Cabinet Drawer 1 Front") - area * 17
+
+
+def test_hand_hole_radius(approval):
+    # A 5 mm radius makes the 100 x 30 slot a rounded rectangle: its corners take 25 mm2 each
+    # less the quarter circle, through an 18 mm door.
+    made = [plugin(approval, "cabinet", {"doors": 1, "door_handles": kind}) for kind in ("none", "hand")]
+    plain, slotted = (cli([setting(approval, {"hole_radius": 5}), m, MEASURE])[2] for m in made)
+    area = 100 * 30 - (4 - math.pi) * 25
+    assert abs(volume(plain, "Cabinet Door") - volume(slotted, "Cabinet Door") - area * 18) <= 2
+    assert cylinders(slotted, "Cabinet Door") == cylinders(plain, "Cabinet Door") + 4
+
+
+def test_corner_hand_holes(approval):
+    # On a corner the handled door alone loses the slot: on the L the one that folds (Door
+    # hinged left, its mirror on Door return), on the diagonal the one door, built square and turned.
+    area = 70 * 30 + math.pi * 15 ** 2
+    for shape, hinge, door, other in (("L-shaped", "hinged left", "Cabinet Door", "Cabinet Door return"),
+                                      ("L-shaped", "hinged right", "Cabinet Door return", "Cabinet Door"),
+                                      ("diagonal", "hinged left", "Cabinet Door", None),
+                                      ("diagonal", "hinged right", "Cabinet Door", None)):
+        made = [plugin(approval, "corner", {"shape": shape, "doors": hinge, "door_handles": kind})
+                for kind in ("none", "hand")]
+        plain, slotted = (cli([m, MEASURE])[1] for m in made)
+        cut = volume(plain, door) - volume(slotted, door)
+        assert abs(cut - area * 18) <= 2, (shape, hinge, cut)
+        if other:
+            assert volume(plain, other) == volume(slotted, other), (shape, hinge)

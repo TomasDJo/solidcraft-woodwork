@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Confirmat screws</title>
+  <path d="M0 8L8 8L8 56L0 56Z" fill="currentColor"/>
+  <path d="M8 20L28 20L28 44L8 44Z" fill="currentColor"/>
+  <path d="M28 28L64 28L64 36L28 36Z" fill="currentColor"/>
+  <path d="M32 20L36 20L36 44L32 44Z" fill="currentColor"/>
+  <path d="M40 20L44 20L44 44L40 44Z" fill="currentColor"/>
+  <path d="M48 20L52 20L52 44L48 44Z" fill="currentColor"/>
+  <path d="M56 20L60 20L60 44L56 44Z" fill="currentColor"/>
+</svg>

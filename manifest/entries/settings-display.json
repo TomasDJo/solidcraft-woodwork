@@ -1,0 +1,60 @@
+{
+  "name": "settings-display",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Display settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": ["hardware_models", "fastener_models", "see_through", "camera"],
+    "properties": {
+      "hardware_models": {
+        "type": "string",
+        "title": "Hardware models",
+        "description": "Simple hinges and slides in new cabinets; not in the cut list.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "on", "title": "Shown"},
+          {"const": "off", "title": "None"},
+          {"const": "cut", "title": "Shown, cutting the cups", "description": "Needs SolidCraft 0.47; slower before."}
+        ]
+      },
+      "fastener_models": {
+        "type": "string",
+        "title": "Fastener models",
+        "description": "Dowels, screws and other fasteners in new cabinets' holes.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "on", "title": "Shown"},
+          {"const": "off", "title": "None"}
+        ]
+      },
+      "see_through": {
+        "type": "string",
+        "title": "See-through boards",
+        "description": "See joints and fittings through the boards; Oak stays solid.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "off", "title": "Off"},
+          {"const": "on", "title": "On"}
+        ]
+      },
+      "camera": {
+        "type": "string",
+        "title": "Camera after a run",
+        "description": "Whether a run frames what it built; Keep leaves it.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "fit", "title": "Fit: frame the result"},
+          {"const": "leave", "title": "Leave as it is"}
+        ]
+      }
+    }
+  }
+}

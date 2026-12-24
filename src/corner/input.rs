@@ -29,6 +29,8 @@ pub struct Input<'a> {
     pub grooves: Option<crate::fittings::Grooves<'a>>,
     pub frame: Option<[f64; 2]>,
     pub grip_gap: Option<f64>,
+    pub handle_edge: bool,
+    pub hand: Option<[f64; 3]>,
     pub glass: bool,
     pub right: bool,
     pub diagonal: bool,
@@ -99,9 +101,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         matches!(
             handles,
-            "none" | "knob" | "pull" | "grip" | "groove" | "tab"
+            "none" | "knob" | "pull" | "grip" | "groove" | "tab" | "hand"
         ),
-        "handles must be none, knob, pull, grip, groove or tab",
+        "handles must be none, knob, pull, grip, groove, tab or hand",
     )?;
     // only doors: they take the doors' handles
     let handles = crate::fittings::door_handles(p)?;
@@ -116,7 +118,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::frame(p, size, t, Some(smallest), false)?,
         false => None,
     };
-    let handle_at = crate::fittings::handle_position(p)?;
+    let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
+    let hand = match doors && handles == "hand" {
+        true => Some(crate::fittings::hand_hole_sizes(size)?),
+        false => None,
+    };
     let grip_gap = match doors {
         true => crate::fittings::grip_gap(handles, handle_at, size, h - plinth)?,
         false => None,
@@ -126,13 +132,32 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "inset" => doors,
         _ => return Err("fronts must be overlay or inset".into()),
     };
-    let reveal = num(p, "reveal", crate::fittings::DOOR_GAP)?; // mm, whatever the units
+    let reveal = num(p, "reveal", crate::fittings::DOOR_GAP)?;
     check(
         (0.5..=6.0).contains(&reveal),
         "the reveal must be 0.5 to 6 mm",
     )?;
 
     check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
+    if let (Some(sizes), Some(on_return)) = (hand, on_return) {
+        // the door with the handle, as `doors::build` and `diagonal::door` make it
+        let width = if diagonal {
+            let end = match inset {
+                false => t + 2.0 * reveal,
+                true => t / std::f64::consts::SQRT_2 + reveal,
+            };
+            std::f64::consts::SQRT_2 * (b - d) - 2.0 * end
+        } else {
+            // the pair folds at the inner corner: a panel and two or three reveals off its leg
+            let leg = if on_return { a } else { b };
+            leg - d - t - if inset { 2.0 } else { 3.0 } * reveal
+        };
+        let edge = if inset { t + reveal } else { reveal };
+        let at = crate::fittings::slot(handle_at, handle_edge, true);
+        let fw = frame.map(|f| f[0]);
+        let size = [width, h - plinth - 2.0 * edge];
+        crate::fittings::hand_hole_fits(sizes, at, size, fw)?;
+    }
     check(
         (0.0..=20.0).contains(&shelves) && shelves.fract() == 0.0,
         "shelves must be 0 to 20",
@@ -206,6 +231,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         grooves,
         frame,
         grip_gap,
+        handle_edge,
+        hand,
         glass: p.get("front_style").and_then(Value::as_str) == Some("glass"),
         right,
         diagonal,

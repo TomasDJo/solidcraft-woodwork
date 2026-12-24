@@ -18,7 +18,7 @@ pub const SPEC: u32 = STEPS.len() as u32;
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 37] = [
+const SIZES: [&str; 41] = [
     "width",
     "height",
     "depth",
@@ -29,6 +29,8 @@ const SIZES: [&str; 37] = [
     "return",
     "reveal",
     "drawer_height",
+    // a blind corner cabinet's, 0 for Auto (#461)
+    "blind_width",
     "drawer_thickness",
     "drawer_bottom",
     "drawer_side_height",
@@ -61,13 +63,17 @@ const SIZES: [&str; 37] = [
     "panel_thickness",
     // a grip edge's gap (#230)
     "grip_gap",
+    // a hand hole's (`fittings::hand_hole_parameters`)
+    "hole_length",
+    "hole_height",
+    "hole_radius",
 ];
 
 /// The Edit fields only a box cabinet takes, and only a corner cabinet: the dialog hook hides
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 12] = [
+const BOX_ONLY: [&str; 15] = [
     "top",
     "bottom",
     "sizing",
@@ -80,6 +86,9 @@ const BOX_ONLY: [&str; 12] = [
     "drawers_at",
     "door_hinge",
     "back",
+    "blind",
+    "blind_width",
+    "blind_hinge",
 ];
 /// The Drawers function's change (#393), which it runs as an Edit: `{action, front, kind, pick}`,
 /// applied to the remembered `drawer_stack` (`merge`), never remembered itself.
@@ -108,10 +117,9 @@ const CABINETS: [&str; 15] = [
 /// its own fields).
 /// Size by and the drawer inside sizes are both's: Edit shows a drawer-sized cabinet by them,
 /// and Width and Depth show or hide by Size by in either mode.
-pub const NEW_ONLY: [&str; 8] = [
+pub const NEW_ONLY: [&str; 7] = [
     "corner",
     "boards",
-    "units",
     "thickness",
     "reveal",
     "material",
@@ -130,7 +138,14 @@ pub const EDIT_ONLY: [&str; 9] = [
     "rebuild_anyway",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
-pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
+pub const SHOWN_SIZES: [&str; 6] = [
+    "width",
+    "height",
+    "depth",
+    "return",
+    "drawer_height",
+    "blind_width",
+];
 
 /// The dialog hook's reply for Edit: the fields the selected cabinet does not take, hidden.
 /// A corner cabinet has a `<Prefix>_return` parameter. Nothing picked, or
@@ -176,6 +191,8 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "shape",
         "sizing",
         "shelf_support",
+        "blind",
+        "blind_hinge",
     ];
     let numbers = [
         "shelves",
@@ -185,6 +202,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "drawer_height",
         "drawer_width",
         "drawer_depth",
+        "blind_width",
     ];
     for key in choices.iter().chain(&numbers) {
         let field = match *key {
@@ -258,7 +276,7 @@ pub fn copy<'a>(
         }
     }
     let shown = shown(entry, params);
-    json!({"entry": entry, "spec": SPEC, "units": params["units"], "shown": shown, "parts": parts})
+    json!({"entry": entry, "spec": SPEC, "unit": params["unit"], "shown": shown, "parts": parts})
 }
 
 /// Whether a cabinet made by `entry` (`cabinet` or `corner`) takes the Edit field `key`.
@@ -280,15 +298,9 @@ pub fn design_wide(entry: &str, params: &Value) -> Result<(), String> {
     }
     // Woodwork settings' fields the Cabinet dialog has too (material, plinth, ...) come with
     // every Edit from the dialog, so only those it lacks are refused.
-    let manifest: Value =
-        serde_json::from_str(include_str!("../../plugin.json")).unwrap_or_default();
-    let entries = manifest["runtime"]["entries"]
-        .as_array()
-        .cloned()
+    let cabinet: Value = serde_json::from_str(include_str!("../../manifest/entries/cabinet.json"))
         .unwrap_or_default();
-    let cabinet = entries.iter().find(|e| e["name"] == "cabinet");
-    let dialog =
-        |k: &str| cabinet.is_some_and(|c| c["input_schema"]["properties"].get(k).is_some());
+    let dialog = |k: &str| cabinet["input_schema"]["properties"].get(k).is_some();
     match wide.into_iter().find(|k| !dialog(k)) {
         Some(k) => Err(format!(
             "`{k}` is a Woodwork setting, for the whole design: set it in Woodwork settings, then Apply settings to this cabinet"
@@ -306,9 +318,8 @@ pub fn takes(entry: &str, key: &str) -> bool {
 }
 
 /// The Edit dialog's patch for one cabinet made by `entry`, as it is: each field it takes starts
-/// at its value (`shown`, the sizes from the design's parameters as `sizes`, in the cabinet's
-/// units), the other kind's fields hidden. `spec` is the shape `shown` was written in, from the
-/// file (`copy`): a file of a release that did not know a field is migrated, and one of this
+/// at its value (`shown`, the sizes from the design's parameters as `sizes`, in mm), the other
+/// kind's fields hidden. `spec` is the shape `shown` was written in, from the file (`copy`): a file of a release that did not know a field is migrated, and one of this
 /// release is not, so the dialog shows what the build gives, not a value the old shape would
 /// have made up for a field the cabinet does not have (#298).
 pub fn fields(
@@ -364,9 +375,10 @@ fn assumed(key: &str) -> Option<Value> {
         "bottom" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
-        "corner_doors" | "handles" | "wall_mount" => json!("none"),
+        "corner_doors" | "handles" | "wall_mount" | "blind" => json!("none"),
         "door_handles" => json!("none"),
-        "doors" | "drawers" | "dividers" | "drawer_height" => json!(0),
+        "blind_hinge" => json!("stile"),
+        "doors" | "drawers" | "dividers" | "drawer_height" | "blind_width" => json!(0),
         "shelves" => json!(1),
         "fronts" => json!("overlay"),
         "front_style" => json!("flat"),
@@ -426,10 +438,9 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Whether two sizes are the same to what the Edit dialog shows: it rounds them to 1e-4 of
-/// the cabinet's unit, so an inch design's height comes back a little different from the
-/// design's (#332). Its own tolerance, not `same`'s: that one is for values, and a size the
-/// user left as it is comes back rounded.
+/// Whether two sizes are the same but for rounding: a height made by 0.8.0 in inches has six
+/// decimals of them, 1e-5 mm off (#332). Its own tolerance, not `same`'s: that one is for
+/// values.
 fn same_size(a: &Value, b: &Value) -> bool {
     match (a.as_f64(), b.as_f64()) {
         (Some(x), Some(y)) => (x - y).abs() < 1e-4,
@@ -506,6 +517,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_existing",
         "_run",
         "_own",
+        "_sketch",
         "_add",
         "_stacked",
         "mode",
@@ -522,7 +534,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
 /// one after it. A step is `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys
 /// it is about. A step is idempotent: it does nothing when the params are already at the
 /// shape it makes, so a cabinet that already has the field keeps it.
-const STEPS: [fn(&mut Map<String, Value>); 1] = [migrate_0];
+const STEPS: [fn(&mut Map<String, Value>); 2] = [migrate_0, migrate_1];
 
 /// The params of a cabinet remembered by an older release, brought up to date: the steps from
 /// the shape it was written in (`spec`, 0 when it has none) to the current one. A step never
@@ -604,6 +616,14 @@ fn migrate_0(values: &mut Map<String, Value>) {
     }
 }
 
+/// The lengths were in the dialog's Units, `units: in` in inches (#408). They are mm now in
+/// every design: `units` goes, the lengths of an inch cabinet become mm (its `_defaults`'
+/// plinth too), and it keeps `unit: in`, what its expressions are written in and its slides'
+/// standard lengths come in.
+fn migrate_1(values: &mut Map<String, Value>) {
+    crate::units::to_mm(values);
+}
+
 /// The entry and the values to build a cabinet again with: what it `remembered`, its sizes as
 /// they are in the design now, and the fields of the Edit dialog that were filled in.
 /// `design` is `document.inspect`'s reply. `_existing` in the result tells `Kit` which
@@ -626,11 +646,6 @@ pub fn merge(
     // The params of a cabinet made by an older release, brought up to date (#298): the chain
     // from the shape it was written in to this one's. No `spec` means the oldest shape.
     let mut params = migrate(params, spec);
-    let scale = if params.get("units") == Some(&json!("in")) {
-        25.4
-    } else {
-        1.0
-    };
     let prefix = kit::prefix(params["name"].as_str().unwrap_or_default());
     let mut existing = Map::new();
     let mut run = Map::new();
@@ -643,8 +658,6 @@ pub fn merge(
         let all = design["params"].as_array().into_iter().flatten();
         let found = all.into_iter().find(|p| p["name"] == id.as_str());
         if let Some(mm) = found.and_then(|p| p["value"].as_f64()) {
-            // the reveal is a mm field whatever the cabinet's unit
-            let scale = if key == "reveal" { 1.0 } else { scale };
             // The finger width of 0 is "as wide as the boards are thick": the parameter is
             // then the thickness, not a width of its own (#333). Its expression says which
             // it is: the auto and a width of the same size are different choices.
@@ -659,7 +672,7 @@ pub fn merge(
                 }
                 _ => mm,
             };
-            params.insert(key.into(), json!((mm / scale * 1e6).round() / 1e6));
+            params.insert(key.into(), json!(kit::round(mm)));
             existing.insert(key.into(), json!(mm));
         }
         if key == "height" {
@@ -746,7 +759,7 @@ pub fn merge(
     if was_mixed && !mixed(&params) && kept {
         params.insert("drawer_height".into(), json!(0));
     }
-    stack(&mut params, &before, changes, scale)?;
+    stack(&mut params, &before, changes)?;
     // Holes drilled by the Joinery function of 0.2.0 and before (`joinery` beside the values):
     // the same kind of joint at build, unless the edit or the cabinet chose one.
     let method = |p: &Map<String, Value>| {
@@ -806,18 +819,12 @@ pub fn merge(
 /// The Drawers function (#393), applied to the cabinet's `drawer_stack`, bottom up: `action`
 /// `change` (the picked drawer's height and kind), `above` or `below` it (a new drawer next to
 /// it), `remove` (the picked one; those above move down) or `top` (a new drawer on top, with
-/// the cabinet picked too). `pick` is the picked board, `<Cabinet> Drawer <n> ...`; `front` is in
-/// the cabinet's unit. A cabinet without a stack gets the one its Drawers and Drawer front height
+/// the cabinet picked too). `pick` is the picked board, `<Cabinet> Drawer <n> ...`. A cabinet without a stack gets the one its Drawers and Drawer front height
 /// give, as it is `before` this edit. `_add` tells the build which drawer is new or changed, for
 /// its refusals, and `_stacked` that the run says the stack (and a height rounded to the
 /// runners' grid, #259, which rounds a new height up to whole pitches); the stack replaces Drawers, which
 /// follows its count.
-fn stack(
-    params: &mut Map<String, Value>,
-    before: &Value,
-    changes: &Value,
-    scale: f64,
-) -> Result<(), String> {
+fn stack(params: &mut Map<String, Value>, before: &Value, changes: &Value) -> Result<(), String> {
     let Some(op) = changes.get(DRAWER).filter(|v| v.is_object()) else {
         // Cabinet's Drawers beside a stack changes the stack: fewer drop the top ones, more add
         // box drawers on top that share out the space open above.
@@ -900,7 +907,7 @@ fn stack(
                 k @ ("box" | "sled") => k,
                 _ => return Err("Kind must be box or sled".into()),
             };
-            let mut front = op["front"].as_f64().unwrap_or(0.0) * scale;
+            let mut front = op["front"].as_f64().unwrap_or(0.0);
             kit::check(front > 0.0, "Front height: give the drawer's front height")?;
             // On the runners' grid (#259) a height that is not a whole number of pitches (the
             // front and its reveal) is rounded up to the next one, and at least to the pitches
@@ -925,15 +932,14 @@ fn stack(
                 let k = if up > most && most >= least { most } else { up };
                 let on = k * pitch - reveal;
                 if (on - front).abs() > 1e-6 {
-                    let length = |mm: f64| format!("{}", (mm / scale * 1e4).round() / 1e4);
-                    let unit = if scale == 1.0 { "mm" } else { "in" };
+                    let length = |mm: f64| (mm * 1e4).round() / 1e4;
                     let how = if k < up {
                         "rounded down to fit to"
                     } else {
                         "rounded to"
                     };
                     said = format!(
-                        " Front height: {} {unit} {how} {k} pitches, {} + {} {unit} reveal.",
+                        " Front height: {} mm {how} {k} pitches, {} + {} mm reveal.",
                         length(front),
                         length(on),
                         length(reveal)

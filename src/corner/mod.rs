@@ -42,6 +42,8 @@ struct Corner<'a> {
     split: bool, // the L-shaped boards as two dowelled boards
     handles: &'a str,
     handle_at: &'a str,
+    handle_edge: bool,
+    hand: Option<fittings::HandHole>,
     /// Grooved fronts and their spacing and depth parameters, on a cabinet with doors.
     grooves: Option<(fittings::Grooves<'a>, [String; 2])>,
     /// Shaker doors' frame width and panel thickness parameters.
@@ -100,6 +102,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         grooves,
         frame,
         grip_gap,
+        handle_edge,
+        hand,
         glass,
         right,
         diagonal,
@@ -149,12 +153,13 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     };
     // Only with doors, or when an edit took them off (as on the box cabinet).
     let er = match on_return.is_some() || kit.has("reveal") {
-        true => kit.parameter_as("reveal", reveal, "gap around the doors", mm(reveal)),
+        true => kit.parameter("reveal", reveal, "gap around the doors"),
         false => mm(reveal),
     };
     let grooves = grooves.map(|g| (g, fittings::groove_sizes(&kit, &g)));
     let eframe = frame.map(|f| fittings::frame_sizes(&kit, f));
     let egap = grip_gap.map(|g| kit.parameter("grip_gap", g, "grip edge gap"));
+    let hand = hand.map(|mm| fittings::hand_hole_parameters(&kit, mm));
     let emount = fittings::mount_sizes(&kit, wall_mount, mount_t, mount_h, &et);
     // A rail on each wall.
     let steel = wall_mount == "steel";
@@ -173,6 +178,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         split,
         handles,
         handle_at,
+        handle_edge,
+        hand,
         grooves,
         eframe,
         glass,
@@ -717,6 +724,7 @@ impl Corner<'_> {
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             // finger joints where they can be made, else butted (`fingered`)
             let scope = match end.starts_with("Bottom") {

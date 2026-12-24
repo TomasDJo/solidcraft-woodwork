@@ -109,6 +109,18 @@ def test_an_old_worktop_without_its_file_is_still_a_board(approval):
         assert listed["left_out"] == [], listed["left_out"]
 
 
+def test_an_inch_design_lists_inches(approval):
+    # #408: the rows in fractions to 1/32 in, and the tape and the sheets in inches too
+    inches = {"command": "document.units", "params": {"units": "in"}}
+    cabinet = plugin(approval, "cabinet", {"width": 609.6, "height": 762, "depth": 558.8, "thickness": 19.05})
+    listed = cli([inches, cabinet, plugin(approval, "cutlist", {})])[2]["result"]
+    assert listed["units"] == "in", listed["units"]
+    side = next(p for p in listed["parts"] if "Cabinet Side L" in p["parts"])
+    assert (side["length"], side["width"], side["thickness"]) == ("30", "22", "3/4"), side
+    csv = listed["csv"]
+    assert "Edge banding 0.039 in," in csv and " mm" not in csv, csv
+
+
 def test_saved_as_a_file(approval):
     # A profile of its own, so installing with an approved folder leaves the user's SolidCraft alone.
     folder = ROOT / "dist" / "cutlists"
@@ -340,3 +352,26 @@ def test_a_board_with_hundreds_of_holes_is_still_listed(approval):
         again = next(p for p in listed["parts"] if row["parts"][0] in p["parts"])
         assert (again["length"], again["width"], again["thickness"], again["qty"]) == \
             (row["length"], row["width"], row["thickness"], row["qty"]), (row, again)
+
+
+def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
+    # #441: the cut list's message names the bodies it left out, and the app stops a plugin whose
+    # log message passes 1024 bytes: 100 bodies with ordinary names did. The reply has them all.
+    names = [f"Laundry hardware {n}" for n in range(1, 101)]
+    blocks = [{"command": "solid.box", "params": {"length": "10 mm", "width": "10 mm", "height": "10 mm",
+               "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
+    listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
+    assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
+
+
+def test_inch_sheets_49_x_97_takes_a_1244_mm_board_and_4_x_8_ft_does_not(approval):
+    # #445: 49 x 97 in is 1244.6 mm wide, 4 x 8 ft 1219.2. With no trim a 1244 x 1230 board lies on
+    # the first and is oversize on the second.
+    board = {"command": "solid.box", "params": {"length": "1244 mm", "width": "1230 mm", "height": "18 mm",
+             "corner": [0, 2000, 0], "name": "Cabinet Shelf 1", "body_name": "Cabinet Shelf 1"}}
+    for sheet, fits, title in (("49x97in", True, "49 x 97 in"), ("48x96in", False, "4 x 8 ft")):
+        list_ = cli([{"command": "document.units", "params": {"units": "in"}}, setting(approval, {"sheet": sheet, "trim": 0}), plugin(approval, "cabinet", {"shelves": 0}),
+                     board, plugin(approval, "cutlist")])[-1]["result"]
+        oversize = [o["part"] for o in list_["oversize"]]
+        assert ("Cabinet Shelf 1" in oversize) != fits, (sheet, oversize)
+        assert list_["sheet_title"] == title, list_["sheet_title"]

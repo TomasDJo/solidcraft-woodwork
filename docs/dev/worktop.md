@@ -42,13 +42,49 @@ Worktop over selected cabinets, and boards bought to length.
   each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
   the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
   along the piece, numbered front to back then left to right. The cut-out (with its ledge) and the tool's opening are the forbidden
-  rectangles. Features on an island (#295) go on the whole piece (`first`, its front left
+  rectangles. A cut-out **from a sketch** (#328, `worktop::sketch`): the picked sketch is read
+  again on every run (`sketch.inspect`, as for a line) and put in `_sketch`; its plane must be
+  horizontal, at any height; its outline is the arcs chorded so that no chord is
+  more than 0.5 mm off the arc (at most 512 chords, which holds for every radius a worktop
+  cut-out can have). Unlike the plain cut-out's opening it is not a forbidden rectangle: an
+  island's joint may run through it, and the cut takes every piece it crosses. On a torsion box
+  the cut goes through the top skin only (`<piece> box Top`), as the rectangular cut-out's does,
+  and is made last, after the boxes moved into place, as the sketch is in the world's frame. The cut is one `solid.extrude` of the sketch itself (`operation: cut`),
+  both ways from the plane it is drawn on (`direction: symmetric`, `distance` twice the reach to the far face of the top, plus 2 mm, so it passes the whole top however the app counts it), into every piece the
+  outline crosses (`Worktop cut-out`), refused when it holds all four corners of a piece (`Sketch::swallows`: a line of the face's projected edges would cut the whole skin; notches past an edge and outlines over a joint are cut), naming the profile the picked curve is in by the reply's
+  own number: a sketch with two separate closed profiles cuts only that one (the app extrudes
+  all of them by default), and a pick in no profile names none, so the curve alone is cut. A
+  sketch drawn on the old top's face (#470) is anchored on that body and its feature, so it would
+  fail once the top is deleted and the run with it: before the old top is deleted, each such sketch
+  (`timeline.inspect`: `plane.anchor.target.body` is one of its bodies) is set to a `custom` plane
+  where it stands (`timeline.edit`). Moving the new top earlier in the history (`timeline.roll_to`)
+  does not help: the anchor names the old component and feature, which the new top does not have.
+  A sketch that is gone makes the top without the cut-out and
+  says so in the reply (`sketch_gone`), which the base and Apply settings carry up in their own
+  reply (`worktops`). The outline is a **sample** of the curve: the arcs are chorded, so the box
+  can be half a millimetre smaller than the curve and a piece the curve only just touches may be
+  missed. A **spline** in the picked profile is refused: the app does not hand over the curve
+  sampled, so the outline would be its control polygon, which is bigger than the curve and can
+  miss a piece the curve crosses (`Cut-out: the sketch has a spline; draw the outline with lines
+  and arcs`). The app's reply does carry a spline's `degree`, `control` and `tangent_handles`
+  (and its control points), so the curve could be evaluated instead of refused; the code does not.
+  The reply does not say which way an arc goes round (the app does not: an arc is its centre, start
+  and end): it is
+  worked out from the curve before it, else from the loop's signed area; when neither is known —
+  and when the curve before it comes back along the arc's own tangent, a cusp, where a smooth
+  joint in a clockwise loop looks the same and an arc tangent to the sides that hold it (a sink's
+  corner) runs against the loop — the arc is sampled both ways, so the box may be larger than the
+  outline needs (the reply's profile carries `area_mm2`, which could tell the two apart; the code
+  does not use it). The two runs are kept in the points end to start — the box holds the outline
+  either way — but the join between them, the chord from the arc's end back to its start, is not
+  the outline's edge: the pieces are chosen by the outline's real edges, so a piece only that
+  chord reaches is not cut.
+  Features on an island (#295) go on the whole piece (`first`, its front left
   corner): the cut-out and the tool's opening cut every piece (`targets`); dog holes one grid over
   the whole, per piece one cylinder and pattern (`<piece> dog hole(s)`, the names without a
   piece when one) of the grid points `EDGE` and half a hole clear of its inner edges (the holes `dog_d` across on a
-  `dog_spacing` grid, 20 and 96 mm by default, #380; refused under 5 mm, a spacing under 80 mm
-  (3 in in an inch design: many small holes make a slow run; the manifest's minimum is 3, so an
-  inch value fits) or the hole and 10 mm, and on a torsion box under the hole, a board and 10 mm, which the ribs stand
+  `dog_spacing` grid, 20 and 96 mm by default, #380; refused under 5 mm, a spacing under 76.2 mm
+  (3 in: many small holes make a slow run) or the hole and 10 mm, and on a torsion box under the hole, a board and 10 mm, which the ribs stand
   between: `worktop::ribs` snaps to that grid); a side wing only
   when every piece is the whole depth. On runs, dog holes and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one

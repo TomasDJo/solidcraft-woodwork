@@ -62,6 +62,26 @@ fn stops_starting_sheets_after_20_seconds_or_256_commands() {
 }
 
 #[test]
+fn the_board_list_of_an_inch_design_is_in_inches() {
+    // #408: as the cut list gives them, fractions to 1/32 in
+    let mut m = measure();
+    m["inches"] = json!(true);
+    let steps = sheet(&m, &Local::new(), &tree(), &joints(), "Base").unwrap();
+    let notes: Vec<&str> = (steps.iter())
+        .filter(|s| s.0 == "drawing.note.add")
+        .filter_map(|s| s.1["content"].as_str())
+        .collect();
+    let sizes = notes.iter().find(|n| n.starts_with("L x W x T")).unwrap();
+    assert!(sizes.contains("28 11/32 x 22 1/16 x 23/32"), "{sizes}");
+    let metric = sheet(&measure(), &Local::new(), &tree(), &joints(), "Base").unwrap();
+    assert_ne!(
+        fingerprint(&steps),
+        fingerprint(&metric),
+        "drawn again in the other units"
+    );
+}
+
+#[test]
 fn a_sheet_that_would_come_out_the_same_is_up_to_date() {
     let steps = sheet(&measure(), &Local::new(), &tree(), &joints(), "Base").unwrap();
     let print = fingerprint(&steps);
@@ -203,8 +223,8 @@ fn lists_the_boards_in_columns() {
     assert_eq!(texts[3], "Material\nOak\nOak\nOak");
     // each column starts where the one before it ends, 5 mm on
     let width = |text: &str| crate::pdf::width(text, SIZE);
-    assert_eq!(notes[0].1, LIST_LEFT + width("Qty") / 2.0);
-    let part = LIST_LEFT + width("Qty") + 5.0 + width("Side L, Side R") / 2.0;
+    assert_eq!(notes[0].1, LIST_LEFT);
+    let part = LIST_LEFT + width("Qty") + 5.0;
     assert!((notes[1].1 - part).abs() < 1e-9);
     // a long list of names goes on over lines, and what does not fit is cut off
     let many: Vec<Value> = (0..60)
@@ -230,6 +250,24 @@ fn lists_the_boards_in_columns() {
     let notes = board_list(&json!({ "bodies": same }), &Local::new(), "Base").unwrap();
     assert!(notes[1].0.lines().count() > 2);
     assert_eq!(notes[0].0, "Qty\n13");
+}
+
+#[test]
+fn the_widest_size_stays_clear_of_the_material() {
+    // #408: a note's `at` is its left edge; the app's font runs about 2 % wider than ours
+    let inch = 25.4;
+    let wide = [28.5 * inch, (21.0 + 31.0 / 32.0) * inch, 23.0 / 32.0 * inch];
+    let own = json!({"bodies": [body("Base Side L", [0.0; 3], wide)], "inches": true});
+    let notes = board_list(&own, &Local::new(), "Base").unwrap();
+    assert!(
+        notes[2].0.contains("28 1/2 x 21 31/32 x 23/32"),
+        "{}",
+        notes[2].0
+    );
+    for pair in notes.windows(2) {
+        let widest = (pair[0].0.lines()).fold(0.0, |w: f64, l| w.max(crate::pdf::width(l, SIZE)));
+        assert!(pair[0].1 + widest * 1.05 < pair[1].1, "{pair:?}");
+    }
 }
 
 #[test]
@@ -432,5 +470,45 @@ fn the_title_block_does_not_weigh_the_cabinet() {
             cell("title", [-180.0, 0.0, -68.0, 14.0]),
             cell("finish", [-180.0, 24.0, 0.0, 34.0])
         ])
+    );
+}
+
+#[test]
+fn a_torsion_box_is_dimensioned_on_corners_of_one_board() {
+    // #471: its Top and Bottom lie over the sides, which share their corners with them
+    let mut m = measure();
+    let bodies = m["bodies"].as_array_mut().unwrap();
+    bodies.push(body(
+        "Base Top",
+        [-300.0, -280.0, 720.0],
+        [300.0, 280.0, 738.0],
+    ));
+    bodies.push(body(
+        "Base Bottom",
+        [-300.0, -280.0, -18.0],
+        [300.0, 280.0, 0.0],
+    ));
+    let boxes: Vec<Box3> = (select::parts(&m, "Base").iter())
+        .filter_map(|p| bbox(&m, p))
+        .collect();
+    let steps = sheet(&m, &Local::new(), &tree(), &joints(), "Base").unwrap();
+    let ends: Vec<[f64; 3]> = (steps.iter())
+        .filter(|s| s.0 == "drawing.dimension.add")
+        .flat_map(|s| ["a", "b"].map(|e| s.1["kind"]["linear"][e]["point"].clone()))
+        .map(|p| serde_json::from_value(p).unwrap())
+        .collect();
+    assert_eq!(ends.len(), 6);
+    for p in &ends {
+        let on = |b: &&Box3| (0..3).all(|i| p[i] == b[0][i] || p[i] == b[1][i]);
+        assert_eq!(boxes.iter().filter(on).count(), 1, "{p:?}");
+    }
+    // the height over both skins
+    let z = ends.iter().map(|p| p[2]);
+    assert_eq!(
+        (
+            z.clone().fold(f64::MAX, f64::min),
+            z.fold(f64::MIN, f64::max)
+        ),
+        (-18.0, 738.0)
     );
 }

@@ -32,7 +32,7 @@ The real-world practice or problem, with a source (video timestamp, picture, boo
   or say what changes on its next rebuild and why that is acceptable.
 
 ## Where
-The files and functions it touches (src/..., plugin.json entry, docs/usage.md section).
+The files and functions it touches (src/..., manifest/entries/ file, docs/usage.md section).
 
 ## Out of scope
 What this issue does not do, and the follow-up issue for it if one is wanted.

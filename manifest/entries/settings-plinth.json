@@ -1,0 +1,75 @@
+{
+  "name": "settings-plinth",
+  "effect": "edit",
+  "job": true,
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Plinth and wall mount settings"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "required": ["plinth", "plinth_type", "plinth_setback", "cleat_height", "cleat_thickness"],
+    "properties": {
+      "plinth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plinth / toe kick height",
+        "description": "New cabinets' plinth height, when their Plinth is Yes.",
+        "minimum": 0,
+        "maximum": 500,
+        "default": 100
+      },
+      "plinth_type": {
+        "type": "string",
+        "title": "Plinth / toe kick type",
+        "description": "New cabinets' plinth type.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "board", "title": "Board", "x-solidcraft-icon": "icons/options/plinth-board.svg"},
+          {"const": "notch", "title": "Notched sides", "x-solidcraft-icon": "icons/options/plinth-notch.svg"},
+          {"const": "legs", "title": "Legs", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
+          {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"}
+        ],
+        "x-solidcraft-visible-when": {
+          "not": {
+            "field": "plinth",
+            "eq": 0
+          }
+        }
+      },
+      "plinth_setback": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plinth / toe kick set-back",
+        "description": "How far the plinth board or notch is back from the front.",
+        "default": 50,
+        "minimum": 0,
+        "maximum": 200,
+        "x-solidcraft-visible-when": {
+          "field": "plinth_type",
+          "in": ["board", "notch"]
+        }
+      },
+      "cleat_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Cleat height",
+        "description": "A French cleat's height on its long face.",
+        "default": 90,
+        "minimum": 3,
+        "maximum": 500
+      },
+      "cleat_thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Cleat thickness",
+        "description": "A French cleat's thickness; the back moves forward by it.",
+        "default": 18,
+        "minimum": 3,
+        "maximum": 50
+      }
+    }
+  }
+}

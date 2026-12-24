@@ -269,3 +269,40 @@ def test_an_edit_off_a_base_builds_at_the_cabinets_own_height(approval):
     assert side[5] - side[2] == 720, side
     assert "A Drawer 6" in [c["name"] for c in results[7]["components"]], results[7]
 
+
+def test_an_inch_design_of_0_8_0_keeps_its_sizes(approval):
+    # #408: tests/fixtures/inches-0.8.0.sc was made by Woodwork 0.8.0 with Units Inches: what it
+    # remembers is in inches. Cabinet A (a door, a drawer, a 2 in filler), B sized by its drawers'
+    # inside (20 x 18 in) and a worktop Bench 1 1/2 in thick, 84 in past its end with a wing
+    # of 144 in, its stock_depth 610 in (a script's mm default, more than the field takes), are built again as they were; then
+    # A is edited and Bench made again, from the same remembered values.
+    design = str(ROOT / "tests" / "fixtures" / "inches-0.8.0.sc")
+    listed = {"command": "parameters.list", "params": {}}
+    results = cli([MEASURE, listed,
+                   plugin(approval, "rebuild", {"with": "made", "selection": []}), MEASURE, listed,
+                   plugin(approval, "rebuild", {"with": "settings", "selection": []}),
+                   select("A Top"), plugin(approval, "edit", {"shelves": 2}), MEASURE,
+                   select("Bench"), {"command": "plugin.run", "params": {
+                       "path": str(PKG), "approval": approval, "entry": "worktop", "params": {}}}, MEASURE],
+                  "--in", design)
+    before, rebuilt = boxes(results[0]), boxes(results[3])
+    applied = results[2].get("result", results[2])
+    assert sorted(applied["applied"]) == ["A", "B"] and not applied["skipped"], applied
+    assert "A Filler R" in before and "Bench" in before, sorted(before)
+    near = lambda a, b: all(abs(x - y) < 1e-3 for x, y in zip(a, b))  # noqa: E731
+    assert set(rebuilt) == set(before), set(rebuilt) ^ set(before)
+    for name, box in before.items():
+        assert near(rebuilt[name], box), (name, box, rebuilt[name])
+    values = [{p["name"]: p["value"] for p in r.get("result", r)["parameters"] if p["name"][:2] in ("A_", "B_")}
+              for r in (results[1], results[4])]
+    assert set(values[0]) == set(values[1]), set(values[0]) ^ set(values[1])
+    for name, value in values[0].items():
+        assert abs(values[1][name] - value) < 1e-4, (name, value, values[1][name])
+    # its settings are the ones it was made with: nothing to build again
+    same = results[5].get("result", results[5])
+    assert same["applied"] == [], same
+    edited = boxes(results[8])
+    assert "A Shelf 2" in edited and near(edited["A Side R"], before["A Side R"]), edited["A Side R"]
+    again = boxes(results[11])
+    for name in ["Bench", "Bench Wing", "Bench Wing Leg 1", "Bench Wing Leg 2"]:
+        assert near(again[name], before[name]), (name, before[name], again[name])

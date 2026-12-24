@@ -81,9 +81,11 @@ pub fn up_to_date(drawing: &Value, name: &str, fingerprint: &str) -> bool {
 /// Every cabinet in the design, by its `<name> Side L` body. `measure` is `inspect.measure`'s
 /// reply.
 pub fn cabinets(measure: &Value) -> Vec<String> {
-    let bodies = measure["bodies"].as_array().into_iter().flatten();
-    let names = bodies.filter_map(|b| b["name"].as_str()?.strip_suffix(" Side L"));
-    names.map(String::from).collect()
+    // in the design's order, so the sheets follow it
+    select::names(measure)
+        .filter_map(|name| name.strip_suffix(" Side L"))
+        .map(String::from)
+        .collect()
 }
 
 /// The cabinet's component id and the occurrences it is placed through, from the top, from
@@ -219,11 +221,11 @@ fn corner(p: [f64; 3], path: &[u64]) -> Value {
 /// The board list: a note per column (part, size, material, quantity) at the top right, the
 /// boards as the cut list groups them. `measure` holds the cabinet's bodies only (and
 /// `notched`, the sides `cutlist::notched` found), `local` the
-/// sizes of its turned boards (`cutlist::cutlist`). Each note's text and the middle of its column.
+/// sizes of its turned boards (`cutlist::cutlist`). Each note's text and the left of its column.
 fn board_list(measure: &Value, local: &Local, name: &str) -> Result<Vec<(String, f64)>, String> {
     let notched = json!({"_notched": measure["notched"], "_grooved": measure["grooved"],
                          "_fingered": measure["fingered"]});
-    let list = crate::cutlist::cutlist(measure, local, false, &notched)?;
+    let list = crate::cutlist::cutlist(measure, local, measure["inches"] == true, &notched)?;
     let mut columns = [
         vec!["Qty".to_string()],
         vec!["Part".into()],
@@ -270,9 +272,9 @@ fn board_list(measure: &Value, local: &Local, name: &str) -> Result<Vec<(String,
     let mut notes = Vec::new();
     for column in columns.into_iter().chain([material]) {
         let width = (column.iter()).fold(0.0, |w: f64, l| w.max(crate::pdf::width(l, SIZE)));
-        // without blank lines at the end, which would move the column's middle
+        // without blank lines at the end, which would move the column's middle line
         let text = column.join("\n").trim_end_matches('\n').to_string();
-        notes.push((text, x + width / 2.0));
+        notes.push((text, x));
         x += width + 5.0;
     }
     Ok(notes)
@@ -339,7 +341,7 @@ pub fn sheet(
     let own: Vec<&Value> = bodies
         .filter(|b| parts.iter().any(|p| b["name"] == p.as_str()))
         .collect();
-    let own = json!({ "bodies": own, "notched": measure["notched"] });
+    let own = json!({ "bodies": own, "notched": measure["notched"], "inches": measure["inches"] });
     let notes = board_list(&own, local, name)?;
     let (view, room) = (views(f).0, [RIGHT - VIEWS[0] - GAP, TOP - VIEWS[1]]);
     // Front and right views side by side, in the middle of their room.
@@ -423,6 +425,28 @@ pub fn sheet(
             }
             _ => p(reach(&r, u), -reach(&r, neg(f)), r[1][2]),
         };
+        // A corner that is another board's too (a torsion box's Top and Bottom lie over its
+        // sides, #471) goes on to the far face of the board over (`up`) or under it: the box's
+        // outer size, each end a corner of one body.
+        let boxes: Vec<Box3> = (parts.iter()).filter_map(|p| bbox(measure, p)).collect();
+        let clear = |mut a: [f64; 3], up: bool| {
+            let at = |v: f64, b: &Box3, i: usize| {
+                (v - b[0][i]).abs() < 0.01 || (v - b[1][i]).abs() < 0.01
+            };
+            let on: Vec<&Box3> = (boxes.iter())
+                .filter(|b| (0..3).all(|i| at(a[i], b, i)))
+                .collect();
+            if on.len() > 1 {
+                let far = on.iter().map(|b| b[up as usize][2]);
+                a[2] = match up {
+                    true => far.fold(a[2], f64::max),
+                    false => far.fold(a[2], f64::min),
+                };
+            }
+            a
+        };
+        let (left, left_rear) = (clear(left, true), clear(left_rear, false));
+        let (right, rear) = (clear(right, true), clear(rear, true));
         let under = front[1] - h * s / 2.0 - 10.0;
         let dimension = |view: &str, a: [f64; 3], b: [f64; 3], dir: &str, line: [f64; 2]| {
             json!({"view": view, "decimals": 0, "line_through_mm": line, "kind": {"linear": {
@@ -454,7 +478,7 @@ pub fn sheet(
         ]);
     }
     for (content, x) in notes {
-        // A note's `at` is the middle of its text: the columns' first lines line up.
+        // A note's `at` is the left of its text, halfway down: the columns' first lines line up.
         let y = TOP + 2.0 - content.lines().count() as f64 * PITCH / 2.0;
         steps.push((
             "drawing.note.add",

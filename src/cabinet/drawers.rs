@@ -4,7 +4,7 @@ use super::input::Input;
 use super::Cabinet;
 use crate::fittings;
 use crate::hardware;
-use crate::kit::mm;
+use crate::kit::{mm, Kit};
 use serde_json::json;
 
 pub const SLIDE: f64 = 12.7; // ball-bearing drawer slide, each side
@@ -133,6 +133,31 @@ pub fn build(cabinet: &Cabinet) {
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
+    // A slide's screw holes in each carcass side, at `z`: `HW_setback` behind the front of the
+    // opening and the last whole `HW_pitch` the slide's length allows, as in a box's sides.
+    let carcass_holes = |kit: &Kit, drawer: &str, z: &str| {
+        let label = cabinet.input.slide.1;
+        let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
+        let sides = [
+            ("Side L", et.to_string(), -1),
+            ("Side R", format!("{ew} - {et}"), 1),
+        ];
+        for (side, inner, out) in &sides {
+            for (k, along) in ["", back.as_str()].iter().enumerate() {
+                let position = kit.at(inner, &format!("{ein} + HW_setback{along}"), z);
+                let what = format!("{drawer} slide {}", k + 1);
+                fittings::hole(
+                    kit,
+                    side,
+                    position,
+                    [*out, 0, 0],
+                    "HW_screw_d",
+                    &hardware::screw_depth(et),
+                    &what,
+                );
+            }
+        }
+    };
     // Shaker fronts only where every front is tall and wide enough for its frame, and not
     // integrated: the width less the panels round inset fronts and the reveals.
     let framed = cabinet.input.framed_drawers;
@@ -336,10 +361,15 @@ pub fn build(cabinet: &Cabinet) {
         let drawer = format!("Drawer {}", i + 1);
         // A sled has a front of its own, never the box's (it has none).
         let integrated = integrated && !sled;
-        // The distance between this front's lower edge and the next one's (#285): on strip
-        // runners the next drawer's strip is a kicker above the box below, whose sides reach up
-        // to it.
-        let pitch = format!("({front_h} + {gap_mm})");
+        // On strip runners only the lowest box has a board under it (#444): the others go down
+        // until their strip's lower edge is level with the top of the front below, so the box
+        // under it, which reaches up to that strip, clears the front above it on its way out.
+        let lift = match strip.is_some() && i > 0 {
+            true => format!("({} - {gap_mm})", mm(BOX_CLEAR)),
+            false => lift.clone(),
+        };
+        // this front's height before a grip edge shortens it
+        let full_h = front_h;
         // A groove or grip edge on the top edge, or the bottom one when asked (#230); a grip
         // edge's front stops the grip gap short of it, and its box with it.
         let top = cabinet.input.handle_at != "bottom";
@@ -399,6 +429,7 @@ pub fn build(cabinet: &Cabinet) {
         cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
         cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
         cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
+        cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
         // The box touches the back of the front. Its sides run the full depth; front, back
         // and bottom sit between them.
         let (x, y, z) = (
@@ -411,8 +442,9 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        let z = match &strip {
-            Some([_, sh]) => format!("{z} + max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+        let rise = (strip.as_ref()).map(|[_, sh]| format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)));
+        let z = match &rise {
+            Some(rise) => format!("{z} + {rise}"),
             None => z,
         };
         // On runners, and with a bottom tab, the bottom is under the box, and the box's boards
@@ -425,15 +457,16 @@ pub fn build(cabinet: &Cabinet) {
         // up to just under the strip above (the next drawer's strip is a kicker, so a drawer
         // pulled out does not tip); the top drawer's reach up to just under the top, or under
         // the rail. The front's height stays as it is.
-        let box_h = match &strip {
-            Some([_, sh]) => match (i + 1 == count, remembered.is_some()) {
-                (true, false) => format!("({limit} - {play}) - ({bz})"),
-                // a stack's top drawer: as the others', but never into the top (#393)
-                (true, true) => {
-                    format!("min({pitch} - {sh} - {play} - {bb}, ({limit} - {play}) - ({bz}))")
+        let box_h = match &rise {
+            Some(rise) => {
+                let under_strip = format!("({full_h} - {lift} - {rise} - {play} - {bb})");
+                match (i + 1 == count, remembered.is_some()) {
+                    (true, false) => format!("({limit} - {play}) - ({bz})"),
+                    // a stack's top drawer: as the others', but never into the top (#393)
+                    (true, true) => format!("min({under_strip}, ({limit} - {play}) - ({bz}))"),
+                    _ => under_strip,
                 }
-                _ => format!("({pitch} - {sh} - {play} - {bb})"),
-            },
+            }
             None => box_h,
         };
         // the sides, the back as high as them unless asked; the front stays full height
@@ -638,9 +671,8 @@ pub fn build(cabinet: &Cabinet) {
                     }
                 }
             }
-            // The side's raised section (up to the strip above) stays behind the front above it,
-            // or the two would overlap (#343): the front's top edge cuts the side's front top
-            // corner off, and the side's forward section (the fingers) is as tall as its own front.
+            // The side's forward section (the fingers) is as tall as its own front (#343): the
+            // front's top edge cuts off what stands above it, as under a grip edge's gap.
             if integrated && fingers {
                 // ponytail: the app refuses a box of no size, so the notch is never less than a
                 // thousandth of a millimetre: it takes nothing off then.
@@ -663,7 +695,8 @@ pub fn build(cabinet: &Cabinet) {
             // The bottom raised for the runners, the back notched over them at each lower
             // corner (35 mm from the box's outside), the runners' rear hooks' holes in the
             // back (the left one named as a slide's first hole, which the cut list counts),
-            // and a runner model under each side.
+            // and a runner model under each side, hung on its cabinet profile, which is screwed
+            // to the carcass side.
             let lift_b = format!("{z} + {}", mm(hardware::UNDER_RECESS));
             grooved(&lift_b);
             let back = format!("{drawer} Box back");
@@ -708,7 +741,22 @@ pub fn build(cabinet: &Cabinet) {
                     None,
                 );
             }
+            // The cabinet profiles, in the cabinet's component so that they stay when the drawer
+            // is out. One model for both sides: the right one is turned half round, so it starts
+            // at the slide's back end.
+            let model = format!("{} {label}", hardware::SLIDE_PROFILE);
+            let profiles = [
+                (et.to_string(), y.clone(), [0, -1, 0]),
+                (format!("{ew} - {et}"), format!("{y} + {label}"), [0, 1, 0]),
+            ];
+            for (face, from, into) in &profiles {
+                let at = kit.at(face, from, &z);
+                let upright = hardware::upright(*into);
+                hardware::copy(kit, &model, &kit.name, at, upright, None);
+            }
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
+            let screws = format!("{z} + {}", mm(hardware::PROFILE_SCREWS));
+            carcass_holes(kit, &drawer, &screws);
             continue;
         }
         if let (Some([depth, play]), Some(out)) = (&wood, &out) {
@@ -765,6 +813,7 @@ pub fn build(cabinet: &Cabinet) {
                         single: false,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     cabinet.joinery.dado(&joint, &format!("{et}/2"), sb);
                 }
@@ -875,14 +924,11 @@ pub fn build(cabinet: &Cabinet) {
             _ => format!("{bz} + {side_h}/2"),
         };
         let right_x = format!("{right} + {bt}");
-        let halves = [
-            ("Left", &x, 1, "Side L", et.clone(), -1),
-            ("Right", &right_x, -1, "Side R", format!("{ew} - {et}"), 1),
-        ];
+        let halves = [("Left", &x, 1), ("Right", &right_x, -1)];
         let (label, kind) = (cabinet.input.slide.1, cabinet.input.slide_type.0);
         let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
         let along = ["", back.as_str()];
-        for (part, outer, into, ..) in &halves {
+        for (part, outer, into) in &halves {
             for (k, along) in along.iter().enumerate() {
                 let position = kit.at(outer, &format!("{y} + HW_setback{along}"), &slide_z);
                 let (d, depth) = ("HW_box_screw_d", "HW_box_screw_depth");
@@ -941,20 +987,6 @@ pub fn build(cabinet: &Cabinet) {
             }
         }
         kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
-        for (_, _, _, side, inner, out) in &halves {
-            for (k, along) in along.iter().enumerate() {
-                let position = kit.at(inner, &format!("{ein} + HW_setback{along}"), &slide_z);
-                let what = format!("{drawer} slide {}", k + 1);
-                fittings::hole(
-                    kit,
-                    side,
-                    position,
-                    [*out, 0, 0],
-                    "HW_screw_d",
-                    &hardware::screw_depth(et),
-                    &what,
-                );
-            }
-        }
+        carcass_holes(kit, &drawer, &slide_z);
     }
 }

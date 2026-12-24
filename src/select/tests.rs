@@ -215,3 +215,25 @@ fn picked_parts_resolve_to_their_cabinets_once_and_the_hint_says_so() {
         "Applies to 1 cabinet: Old 1; not part of a cabinet: HW slide"
     );
 }
+
+#[test]
+fn the_cabinets_are_the_ones_with_a_side_l_body() {
+    let measure = json!({"bodies": [{"name": "Base Side L"}, {"name": "Base 2 Side L"},
+        {"name": "Base Door"}, {"name": "Worktop"}]});
+    assert_eq!(
+        cabinet_names(&measure),
+        // the longest first
+        ["Base 2", "Base"]
+    );
+}
+
+#[test]
+fn blind_is_a_board_word_only_before_panel_or_stile() {
+    let picked: Vec<String> = ["Old Blind Cabinet Side L", "Base Blind panel L"]
+        .map(String::from)
+        .into();
+    assert_eq!(
+        applies_to(&[], &picked),
+        "Applies to 2 cabinets: Old Blind Cabinet, Base"
+    );
+}

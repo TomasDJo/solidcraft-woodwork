@@ -1,0 +1,635 @@
+{
+  "name": "worktop",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Worktop"},
+    {"kind": "ribbon", "name": "Worktop"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/worktop.svg",
+    "x-solidcraft-field-order": "declared",
+    "x-solidcraft-sections": "collapsible",
+    "required": [
+      "layout",
+      "joint",
+      "construction",
+      "box_height",
+      "compartments",
+      "compartments_y",
+      "openings",
+      "opening_margin",
+      "material",
+      "thickness",
+      "stock_depth",
+      "stock_length",
+      "name",
+      "front_overhang",
+      "back_overhang",
+      "left_overhang",
+      "right_overhang",
+      "dog_holes",
+      "dog_d",
+      "dog_spacing",
+      "zone_x",
+      "zone_y",
+      "zone_length",
+      "zone_width",
+      "cutout",
+      "cutout_sketch",
+      "cutout_length",
+      "cutout_width",
+      "cutout_x",
+      "cutout_y",
+      "rebate_width",
+      "rebate_depth",
+      "tool",
+      "tool_width",
+      "tool_depth",
+      "tool_height",
+      "tool_x",
+      "tool_y",
+      "tool_clearance",
+      "bolt_x",
+      "bolt_y",
+      "wing",
+      "wing_length",
+      "wing_support"
+    ],
+    "properties": {
+      "selection": {
+        "type": "array",
+        "title": "Selected cabinets",
+        "description": "A board of each cabinet under it, or a worktop to redo."
+      },
+      "layout": {
+        "type": "string",
+        "title": "Layout",
+        "description": "Runs along walls, or one top over a free-standing group.",
+        "default": "runs",
+        "oneOf": [
+          {"const": "runs", "title": "Kitchen runs"},
+          {"const": "island", "title": "Island or bench", "description": "One rectangle over all, at the highest top."}
+        ]
+      },
+      "joint": {
+        "type": "string",
+        "title": "Corner joint",
+        "description": "How two pieces meet at a corner.",
+        "default": "butt",
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "layout", "eq": "runs"},
+            {"field": "construction", "eq": "solid"}
+          ]
+        },
+        "oneOf": [
+          {"const": "butt", "title": "Butt", "description": "The longer piece runs through.", "x-solidcraft-icon": "icons/options/corner-butt.svg"},
+          {"const": "mitre", "title": "Mitre", "description": "Cut on the corner's diagonal.", "x-solidcraft-icon": "icons/options/corner-mitre.svg"}
+        ]
+      },
+      "construction": {
+        "type": "string",
+        "title": "Construction",
+        "description": "Or skins over ribs.",
+        "default": "solid",
+        "oneOf": [
+          {"const": "solid", "title": "Solid", "x-solidcraft-icon": "icons/options/worktop-solid.svg"},
+          {"const": "torsion", "title": "Torsion box", "x-solidcraft-icon": "icons/options/worktop-torsion.svg"}
+        ]
+      },
+      "box_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Box height",
+        "description": "Skins included.",
+        "default": 120,
+        "minimum": 25,
+        "maximum": 1000,
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "torsion"
+        }
+      },
+      "compartments": {
+        "type": "integer",
+        "title": "Compartments along",
+        "description": "Cells along.",
+        "default": 6,
+        "minimum": 1,
+        "maximum": 40,
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "torsion"
+        }
+      },
+      "compartments_y": {
+        "type": "integer",
+        "title": "Compartments across",
+        "description": "Cells front to back.",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 40,
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "torsion"
+        }
+      },
+      "openings": {
+        "type": "string",
+        "title": "Openings",
+        "description": "Slots through.",
+        "default": "none",
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "torsion"
+        },
+        "oneOf": [
+          {"const": "none", "title": "None"},
+          {"const": "front", "title": "Front"},
+          {"const": "back", "title": "Back"},
+          {"const": "sides", "title": "Sides"},
+          {"const": "both", "title": "Front and back"},
+          {"const": "fs", "title": "Front and sides"},
+          {"const": "bs", "title": "Back and sides"},
+          {"const": "all", "title": "All round"}
+        ]
+      },
+      "opening_margin": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Opening margin",
+        "description": "Gap from each slot to the ribs either side and to the skins above and below: the slot is the cell less this all round.",
+        "default": 20,
+        "minimum": 0,
+        "maximum": 200,
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "torsion"
+        }
+      },
+      "material": {
+        "type": "string",
+        "title": "Material",
+        "description": "Sheet for a torsion box.",
+        "default": "Oak",
+        "x-solidcraft-defaults": [
+          {"when": {"field": "construction", "eq": "torsion"}, "value": "Birch plywood"}
+        ],
+        "oneOf": [
+          {"const": "Birch plywood"},
+          {"const": "MDF"},
+          {"const": "White melamine"},
+          {"const": "Oak"},
+          {"const": "none", "title": "None"}
+        ]
+      },
+      "thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Thickness",
+        "description": "38 mm (1 1/2 in) is usual.",
+        "default": 38,
+        "minimum": 3,
+        "maximum": 200,
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "solid"
+        }
+      },
+      "stock_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Stock depth",
+        "description": "Stock you buy.",
+        "default": 610,
+        "minimum": 100,
+        "maximum": 5000,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "material", "eq": "Oak"},
+            {"field": "construction", "eq": "solid"}
+          ]
+        }
+      },
+      "stock_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Stock length",
+        "description": "Stock you buy.",
+        "default": 3000,
+        "minimum": 300,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "material", "eq": "Oak"},
+            {"field": "construction", "eq": "solid"}
+          ]
+        }
+      },
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Running again with it replaces that worktop.",
+        "default": "Worktop",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "front_overhang": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Front overhang",
+        "description": "Past the deepest front; doors stand 20 mm (3/4 in) proud.",
+        "default": 40,
+        "minimum": 0,
+        "maximum": 5000,
+        "x-solidcraft-section": "Overhangs"
+      },
+      "back_overhang": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Back overhang",
+        "description": "Past the back, for a free-standing bench.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "left_overhang": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Left end overhang",
+        "description": "Past the run's free left end.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "right_overhang": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Right end overhang",
+        "description": "Past the run's free right end.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 5000
+      },
+      "dog_holes": {
+        "type": "string",
+        "title": "Dog holes",
+        "description": "For bench dogs.",
+        "default": "none",
+        "oneOf": [
+          {"const": "none", "title": "None", "x-solidcraft-icon": "icons/options/none.svg"},
+          {"const": "all", "title": "All over", "description": "Over the piece, clear of its edges.", "x-solidcraft-icon": "icons/options/dogs-all.svg"},
+          {"const": "zone", "title": "In a zone", "x-solidcraft-icon": "icons/options/dogs-zone.svg"}
+        ],
+        "x-solidcraft-section": "Dog holes",
+        "x-solidcraft-section-open": false
+      },
+      "dog_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Dog hole diameter",
+        "description": "Bench dogs' size.",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "in": ["all", "zone"]
+        }
+      },
+      "dog_spacing": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Dog hole spacing",
+        "description": "Centre to centre.",
+        "default": 96,
+        "minimum": 76.2,
+        "maximum": 1000,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "in": ["all", "zone"]
+        }
+      },
+      "zone_x": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Zone from left",
+        "description": "From the left end to the zone.",
+        "default": 100,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "eq": "zone"
+        }
+      },
+      "zone_y": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Zone from front",
+        "description": "From the front edge to the zone.",
+        "default": 100,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "eq": "zone"
+        }
+      },
+      "zone_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Zone length",
+        "description": "Along the piece.",
+        "default": 800,
+        "minimum": 10,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "eq": "zone"
+        }
+      },
+      "zone_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Zone width",
+        "description": "Front to back.",
+        "default": 400,
+        "minimum": 10,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "dog_holes",
+          "eq": "zone"
+        }
+      },
+      "cutout": {
+        "type": "string",
+        "title": "Cut-out",
+        "description": "For a sink, hob or router plate.",
+        "default": "none",
+        "oneOf": [
+          {"const": "none", "title": "None"},
+          {"const": "plain", "title": "Plain"},
+          {"const": "rebated", "title": "Rebated", "description": "With a ledge at the top so a plate sits flush."},
+          {"const": "sketch", "title": "Sketch", "description": "A closed sketch of your own, cut as it is drawn."}
+        ],
+        "x-solidcraft-section": "Cut-out",
+        "x-solidcraft-section-open": false
+      },
+      "cutout_sketch": {
+        "type": "array",
+        "title": "Sketch",
+        "description": "Any line of the closed sketch, on a horizontal plane over the worktop, at any height.",
+        "maxItems": 1,
+        "x-solidcraft-selection": {
+          "version": 1,
+          "accept": ["sketch_curve"]
+        },
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "eq": "sketch"
+        }
+      },
+      "cutout_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Opening length",
+        "description": "Along the piece.",
+        "default": 500,
+        "minimum": 10,
+        "maximum": 5000,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "in": ["plain", "rebated"]
+        }
+      },
+      "cutout_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Opening width",
+        "description": "Front to back.",
+        "default": 400,
+        "minimum": 10,
+        "maximum": 5000,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "in": ["plain", "rebated"]
+        }
+      },
+      "cutout_x": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Opening from left",
+        "description": "From the left end to the hole's middle.",
+        "default": 600,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "in": ["plain", "rebated"]
+        }
+      },
+      "cutout_y": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Opening from front",
+        "description": "From the front edge to the hole's middle.",
+        "default": 300,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "in": ["plain", "rebated"]
+        }
+      },
+      "rebate_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Ledge width",
+        "description": "How far the ledge reaches out from the hole.",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 200,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "eq": "rebated"
+        }
+      },
+      "rebate_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Ledge depth",
+        "description": "The plate's thickness.",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "field": "cutout",
+          "eq": "rebated"
+        }
+      },
+      "tool": {
+        "type": "string",
+        "title": "Tool",
+        "description": "A benchtop tool on a shelf below an opening, its table flush.",
+        "default": "none",
+        "oneOf": [
+          {"const": "none", "title": "None"},
+          {"const": "benchtop", "title": "Benchtop tool, flush", "description": "An opening, and a shelf on battens below."}
+        ],
+        "x-solidcraft-section": "Benchtop tool",
+        "x-solidcraft-section-open": false
+      },
+      "tool_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool width",
+        "description": "Along the piece, where it passes the top.",
+        "default": 640,
+        "minimum": 10,
+        "maximum": 3000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "tool_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool depth",
+        "description": "Front to back, there.",
+        "default": 540,
+        "minimum": 10,
+        "maximum": 3000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "tool_height": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool height",
+        "description": "From the tool's foot to its table.",
+        "default": 300,
+        "minimum": 10,
+        "maximum": 2000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "tool_x": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool from left",
+        "description": "From the left end to the tool's middle.",
+        "default": 600,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "tool_y": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool from front",
+        "description": "From the front edge to the tool's middle.",
+        "default": 300,
+        "minimum": 0,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "tool_clearance": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Tool clearance",
+        "description": "The gap round the tool.",
+        "default": 3,
+        "minimum": 0,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "bolt_x": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Bolt spacing across",
+        "description": "Holes in the tool's shelf, across; 0 for none.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 2000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "bolt_y": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Bolt spacing front to back",
+        "description": "Front to back; 0 for none.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 2000,
+        "x-solidcraft-visible-when": {
+          "field": "tool",
+          "eq": "benchtop"
+        }
+      },
+      "wing": {
+        "type": "string",
+        "title": "Side wing",
+        "description": "Carried past an end, for long stock.",
+        "default": "none",
+        "x-solidcraft-visible-when": {
+          "field": "construction",
+          "eq": "solid"
+        },
+        "oneOf": [
+          {"const": "none", "title": "None"},
+          {"const": "left", "title": "Left end"},
+          {"const": "right", "title": "Right end"}
+        ],
+        "x-solidcraft-section": "Side wing",
+        "x-solidcraft-section-open": false
+      },
+      "wing_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Wing length",
+        "description": "How far the wing reaches past the end.",
+        "default": 600,
+        "minimum": 10,
+        "maximum": 10000,
+        "x-solidcraft-visible-when": {
+          "field": "wing",
+          "in": ["left", "right"]
+        }
+      },
+      "wing_support": {
+        "type": "string",
+        "title": "Wing support",
+        "description": "Legs, or hinges to fold it down.",
+        "default": "legs",
+        "oneOf": [
+          {"const": "legs", "title": "Two legs"},
+          {"const": "fold", "title": "Fold-down", "description": "On hinges; brackets not drawn."}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "wing",
+          "in": ["left", "right"]
+        }
+      }
+    }
+  }
+}

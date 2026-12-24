@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hand hole</title>
+  <path d="M2 10L62 10L62 54L2 54Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M22 20L42 20A7 7 0 0 1 42 34L22 34A7 7 0 0 1 22 20Z" fill="currentColor"/>
+</svg>
