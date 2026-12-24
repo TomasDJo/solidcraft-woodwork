@@ -177,13 +177,7 @@
         "x-solidcraft-defaults": [
           {"when": {"field": "construction", "eq": "torsion"}, "value": "Birch plywood"}
         ],
-        "oneOf": [
-          {"const": "Birch plywood"},
-          {"const": "MDF"},
-          {"const": "White melamine"},
-          {"const": "Oak"},
-          {"const": "none", "title": "None"}
-        ]
+        "x-solidcraft-choices": "hook"
       },
       "thickness": {
         "type": "number",

@@ -1065,7 +1065,7 @@ rounded up to whole pitches: `Front height: 130 mm rounded to 3 pitches, 190 + 2
 *Material: white melamine doors on a birch plywood cabinet.*
 
 Gives a whole part, or only the selected parts (the doors, say), a board material: birch
-plywood, MDF, white melamine or oak. Each part gets one in its own dialog when it is made
+plywood, MDF, white melamine or oak, or one of [your own boards](#own-materials-and-hardware). Each part gets one in its own dialog when it is made
 (Cabinet, Worktop, Base); this changes it afterwards. **Apply to**: **All of it** takes the part
 the picked board belongs to: a cabinet, a worktop (all its pieces, every board of a torsion box
 from any one of them, in birch plywood, MDF or white melamine; not a tool's shelf and battens or
@@ -1088,7 +1088,8 @@ see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
 is stored. Their sizes are in the design's units (see [Sizes in mm or inches](#sizes-in-mm-or-inches)).
-The button's menu has lines between General, the four groups Fronts to Joinery, Cut list and Display.
+The button's menu has lines between General, the four groups Fronts to Joinery, Cut list with
+[Own materials and Hardware](#own-materials-and-hardware), and Display.
 A script runs the same entries (`woodwork.settings-general`, `woodwork.settings-joinery`, ...),
 each with its own settings, its sizes in mm.
 
@@ -1146,6 +1147,53 @@ choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `ba
   are the same.
 - Nothing is cleared: to go back to a default, set it to that value.
 - The dialog does not remember the last values you used; only what Woodwork settings stored.
+
+### Own materials and hardware
+
+The boards and hardware you buy, entered once and kept for you, not in a design (SolidCraft's
+user settings, `user-storage@0.1`): every design you open or start has them. They price the
+[cut list](#cost-estimate), and your boards are in every Material list.
+
+**Own materials** and **Hardware** (in the Woodwork settings button's menu, after Cut list
+settings) each have an **Item**: **New**, or one of your saved items, shown with its price
+and store (a board's thickness in the design's units). With **Action** **Edit**, Run opens
+the item's own dialog, filled in with what is saved (empty for New); its Run saves it.
+**Remove** deletes the item. Neither changes the design or adds an undo step.
+
+- **Own material**: **Name** (1 to 40 characters, no `;` or `=`; not None, Glass or Softwood
+  timber, which Woodwork keeps for itself), **Thickness**, the **Sheet
+  length** and **Sheet width** it is bought in (2440 x 1220 mm unless you say otherwise),
+  **Price** a sheet, **Grain** (its parts are not turned on the sheet), **Color** (`#rrggbb`, how
+  it looks in the model), **Store** and **Link**. One board is one name and thickness: saving
+  Walnut 19 mm again replaces it, Walnut 12 mm is another, with its own sheet, price and grain.
+  Sizes are in the design's units and kept in mm; the cut list finds a board within 0.05 mm, so
+  a 3/4 in board (19.05 mm) is its 19.1 mm row. A built-in name (Birch plywood 18 mm) gives that
+  board its price, sheet size, store and link; it keeps its own look, grain and kind (an oak
+  worktop is still bought to length). At most 64 boards.
+- **Your boards in the Material lists**: Cabinet, Material and Worktop list the four built-in
+  boards, then yours by name (once, whatever its thicknesses), then None. The first time a
+  design uses one it is made with its color (0.7 g/cm³). It is a sheet material, like MDF: a
+  torsion box takes it, and See-through boards changes it too. A part keeps a board you remove
+  later, and its dialog still lists it. A name nobody saved is refused: "unknown material
+  `Cherry`: save it in Woodwork settings, Own materials, first". A base's Material lists the
+  four built-in boards only: Material with All of it on a base refuses your own board, so give
+  its boards yours with Selected parts.
+- **Hardware item**: **Type** (Hinge, Drawer slide, Shelf pin, Knob, Pull, Dowel, ... the first
+  words of the cut list's hardware lines), **Size** (optional, such as `500 mm`), **Maker**,
+  **Article**, **Price** a piece, **Store** and **Link**. It prices every hardware line that
+  starts with its type and, with a size, names it: `Drawer slide` with `500 mm` prices the
+  500 mm slides, and a `Drawer slide` with no size the others. One item per type and size;
+  at most 128.
+- All your items together are at most 64 KiB (SolidCraft's limit for a plugin's user
+  settings); past it the save is refused with SolidCraft's message. Two saves at the same
+  moment (two windows): SolidCraft refuses the second with `user_storage_conflict`; run it again.
+- A script or an AI agent saves an item by calling `woodwork.material-item` or
+  `woodwork.hardware-item` with its fields, such as `{"name": "Walnut", "thickness": 19,
+  "sheet_length": 2500, "sheet_width": 1250, "price": 180, "grain": true}` (sizes in mm).
+  Own materials or Hardware with Edit opens a dialog, so from a script SolidCraft refuses it
+  with `interactive_required`; Remove works from a script, such as
+  `woodwork.materials {"item": "Walnut 19", "action": "remove"}`.
+- Prices have no currency: the numbers as you give them.
 
 ## Apply settings
 
@@ -1717,13 +1765,22 @@ Give your prices in **Woodwork settings** (Cut list settings), in **Prices**, as
   goes before `Drawer slide`. Upper or lower case doesn't matter.
 - The numbers have no currency: the estimate is in whatever you gave them in. A decimal comma
   works too (`3,2`).
+- **Your own boards and hardware** ([Own materials and hardware](#own-materials-and-hardware))
+  price what Prices does not: a sheet by its board's name and thickness, a hardware line by
+  the item of its type (and size). Prices still comes first, so a design keeps the prices it
+  has. A saved board is laid out on its own sheet size, which the sheets to buy name.
+- **The design keeps what priced it**: each cut list that priced something from your items
+  keeps those items in the design. A design whose items you have since removed, or that someone
+  else made, is still priced the same (after your own items and Prices).
 
 The cut list then adds `cost` to its reply: a line for each sheet, the banding and each piece
 of hardware with its quantity, unit (`sheet` for one, `sheets` for more, `m`, `pcs`), price and total, the `total` of what has a price, and `missing`: an entry
 for each line that has none yet, such as `Birch plywood 12 = ?`, ready to fill in and copy into
-Prices. So the first run, with Prices empty, lists every price the design needs. With Prices
-filled in, the PDF has a **Cost** table after the hardware (a line without a price says so), and
-the CSV a Cost section with the total and the lines still without a price. Worktops, bought to
+Prices. So the first run, with Prices empty, lists every price the design needs. A line priced
+by one of your items also has its `maker`, `article`, `store` and `link`. With Prices filled in
+or items saved, the PDF has a **To buy** table after the hardware: each line with its maker and
+article and where to buy it (a line without a price says so), and the CSV a Cost section with
+Maker, Article, Store and Link columns, the total and the lines still without a price. Worktops, bought to
 length, and a timber base's caster blocks are not priced.
 
 ### Cutting layouts

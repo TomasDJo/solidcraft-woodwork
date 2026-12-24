@@ -226,17 +226,11 @@
         "title": "Material",
         "description": "Change single parts with Material.",
         "default": "Birch plywood",
-        "oneOf": [
-          {"const": "Birch plywood"},
-          {"const": "MDF"},
-          {"const": "White melamine"},
-          {"const": "Oak"},
-          {"const": "none", "title": "None"}
-        ],
         "x-solidcraft-visible-when": {
           "field": "mode",
           "in": ["auto", "new"]
-        }
+        },
+        "x-solidcraft-choices": "hook"
       },
       "doors": {
         "type": "integer",

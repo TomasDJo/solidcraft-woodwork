@@ -1,0 +1,12 @@
+{
+  "entry": "hardware",
+  "description": "Edit from a script (#416): no window, so SolidCraft says to call the item's entry instead.",
+  "params": {
+    "item": "new",
+    "action": "edit"
+  },
+  "expect": {
+    "error": "any",
+    "message": "interactive_required"
+  }
+}

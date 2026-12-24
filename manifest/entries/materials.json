@@ -1,0 +1,34 @@
+{
+  "name": "materials",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Own materials"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["item", "action"],
+    "properties": {
+      "item": {
+        "type": "string",
+        "title": "Item",
+        "description": "New, or one of your saved boards.",
+        "x-solidcraft-choices": "hook",
+        "default": "new",
+        "maxLength": 200
+      },
+      "action": {
+        "type": "string",
+        "title": "Action",
+        "description": "Kept for you, in every design.",
+        "default": "edit",
+        "oneOf": [
+          {"const": "edit", "title": "Edit", "description": "Opens its dialog filled in; its Run saves it."},
+          {"const": "remove", "title": "Remove"}
+        ]
+      }
+    }
+  }
+}

@@ -56,8 +56,11 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   pocket screws, cam locks, biscuits or Dominos, or a dado, drilled as the cabinet is made and counted in
   the cut list. Finger joints also for the drawer boxes. **Screws on hidden sides** screws
   through the sides a neighbour or an end panel hides; the sides that show keep the joint.
-- **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
-  parts you pick (the doors, say).
+- **Material**: birch plywood, MDF, white melamine or oak, or one of your own boards, for a
+  whole cabinet or just the parts you pick (the doors, say).
+- **Own materials** and **Hardware** (in Woodwork settings): the boards and hardware you buy,
+  with sheet size, price, maker, article number, store and link, kept for you in every design.
+  Your boards are in every Material list, and the cut list prices from both.
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
 - **Base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
   cabinets, with stiffeners across it, a toe recess and an optional kick board; the cabinets lose
@@ -76,7 +79,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
 - **Drawing**: an A3 shop drawing per cabinet, with front, right and iso views, its sizes and
   its boards.
 - **Cut list**: every Woodwork board with its size, edge banding and grain, the hardware to buy, a cost
-  estimate from your prices, worktops bought to length (or on the sheets in a sheet
+  estimate from your prices and own items with where to buy each, worktops bought to length (or on the sheets in a sheet
   material), a warning for doors that hit a neighbour's front when open, and
   cutting layouts for the sheets (saw kerf, trim, grain). As a printable PDF with a cutting
   diagram per sheet, CSV, part labels for A4 sticker sheets, or a DXF per sheet for a CNC.

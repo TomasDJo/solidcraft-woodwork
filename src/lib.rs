@@ -16,6 +16,7 @@ mod kit;
 mod line;
 mod material;
 mod nesting;
+mod own;
 mod panel;
 mod pdf;
 mod select;
@@ -69,8 +70,13 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
         }
         // refused before anything is written: what it remembers must build again
         check(
-            ours["params"]["construction"] != "torsion" || material::SHEETS.contains(&board),
+            ours["params"]["construction"] != "torsion" || material::sheet(board),
             "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
+        )?;
+        // a base remembers one of the four boards, which its own dialog lists (#416)
+        check(
+            kind != "base" || material::builtin(board),
+            &format!("`{component}` is a base, whose Material is one of Woodwork's four boards: give its boards `{board}` with Selected parts"),
         )?;
         // a timber frame stays timber, and its kick boards take the cabinets' look when it is
         // made again
@@ -2639,6 +2645,47 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             summary["changed"] = json!(changed);
             Ok(summary)
         }
+        // The user's own boards and hardware (#416): kept for the user (`user-storage`), not in
+        // the design. The list's dialog picks an item, Edit opens its own dialog filled in, Remove
+        // takes it away; the item's dialog saves it.
+        "materials" | "hardware" => {
+            let (key, form) = match entry {
+                "materials" => (own::MATERIALS, "material-item"),
+                _ => (own::HARDWARE, "hardware-item"),
+            };
+            let items = own::list(&run("_user_get", json!({ "key": key }))?);
+            let picked = params["item"].as_str().unwrap_or("new");
+            if params["action"] == "remove" {
+                let left = own::removed(key, items, picked)?;
+                run("_user_set", json!({"key": key, "value": left}))?;
+                return Ok(json!({"message": format!("removed {picked}"), "removed": picked}));
+            }
+            let id = own::id_of(key);
+            let values = match items.iter().find(|i| id(i) == picked) {
+                Some(item) => own::values(key, item),
+                None if picked == "new" => json!({}),
+                None => {
+                    return Err(format!(
+                        "nothing saved as `{picked}`: pick New or a saved item"
+                    ))
+                }
+            };
+            // A script or an agent gets no window: SolidCraft refuses the run with
+            // `interactive_required`, saying to call the item's entry with its values instead.
+            run("_form", json!({"entry": form, "params": values}))?;
+            Ok(json!({"message": format!("{picked}: change it in its dialog and run it to save")}))
+        }
+        "material-item" | "hardware-item" => {
+            let (key, item) = match entry {
+                "material-item" => (own::MATERIALS, own::material(params)?),
+                _ => (own::HARDWARE, own::hardware(params)?),
+            };
+            let id = own::id_of(key)(&item);
+            let items = own::list(&run("_user_get", json!({ "key": key }))?);
+            let items = own::saved(key, items, item)?;
+            run("_user_set", json!({"key": key, "value": items}))?;
+            Ok(json!({"message": format!("saved {id}"), "saved": id}))
+        }
         "material" => {
             // A board material for the selected cabinet, or for just the selected parts.
             let design = run(
@@ -3252,7 +3299,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // torsion box given none is Birch plywood, as the dialog's default (#380)
             if params["construction"] == "torsion" && params.get("material").is_none() {
                 let stored_one = stored["document"]["settings"]["worktop_material"].as_str();
-                let sheet = stored_one.filter(|m| material::SHEETS.contains(m));
+                let sheet = stored_one.filter(|m| material::sheet(m));
                 params["material"] = json!(sheet.unwrap_or("Birch plywood"));
             }
             settings::design(entry, &mut params, stored);
@@ -3381,7 +3428,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 None => Value::Null,
             };
-            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
+            // a board given one of the user's own boards (#416) is kept too
+            let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+            let saved = own::names(&own::list(&saved));
+            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"), &saved);
             // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
             // and feature: it would fail once the top is gone, and the run with it. It is set
             // on its plane as it stands instead, where the new top is made again.
@@ -3576,6 +3626,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_corners"] = Value::Object(corners);
             // the bodies the list leaves out, for the reply to name (#340)
             params["_left_out"] = json!(left_out);
+            // The user's own boards and hardware (#416), then those of the design's snapshot
+            // (`priced`, from its last cut list) the user has not: the snapshot prices a design
+            // whose items were removed, or that someone else made.
+            let priced = &stored["document"]["priced"];
+            // Without a user settings folder (refused) the list is the snapshot's alone.
+            let mut user = |key: &str| {
+                let saved = run("_user_get", json!({ "key": key })).unwrap_or_default();
+                own::merged(key, &own::list(&saved), &priced[key])
+            };
+            let (boards, items) = (user(own::MATERIALS), user(own::HARDWARE));
+            params["_own_materials"] = json!(boards);
             let params = &params;
             let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
@@ -3589,8 +3650,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             list["clashes"] = json!(clashes);
             // Prices from Woodwork settings: the estimate, and what has no price yet (#56).
             let prices = params["prices"].as_str().unwrap_or_default();
-            list["cost"] = cost::estimate(&list, prices)?;
-            if !prices.trim().is_empty() {
+            list["cost"] = cost::estimate(&list, prices, &boards, &items)?;
+            // what priced it, kept with the design when it changed (#416)
+            let used = list["cost"].as_object_mut().and_then(|c| c.remove("used"));
+            if let Some(used) = used.filter(|u| u != priced && !own::is_empty(u)) {
+                run("storage.patch", json!({"patch": {"priced": used}}))?;
+            }
+            if list["cost"]["given"] == true {
                 let csv = cost::csv(&list["cost"]);
                 if let Some(text) = list["csv"].as_str().map(|t| t.to_string() + &csv) {
                     list["csv"] = json!(text);
@@ -3840,7 +3906,28 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         Ok(reply)
     };
     let inches = units::imperial(&run("_units", json!({})).unwrap_or_default());
+    // the user's own boards and hardware (#416): the list's Item field
+    if let Some(key) = match entry {
+        "materials" => Some(own::MATERIALS),
+        "hardware" => Some(own::HARDWARE),
+        _ => None,
+    } {
+        let items = own::list(&run("_user_get", json!({ "key": key })).unwrap_or_default());
+        return Ok(json!({"item": {"choices": own::choices(key, &items, inches)}}));
+    }
     let mut reply = form(entry, values, inches, &mut run)?;
+    // Material lists the built-in boards, the user's own and None, and what the part has now
+    if matches!(entry, "cabinet" | "material" | "worktop") {
+        let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+        let field = &reply["material"];
+        let now = [&values["material"], &field["default"], &field["value"]];
+        let now: Vec<&str> = now.iter().filter_map(|v| v.as_str()).collect();
+        let listed = own::material_choices(&own::list(&saved), entry != "material", &now);
+        if let Some(all) = reply.as_object_mut() {
+            let field = all.entry("material").or_insert(json!({}));
+            field["choices"] = json!(listed);
+        }
+    }
     // the app drops the whole reply for one default outside its field
     units::within(entry, &mut reply);
     // the app draws the sizes in the design's units; the hints are ours to turn
@@ -4294,6 +4381,27 @@ mod guest {
                 }
             }
             return Ok(serde_json::Value::Object(found));
+        }
+        // The user's own lists (`user-storage@0.1`, #416): a key's JSON, null when absent.
+        if command == "_user_get" {
+            let key = args["key"].as_str().unwrap_or_default();
+            let text = craft::plugin::user_storage::get(key).map_err(|e| format!("{e:?}"))?;
+            return Ok(text
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default());
+        }
+        if command == "_user_set" {
+            let key = args["key"].as_str().unwrap_or_default();
+            craft::plugin::user_storage::set(key, &args["value"].to_string())
+                .map_err(|e| format!("saving your {key}: {e:?}"))?;
+            return Ok(serde_json::Value::Null);
+        }
+        // An entry's dialog, opened filled in after this run (`forms@0.1`).
+        if command == "_form" {
+            let entry = args["entry"].as_str().unwrap_or_default();
+            craft::plugin::forms::open(entry, &args["params"].to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(serde_json::Value::Null);
         }
         // A job's step (`apply`): the operations panel's bar and name.
         if command == "_progress" {

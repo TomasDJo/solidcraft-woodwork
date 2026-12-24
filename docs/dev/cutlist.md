@@ -96,7 +96,22 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   `Side L` in the world, or X for a board measured in its own component, so a cabinet turned
   off a quarter turn is right only for its turned boards. An L-shaped or diagonal corner
   shelf gets one front edge marked, not its two (or slanted) front edges. A material that is
-  not ours has no grain (`material::GRAINED`).
+  not ours has no grain (`material::grained`: the built-in boards' `GRAINED`, or an own board
+  saved with Grain).
+- Own boards and hardware (#416, `src/own/`): `lib.rs` reads the user's `materials` and
+  `hardware` (`_user_get`, user-storage; none without a user settings folder) and merges the
+  design's snapshot after them (`stored.document.priced`, marked `snapshot`). The boards go to
+  `cutlist::cutlist` as `_own_materials`: a saved board's material and thickness (`own::board`,
+  within 0.05 mm, as the list's thicknesses are tenths: a 3/4 in board saved as 19.05 is its
+  19.1) is laid out on its own `sheet` (the sheets row gets `sheet_mm`, the PDF names it beside
+  the material), a name among them that is not a built-in board is a sheet material (a worktop in
+  it is laid out, not bought as stock; Oak saved for its price stays stock), and its grain comes
+  from the item of that name and thickness (`material::grained`). `cost::estimate` takes both lists after Prices: the design's Prices
+  text always wins, so old designs price as before; then the user's item, then the snapshot. A
+  hardware item fits a line that starts with its type and, with a size, names it as words of
+  its own (`5 mm` is not in `35 mm`); with a size beats without. The items that priced a line
+  (`used`) are written with `storage.patch {priced}` when they differ from what is stored, so a
+  cut list run that prices from items is an undo step; the reply does not carry `used`.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the

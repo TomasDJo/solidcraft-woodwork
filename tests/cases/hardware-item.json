@@ -1,0 +1,17 @@
+{
+  "entry": "hardware-item",
+  "description": "A hinge saved for the user (#416), with its maker and number.",
+  "params": {
+    "type": "Hinge",
+    "maker": "Blum",
+    "article": "71B3550",
+    "price": 3.2
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "saved": "Hinge"
+      }
+    }
+  }
+}

@@ -785,7 +785,7 @@ pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
     let mut filled = json!({});
     design("worktop", &mut filled, stored);
     // a torsion box is sheet: its own default, as the dialog's (#380)
-    let sheet = |m: &Value| crate::material::SHEETS.iter().any(|s| m == s);
+    let sheet = |m: &Value| m.as_str().is_some_and(crate::material::sheet);
     if values["construction"] == "torsion" && !sheet(&filled["material"]) {
         filled["material"] = json!("Birch plywood");
     }

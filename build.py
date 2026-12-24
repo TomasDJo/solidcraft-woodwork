@@ -326,6 +326,12 @@ def test(only=(), spec=None, write=False):
     """Run the end-to-end tests in tests/test_*.py: every `test_*(approval)` function, or those
     whose file or name contains one of the words in `only`."""
     import importlib
+    # The user's saved boards and hardware (user-storage@0.1, #416) stay out of the tests: their
+    # solidcraft-cli runs keep user settings in an empty folder of their own.
+    settings = ROOT / "dist" / "user-settings"
+    shutil.rmtree(settings, ignore_errors=True)
+    settings.mkdir(parents=True)
+    os.environ["SOLIDCRAFT_SETTINGS_DIR"] = str(settings)
     sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
     approval = cli([{"command": "plugin.inspect", "params": {"path": str(PKG)}}])[0]["approval"]
     tests = {}

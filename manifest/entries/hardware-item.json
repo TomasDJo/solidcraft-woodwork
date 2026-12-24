@@ -1,0 +1,84 @@
+{
+  "name": "hardware-item",
+  "effect": "edit",
+  "host_ui": false,
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["type", "price"],
+    "properties": {
+      "type": {
+        "type": "string",
+        "title": "Type",
+        "description": "The cut list's hardware lines it prices.",
+        "default": "Hinge",
+        "oneOf": [
+          {"const": "Hinge"},
+          {"const": "Drawer slide"},
+          {"const": "Shelf pin"},
+          {"const": "Shelf pilaster strip"},
+          {"const": "Shelf clip"},
+          {"const": "Knob"},
+          {"const": "Pull"},
+          {"const": "Adjustable leg"},
+          {"const": "Caster"},
+          {"const": "Connector bolt"},
+          {"const": "Washer"},
+          {"const": "Cam lock"},
+          {"const": "Confirmat screw"},
+          {"const": "Dowel"},
+          {"const": "Biscuit"},
+          {"const": "Pocket screw"},
+          {"const": "Screw"},
+          {"const": "Frame screw"},
+          {"const": "Steel wall rail"},
+          {"const": "Cabinet hanger"},
+          {"const": "Glass"}
+        ]
+      },
+      "size": {
+        "type": "string",
+        "title": "Size",
+        "description": "Only the lines that name it as written in the cut list, such as a slide's length.",
+        "default": "",
+        "maxLength": 40
+      },
+      "maker": {
+        "type": "string",
+        "title": "Maker",
+        "description": "Who makes it.",
+        "default": "",
+        "maxLength": 60
+      },
+      "article": {
+        "type": "string",
+        "title": "Article",
+        "description": "The maker's or store's number.",
+        "default": "",
+        "maxLength": 60
+      },
+      "price": {
+        "type": "number",
+        "title": "Price",
+        "description": "One piece's, in your currency.",
+        "default": 0,
+        "minimum": 0
+      },
+      "store": {
+        "type": "string",
+        "title": "Store",
+        "description": "Where you buy it.",
+        "default": "",
+        "maxLength": 200
+      },
+      "link": {
+        "type": "string",
+        "title": "Link",
+        "description": "Its page at the store.",
+        "default": "",
+        "maxLength": 500
+      }
+    }
+  }
+}

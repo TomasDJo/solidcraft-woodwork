@@ -36,7 +36,7 @@ fn prices_are_name_equals_price_entries() {
 fn each_sheet_size_banding_and_hardware_line_is_priced() {
     let text = "White melamine 18 = 42.50; Banding = 0.60; Hinge = 3.20; Drawer slide = 9; \
                 Drawer slide, full extension = 12";
-    let cost = estimate(&list(), text).unwrap();
+    let cost = estimate(&list(), text, &[], &[]).unwrap();
     let total = |i: usize| cost["lines"][i]["total"].clone();
     assert_eq!(total(0), json!(127.5)); // 3 sheets of 18 mm
     assert!(cost["lines"][1].get("price").is_none()); // the 6 mm sheet is another sheet
@@ -50,7 +50,7 @@ fn each_sheet_size_banding_and_hardware_line_is_priced() {
         json!(["White melamine 6 = ?", "Shelf pin = ?"])
     );
     // no prices: every line asked for
-    let none = estimate(&list(), "").unwrap();
+    let none = estimate(&list(), "", &[], &[]).unwrap();
     assert_eq!(none["total"], json!(0.0));
     assert_eq!(none["missing"].as_array().unwrap().len(), 6);
 }
@@ -61,7 +61,7 @@ fn timber_is_priced_per_running_metre_of_its_section() {
         {"thickness_mm": 48.0, "width_mm": 98.0, "metres": 4.6},
         {"thickness_mm": 38.0, "width_mm": 89.0, "metres": 2.0},
     ]});
-    let cost = estimate(&list, "Timber 48x98 = 3.5; Timber 38 x 89 = 2").unwrap();
+    let cost = estimate(&list, "Timber 48x98 = 3.5; Timber 38 x 89 = 2", &[], &[]).unwrap();
     let line = |i: usize| {
         (
             cost["lines"][i]["item"].clone(),
@@ -72,7 +72,7 @@ fn timber_is_priced_per_running_metre_of_its_section() {
     assert_eq!(line(0), (json!("Timber 48x98"), json!("m"), json!(16.1)));
     assert_eq!(line(1), (json!("Timber 38x89"), json!("m"), json!(4.0)));
     // without a price it is asked for like the rest
-    let none = estimate(&list, "Hinge = 3").unwrap();
+    let none = estimate(&list, "Hinge = 3", &[], &[]).unwrap();
     assert_eq!(
         none["missing"],
         json!(["Timber 48x98 = ?", "Timber 38x89 = ?"])
@@ -81,14 +81,20 @@ fn timber_is_priced_per_running_metre_of_its_section() {
 
 #[test]
 fn the_csv_section_lists_each_line_the_total_and_what_has_no_price() {
-    let cost = estimate(&list(), "White melamine 18 = 42.50; Hinge = 3.20").unwrap();
+    let cost = estimate(&list(), "White melamine 18 = 42.50; Hinge = 3.20", &[], &[]).unwrap();
     let csv = csv(&cost);
-    assert!(csv.starts_with("\nCost,Qty,Unit,Price,Total\n"), "{csv}");
     assert!(
-        csv.contains("\"White melamine 18\",3,sheets,42.5,127.5\n"),
+        csv.starts_with("\nCost,Qty,Unit,Price,Total,Maker,Article,Store,Link\n"),
         "{csv}"
     );
-    assert!(csv.contains("\"Shelf pin\",16,pcs,,\n"), "{csv}");
+    assert!(
+        csv.contains("\"White melamine 18\",3,sheets,42.5,127.5,\"\",\"\",\"\",\"\"\n"),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("\"Shelf pin\",16,pcs,,,\"\",\"\",\"\",\"\"\n"),
+        "{csv}"
+    );
     assert!(
         csv.contains("Total,,,,140.3\n") && csv.contains("\"No price: Banding = ?\"\n"),
         "{csv}"
@@ -100,13 +106,16 @@ fn totals_add_up_banding_keeps_its_length_and_csv_quotes() {
     // two lines of 0.125, each shown as 0.13: the total is 0.26 with the banding's
     let list = json!({"sheets": [], "banding": [{"metres": 14.504}],
         "hardware": [{"item": "Knob", "qty": 1}, {"item": "Knob B", "qty": 1}]});
-    let cost = estimate(&list, "Knob = 0.125; Banding = 20").unwrap();
+    let cost = estimate(&list, "Knob = 0.125; Banding = 20", &[], &[]).unwrap();
     assert_eq!(cost["lines"][0]["total"], json!(290.08)); // 14.504 m, not rounded first
     assert_eq!(cost["total"], json!(290.34));
     assert_eq!(cost["given"], json!(true));
-    assert_eq!(estimate(&list, " ").unwrap()["given"], json!(false));
+    assert_eq!(
+        estimate(&list, " ", &[], &[]).unwrap()["given"],
+        json!(false)
+    );
     let odd = json!({"sheets": [{"material": "Oak\",offcut", "thickness_mm": 18.0, "sheets": 1}]});
-    let csv = csv(&estimate(&odd, "Knob = 1").unwrap());
+    let csv = csv(&estimate(&odd, "Knob = 1", &[], &[]).unwrap());
     assert!(
         csv.contains("\"No price: Oak\"\",offcut 18 = ?\"\n"),
         "{csv}"
@@ -116,7 +125,94 @@ fn totals_add_up_banding_keeps_its_length_and_csv_quotes() {
 #[test]
 fn one_sheet_is_a_sheet() {
     // the PDF reads "1 sheet", "3 sheets"
-    let cost = estimate(&list(), "").unwrap();
+    let cost = estimate(&list(), "", &[], &[]).unwrap();
     assert_eq!(cost["lines"][0]["unit"], "sheets"); // 3 of 18 mm
     assert_eq!(cost["lines"][1]["unit"], "sheet"); // 1 of 6 mm
+}
+
+fn walnut() -> Value {
+    json!({"name": "Walnut", "thickness": 19.0, "sheet": [2500.0, 1250.0], "price": 180.0,
+        "grain": true, "store": "Timber Co", "link": "https://example.com/walnut"})
+}
+
+#[test]
+fn own_boards_and_hardware_price_what_prices_does_not() {
+    let list = json!({
+        "sheets": [{"material": "Walnut", "thickness_mm": 19.0, "sheets": 2},
+                   {"material": "MDF", "thickness_mm": 19.0, "sheets": 1}],
+        "hardware": [
+            {"item": "Hinge, cup", "qty": 4},
+            {"item": "Drawer slide, full extension, 500 mm, pair", "qty": 2},
+            {"item": "Drawer slide, full extension, 450 mm, pair", "qty": 1},
+            {"item": "Shelf pin, 5 mm", "qty": 8},
+            {"item": "Dowel, 8 x 35 mm", "qty": 10},
+        ],
+    });
+    let hardware = [
+        json!({"type": "Hinge", "size": "", "maker": "Blum", "article": "71B3550", "price": 3.2}),
+        json!({"type": "Drawer slide", "size": "", "price": 9.0}),
+        json!({"type": "Drawer slide", "size": "500 mm", "price": 14.0}),
+        // `5 mm` names the shelf pins, not the 35 mm dowels
+        json!({"type": "Shelf pin", "size": "5 mm", "price": 0.1}),
+        json!({"type": "Dowel", "size": "5 mm", "price": 0.05}),
+    ];
+    let cost = estimate(&list, "", &[walnut()], &hardware).unwrap();
+    let line = |i: usize| cost["lines"][i].clone();
+    assert_eq!(line(0)["total"], json!(360.0));
+    assert_eq!(line(0)["store"], "Timber Co");
+    assert_eq!(line(0)["link"], "https://example.com/walnut");
+    assert!(line(1).get("price").is_none()); // MDF 19: nothing saved
+    assert_eq!(line(2)["price"], json!(3.2));
+    assert_eq!(
+        (line(2)["maker"].clone(), line(2)["article"].clone()),
+        (json!("Blum"), json!("71B3550"))
+    );
+    assert_eq!(line(3)["price"], json!(14.0)); // with its size before without
+    assert_eq!(line(4)["price"], json!(9.0));
+    assert_eq!(line(5)["price"], json!(0.1));
+    assert!(line(6).get("price").is_none());
+    assert_eq!(cost["given"], json!(true));
+    assert_eq!(cost["used"]["materials"], json!([walnut()]));
+    assert_eq!(cost["used"]["hardware"].as_array().unwrap().len(), 4);
+    // the design's Prices still win
+    let mine = estimate(&list, "Walnut 19 = 175; Hinge = 3", &[walnut()], &hardware).unwrap();
+    assert_eq!(mine["lines"][0]["price"], json!(175.0));
+    assert!(mine["lines"][0].get("store").is_none());
+    assert_eq!(mine["lines"][2]["price"], json!(3.0));
+    assert_eq!(mine["used"]["materials"], json!([]));
+    let csv = csv(&cost);
+    assert!(
+        csv.contains("\"Hinge, cup\",4,pcs,3.2,12.8,\"Blum\",\"71B3550\",\"\",\"\"\n"),
+        "{csv}"
+    );
+}
+
+#[test]
+fn the_snapshot_prices_last_and_is_not_kept_as_given() {
+    let list = json!({"sheets": [{"material": "Walnut", "thickness_mm": 19.0, "sheets": 1}],
+        "hardware": [{"item": "Hinge, cup", "qty": 2}]});
+    let mut old = walnut();
+    old["snapshot"] = json!(true);
+    let old_hinge = json!({"type": "Hinge", "size": "", "price": 2.0, "snapshot": true});
+    let cost = estimate(&list, "", &[old], std::slice::from_ref(&old_hinge)).unwrap();
+    assert_eq!(cost["lines"][0]["price"], json!(180.0));
+    assert_eq!(cost["used"]["materials"], json!([walnut()])); // without its mark
+                                                              // only a snapshot: no table of its own
+    assert_eq!(cost["given"], json!(false));
+    // the user's own item beats the snapshot's
+    let mine = json!({"type": "Hinge", "size": "", "price": 3.0});
+    let cost = estimate(&list, "", &[], &[old_hinge, mine]).unwrap();
+    assert_eq!(cost["lines"][1]["price"], json!(3.0));
+}
+
+#[test]
+fn nothing_saved_prices_as_before() {
+    let text = "White melamine 18 = 42.50; Hinge = 3.20";
+    let cost = estimate(&list(), text, &[], &[]).unwrap();
+    assert_eq!(cost["used"], json!({"materials": [], "hardware": []}));
+    assert!(cost["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|l| l.get("store").is_none()));
 }

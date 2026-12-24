@@ -178,8 +178,25 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   limits: a Base run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
   manifest asks for `runtime.permissions.clock` so that `clock.now` gives Unix seconds (0
   without it), which Drawing uses to stop in time (`lib.rs` `now`). No network access. Plugin
-  data in the design (`storage@0.1`) holds only Woodwork settings; beyond that the design keeps
-  component metadata and the drawing's fingerprints.
+  data in the design (`storage@0.1`) holds Woodwork settings and the cut list's snapshot of the
+  own items that priced it (`priced`, #416); beyond that the design keeps component metadata
+  and the drawing's fingerprints.
+  **User settings (`user-storage@0.1`, 0.71):** the user's own boards and hardware (#416), one
+  JSON list under each of the keys `materials` and `hardware` (128 keys and 64 KiB for the
+  plugin, all its keys together). `get` works in a dialog hook (the Item and Material lists
+  read it); `set` only in an edit entry's run, where it is staged and published when the run
+  commits, with no design change and no undo step. Two runs saving at once: the second is refused
+  after the run with `user_storage_conflict`, which the plugin cannot reword. Without a user
+  settings folder `get` is refused (`permission denied: user-storage: no user settings folder`):
+  the cut list and See-through boards then go on without the lists. The end-to-end tests point
+  `SOLIDCRAFT_SETTINGS_DIR` at `dist/user-settings` (`build.py`), and a test that saves items at a
+  folder of its own (`helpers.own_settings`).
+  **Forms (`forms@0.1`, 0.71):** `forms.open(entry, params)` opens our own entry's dialog
+  filled in, after the run succeeds; Own materials and Hardware use it for Edit. The item entries
+  have `"host_ui": false` (no menu or ribbon item, still tools and `plugin.run`). From a script or
+  an agent the host refuses the whole run with `interactive_required`, even when the plugin
+  carries on past the refused call, so they call `woodwork.material-item` / `hardware-item`
+  directly.
   Files: only `files.write-file` into a folder the manifest asks for under
   `runtime.permissions.files` and the user approves when installing (0.43: the install
   screen asks for a path). The plugin names the grant and a relative path and never learns

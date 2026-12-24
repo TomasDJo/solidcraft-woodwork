@@ -1,4 +1,5 @@
 """Saving the cut list as a file, in a folder approved at install."""
+import json
 import zipfile
 
 from helpers import *
@@ -293,7 +294,42 @@ def test_a_cost_estimate_from_the_prices_in_the_settings(approval):
     assert any(m.startswith("Knob") for m in cost["missing"]), cost["missing"]
     priced = sum(l.get("total", 0) for l in cost["lines"])
     assert abs(cost["total"] - priced) < 0.01 and cost["total"] > 0, cost
-    assert "\nCost,Qty,Unit,Price,Total\n" in list_["csv"], list_["csv"][-400:]
+    assert "\nCost,Qty,Unit,Price,Total,Maker,Article,Store,Link\n" in list_["csv"], list_["csv"][-400:]
+
+
+def test_own_boards_and_hardware_price_the_cut_list_and_stay_with_the_design(approval):
+    # #416: Walnut 19 saved for the user with its own sheet and price, and a hinge by Blum. A
+    # cabinet in Walnut is laid out on 2500 x 1250 sheets, priced at 180 a sheet and 3.2 a
+    # hinge with Blum's number; the design keeps what priced it, so after Walnut is removed
+    # from the user's list the cut list still prices it.
+    walnut = {"name": "Walnut", "thickness": 19, "sheet_length": 2500, "sheet_width": 1250,
+              "price": 180, "grain": True, "color": "#5a3a22", "store": "Timber Co"}
+    hinge = {"type": "Hinge", "maker": "Blum", "article": "71B3550", "price": 3.2}
+    with own_settings() as folder:
+        results = designed(approval, NONE, [
+            plugin(approval, "material-item", walnut),
+            plugin(approval, "hardware-item", hinge),
+            plugin(approval, "cabinet", {"doors": 2, "material": "Walnut", "thickness": 19}),
+            plugin(approval, "cutlist", {}),
+            plugin(approval, "materials", {"item": "Walnut 19", "action": "remove"}),
+            plugin(approval, "cutlist", {}),
+        ])
+        # a script editing an item gets no window: SolidCraft says to call the item's entry
+        error = refused([plugin(approval, "hardware", {"item": "Hinge", "action": "edit"})])
+        assert "interactive_required" in str(error) and "hardware-item" in str(error), error
+        saved = json.loads((folder / "plugin-user-data" / "woodwork.json").read_text(encoding="utf-8"))
+    list_ = results[3]["result"]
+    walnut_sheets = [s for s in list_["sheets"] if s["material"] == "Walnut" and s["thickness_mm"] == 19]
+    assert walnut_sheets and walnut_sheets[0].get("sheet_mm") == [2500, 1250], list_["sheets"]
+    lines = {l["item"]: l for l in list_["cost"]["lines"]}
+    assert lines["Walnut 19"]["price"] == 180 and lines["Walnut 19"]["store"] == "Timber Co", lines
+    hinges = [l for name, l in lines.items() if name.startswith("Hinge")]
+    assert hinges and all(l["price"] == 3.2 and l["article"] == "71B3550" for l in hinges), hinges
+    assert ",\"Blum\",\"71B3550\"," in list_["csv"], list_["csv"][-600:]
+    # removed for the user, priced from the design's snapshot
+    again = {l["item"]: l for l in results[5]["result"]["cost"]["lines"]}
+    assert again["Walnut 19"]["price"] == 180, again
+    assert saved["materials"] == [] and saved["hardware"][0]["maker"] == "Blum", saved
 
 
 def test_a_door_beside_a_drawer_clashes(approval):

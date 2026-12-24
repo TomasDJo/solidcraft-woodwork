@@ -105,8 +105,9 @@ def test_choices_have_titles(approval):
                     assert leaf["field"] in ("shape", "blind", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # A length is a number in mm that the app draws in the design's units (0.60, #408): so
-            # no unit in its title, and every `number` is one (a count is an `integer`).
-            assert (field["type"] == "number") == (field.get("unit") == "mm"), at
+            # no unit in its title, and every `number` is one (a count is an `integer`), but an
+            # own item's price (#416), which has no unit.
+            assert (field["type"] == "number" and name != "price") == (field.get("unit") == "mm"), at
             assert "mm" not in field["title"] and name != "units", at
             # A size a text does name is there in both, as the text stays the same in an inch
             # design: the app takes no other from the hook.
@@ -155,11 +156,16 @@ def test_choices_have_titles(approval):
     # listing exactly the settings' section entries, each with a menu slot of its own.
     sections = [e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
-    # with a separator (0.64, "-") between General | the four function groups | Cut list | Display (#452)
-    menu = ["settings-general", "-", *sections[1:6], "-", "settings-cutlist", "-", "settings-display"]
+    # with a separator (0.64, "-") between General | the four function groups | Cut list | Display (#452);
+    # the user's own lists, Own materials and Hardware (#416), beside Cut list, which they price
+    own = ["materials", "hardware"]
+    menu = ["settings-general", "-", *sections[1:6], "-", "settings-cutlist", *own, "-", "settings-display"]
     assert manifest["runtime"]["ribbon_groups"] == [
         {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": menu}], manifest["runtime"]["ribbon_groups"]
-    assert [e for e in menu if e != "-"] == sections
+    assert [e for e in menu if e != "-" and e not in own] == sections
+    # their items' dialogs open from them (forms@0.1), so no menu or ribbon item of their own
+    hidden = {e["name"] for e in manifest["runtime"]["entries"] if e.get("host_ui") is False}
+    assert hidden == {"material-item", "hardware-item"}, hidden
     titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
@@ -167,10 +173,12 @@ def test_choices_have_titles(approval):
     # keeps it, as its preview shows See-through boards.
     jobs = {e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-") and e.get("job")}
     assert jobs == set(sections) - {"settings-display"}, jobs
-    # Each function names its icon, and the package has it (the settings' dialogs share one).
+    # Each function names its icon, and the package has it (the settings' dialogs share one, with
+    # the user's own lists and their items under the same button, #416).
+    lists = {"materials", "hardware", "material-item", "hardware-item"}
     for entry in manifest["runtime"]["entries"]:
         icon = entry["input_schema"]["x-solidcraft-icon"]
-        own = "settings" if entry["name"].startswith("settings") else entry["name"]
+        own = "settings" if entry["name"].startswith("settings") or entry["name"] in lists else entry["name"]
         assert icon == f"icons/{own}.svg" and (PKG / icon).is_file(), icon
     # The plugin still gets the value, not the title.
     results = cli([plugin(approval, "corner", {"shape": "diagonal", "doors": "hinged right"}), MEASURE])

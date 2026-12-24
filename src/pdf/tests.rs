@@ -303,11 +303,30 @@ fn the_cost_table_shows_whenever_prices_are_given() {
         "lines": [{"item": "Birch plywood 18", "qty": 2, "unit": "sheets"}]});
     let text = String::from_utf8_lossy(&render(&l, "Kitchen", false)).to_string();
     assert!(
-        text.contains("(Cost)") && text.contains("(no price)"),
+        text.contains("(To buy)") && text.contains("(no price)"),
         "{text}"
     );
     l["cost"]["given"] = json!(false);
-    assert!(!String::from_utf8_lossy(&render(&l, "Kitchen", false)).contains("(Cost)"));
+    assert!(!String::from_utf8_lossy(&render(&l, "Kitchen", false)).contains("(To buy)"));
+}
+
+#[test]
+fn to_buy_names_the_maker_article_and_store_and_an_own_sheet_size() {
+    // #416: a line priced by a saved item says who makes it and where it is bought
+    let mut l = list(1);
+    l["cost"] = json!({"given": true, "total": 12.8, "lines": [{"item": "Hinge, cup", "qty": 4,
+        "unit": "pcs", "price": 3.2, "total": 12.8, "maker": "Blum", "article": "71B3550",
+        "store": "Hardware Co"}]});
+    l["sheets"][0]["sheet_mm"] = json!([2500.0, 1250.0]);
+    let text = String::from_utf8_lossy(&render(&l, "Kitchen", false)).to_string();
+    assert!(
+        text.contains("(Hinge, cup: Blum 71B3550, at Hardware Co)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("(sheets 2500 ") && text.contains(" 1250 mm\\)"),
+        "{text}"
+    );
 }
 
 #[test]

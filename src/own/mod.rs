@@ -1,0 +1,293 @@
+//! The user's own boards and hardware (#416), kept for the user, not the design
+//! (`user-storage@0.1`), so every design has them: a JSON list under `materials` and one under
+//! `hardware`. A board is one name and thickness, bought in sheets of its own size at its own price;
+//! a hardware item prices the cut list's hardware lines that start with its type (and name its size).
+//! Edited through dialogs: Own materials / Hardware pick an item and open its own dialog filled in
+//! (`forms@0.1`), whose run saves it.
+
+use serde_json::{json, Value};
+
+pub const MATERIALS: &str = "materials";
+pub const HARDWARE: &str = "hardware";
+
+/// The first words of the cut list's hardware lines (`cutlist::hardware`, `joint::hardware`): a
+/// hardware item's type.
+pub const TYPES: [&str; 21] = [
+    "Hinge",
+    "Drawer slide",
+    "Shelf pin",
+    "Shelf pilaster strip",
+    "Shelf clip",
+    "Knob",
+    "Pull",
+    "Adjustable leg",
+    "Caster",
+    "Connector bolt",
+    "Washer",
+    "Cam lock",
+    "Confirmat screw",
+    "Dowel",
+    "Biscuit",
+    "Pocket screw",
+    "Screw",
+    "Frame screw",
+    "Steel wall rail",
+    "Cabinet hanger",
+    "Glass",
+];
+
+const MOST_BOARDS: usize = 64;
+const MOST_ITEMS: usize = 128;
+
+/// A number as the ids and the cut list's price names write it: `19`, `19.05`.
+fn number(v: f64) -> String {
+    format!("{}", (v * 1000.0).round() / 1000.0)
+}
+
+/// A board's id: its name and thickness in mm, as the cut list names its sheets (`Walnut 19`).
+pub fn material_id(item: &Value) -> String {
+    let t = item["thickness"].as_f64().unwrap_or(0.0);
+    format!("{} {}", item["name"].as_str().unwrap_or(""), number(t))
+}
+
+/// A hardware item's id: its type, and its size when it has one (`Drawer slide, 500 mm`).
+pub fn hardware_id(item: &Value) -> String {
+    let kind = item["type"].as_str().unwrap_or("");
+    match item["size"].as_str().unwrap_or("") {
+        "" => kind.to_string(),
+        size => format!("{kind}, {size}"),
+    }
+}
+
+/// A text field's value, trimmed, at most `most` characters.
+fn text(params: &Value, key: &str, most: usize) -> Result<String, String> {
+    let value = params[key].as_str().unwrap_or("").trim().to_string();
+    match value.chars().count() > most {
+        true => Err(format!("{key} is at most {most} characters")),
+        false => Ok(value),
+    }
+}
+
+fn price(params: &Value) -> Result<f64, String> {
+    match &params["price"] {
+        Value::Null => Ok(0.0),
+        v => (v.as_f64().filter(|p| *p >= 0.0)).ok_or("a price is 0 or more".into()),
+    }
+}
+
+/// A board from the Own material dialog's values (lengths in mm), checked.
+pub fn material(params: &Value) -> Result<Value, String> {
+    let name = text(params, "name", 1000)?;
+    if name.is_empty() || name.chars().count() > 40 || name.contains([';', '=']) {
+        return Err(format!(
+            "a board's name is 1 to 40 characters, without ; or =: `{name}`"
+        ));
+    }
+    if crate::material::reserved(&name) {
+        return Err(format!(
+            "`{name}` is a name Woodwork keeps for itself (none, glass, timber): give your board another"
+        ));
+    }
+    let t = (params["thickness"]
+        .as_f64()
+        .filter(|t| (1.0..=100.0).contains(t)))
+    .ok_or("a board's thickness is 1 to 100 mm")?;
+    let side = |key: &str, default: f64| match &params[key] {
+        Value::Null => Ok(default),
+        v => (v.as_f64().filter(|s| (100.0..=5000.0).contains(s)))
+            .ok_or("a sheet is 100 to 5000 mm each way".to_string()),
+    };
+    let sheet = [side("sheet_length", 2440.0)?, side("sheet_width", 1220.0)?];
+    let color = text(params, "color", 7)?;
+    let hex = color.len() == 7
+        && color.starts_with('#')
+        && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if !color.is_empty() && !hex {
+        return Err(format!("`{color}` is not a color: write it as #rrggbb"));
+    }
+    Ok(json!({
+        "name": name, "thickness": t, "sheet": sheet, "price": price(params)?,
+        "grain": params["grain"] == true, "color": if color.is_empty() { "#c9b08a".into() } else { color },
+        "store": text(params, "store", 200)?, "link": text(params, "link", 500)?,
+    }))
+}
+
+/// A hardware item from the Hardware item dialog's values, checked.
+pub fn hardware(params: &Value) -> Result<Value, String> {
+    let kind = params["type"].as_str().unwrap_or("");
+    if !TYPES.contains(&kind) {
+        return Err(format!("type must be one of {}", TYPES.join(", ")));
+    }
+    Ok(json!({
+        "type": kind, "size": text(params, "size", 40)?, "maker": text(params, "maker", 60)?,
+        "article": text(params, "article", 60)?, "price": price(params)?,
+        "store": text(params, "store", 200)?, "link": text(params, "link", 500)?,
+    }))
+}
+
+/// The id function of a list's items.
+pub fn id_of(key: &str) -> fn(&Value) -> String {
+    match key {
+        MATERIALS => material_id,
+        _ => hardware_id,
+    }
+}
+
+/// The saved list (`user-storage`'s value, none read as empty).
+pub fn list(saved: &Value) -> Vec<Value> {
+    saved.as_array().cloned().unwrap_or_default()
+}
+
+/// `items` with `item` in it: in the place of the one with its id, else last.
+pub fn saved(key: &str, mut items: Vec<Value>, item: Value) -> Result<Vec<Value>, String> {
+    let id = id_of(key);
+    match items.iter_mut().find(|i| id(i) == id(&item)) {
+        Some(old) => *old = item,
+        None => {
+            let (most, what) = match key {
+                MATERIALS => (MOST_BOARDS, "Own materials holds at most 64 boards"),
+                _ => (MOST_ITEMS, "Hardware holds at most 128 items"),
+            };
+            if items.len() >= most {
+                return Err(what.into());
+            }
+            items.push(item);
+        }
+    }
+    Ok(items)
+}
+
+/// `items` without the one with `wanted` as its id.
+pub fn removed(key: &str, mut items: Vec<Value>, wanted: &str) -> Result<Vec<Value>, String> {
+    let id = id_of(key);
+    let before = items.len();
+    items.retain(|i| id(i) != wanted);
+    match items.len() < before {
+        true => Ok(items),
+        false => Err(format!(
+            "nothing saved as `{wanted}`: pick an item to remove"
+        )),
+    }
+}
+
+/// A saved item as its dialog's values (`forms.open`'s params).
+pub fn values(key: &str, item: &Value) -> Value {
+    let mut values = item.clone();
+    if key == MATERIALS {
+        values["sheet_length"] = item["sheet"][0].clone();
+        values["sheet_width"] = item["sheet"][1].clone();
+        if let Some(all) = values.as_object_mut() {
+            all.remove("sheet");
+        }
+    }
+    values
+}
+
+/// The Item field's choices: New, then each saved item, titled with its price and store.
+pub fn choices(key: &str, items: &[Value], inches: bool) -> Vec<Value> {
+    let new = match key {
+        MATERIALS => "New board",
+        _ => "New hardware item",
+    };
+    let mut all = vec![json!({"const": "new", "title": new})];
+    for item in items {
+        let id = id_of(key)(item);
+        let title = match key {
+            MATERIALS => format!(
+                "{} {} mm",
+                item["name"].as_str().unwrap_or(""),
+                number(item["thickness"].as_f64().unwrap_or(0.0))
+            ),
+            _ => {
+                let made = [&item["maker"], &item["article"]].map(|v| v.as_str().unwrap_or(""));
+                let made = made
+                    .iter()
+                    .filter(|s| !s.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>();
+                match made.is_empty() {
+                    true => id.clone(),
+                    false => format!("{id}, {}", made.join(" ")),
+                }
+            }
+        };
+        let mut title = format!("{title}, {}", number(item["price"].as_f64().unwrap_or(0.0)));
+        if let Some(store) = item["store"].as_str().filter(|s| !s.is_empty()) {
+            title += &format!(", {store}");
+        }
+        let title = if inches {
+            crate::units::text(&title)
+        } else {
+            title
+        };
+        all.push(json!({"const": id, "title": title.chars().take(256).collect::<String>()}));
+    }
+    all
+}
+
+/// The own boards' names, each once, in the order saved, without the built-in boards' names.
+pub fn names(materials: &[Value]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for m in materials {
+        let name = m["name"].as_str().unwrap_or("").to_string();
+        let builtin = crate::material::BOARDS.iter().any(|b| b.0 == name);
+        let reserved = crate::material::reserved(&name);
+        if !name.is_empty() && !builtin && !reserved && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The Material field's choices: the built-in boards, the own boards, None where the field has
+/// it (`none`), and `current` (a part's material, or the stored default) if none of those.
+pub fn material_choices(materials: &[Value], none: bool, current: &[&str]) -> Vec<Value> {
+    let mut all: Vec<Value> = (crate::material::BOARDS.iter())
+        .map(|b| json!({"const": b.0, "title": b.0}))
+        .collect();
+    for name in names(materials) {
+        all.push(json!({"const": name, "title": name}));
+    }
+    for c in current {
+        let listed = all.iter().any(|v| v["const"] == *c);
+        if !c.is_empty() && *c != "none" && !listed {
+            all.push(json!({"const": c, "title": c}));
+        }
+    }
+    if none {
+        all.push(json!({"const": "none", "title": "None"}));
+    }
+    all
+}
+
+/// The saved board of `name` and thickness `t` (mm), among `materials`: within 0.05 mm, as the
+/// cut list gives thicknesses to a tenth (a 3/4 in board, saved as 19.05, is its 19.1).
+pub fn board<'a>(materials: &'a [Value], name: &str, t: f64) -> Option<&'a Value> {
+    let near = |m: &&Value| (m["thickness"].as_f64()).is_some_and(|s| (s - t).abs() < 0.05 + 1e-9);
+    materials.iter().filter(|m| m["name"] == name).find(near)
+}
+
+/// The user's items, then those of the design's snapshot (`priced`) the user has not, marked
+/// `snapshot`, so the user's price comes first.
+pub fn merged(key: &str, user: &[Value], snapshot: &Value) -> Vec<Value> {
+    let id = id_of(key);
+    let mut all = user.to_vec();
+    for old in snapshot.as_array().into_iter().flatten() {
+        if !user.iter().any(|u| id(u) == id(old)) {
+            let mut old = old.clone();
+            old["snapshot"] = json!(true);
+            all.push(old);
+        }
+    }
+    all
+}
+
+/// Whether a snapshot (`cost::estimate`'s `used`) holds no item.
+pub fn is_empty(used: &Value) -> bool {
+    [MATERIALS, HARDWARE]
+        .iter()
+        .all(|k| used[k].as_array().is_none_or(Vec::is_empty))
+}
+
+#[cfg(test)]
+mod tests;

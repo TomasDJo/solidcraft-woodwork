@@ -5,7 +5,13 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   **Settings' sections (#128 step 2):** an entry per group, `settings-general`, `-fronts`
   (what doors and drawer fronts share), `-doors` (hinge opening, double dividers),
   `-drawers`, `-plinth`, `-joinery`, `-cutlist`, `-display` (menu "<Group> settings", the
-  settings icon), each with only its fields. Same `execute` branch and storage: a run sends only
+  settings icon), each with only its fields. The ribbon group also holds `materials` and
+  `hardware` (Own materials, Hardware, #416) after Cut list: not settings sections, nothing in
+  the design's storage, but the user's own lists (`src/own/`, `docs/dev/cutlist.md`). The
+  `material` field of Cabinet, Material and Worktop is hook-listed (`x-solidcraft-choices`):
+  `lib.rs` `dialog` adds the built-in boards, the user's own and None (not in Material), plus the
+  value the dialog has now, so a part in a board since removed still opens; Material has a hook
+  for this alone. Same `execute` branch and storage: a run sends only
   its fields, so `patch` leaves the rest as stored. All but `-display` are `"job": true` only
   so their dialogs have no Preview box (a settings run only stores, nothing to preview; a job
   is otherwise the same run, a few commands); Display keeps it for See-through boards. The hook (`settings::fields`) answers only
