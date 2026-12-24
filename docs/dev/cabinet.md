@@ -46,6 +46,21 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
+- **Blind corner** (#461; `blind` none / left / right / both, `blind_width`, box only, New and
+  Edit, `Input::blind`): `Cabinet::blinds` makes `Blind panel <L|R>`: overlay, at the doors'
+  `efront` and `edoor` height, from the outer end `eblind` wide, no joinery (ponytail: its fixing
+  is not drilled); inset, between the bottom and top, from the side's inner face to a panel's
+  thickness past the blind width. `Blind stile <L|R>` (`BLIND_STILE` 60 mm deep) only where a door
+  hinges (`input::hung_at_blind`): overlay, centred behind the gap, joined to bottom and top, the
+  door half overlay (`hardware::HALF_OVERLAY`); inset, behind the panel's end, joined to it. `doors`
+  lays the doors over `<width> - <blind>`. `blind_hinge` panel (default stile) leaves the stile
+  out: the cups are `<Door> hinge cup n (blind corner)` (`hardware::blind_cups`, counted apart, no
+  model) and the plate's screws go into the panel's back (`plate_screws`), `BLIND_PLATE` from its
+  end. `blind_width` 0 is Auto, the expression `<Prefix>_depth + 75 mm` (`BLIND_GAP`) and no
+  parameter; else `<Prefix>_blind_width`, set to 0 when an edit goes back to Auto, as
+  `drawer_height`. `ein` (the shelves' and pin rows' start) is behind the stile or the hinges'
+  arms, and no longer the fronts' `eopen`. Refused: drawers, dividers, less than 150 mm between
+  the stiles. ponytail: those checks run at build; a later change in Parameters is not checked.
 - **Drawer stack** (#393): the Drawers entry (`woodwork.drawers`: a drawer's or a cabinet's
   board, Action change / above / below / remove / top, Front height in the cabinet's unit, Kind
   box / sled) runs as an Edit of the picked board's cabinet (`execute` turns it into `edit` with

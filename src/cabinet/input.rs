@@ -1,7 +1,7 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
 use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
-use super::{BACK_RAIL_H, GROOVE_INSET, RAIL_D};
+use super::{BACK_RAIL_H, BLIND_ARM, BLIND_GAP, BLIND_SHELF, BLIND_STILE, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
 use crate::kit::{check, length, num, Kit};
 use serde_json::Value;
@@ -71,6 +71,18 @@ pub struct Input<'a> {
     pub inset: bool,
     /// The gap around and between the fronts.
     pub reveal: f64,
+    /// A blind corner cabinet (#461): whether its left and its right end are blind, covered by
+    /// the run that butts against them, and how wide each blind part is, from the cabinet's
+    /// outside to where the doors start: as asked (`blind_width`, 0 for Auto) and in mm.
+    pub blind: [bool; 2],
+    pub blind_width: f64,
+    pub blind_w: f64,
+    /// Whether a door at a blind end hinges on the blind panel, on blind corner hinges, and not
+    /// on a stile behind it.
+    pub blind_on_panel: bool,
+    /// How far behind the carcass's front the shelves start: behind inset fronts, or a blind
+    /// panel and the stile a door hinges on.
+    pub front_in: f64,
     /// One compartment's width, and the height between the bottom and top panels.
     pub cell_w: f64,
     pub clear_h: f64,
@@ -283,6 +295,41 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } else {
         (shelves, pins)
     };
+    // A blind corner cabinet (#461): the next run butts against this one's front at a blind end,
+    // so a fixed panel closes it and the doors are laid out over what is left.
+    let blind = match p.get("blind").and_then(Value::as_str).unwrap_or("none") {
+        "none" => [false, false],
+        "left" => [true, false],
+        "right" => [false, true],
+        "both" => [true, true],
+        _ => return Err("blind must be none, left, right or both".into()),
+    };
+    let blinds = blind.iter().filter(|b| **b).count() as f64;
+    let blind_width = match blinds > 0.0 {
+        true => size("blind_width", 0.0)?,
+        false => 0.0,
+    };
+    check(
+        blind_width >= 0.0,
+        "the blind width must be 0 (Auto) or more",
+    )?;
+    let blind_w = match blind_width > 0.0 {
+        true => blind_width,
+        false => d + BLIND_GAP, // Auto: a neighbour as deep as this cabinet
+    };
+    let blind_on_panel = match p.get("blind_hinge").and_then(Value::as_str) {
+        None | Some("stile") => false,
+        Some("panel") => true,
+        _ => return Err("blind_hinge must be stile or panel".into()),
+    };
+    check(
+        blinds == 0.0 || drawers == 0.0,
+        "a blind side takes no drawers: their boxes need a side at each end of the opening",
+    )?;
+    check(
+        blinds == 0.0 || dividers == 0.0,
+        "a blind side takes no dividers yet: set Dividers to 0",
+    )?;
     let back = p.get("back").and_then(Value::as_str).unwrap_or("groove");
     // A bottom tab (#247) is the drawer's lowest part, the front standing on it: only inset
     // fronts leave room for it at their lower edge, so it makes the cabinet's fronts inset.
@@ -346,6 +393,20 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
 
     let inner_w = w - 2.0 * t;
+    // The fronts' part of the width: all of it, less the blind ends.
+    let fronts_w = w - blinds * blind_w;
+    check(
+        blinds == 0.0 || blind_w >= t + 50.0,
+        "the blind width must be 50 mm more than the panel thickness, or 0 for Auto",
+    )?;
+    check(
+        blinds == 0.0 || fronts_w >= 2.0 * t + 150.0,
+        &format!(
+            "the blind width, {} a side, leaves {} of the front: make the cabinet wider or the blind width smaller",
+            kit.length(blind_w),
+            kit.length(fronts_w.max(0.0))
+        ),
+    )?;
     // How far inside the carcass's outside the fronts' opening is: inset fronts sit between
     // the panels.
     let o = if inset { t } else { 0.0 };
@@ -685,7 +746,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::grooves(p, size, t, doors > 0.0)?,
         false => None,
     };
-    let door_w = (w - 2.0 * o - (doors + 1.0) * g) / doors.max(1.0);
+    let door_w = (fronts_w - 2.0 * o - (doors + 1.0) * g) / doors.max(1.0);
     let smallest = (doors > 0.0).then_some(door_w.min(door_h));
     let frame = match doors > 0.0 || drawers > 0.0 {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
@@ -744,9 +805,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("door_hinge must be left or right".into()),
     };
     check(
-        door_handles == "none"
-            || doors == 0.0
-            || (w - 2.0 * o - (doors + 1.0) * g) / doors >= 150.0,
+        door_handles == "none" || doors == 0.0 || door_w >= 150.0,
         "doors are too narrow for handles",
     )?;
     check(
@@ -762,6 +821,36 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !pins || clear_h >= 4.0 * PITCH,
         "too low for shelf pin holes",
     )?;
+    // The shelves clear a blind panel, and the stile behind it that a door hinges on.
+    let hung = hung_at_blind(blind, doors as usize, hinge_right).contains(&true);
+    let on_panel = hung && blind_on_panel;
+    // Overlay, the blind panel is in front of the carcass: only the stile or the hinges' arms
+    // stand in the shelves' way.
+    let front_in = match (blinds > 0.0, hung) {
+        (true, true) if on_panel => o + BLIND_ARM,
+        (true, true) => o + BLIND_STILE + 2.0,
+        (true, false) if inset => t + BLIND_SHELF,
+        _ => o,
+    };
+    // What a blind corner hinge takes: the panel's thickness (by its plate's height), room for
+    // its arm along the panel, and an inset door's gap to the panel.
+    check(
+        !on_panel || (16.0..=22.0).contains(&t),
+        "blind corner hinges need panels of 16 to 22 mm: hinge the door on an upright",
+    )?;
+    check(
+        !on_panel || blind_w >= t + 75.0,
+        "the blind width must be 75 mm more than the panel thickness for blind corner hinges",
+    )?;
+    check(
+        !on_panel || !inset || (1.0..=5.0).contains(&g),
+        "blind corner hinges need a reveal of 1 to 5 mm beside an inset door",
+    )?;
+    // Overlay, the hinge plates' screws stand 37 mm behind the carcass's front: in the stile.
+    check(
+        inset || !hung || on_panel || t <= 30.0,
+        "the blind panel is too thick for a door to hinge behind it: panels of 30 mm or less",
+    )?;
     let shelf_d = match back {
         "overlay" | "rabbet" => d - bt,
         // a frame back (#380) is a board of the carcass, a panel thick
@@ -772,7 +861,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         // the back rails (#306) stand at the back, a panel thick: the shelves stop in front
         "rails" => d - t,
         _ => d - mount_t,
-    } - o;
+    } - front_in;
+    check(
+        blinds == 0.0 || shelf_d >= 80.0,
+        "too shallow for a blind side: the shelves in it need 80 mm",
+    )?;
     // Rails instead of a top (#282): Auto (the dialog's default) on a floor cabinet, a worktop
     // goes over them; with a wall mount a top. Absent is a top, as a cabinet made before has.
     // They run from the front and from where the shelves' depth ends.
@@ -783,7 +876,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("top must be auto, full or rails".into()),
     };
     check(
-        (!rails && !bottom_rails) || shelf_d + o >= 2.0 * RAIL_D,
+        (!rails && !bottom_rails) || shelf_d + front_in >= 2.0 * RAIL_D,
         "too shallow for rails: the two 100 mm rails would overlap",
     )?;
     // The front strip stands `STRIP_SETBACK` in and the back one `PIN_SETBACK` from the back:
@@ -1087,6 +1180,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         hinge_right,
         inset,
         reveal: g,
+        blind,
+        blind_width,
+        blind_w,
+        blind_on_panel,
+        front_in,
         cell_w,
         clear_h,
         shelf_d,
@@ -1119,6 +1217,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         slide_type,
         slide_position,
     })
+}
+
+/// Which blind ends (#461) a door hinges at, on the blind panel or a stile behind it: with a door
+/// hinged on its left first, the left one, and so on; two doors are a pair, hung at both ends.
+pub fn hung_at_blind(blind: [bool; 2], doors: usize, hinge_right: bool) -> [bool; 2] {
+    let at = match doors {
+        0 => [false, false],
+        1 => [!hinge_right, hinge_right],
+        _ => [true, true],
+    };
+    [blind[0] && at[0], blind[1] && at[1]]
 }
 
 /// A stack's fronts fitted to the fronts' `room` (#393), bottom up, in mm. Too tall: the open

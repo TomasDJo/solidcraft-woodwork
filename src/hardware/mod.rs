@@ -133,6 +133,22 @@ pub fn plate_holes(
     cups: &[String],
     t: &str,
 ) {
+    plate_screws(kit, board, &at, into, cups, t);
+    for z in cups {
+        // the hinge's mounting plate, over the two, fixed in the cabinet
+        copy(kit, PLATE, &kit.name, at(z), upright(into), None);
+    }
+}
+
+/// `plate_holes`' screw holes alone, for a hinge that is not modelled.
+pub fn plate_screws(
+    kit: &Kit,
+    board: &str,
+    at: impl Fn(&str) -> Value,
+    into: [i32; 3],
+    cups: &[String],
+    t: &str,
+) {
     for (j, z) in cups.iter().enumerate() {
         for (k, half) in ["-", "+"].iter().enumerate() {
             let position = at(&format!("{z} {half} HW_pitch/2"));
@@ -147,8 +163,17 @@ pub fn plate_holes(
                 &what,
             );
         }
-        // the hinge's mounting plate, over the two, fixed in the cabinet
-        copy(kit, PLATE, &kit.name, at(z), upright(into), None);
+    }
+}
+
+/// A blind corner hinge's cups in `door` (#461), its plate screwed to the back of the blind panel
+/// (`plate_screws`): as `cup_holes`, named so that the cut list counts them apart.
+// ponytail: no model: its arm reaches round the panel's edge, as far as the panel is thick.
+pub fn blind_cups(kit: &Kit, door: &str, at: impl Fn(&str) -> Value, cups: &[String]) {
+    for (j, z) in cups.iter().enumerate() {
+        let what = format!("hinge cup {} (blind corner)", j + 1);
+        let into = [0, -1, 0];
+        fittings::hole(kit, door, at(z), into, "HW_cup_d", "HW_cup_depth", &what);
     }
 }
 
@@ -224,6 +249,12 @@ pub const MEMBERS: [(&str, f64, f64); 3] = [
     (SLIDE_MIDDLE, 3.0, 40.0),
     (SLIDE_DRAWER, 4.0, 35.0),
 ];
+
+/// A common 95 degree blind corner hinge's (#461) plate screws, in mm from the end of a blind
+/// panel flush with the door.
+pub const BLIND_PLATE: f64 = 21.5;
+/// How far the hinge opens, in degrees.
+pub const BLIND_ANGLE: f64 = 95.0;
 
 /// A half overlay hinge's crank, for a door that covers half of a divider.
 pub const HALF_OVERLAY: f64 = 9.5;

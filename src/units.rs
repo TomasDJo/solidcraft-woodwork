@@ -124,10 +124,13 @@ fn converted(text: &str, shown: fn(f64) -> String) -> String {
 
 /// The sizes a new part starts at in a design in inches (the dialog hook's defaults): entry,
 /// field, the field's default in mm and the round size in inches. `corner` is the Cabinet
-/// dialog with a corner Shape. What Woodwork settings give is in `settings::INCHES`.
+/// dialog with a corner Shape, `blind` and `blind both` with one or two blind ends (#461). What
+/// Woodwork settings give is in `settings::INCHES`.
 #[rustfmt::skip]
-pub const STARTS: [(&str, &str, f64, f64); 39] = [
+pub const STARTS: [(&str, &str, f64, f64); 41] = [
     ("corner", "width", 900.0, 36.0),
+    ("blind", "width", 1200.0, 48.0),
+    ("blind both", "width", 1800.0, 72.0),
     ("cabinet", "width", 600.0, 24.0),
     ("cabinet", "return", 900.0, 36.0),
     ("cabinet", "depth", 560.0, 22.0),
@@ -171,11 +174,15 @@ pub const STARTS: [(&str, &str, f64, f64); 39] = [
 /// The `STARTS` of `entry` with the dialog's `values`, sizes in mm: field, default, start.
 fn starts<'a>(entry: &'a str, values: &Value) -> impl Iterator<Item = (&'a str, f64, f64)> {
     let corner = matches!(values["shape"].as_str(), Some("L-shaped" | "diagonal"));
+    let width = match values["blind"].as_str() {
+        _ if entry != "cabinet" => entry,
+        _ if corner => "corner",
+        Some("left" | "right") => "blind",
+        Some("both") => "blind both",
+        _ => entry,
+    };
     (STARTS.iter())
-        .filter(move |(of, field, ..)| match *of {
-            "corner" => entry == "cabinet" && corner,
-            of => of == entry && !(corner && *field == "width"),
-        })
+        .filter(move |(of, field, ..)| *of == if *field == "width" { width } else { entry })
         .map(|&(_, field, mm, inches)| (field, mm, round(inches * INCH)))
 }
 
@@ -205,7 +212,8 @@ pub fn started(entry: &str, values: &Value) -> Value {
 /// minimum, maximum, as the manifest has them (a test compares them). A base's were mm in every
 /// release, Woodwork settings' are in `settings::table`.
 #[rustfmt::skip]
-const LIMITS: [(&str, &str, f64, f64); 41] = [
+const LIMITS: [(&str, &str, f64, f64); 42] = [
+    ("cabinet", "blind_width", 0.0, 5000.0),
     ("cabinet", "width", 50.0, 5000.0), ("cabinet", "return", 50.0, 5000.0),
     ("cabinet", "depth", 50.0, 5000.0), ("cabinet", "height", 50.0, 5000.0),
     ("cabinet", "thickness", 3.0, 50.0), ("cabinet", "drawer_height", 0.0, 1000.0),
@@ -445,8 +453,8 @@ mod tests {
     fn the_manifest_starts_where_the_table_says() {
         let manifest = manifest();
         for (entry, field, mm, inches) in STARTS {
-            if entry == "corner" {
-                continue; // the Cabinet dialog's conditional default
+            if ["corner", "blind", "blind both"].contains(&entry) {
+                continue; // the Cabinet dialog's conditional defaults
             }
             let entries = manifest["runtime"]["entries"].as_array().unwrap();
             let of = entries.iter().find(|e| e["name"] == entry).unwrap();
@@ -470,6 +478,15 @@ mod tests {
         assert_eq!(reply["width"]["default"], 914.4);
         let now = started("cabinet", &corner);
         assert_eq!((&now["width"], &now["depth"]), (&json!(914.4), &json!(500)));
+        for (blind, width) in [("left", 1219.2), ("both", 1828.8)] {
+            let mut reply = json!({});
+            start(
+                "cabinet",
+                &json!({"shape": "box", "blind": blind}),
+                &mut reply,
+            );
+            assert_eq!(reply["width"]["default"], width);
+        }
     }
 
     #[test]
