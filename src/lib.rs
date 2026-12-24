@@ -3420,6 +3420,20 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // worktop's thickness, with what its base takes off (#303) in the same record
             // (`base::fitted`), so a base run before or after ends the same. A worktop made
             // before the field (no `keep_height`) leaves its cabinets as they are.
+            // A worktop made before Keep overall height over a base that keeps it, which took
+            // the thickness off then (#303): the dialog's No (its default) would give that back
+            // unasked, so the run keeps it as it applied (`kept_before`), and says so. (The
+            // dialog's hook may not read metadata, so it cannot start the field at Yes.)
+            let mut kept_note = None;
+            if params["keep_height"] == "no" {
+                for top in &old {
+                    if kept_before(top, run)? {
+                        params["keep_height"] = json!("yes");
+                        kept_note = Some(format!("Keep overall height is Yes: `{top}` was made before the field over a base that keeps the overall height, which took its thickness off; run it again with No to give that back"));
+                        break;
+                    }
+                }
+            }
             let (mut losses, mut refitted) = (Vec::new(), false);
             if params.get("keep_height").is_some() {
                 // the sizes are checked before any cabinet is built again
@@ -3643,6 +3657,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             if !old.is_empty() {
                 summary["replaced"] = json!(old);
+            }
+            if let Some(note) = kept_note {
+                summary["message"] = json!(note);
             }
             // what the cabinets it built again lost (#297), as a base's run says it
             if !losses.is_empty() {
@@ -4257,11 +4274,6 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
             let mut reply = legacy;
             for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
                 reply[key] = field.clone();
-            }
-            // made before Keep overall height (#421): at what applied then
-            let name = k["name"].as_str().unwrap_or_default();
-            if kept_before(name, run).unwrap_or(false) {
-                reply["keep_height"]["default"] = json!("yes");
             }
             return Ok(reply);
         }

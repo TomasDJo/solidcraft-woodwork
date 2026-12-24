@@ -881,9 +881,9 @@ def test_keep_overall_height_names_what_the_cabinets_would_lose(approval):
 
 def test_an_old_worktop_run_from_its_dialog_keeps_the_heights(approval):
     # #421: a worktop made before Keep overall height (its metadata without the field), then a
-    # riser that keeps it, which takes the worktop's 38 mm off A too: opened on a piece, the
-    # worktop's dialog starts the field at Yes, so a run with only an overhang changed leaves A's
-    # top at 862
+    # riser that keeps it, which takes the worktop's 38 mm off A too: run from its dialog with
+    # only an overhang changed and the field at its default No, the run keeps it as it applied,
+    # says so, and A's top stays at 862
     saved = ROOT / "dist" / "worktop-old.sc"
     a = plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0})
     made = designed(approval, NONE, [a, pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
@@ -894,10 +894,11 @@ def test_an_old_worktop_run_from_its_dialog_keeps_the_heights(approval):
     del blob["params"]["keep_height"]
     results = cli([{"command": "component.metadata.set", "params": {"component": "Worktop", "values": {key: blob}}},
                    pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
-                   MEASURE, reopen(approval, "Worktop", front_overhang=10), MEASURE], "--in", str(saved))
+                   MEASURE, reopen(approval, "Worktop", front_overhang=10, keep_height="no"), MEASURE], "--in", str(saved))
     for i in (3, 5):
         box = boxes(results[i])
         assert box["A Side L"][5] == 862 and box["Worktop"][5] == 900, (i, box["A Side L"], box["Worktop"])
+    assert "Keep overall height is Yes" in results[4]["result"]["message"], results[4]
 
 
 def test_a_deleted_worktop_gives_its_part_back(approval):

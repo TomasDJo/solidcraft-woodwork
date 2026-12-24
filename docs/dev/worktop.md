@@ -124,9 +124,10 @@ Worktop over selected cabinets, and boards bought to length.
   worktop in the design, one with a file, still lists the cabinet; a deleted worktop gives its
   part back too). No rebuild when the sum is the same
   (a base making the worktop again with `_remake`). A worktop with no `keep_height` (made before)
-  does not touch its cabinets, and its dialog (the hook, `lib.rs` `kept_before`, by its
-  metadata) starts the field at Yes when a cabinet it lists stands on a base that keeps the
-  overall height, so a run from the dialog changes no height unasked; a base counts such a worktop with
+  does not touch its cabinets; run again with No (the dialog's default), the run takes Yes
+  instead when a cabinet it lists stands on a base that keeps the overall height (`lib.rs`
+  `kept_before`, by the old worktop's metadata), so a run from the dialog changes no height
+  unasked, and the reply's `message` says so (the hook, a read entry, may not read metadata); a base counts such a worktop with
   its own Keep overall height, as before #421. The cabinets are checked with `lost` first
   (`lib.rs` `refit`, shared with Base): what Woodwork did not make stops the run, naming it
   ("Worktop would lose ..."), unless `rebuild_anyway` is in the parameters; the reply has `lost`.
