@@ -362,7 +362,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   grooves when the drawer is out is refused. The parameters
   `Name_runner_depth` (3 mm up to the panel thickness less 6) and `Name_runner_play`. With no
   slide to stop it, the box runs all the way to the cabinet's back and stops against it (not with
-  Back None, where nothing stops it), so
+  Back None, where nothing stops it, nor with Back rails unless the drawer overlaps a rail: the
+  grooves run out at the back, so the run's message says to fit a stop block behind each), so
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth, where the groove's end stops it. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.

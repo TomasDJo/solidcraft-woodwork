@@ -1926,6 +1926,27 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
 }
 
 #[test]
+fn dado_runner_drawers_with_no_back_board_say_nothing_stops_them() {
+    // #261: the grooves run out at the back, so only a back board stops a drawer pushed shut;
+    // with Back rails or None the run says so (built all the same)
+    let said = |back: &str| {
+        let p = json!({"drawers": 2, "slide_type": "wood", "back": back});
+        let (_, summary) = build(&p).unwrap();
+        summary["message"].as_str().unwrap_or_default().to_string()
+    };
+    for back in ["rails", "none"] {
+        assert!(
+            said(back).contains("fit a stop block"),
+            "{back}: {}",
+            said(back)
+        );
+    }
+    assert_eq!(said("groove"), "");
+    let p = json!({"drawers": 2, "back": "none"});
+    assert!(build(&p).unwrap().1.get("message").is_none());
+}
+
+#[test]
 fn a_strip_runner_box_stands_at_the_cabinet_sides_and_reaches_the_strip_above() {
     // #285: the box's sides stand close to the cabinet's sides, the opening less the runner's
     // play on each side, and reach up to just under the strip above (the next drawer's strip
