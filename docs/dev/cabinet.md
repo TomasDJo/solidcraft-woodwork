@@ -34,7 +34,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   double divider's board; `end_board`, `cell_x` and `ecell` put the shelves between them, and the
   sides get no pins or strips there. `hardware::pocket_slide` picks the slide (numbers, at build),
   `pocket_slides` its screw holes and models, `pocket_cups` the cups `hinge cup n (pocket door)`:
-  70 and 294 mm from the door's ends, a pair centred on each slide when the reveal is 3 mm. The
+  70 and 294 mm from the door's ends, a pair centred on each slide when the reveal is 3 mm (they stay
+  there when a grip gap shortens the door, so it is `POCKET_GRIP_GAP` at most); `POCKET_DOOR_H` keeps
+  wood between the two inner ones. The
   first hole's name, `<Cabinet> Pocket L slide 1.1 (20 in, shaft 455 mm)`, is what the cut list
   counts the slides and the shaft from. Two joints in a row (`doors::pocket`): `<Door> Carrier`, a
   component with only models (empty with them off), on a slider to the cabinet, and the door on a

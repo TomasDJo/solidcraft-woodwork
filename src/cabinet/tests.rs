@@ -5386,13 +5386,41 @@ fn pocket_doors_refuse_what_they_do_not_fit() {
         (json!({"thickness": 16}), "pocket doors need boards of 18 to 19.1 mm"),
         (json!({"thickness": 20}), "pocket doors need boards of 18 to 19.1 mm"),
         (json!({"reveal": 1.5}), "pocket doors need a Reveal of 2 mm or more"),
-        (json!({"height": 2000, "width": 1400}), "a pocket door is at most 660 mm wide and 610 to 1829 mm high: this one is 695.5 mm x 1958 mm"),
-        (json!({"height": 640}), "a pocket door is at most 660 mm wide and 610 to 1829 mm high: this one is 445.5 mm x 598 mm"),
+        (json!({"height": 2000, "width": 1400}), "a pocket door is at most 660 mm wide: this one is 695.5 mm x 1958 mm"),
+        (json!({"height": 640}), "a pocket door's height must be 641 to 1829 mm: this one is 445.5 mm x 598 mm"),
+        (json!({"height": 1880}), "a pocket door's height must be 641 to 1829 mm: this one is 445.5 mm x 1838 mm"),
+        // KV's 24 in door: its inner hinge cups would run into each other
+        (json!({"height": 650, "reveal": 2}), "a pocket door's height must be 641 to 1829 mm: this one is 447 mm x 610 mm"),
+        // the door as built, a grip gap lower than its opening
+        (json!({"height": 720, "door_handles": "grip", "grip_gap": 37.5}), "a pocket door's height must be 641 to 1829 mm: this one is 445.5 mm x 640.5 mm"),
+        (json!({"height": 700, "width": 656, "doors": 1, "door_handles": "grip"}), "a pocket door must be higher than it is wide: this one is 650 mm x 638 mm"),
+        (json!({"height": 900, "door_handles": "grip", "grip_gap": 38}), "the grip gap must be 37 mm or less with pocket doors: a hinge cup would come too close to the door's edge"),
     ] {
         assert_eq!(build(&pocket_doors(more)).unwrap_err(), message);
     }
     assert!(build(&pocket_doors(json!({"depth": 333}))).is_ok());
     assert!(build(&pocket_doors(json!({"thickness": 19.05, "reveal": 2}))).is_ok());
+    assert!(build(&pocket_doors(
+        json!({"door_handles": "grip", "grip_gap": 37})
+    ))
+    .is_ok());
+    assert!(build(&pocket_doors(json!({"height": 683}))).is_ok()); // a 641 mm door
+}
+
+#[test]
+fn pocket_walls_carry_the_shelf_strips() {
+    let strips = json!({"shelf_pins": true, "shelf_support": "strips"});
+    let one = json!({"doors": 1, "width": 500, "shelf_pins": true, "shelf_support": "strips"});
+    for (more, with, without) in [
+        (strips, ["Pocket L", "Pocket R"], ["Side L", "Side R"]),
+        (one, ["Pocket L", "Side R"], ["Side L", "Pocket R"]),
+    ] {
+        let (commands, _) = build(&pocket_doors(more)).unwrap();
+        let all = json!(commands).to_string();
+        let dado = |board: &str| all.contains(&format!("Cabinet {board} pilaster dado front"));
+        assert!(with.iter().all(|b| dado(b)), "{with:?}");
+        assert!(!without.iter().any(|b| dado(b)), "{without:?}");
+    }
 }
 
 #[test]

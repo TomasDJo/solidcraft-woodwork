@@ -1002,6 +1002,12 @@ fn apply_leaves_pocket_doors_alone() {
         ("pocket doors need a cabinet at least 333 mm deep", "depth"),
         ("pocket doors are for box cabinets", "fronts"),
         ("a pocket door must be higher than it is wide", "width"),
+        ("a pocket door is at most 660 mm wide", "width"),
+        ("a pocket door's height must be 641 to 1829 mm", "height"),
+        (
+            "the grip gap must be 37 mm or less with pocket doors",
+            "grip_gap",
+        ),
     ] {
         assert_eq!(problem(why, false).0, field, "{why}");
     }

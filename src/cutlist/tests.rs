@@ -1448,6 +1448,34 @@ fn inch_sheets_are_exact_and_an_unknown_one_is_refused() {
 }
 
 #[test]
+fn a_pocket_wall_is_banded_in_front_with_its_grain_upright() {
+    for wall in ["Pocket L", "Pocket R"] {
+        assert!(matches!(role(wall, 0), (Edges::Front, Some(2))), "{wall}");
+    }
+}
+
+#[test]
+fn shelves_between_pocket_walls_get_their_pins_or_clips_once() {
+    // #473: the left end's holes are in the side or in its pocket wall: hinged left, hinged right
+    // and two doors
+    for ends in [
+        ["Pocket L", "Side R"],
+        ["Side L", "Pocket R"],
+        ["Pocket L", "Pocket R"],
+    ] {
+        for (feature, item) in [
+            ("pins", "Shelf pin, 5 mm"),
+            ("pilaster dado front", "Shelf clip"),
+        ] {
+            let features = ends.map(|end| json!({"name": format!("A {end} {feature}")}));
+            let measure = json!({"bodies": [{"name": "A Side L"}, {"name": "A Shelf 1"}, {"name": "A Shelf 2"}]});
+            let list = hardware(&measure, &BTreeMap::new(), &json!({ "timeline": features }));
+            assert_eq!(list, json!([{"item": item, "qty": 8}]), "{ends:?}");
+        }
+    }
+}
+
+#[test]
 fn a_blind_panel_is_banded_as_a_door_and_its_stile_not() {
     assert!(matches!(role("Blind panel L", 0), (Edges::All, Some(2))));
     assert!(matches!(role("Blind stile R", 0), (Edges::None, Some(2))));

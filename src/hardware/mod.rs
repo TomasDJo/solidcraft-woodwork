@@ -97,6 +97,13 @@ pub const POCKET_AXIS: [f64; 2] = [7.0, 9.0];
 const POCKET_START: f64 = 4.8;
 /// The hinge cups' middles, from the door's top and from its bottom: a pair on each slide.
 const POCKET_CUPS: [f64; 2] = [70.0, 294.0];
+/// The wood KV leaves outside a cup (13 mm), and a cup's half (40 mm wide).
+const POCKET_CUP_EDGE: f64 = 13.0 + 20.0;
+/// The lowest pocket door: KV says 24 in, but there its two inner cups would run into each other,
+/// so as much wood is left between them as outside a cup.
+pub const POCKET_DOOR_H: f64 = 2.0 * POCKET_CUPS[1] + 20.0 + POCKET_CUP_EDGE;
+/// The cups stay on the slides when a grip gap takes the door's end off, so it may take this much.
+pub const POCKET_GRIP_GAP: f64 = POCKET_CUPS[0] - POCKET_CUP_EDGE;
 
 /// The depth a pocket door slide `size` inches long needs, from the cabinet's front to its back
 /// panel: 3/8 in more.

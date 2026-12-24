@@ -290,6 +290,8 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     let ending = |end: &str| features.iter().filter(|f| f.ends_with(end)).count();
     // Cabinets with a feature of this name, such as `<Cabinet> Side L pins`.
     let cabinets = |end: &'static str| features.iter().filter_map(move |f| f.strip_suffix(end));
+    // The same for the shelves' left end: the left side, or its pocket wall (#473), never both.
+    let shelved = |side: &'static str, pocket: &'static str| cabinets(side).chain(cabinets(pocket));
     // ponytail: a design drilled by the Joinery function of 0.2.0 and before: a screw or dowel
     // is a round hole in a board it drilled into (the bottom,
     // top or its rails), so a hole the user drills
@@ -377,7 +379,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         (
             "Shelf pin, 5 mm",
             // four under each shelf; eight under a corner cabinet's L-shaped one
-            cabinets(" Side L pins")
+            shelved(" Side L pins", " Pocket L pins")
                 .map(|c| {
                     let corner = features.contains(&format!("{c} Back return pins"));
                     shelves(c) * if corner { 8 } else { 4 }
@@ -388,12 +390,15 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
             // four under each shelf on pilaster strips (#264)
             "Shelf clip",
             // (eight under a corner cabinet's, which has strips in its backs too)
-            cabinets(" Side L pilaster dado front")
-                .map(|c| {
-                    let corner = features.contains(&format!("{c} Back return pilaster dado front"));
-                    shelves(c) * if corner { 8 } else { 4 }
-                })
-                .sum(),
+            shelved(
+                " Side L pilaster dado front",
+                " Pocket L pilaster dado front",
+            )
+            .map(|c| {
+                let corner = features.contains(&format!("{c} Back return pilaster dado front"));
+                shelves(c) * if corner { 8 } else { 4 }
+            })
+            .sum(),
         ),
         (
             "Confirmat screw, 7 x 50 mm",

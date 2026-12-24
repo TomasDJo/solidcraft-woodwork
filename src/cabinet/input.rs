@@ -796,19 +796,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => None,
     };
     let door_w = (fronts_w - 2.0 * o - (doors + 1.0) * g) / doors.max(1.0);
-    let sizes = format!(
-        "this one is {} x {}",
-        length((door_w * 10.0).round() / 10.0),
-        length((door_h * 10.0).round() / 10.0)
-    );
-    check(
-        !pocketed || door_h > door_w,
-        &format!("a pocket door must be higher than it is wide: {sizes}"),
-    )?;
-    check(
-        !pocketed || (door_w <= 660.0 + 1e-6 && (610.0 - 1e-6..=1829.0 + 1e-6).contains(&door_h)),
-        &format!("a pocket door is at most 660 mm wide and 610 to 1829 mm high: {sizes}"),
-    )?;
     let smallest = (doors > 0.0).then_some(door_w.min(door_h));
     let frame = match doors > 0.0 || drawers > 0.0 {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
@@ -846,6 +833,36 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::grip_gap("grip", handle_at, size, lowest)?,
         false => None,
     };
+    if pocketed {
+        // the door as it is built, its grip gap off
+        let gap = grip_gap.unwrap_or(0.0);
+        let high = door_h - gap;
+        let sizes = format!(
+            "this one is {} x {}",
+            length((door_w * 10.0).round() / 10.0),
+            length((high * 10.0).round() / 10.0)
+        );
+        check(
+            high > door_w,
+            &format!("a pocket door must be higher than it is wide: {sizes}"),
+        )?;
+        check(
+            door_w <= 660.0 + 1e-6,
+            &format!("a pocket door is at most 660 mm wide: {sizes}"),
+        )?;
+        let least = crate::hardware::POCKET_DOOR_H;
+        check(
+            (least - 1e-6..=1829.0 + 1e-6).contains(&high),
+            &format!("a pocket door's height must be {least} to 1829 mm: {sizes}"),
+        )?;
+        check(
+            gap <= crate::hardware::POCKET_GRIP_GAP + 1e-6,
+            &format!(
+                "the grip gap must be {} mm or less with pocket doors: a hinge cup would come too close to the door's edge",
+                crate::hardware::POCKET_GRIP_GAP
+            ),
+        )?;
+    }
     // a grip edge's drawer box is the gap lower too: it must still fit (`box_front`)
     let lowest_drawer = match drawer_h > 0.0 {
         true => front_h.min(drawer_h),

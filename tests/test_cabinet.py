@@ -648,11 +648,41 @@ def test_pocket_doors(approval):
     bought = {h["item"]: h["qty"] for h in results[8]["result"]["hardware"]}
     assert bought["Pocket door slide, 20 in, pair"] == 2 and bought["Pocket door pinion shaft, 455 mm"] == 2, bought
     assert bought["Hinge, cup, pocket door"] == 8 and "Hinge, cup" not in bought, bought
+    assert bought["Shelf pin, 5 mm"] == 4, bought
+    wall = next(p for p in results[8]["result"]["parts"] if "Cabinet Pocket L" in p["parts"])
+    assert wall["banding"] == {"length": 1, "width": 0} and wall["grain"], wall
     names = {c["name"] for c in results[9]["components"]}
     assert {"Cabinet Door L Carrier", "Cabinet Door R Carrier"} <= names, names
     # the slides' eight screw holes, 3 mm wide, at 203 and 517
     holes = [f for f in results[10]["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 1.5) < 0.01]
     assert sorted({round(h["centroid"][2]) for h in holes}) == [203, 517] and len(holes) == 8, holes
+
+
+def test_the_lowest_pocket_doors_have_four_whole_cups(approval):
+    # A 641 mm door has 13 mm of wood between its two inner 40 mm cups, and one with the widest grip
+    # gap 13 mm outside its top cup.
+    for fields, low, high in (({"height": 683}, 21, 662), ({"door_handles": "grip", "grip_gap": 37}, 21, 662)):
+        results = cli([plugin(approval, "cabinet", {**POCKET, **fields}), MEASURE, faces("Cabinet Door L")])
+        door = boxes(results[1])["Cabinet Door L"]
+        assert (door[2], door[5]) == (low, high), door
+        cups = sorted({round(f["cylinder"]["origin"][2], 2) for f in results[2]["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 20) < 0.01})
+        assert len(cups) == 4 and cylinders(results[1], "Cabinet Door L") >= 4, cups
+        edges = [low, *cups, high]
+        wood = [round(b - a - (20 if i in (0, 4) else 40), 2) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
+        assert min(wood) >= 13, wood
+
+
+def test_shelf_strips_on_pocket_walls(approval):
+    # The strips stand in the pocket walls and the plain side, not behind a door; four clips a shelf.
+    for fields, walls in (({}, ("Pocket L", "Pocket R")), ({"width": 500, "doors": 1}, ("Pocket L", "Side R")),
+                          ({"width": 500, "doors": 1, "door_hinge": "right"}, ("Side L", "Pocket R"))):
+        results = cli([plugin(approval, "cabinet", {**POCKET, **fields, "shelf_pins": True, "shelf_support": "strips"}), MEASURE,
+                       TIMELINE, plugin(approval, "cutlist")])
+        strips = {n.split(" pilaster ")[0] for n in boxes(results[1], models=True) if " pilaster " in n}
+        assert strips == {f"Cabinet {wall}" for wall in walls}, (walls, strips)
+        assert not [f["name"] for f in results[2]["timeline"] if f["warning"]], results[2]["timeline"]
+        bought = {h["item"]: h["qty"] for h in results[3]["result"]["hardware"]}
+        assert bought["Shelf clip"] == 4 and "Shelf pin, 5 mm" not in bought, bought
 
 
 def test_pocket_doors_swing_clear(approval):

@@ -273,8 +273,8 @@ fn by_board_word(body: &str) -> Option<String> {
             // "Blind" alone is a word of a name too (`Old Blind Cabinet`)
             let blind =
                 words[i] == "Blind" && matches!(words.get(i + 1), Some(&("panel" | "stile")));
-            // and "Pocket" (#473): its wall is `Pocket L` or `R`
-            let pocket = words[i] == "Pocket" && matches!(words.get(i + 1), Some(&("L" | "R")));
+            // and "Pocket" (#473): its wall is `Pocket L` or `R`, and nothing after it
+            let pocket = matches!(words[i..], ["Pocket", "L" | "R"]);
             blind || pocket || BOARD_WORDS.contains(&words[i])
         })
         .map(|i| words[..i].join(" "))

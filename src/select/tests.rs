@@ -229,13 +229,26 @@ fn the_cabinets_are_the_ones_with_a_side_l_body() {
 
 #[test]
 fn pocket_is_a_board_word_only_before_l_or_r() {
-    let picked: Vec<String> = ["Old Pocket Cabinet Side L", "Base Pocket R"]
-        .map(String::from)
-        .into();
+    let picked: Vec<String> = [
+        "Old Pocket Cabinet Side L",
+        "Base Pocket R",
+        // the words at the end of a cabinet's own name
+        "Old Pocket L Side L",
+        "Old Pocket L Pocket L",
+    ]
+    .map(String::from)
+    .into();
     assert_eq!(
         applies_to(&[], &picked),
-        "Applies to 2 cabinets: Old Pocket Cabinet, Base"
+        "Applies to 3 cabinets: Old Pocket Cabinet, Base, Old Pocket L"
     );
+}
+
+#[test]
+fn a_picked_pocket_wall_edits_its_cabinet() {
+    let names = json!({"bodies": ["C Side L", "C Pocket L"]});
+    let found = auto(&names, &["C Pocket L".to_string()]);
+    assert_eq!(found, Auto::Edit("C", "a pocket wall"));
 }
 
 #[test]
