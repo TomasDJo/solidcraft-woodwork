@@ -403,7 +403,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // cross dividers (#380) are joined by the inside's method too, with no divider
     let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     // a blind panel and its stile (#461) too
-    let inner = inner || crossed || input.blind.contains(&true);
+    // and friction drawers' runner boards (#460), as fixed shelves
+    let boards =
+        input.friction && (input.drawers > 1.0 || (input.drawers > 0.0 && !input.on_bottom));
+    let inner = inner || crossed || input.blind.contains(&true) || boards;
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;

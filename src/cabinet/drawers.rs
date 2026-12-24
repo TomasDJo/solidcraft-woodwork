@@ -483,7 +483,13 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        let rise = (strip.as_ref()).map(|[_, sh]| format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)));
+        // A friction drawer's lowest box on the carcass bottom (#460): `BOX_CLEAR` and the
+        // reveal under its front lower.
+        let floor = cabinet.input.on_bottom && i == 0;
+        let rise = (strip.as_ref()).map(|[_, sh]| match floor {
+            true => format!("(-{} - {gap_mm})", mm(BOX_CLEAR)),
+            false => format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+        });
         let z = match &rise {
             Some(rise) => format!("{z} + {rise}"),
             None => z,
@@ -924,12 +930,37 @@ pub fn build(cabinet: &Cabinet) {
                     format!("({eshelf_d} - {})", mm(STOP)),
                 );
                 let sz = format!("{z} - {sh}");
-                // A friction drawer's (#460): one board across the opening, `<Runner board n>`.
-                // ponytail: not joined to the sides (no dado, no fasteners): fix it as a shelf.
+                // A friction drawer's (#460): one board across the opening, `<Runner board n>`,
+                // joined to each side as a fixed shelf is (in a dado as long again as the
+                // grooves); none under the lowest on the carcass bottom.
                 if friction {
-                    let part = format!("Runner board {}", i + 1);
-                    let width = format!("{ew} - 2*{et}");
-                    panel(&part, [et, &stop, &sz], [&width, &deep, sh]);
+                    if !floor {
+                        let part = format!("Runner board {}", i + 1);
+                        let inner = crate::joint::INNER;
+                        let (x0, wide) = match cabinet.joinery.extension(inner) {
+                            Some(g) => (format!("{et} - {g}"), format!("{ew} - 2*{et} + 2*{g}")),
+                            None => (et.clone(), format!("{ew} - 2*{et}")),
+                        };
+                        panel(&part, [&x0, &stop, &sz], [&wide, &deep, sh]);
+                        let mid = format!("{sz} + {sh}/2");
+                        let right = format!("{ew} - {et}");
+                        for (face, plane, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                            let joint = crate::joint::Joint {
+                                face: face.to_string(),
+                                end: part.clone(),
+                                at: [plane.clone(), stop.clone(), mid.clone()],
+                                into: [into, 0, 0],
+                                out: [0, 0, -1],
+                                along: [0, 1, 0],
+                                run: deep.clone(),
+                                single: false,
+                                between: false,
+                                fixed: None,
+                                inward: false,
+                            };
+                            cabinet.joinery.joint(inner, &joint);
+                        }
+                    }
                     continue;
                 }
                 let sides = [

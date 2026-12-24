@@ -111,6 +111,9 @@ pub struct Input<'a> {
     pub strip: Option<[f64; 2]>,
     /// Friction drawers (#460): `strip`'s runners are a board across the opening.
     pub friction: bool,
+    /// Friction drawers whose lowest runs on the carcass bottom, no board under it (#460): not
+    /// over doors (on the rail) nor on bottom rails.
+    pub on_bottom: bool,
     /// The Runner pitch (#259) this cabinet's drawers are on, in mm: a cabinet without doors on
     /// dado runners takes it, its drawers or none; 0 when it does not (no pitch, another slide
     /// type, doors).
@@ -610,9 +613,16 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         t + BOX_CLEAR
     };
     let strip_h = size("strip_height", 18.0)?;
+    // Friction drawers (#460): the lowest on the carcass bottom where it is a full board.
+    let on_bottom = kind_of == "friction" && !bottom_rails && !(mixed && drawers_top);
     // How far a box's (or a sled's) bottom on strips stands over its front's lower edge (#444):
-    // the lowest over the board under it, the others level with the front below (`drawers`).
+    // the lowest over the board under it, the others level with the front below (`drawers`);
+    // a friction drawer's lowest on the carcass bottom, `BOX_CLEAR` and the reveal lower than
+    // a slide's.
     let strip_lift = |lowest: bool| {
+        if lowest && on_bottom {
+            return lift_mm - BOX_CLEAR - g;
+        }
         let lift = if lowest { lift_mm } else { BOX_CLEAR - g };
         lift + (strip_h - BOX_CLEAR).max(0.0)
     };
@@ -1284,6 +1294,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         runner: wood.then_some(runner),
         strip: strips.then_some(strip),
         friction,
+        on_bottom,
         runner_pitch,
         slots,
         pitches,

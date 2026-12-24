@@ -423,10 +423,12 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   slides on a board across the opening under it (`Name Runner board 1` and on, as thick as
   **Strip height**, 18 mm unless set, from 20 mm behind the front to the back), set out as on
   strip runners: the box the opening less `Name_runner_play` (1 mm) a side, the board above a
-  drawer its kicker, the lowest board on the carcass bottom. It pulls out two thirds of its
-  box's depth and runs to the back, which stops it (with Back rails or None nothing does, and
-  the run's message says to fit a stop block). There is no least slide depth. The boards are in
-  the cut list; no slides are counted. They are not joined to the sides: fix them as shelves.
+  drawer its kicker. The lowest drawer runs on the carcass bottom, with no board (it keeps one
+  over doors, on the rail, and on Bottom rails). The boards are joined to the sides by Joinery
+  inside, as fixed shelves are. It pulls out two thirds of its box's depth and runs to the back,
+  which stops it (with Back rails or None nothing does, and the run's message says to fit a
+  stop block). There is no least slide depth. The boards are in the cut list; no slides are
+  counted.
 - **False back** (dado and strip runners and friction, #258): a runner drawer has no stop, and pulled too far
   it tips out. So each runner drawer's box gets a second back inside it,
   `Name Drawer 1 False back`: a board between the box's sides, as high as them and as thick as

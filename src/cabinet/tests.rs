@@ -1946,14 +1946,36 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
 fn friction_drawers_run_on_a_board_under_each() {
     // #460: no slides, groove or strips: each box slides on a board across the opening under
     // it (`<Cabinet> Runner board <n>`, Strip height thick), the box the opening less the play
-    // a side, out two thirds of its depth, stopped by the back; no least slide depth
-    let (commands, _) = build(&json!({"drawers": 2, "slide_type": "friction"})).unwrap();
-    for n in [1, 2] {
+    // a side, out two thirds of its depth, stopped by the back; no least slide depth. The
+    // lowest runs on the carcass bottom, no board; the boards are joined to the sides as fixed
+    // shelves are.
+    let p = json!({"drawers": 3, "slide_type": "friction", "joints_inner": "dowels"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!has(&commands, "Cabinet Runner board 1"));
+    for n in [2, 3] {
         let board = named(&commands, &format!("Cabinet Runner board {n}"));
         assert_eq!(board["corner"][0], "Cabinet_thickness - Cabinet_width/2");
         assert_eq!(board["length"], "Cabinet_width - 2*Cabinet_thickness");
         assert_eq!(board["height"], "Cabinet_strip_height");
+        for side in ["Side L", "Side R"] {
+            let joint = format!("Cabinet joint {side} Runner board {n}");
+            assert!(
+                commands.iter().any(|c| c.1.to_string().contains(&joint)),
+                "{joint}"
+            );
+        }
     }
+    // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
+    // on bottom rails
+    for p in [
+        json!({"drawers": 2, "doors": 1, "slide_type": "friction"}),
+        json!({"drawers": 2, "bottom": "rails", "slide_type": "friction"}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        assert!(has(&commands, "Cabinet Runner board 1"), "{p}");
+    }
+    let p = json!({"drawers": 2, "doors": 1, "drawers_at": "bottom", "slide_type": "friction"});
+    assert!(!has(&build(&p).unwrap().0, "Cabinet Runner board 1"));
     for part in ["Side L strip 1", "Side L runner 1"] {
         assert!(!has(&commands, &format!("Cabinet {part}")), "{part}");
     }
