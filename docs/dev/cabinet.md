@@ -46,6 +46,17 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
+- Open shelves beside drawers (#460, `Input`'s `shelved`): drawers, Doors 0, no stack and
+  `shelves` given and more than 0 is laid out as drawers beside doors (`mixed`: `drawers_at`,
+  `drawer_height` 150 mm when 0, the rail), with no door and no hinges, the shelves on the
+  other side of the rail; no runner grid and no bottom rails then. A cabinet without `shelves`
+  (or 0) keeps its drawers full height. Before #460 Shelves was hidden there but remembered (a
+  cabinet edited from doors to drawers kept its Shelves 1), so `edit::migrate_2` (spec 3,
+  fixture `0.9.0.json`) sets Shelves 0 on a drawer cabinet without doors. The dialog shows
+  Shelves always, starting at 0 with drawers and Doors 0 (`x-solidcraft-defaults`); Drawer
+  front height and Drawers at show with open shelves too, Bottom with none. An Edit that makes
+  a cabinet drawers-only with Shelves as it was (or not sent) sets Shelves 0 (`edit::merge`),
+  so the drawers fill the front as before; another Shelves typed gives open shelves.
 - **Blind corner** (#461; `blind` none / left / right / both, `blind_width`, box only, New and
   Edit, `Input::blind`): `Cabinet::blinds` makes `Blind panel <L|R>`: overlay, at the doors'
   `efront` and `edoor` height, from the outer end `eblind` wide, no joinery (ponytail: its fixing

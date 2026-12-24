@@ -610,3 +610,21 @@ def test_a_door_hinged_on_the_blind_panel(approval):
             assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, fronts)
             panel, door = (boxes(made[1])[f"Cabinet {part}"] for part in ("Blind panel R", "Door"))
             assert (panel[0], door[3]) == ((15, 13) if fronts == "overlay" else (-3, -5)), (joint, panel, door)
+
+
+def test_open_shelves_over_drawers_with_no_doors(approval):
+    # #460: two drawers and no doors fill the front (Shelves starts at 0 then); Edit to Shelves 2
+    # with the drawers at the bottom: two 150 mm fronts from the floor, the rail over them and two
+    # shelves above it, no door or hinge; Apply settings keeps it so
+    results = cli([setting(approval, NONE),
+                   plugin(approval, "cabinet", {"name": "A", "drawers": 2, "height": 720}), MEASURE,
+                   select("A Side L"), plugin(approval, "edit", {"doors": 0, "drawers": 2, "shelves": 2, "drawers_at": "bottom"}), MEASURE,
+                   plugin(approval, "rebuild", {}), MEASURE])
+    box = boxes(results[2])
+    assert box["A Drawer 2 Front"][5] == 718 and "A Shelf 1" not in box and "A Rail" not in box, sorted(box)
+    for i in (5, 7):
+        box = boxes(results[i])
+        assert [box[f"A Drawer {n} Front"][2:6:3] for n in (1, 2)] == [[2, 152], [154, 304]], (i, sorted(box))
+        assert "A Rail" in box and "A Shelf 2" in box, (i, sorted(box))
+        assert box["A Shelf 1"][2] > box["A Rail"][5], (box["A Shelf 1"], box["A Rail"])
+        assert not any("Door" in n or "hinge" in n for n in box), sorted(box)
