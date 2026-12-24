@@ -57,7 +57,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     );
     let t = size("thickness", 18.0)?;
     let plinth = size("plinth", 0.0)?;
-    let plinth_type = crate::fittings::plinth_type(p, plinth)?;
+    // a corner cabinet has no recessed box: it gets the plain board (`build` says so)
+    let plinth_type = match crate::fittings::plinth_type(p, plinth)? {
+        "box" => "board",
+        other => other,
+    };
     let plinth_setback = size("plinth_setback", crate::fittings::KICK_RECESS)?;
     let shelves = num(p, "shelves", 1.0)?;
     let pins = p

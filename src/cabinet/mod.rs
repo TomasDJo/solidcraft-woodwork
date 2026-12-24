@@ -405,7 +405,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // a blind panel and its stile (#461) too
     let inner = inner || crossed || input.blind.contains(&true);
     // The sides reach the floor below a raised bottom (not on legs or casters).
-    let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters");
+    let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
     let side_mm = if back == "overlay" { d - input.bt } else { d };
     joinery.fits(CARCASS, side_mm, p, "the sides")?;
@@ -694,7 +694,7 @@ impl Cabinet<'_> {
         };
         // On legs or casters the whole carcass stands on them; else the sides reach the floor.
         let (side_z, side_h) = match plinth {
-            "legs" | "casters" => (epl.clone(), format!("{eh} - {epl}")),
+            "legs" | "casters" | "box" => (epl.clone(), format!("{eh} - {epl}")),
             _ => (zero.clone(), eh.clone()),
         };
         // Under skins (#380) the sides stand between the bottom and the top, in a dado into them.
@@ -987,7 +987,7 @@ impl Cabinet<'_> {
             }
         }
         // A parameter while it is used, or once made (as the reveal): an edit takes it up.
-        let kick = match matches!(plinth, "board" | "notch") || kit.has("plinth_setback") {
+        let kick = match matches!(plinth, "board" | "box" | "notch") || kit.has("plinth_setback") {
             true => kit.parameter("plinth_setback", input.plinth_setback, "plinth set-back"),
             false => mm(input.plinth_setback),
         };
@@ -1001,6 +1001,7 @@ impl Cabinet<'_> {
                 panel("Plinth", [&x0, &kick, &zero], [&wide, et, epl], false);
                 self.plinth_joints(&kick);
             }
+            "box" => self.plinth_box(&kick),
             // The toe kick cut out of each side's front bottom corner: a board across a whole
             // run goes there later. Named `<Side> notch`, which the cut list notes.
             "notch" => {
@@ -1302,6 +1303,126 @@ impl Cabinet<'_> {
                 between: false,
                 fixed: None,
                 inward: true,
+            };
+            self.joinery.joint(CARCASS, &joint);
+        }
+    }
+
+    /// The recessed box plinth (#440): under the sides and the bottom, `kick` back from the
+    /// front and flush with the sides and the back's edge. The front board runs the width, its
+    /// ends and the side boards' fronts mitred at 45 degrees; the side boards run on back to the
+    /// outside rear edge of the rear board, which stands between them. The side boards are
+    /// joined up into the sides, the front and rear into the bottom.
+    fn plinth_box(&self, kick: &str) {
+        let Cabinet {
+            kit,
+            input,
+            ew,
+            eside_d,
+            et,
+            epl,
+            ..
+        } = self;
+        let p = |x: &str, y: &str| [x.to_string(), y.to_string()];
+        let (front, inner, right) = (kick, format!("{kick} + {et}"), format!("{ew} - {et}"));
+        let (zero, rear) = (mm(0.0), format!("{eside_d} - {et}"));
+        let boxed = [
+            (
+                "front",
+                vec![
+                    p(&zero, front),
+                    p(ew, front),
+                    p(&right, &inner),
+                    p(et, &inner),
+                ],
+            ),
+            (
+                "left",
+                vec![
+                    p(&zero, front),
+                    p(et, &inner),
+                    p(et, eside_d),
+                    p(&zero, eside_d),
+                ],
+            ),
+            (
+                "right",
+                vec![
+                    p(ew, front),
+                    p(ew, eside_d),
+                    p(&right, eside_d),
+                    p(&right, &inner),
+                ],
+            ),
+        ];
+        for (side, outline) in boxed {
+            kit.prism(&format!("Plinth {side}"), &outline, epl);
+        }
+        kit.panel(
+            "Plinth rear",
+            [et, &rear, &zero],
+            [&format!("{ew} - 2*{et}"), et, epl],
+            None,
+        );
+        let run = format!("{eside_d} - {kick} - 2*{et}");
+        let mut joints = vec![
+            (
+                "Side L",
+                "Plinth left",
+                [format!("{et}/2"), inner.clone(), epl.clone()],
+                [-1, 0, 0],
+                [0, 1, 0],
+                &run,
+                false,
+            ),
+            (
+                "Side R",
+                "Plinth right",
+                [format!("{ew} - {et}/2"), inner.clone(), epl.clone()],
+                [1, 0, 0],
+                [0, 1, 0],
+                &run,
+                false,
+            ),
+        ];
+        let across = format!("{ew} - 4*{et}");
+        if !input.bottom_rails {
+            joints.push((
+                "Bottom",
+                "Plinth front",
+                [format!("2*{et}"), format!("{kick} + {et}/2"), epl.clone()],
+                [0, -1, 0],
+                [1, 0, 0],
+                &across,
+                true,
+            ));
+            joints.push((
+                "Bottom",
+                "Plinth rear",
+                [
+                    format!("2*{et}"),
+                    format!("{eside_d} - {et}/2"),
+                    epl.clone(),
+                ],
+                [0, 1, 0],
+                [1, 0, 0],
+                &across,
+                false,
+            ));
+        }
+        for (face, end, at, out, along, run, inward) in joints {
+            let joint = Joint {
+                face: face.into(),
+                end: end.into(),
+                at,
+                into: [0, 0, -1],
+                out,
+                along,
+                run: run.clone(),
+                single: false,
+                between: false,
+                fixed: None,
+                inward,
             };
             self.joinery.joint(CARCASS, &joint);
         }

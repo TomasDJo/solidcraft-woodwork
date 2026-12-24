@@ -984,3 +984,17 @@ fn a_hand_hole_is_checked_against_the_corner_door_that_has_it() {
         build(&p).unwrap();
     }
 }
+
+#[test]
+fn a_recessed_box_plinth_gives_a_corner_cabinet_its_plain_board() {
+    // #440: the design-wide default must not break corner cabinets
+    let has = |commands: &Commands, name: &str| commands.iter().any(|c| c.1["name"] == name);
+    let (commands, summary) = build(&json!({"plinth": 100, "plinth_type": "box"})).unwrap();
+    assert!(has(&commands, "Cabinet Plinth") && !has(&commands, "Cabinet Plinth front"));
+    assert!(summary["message"]
+        .as_str()
+        .unwrap()
+        .contains("plain plinth board"));
+    let (_, plain) = build(&json!({"plinth": 100})).unwrap();
+    assert!(plain.get("message").is_none());
+}

@@ -5164,3 +5164,50 @@ fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
     p["hole_height"] = json!(60);
     build(&p).unwrap();
 }
+
+#[test]
+fn recessed_box_plinth_sides_reach_the_rear_boards_outside_edge() {
+    // #440: four boards, the front and the sides mitred; the sides run to the rear board's
+    // outside face, not to its inside one.
+    let (commands, summary) = build(&json!({"plinth": 100, "plinth_type": "box"})).unwrap();
+    let names: Vec<_> = commands
+        .iter()
+        .filter_map(|c| c.1["body_name"].as_str())
+        .collect();
+    for side in ["front", "left", "right", "rear"] {
+        assert!(
+            names.contains(&format!("Cabinet Plinth {side}").as_str()),
+            "{side}"
+        );
+    }
+    assert!(!names.contains(&"Cabinet Plinth"));
+    // the sketches' outlines, a plan polygon each
+    let lines: Vec<&Value> = commands
+        .iter()
+        .filter(|c| c.0 == "sketch.line")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(lines.len(), 3);
+    let left = &lines[1]["points"];
+    let rear = commands
+        .iter()
+        .find(|c| c.1["name"] == "Cabinet Plinth rear")
+        .unwrap();
+    // the side's rear corners are at the depth the rear board's outside face is at
+    let depth = left[2][1].as_str().unwrap();
+    assert_eq!(left[3][1], depth);
+    assert_eq!(
+        rear.1["corner"][1],
+        format!("{depth} - Cabinet_thickness - Cabinet_depth/2")
+    );
+    assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+    // the front mitres: the front board's inside corners are a thickness in and back
+    let front = &lines[0]["points"];
+    assert_eq!(front[3][0], "Cabinet_thickness");
+    assert_eq!(front[3][1], "Cabinet_plinth_setback + Cabinet_thickness");
+    assert_eq!(left[1], front[3]);
+    // the sides stand on the plinth, as on legs, and the box is a body of the cabinet
+    assert_eq!(summary["bodies"].as_array().unwrap().len(), 10);
+    // a shallow one is refused
+    assert!(build(&json!({"plinth": 100, "plinth_type": "box", "depth": 100})).is_err());
+}

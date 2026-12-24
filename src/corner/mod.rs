@@ -219,7 +219,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         None => {}
     }
     // The bounding box: `return` is its depth.
-    Ok(kit.finish(drill, [a, h, b]))
+    let (commands, mut summary) = kit.finish(drill, [a, h, b]);
+    if plinth > 0.0 && p["plinth_type"] == "box" {
+        summary["message"] =
+            json!("Corner cabinets get a plain plinth board; Recessed box is for box cabinets.");
+    }
+    Ok((commands, summary))
 }
 
 impl Corner<'_> {
