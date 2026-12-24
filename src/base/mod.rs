@@ -449,6 +449,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             },
         );
     }

@@ -58,6 +58,8 @@ struct Cabinet<'a> {
     eframe: Option<[String; 2]>,
     /// A grip edge's gap, the parameter `<Prefix>_grip_gap` (#230).
     egap: Option<String>,
+    /// A hand hole's parameters, on a cabinet with a front that has one.
+    ehand: Option<fittings::HandHole>,
     /// Where the shelves start, and where the fronts' opening does: the same but behind a blind
     /// panel (#461).
     ein: String,
@@ -424,6 +426,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             joinery.slot_fits(INNER, RAIL_D - o, 0.0, "a top rail over a divider")?;
         }
     }
+    // an overlay blind stile's single joints, into the bottom and the top: over its depth
+    let hung = input::hung_at_blind(input.blind, input.doors as usize, input.hinge_right);
+    if !input.inset && !input.blind_on_panel && hung.contains(&true) {
+        joinery.slot_fits(INNER, BLIND_STILE, 0.0, "the blind stile")?;
+    }
     // a bottom rail's single joints: the sides' over its depth
     if input.bottom_rails {
         joinery.slot_fits(BOTTOM, RAIL_D, 0.0, "a bottom rail")?;
@@ -484,6 +491,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let egrooves = (input.grooves).map(|g| fittings::groove_sizes(&kit, &g));
     let eframe = (input.frame).map(|f| fittings::frame_sizes(&kit, f));
     let egap = (input.grip_gap).map(|g| kit.parameter("grip_gap", g, "grip edge gap"));
+    let ehand = (input.hand).map(|mm| fittings::hand_hole_parameters(&kit, mm));
     let (ein, efront, eback) = match input.inset {
         true => (et.clone(), mm(0.0), et.clone()),
         false => (mm(0.0), format!("-{er} - {et}"), format!("-{er}")),
@@ -575,6 +583,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         egrooves,
         eframe,
         egap,
+        ehand,
         ein,
         eopen,
         eblind,
@@ -861,6 +870,7 @@ impl Cabinet<'_> {
                     single: face.starts_with("Rail"),
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 // along the divider, clear of the crossings and the side tunnels' slots
                 let run_mm = self.depth_mm();
@@ -944,6 +954,7 @@ impl Cabinet<'_> {
                         // (a double divider's two boards each carry one shelf)
                         between: into == 1 && cell > 0 && !input.double,
                         fixed: None,
+                        inward: false,
                     };
                     ends[k].push(joint);
                 }
@@ -970,6 +981,7 @@ impl Cabinet<'_> {
                     single: false,
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 self.joinery.joint(INNER, &joint);
             }
@@ -1168,6 +1180,7 @@ impl Cabinet<'_> {
                         single: false,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     // clear of the side tunnels' slots
                     let blocked = self.slot_rows(scope, 0.0);
@@ -1194,9 +1207,13 @@ impl Cabinet<'_> {
                     single,
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
-                self.joinery.joint(scope, &joint);
+                // screws where a neighbour hides this side and Screws on hidden sides is
+                // ticked (#305)
+                let method = self.joinery.side_method(scope, side);
+                self.joinery.joint_by(method, &joint);
             }
         }
         // The bottom rails (#304): the sides into each, one fastener each, down through the
@@ -1220,6 +1237,7 @@ impl Cabinet<'_> {
                         single: true,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     self.joinery.joint(BOTTOM, &joint);
                 }
@@ -1255,6 +1273,7 @@ impl Cabinet<'_> {
                         single: true,
                         between: false,
                         fixed: None,
+                        inward: false,
                     };
                     self.joinery.joint_by(method, &joint);
                 }
@@ -1264,8 +1283,8 @@ impl Cabinet<'_> {
 
     /// The plinth board's ends into the sides, by the carcass's method (#402): a vertical run
     /// of the plinth's height, one fastener in the middle (a toekick is about 100 mm high, no
-    /// room for a row with `joint_edge`). Its outside face is the front, so a pocket goes
-    /// there and a cam's housing on the inside.
+    /// room for a row with `joint_edge`). Its outside face is the front, which shows: a pocket
+    /// goes in the back whatever Pocket face says (`inward`), and a cam's housing there too.
     fn plinth_joints(&self, kick: &str) {
         let (et, epl) = (&self.et, &self.epl);
         let right = format!("{} - {et}", self.ew);
@@ -1282,6 +1301,7 @@ impl Cabinet<'_> {
                 single: true,
                 between: false,
                 fixed: None,
+                inward: true,
             };
             self.joinery.joint(CARCASS, &joint);
         }
@@ -1574,6 +1594,7 @@ impl Cabinet<'_> {
                 single: self.inside.short,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             let open = self.inside.openings[usize::from(out > 0)];
             let blocked = self.end_slots(CARCASS, open);
@@ -1595,6 +1616,7 @@ impl Cabinet<'_> {
                 single: false,
                 between: false,
                 fixed: None,
+                inward: false,
             };
             let open = self.inside.openings[usize::from(out > 0)];
             let blocked = match open {
@@ -1652,6 +1674,7 @@ impl Cabinet<'_> {
                     single: false,
                     between: false,
                     fixed: None,
+                    inward: false,
                 };
             let top = if input.rails { "Rail front" } else { "Top" };
             let ends = [
@@ -2218,6 +2241,7 @@ impl Cabinet<'_> {
                         // right of a divider: clear of the holes from the board on its left
                         between: into == 1 && cell > 0,
                         fixed: None,
+                        inward: false,
                     });
                 }
             }
@@ -2360,6 +2384,18 @@ impl Cabinet<'_> {
             true => self.input.door_handles,
             false => self.input.handles,
         }
+    }
+
+    /// A hand hole through a front that has one by its handles (`fittings::hand_hole`), the
+    /// front as for `grip`.
+    fn hand_hole(&self, body: &str, lo: [&str; 3], size: [&str; 3]) {
+        let Some(hole) = self.ehand.as_ref().filter(|_| self.handles(body) == "hand") else {
+            return;
+        };
+        let door = body.starts_with("Door");
+        let slot = fittings::slot(self.input.handle_at, self.input.handle_edge, door);
+        let at = |x: &str, y: &str, z: &str| self.kit.at(x, y, z);
+        fittings::hand_hole(self.kit, body, hole, slot, at, lo, size, 0, 1);
     }
 
     /// Grooves in a front's face (`fittings::front_grooves`), the front as for `grip`.

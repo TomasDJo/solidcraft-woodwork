@@ -527,7 +527,7 @@ def test_a_blind_corner_cabinet_with_every_joint(approval):
     for joint in ("dowels", "confirmat", "cam", "pocket", "biscuit", "dado"):
         for extra in ({"fronts": "overlay", "top": "rails"}, {"fronts": "inset", "top": "full", "shelf_pins": True}):
             params = {"width": 1300, "blind": "right", "doors": 1, "door_hinge": "right", **extra}
-            made = designed(approval, {"joints_inner": joint}, [plugin(approval, "cabinet", params), MEASURE,
+            made = designed(approval, {"joints_inner": joint, "biscuit": "10"}, [plugin(approval, "cabinet", params), MEASURE,
                             {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}])
             assert not [f["name"] for f in made[2]["timeline"] if f["warning"]], (joint, extra)
             box = boxes(made[1])

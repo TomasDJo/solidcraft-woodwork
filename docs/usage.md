@@ -56,6 +56,12 @@ In a design set to inches the fields show inches and take them as SolidCraft's o
 | ![A drawer over two doors, on a rail.](images/drawers-doors.png) | |
 | *A drawer over two doors, on a rail.* | |
 
+**Folded sections (SolidCraft 0.65).** The seldom-changed fields fold under a heading you click open;
+the values stay and are still used. **Fronts and handles** and **Plinth, top and back** start folded,
+**Place** open, and a line separates it from Name. Worktop, Base and Drawer settings fold the same way:
+Worktop's Dog holes, Cut-out, Benchtop tool and Side wing (Overhangs stay open), Base's Set-backs and
+kick board and Stiffeners, Drawer settings' Box sizes. A folded field with an error opens by itself.
+
 **A combination that cannot be made is said at once.** When the fields do not go together (three
 doors without the two dividers behind them, more drawers than the height holds, a depth too
 small), the preview shows nothing and the field it is about says why in its tooltip, such as Doors:
@@ -104,12 +110,31 @@ component can hold its cabinets.
 | **Drawer side height**, **Drawer back height** (Woodwork settings) | Lower drawer box sides and back: 0 (the default) keeps the sides as tall as the box and the back as tall as the sides; otherwise their height, at least 50 mm (a slide is 45 mm high). The back may be lower or taller than the sides, so low sides can have a tall back. More than a drawer's box is that box's height, for the sides and the back alike. They stand on the box's bottom edge, the slide's screw holes in the middle of the side; the box's front, or an integrated front, stays full height. A finger-jointed box takes it too: the back's corner fingers are laid out over the height it shares with the sides, and the taller board stands whole above the other. The parameters `Name_drawer_side_height` and `Name_drawer_back_height`: change them in Parameters for one cabinet; the sides never grow past the box. ![Lower drawer sides and an even lower back, the box's front full height.](images/drawer-heights.png) ![Low finger-jointed sides and a back taller than them.](images/drawer-back-taller.png) |
 | **Fronts** (Woodwork settings) | Overlay or inset. See [Fronts: overlay or inset](#fronts-overlay-or-inset). |
 | **Reveal** | The gap around and between the fronts, 0.5 to 6 mm (2 by default). Overlay: also how far the fronts stop short of the carcass's outside edges. Inset: the gap all round inside the opening. On a cabinet with doors or drawers it is the design parameter `Name_reveal`: change it in Parameters and the fronts follow. |
-| **Drawer handles**, **Door handles** (Woodwork settings: Drawers and Doors; and Edit for one cabinet) | Each picks freely what the drawer fronts, or the doors (a corner cabinet's too), get; Bottom tab is for drawers only. Drills the doors and drawer fronts for a knob (one 5 mm hole) or a pull (two, 128 mm apart). Or no handle at all, the front is the grip: **Grip edge** bevels the back of the grip edge at 45 degrees (the panel thickness less 6 mm along both faces, 12 mm on an 18 mm front), so fingers reach behind the front; **Finger groove** routes a rounded groove 20 mm high and 10 mm deep along the front face, its middle 25 mm from the grip edge. Both run the front's whole width and follow a resize. They go on the edge Handle position gives: a drawer front's top (Top or Auto) or bottom (Bottom), a door's top or bottom (Auto: the top on a floor unit, the bottom on a wall unit); on a corner cabinet's folding pair on the door that folds. A grip edge's front stops **Grip gap** (Woodwork settings, 20 mm by default, 5 to 50; the parameter `Name_grip_gap`) short of its grip edge, the bevel on the new edge, so a finger fits in the gap and behind the bevel; a drawer's box is that much lower too. A grip edge with Handle position Middle is refused (a finger groove there goes on the top edge). **Bottom tab** (drawers only) makes each drawer's bottom panel the pull, and the cabinet's fronts inset whatever **Fronts** says: the bottom is the drawer's lowest part, at the front's lower edge, as wide as the front so their edges line up (out under the slides, below their mounting; a very low front with a thick bottom keeps it as wide as the box, clear of the slides), and the front and the box stand on it, so the front can be glued and nailed onto it. The front is shorter by the bottom's thickness, so front and bottom together keep the front's height and the reveal. The bottom runs on past the front's face by 12 mm, **Tab width** wide there (Woodwork settings, Drawer settings: 120 mm by default, never wider than the box), its two front corners rounded, with a shallow cove along its underside (a 6 mm radius, 3 mm deep, or half a thinner bottom) for a finger to hook from below; no notch in the front, no groove. (An overlay front's lower edge laps the carcass bottom, where the bottom cannot go: hence inset.) It works with a separate or an integrated front, on side-mount slides or dado runners; undermount slides, strip runners and drawers over doors are refused with it. The tab is as thick as **Drawer bottom thickness**: 12 mm or more takes the pull well. The cut list gives the bottom with its tab, that much longer. No handles go in the cut list's hardware. |
-| **Handle position** (Woodwork settings) | Near the top, in the middle or near the bottom of a door. On Auto: near the top on a floor unit, near the bottom on a wall unit. On a drawer front the handle lies across: in the middle on Auto, or 40 mm from the front's top or bottom edge. With a grip edge or finger groove: the door's top edge (Top, Middle, or Auto on a floor unit) or its bottom edge (Bottom, or Auto on a wall unit). |
+| **Drawer handles**, **Door handles** (Woodwork settings: Drawers and Doors; and Edit for one cabinet) | Each picks freely what the drawer fronts, or the doors (a corner cabinet's too), get; Bottom tab is for drawers only. Drills the doors and drawer fronts for a knob (one 5 mm hole) or a pull (two, 128 mm apart), or cuts a **Hand hole** to grab them by (see [Hand holes](#hand-holes)). Or no handle at all, the front is the grip: **Grip edge** bevels the back of the grip edge at 45 degrees (the panel thickness less 6 mm along both faces, 12 mm on an 18 mm front), so fingers reach behind the front; **Finger groove** routes a rounded groove 20 mm high and 10 mm deep along the front face, its middle 25 mm from the grip edge. Both run the front's whole width and follow a resize. They go on the edge Handle position gives: a drawer front's top (Top or Auto) or bottom (Bottom), a door's top or bottom (Auto: the top on a floor unit, the bottom on a wall unit); on a corner cabinet's folding pair on the door that folds. A grip edge's front stops **Grip gap** (Woodwork settings, 20 mm by default, 5 to 50; the parameter `Name_grip_gap`) short of its grip edge, the bevel on the new edge, so a finger fits in the gap and behind the bevel; a drawer's box is that much lower too. A grip edge with Handle position Middle is refused (a finger groove there goes on the top edge). **Bottom tab** (drawers only) makes each drawer's bottom panel the pull, and the cabinet's fronts inset whatever **Fronts** says: the bottom is the drawer's lowest part, at the front's lower edge, as wide as the front so their edges line up (out under the slides, below their mounting; a very low front with a thick bottom keeps it as wide as the box, clear of the slides), and the front and the box stand on it, so the front can be glued and nailed onto it. The front is shorter by the bottom's thickness, so front and bottom together keep the front's height and the reveal. The bottom runs on past the front's face by 12 mm, **Tab width** wide there (Woodwork settings, Drawer settings: 120 mm by default, never wider than the box), its two front corners rounded, with a shallow cove along its underside (a 6 mm radius, 3 mm deep, or half a thinner bottom) for a finger to hook from below; no notch in the front, no groove. (An overlay front's lower edge laps the carcass bottom, where the bottom cannot go: hence inset.) It works with a separate or an integrated front, on side-mount slides or dado runners; undermount slides, strip runners and drawers over doors are refused with it. The tab is as thick as **Drawer bottom thickness**: 12 mm or more takes the pull well. The cut list gives the bottom with its tab, that much longer. No handles go in the cut list's hardware. |
+| **Handle position** (Woodwork settings) | Near the top, in the middle or near the bottom of a door. On Auto: near the top on a floor unit, near the bottom on a wall unit. On a drawer front the handle lies across: in the middle on Auto, or 40 mm from the front's top or bottom edge. With a grip edge or finger groove: the door's top edge (Top, Middle, or Auto on a floor unit) or its bottom edge (Bottom, or Auto on a wall unit). **Top edge** and **Bottom edge** are for hand holes; other handles take them as Top and Bottom. |
 | **Labels** (Woodwork settings) | Writes each board's name on it, the name the cut list has, as text in a sketch on the board's face. It stays in the middle of the board when the cabinet changes size. |
 | **Selected cabinet**, **Match selected**, **Place** | See [Building a run](#building-a-run-place-and-match-selected). **Line**, **Start at**, **Offset**, **Faces**, **Width from line**, **Height from line** and **Depth from line** show with Place Along a line: see [Along a line](#along-a-line). |
 | **Material** | The board material of every panel. Change it later with [Material](#material). |
 | **Name** | The prefix of the panel names. A name that is taken is numbered: Cabinet, Cabinet 2, Cabinet 3; after Base 1 comes Base 2. |
+
+#### Hand holes
+
+A **Hand hole** (Drawer handles, Door handles) is an oblong slot with round ends cut through the
+front, centred across its width: for workshop drawers and doors, where a pull catches on things.
+**Hand hole length**, **height** and **radius** (Woodwork settings, Fronts; 100, 30 and 0 mm, or 4, 1 1/4 and 0 in in a design started in
+inches) size it: radius 0 gives fully round ends, a smaller radius than half the height a rounded
+rectangle. On a front narrower than the length plus 60 mm it is shortened to leave 30 mm on
+each side; if that leaves it no longer than it is high, the front is refused as too narrow (use a
+lower hole or a wider front). Apply settings changes the slots of cabinets already made.
+
+**Handle position** places it: **Top edge** and **Bottom edge** cut half a slot, a notch open at
+that edge; **Top** and **Bottom** a whole slot 25 mm in from the edge; **Middle** a whole slot
+in the middle. **Auto** is Top on a drawer front and Middle on a door. A front needs 10 mm left
+above or below the slot, else the cabinet is refused ("pick Top edge or Bottom edge"). A Shaker
+or Glass front takes the notch only, at Top edge or Bottom edge. A drawer stack's drawers all
+take the cabinet's handle. The slot is cut through the front only: behind a separate drawer
+front stands its box, which closes a slot lower than the box's front. An integrated front is
+the box's own front, so its slot is open into the drawer.
 
 ![Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.](images/grip-edges.png)
 
@@ -213,7 +238,8 @@ deep, carries its hinge plates, and the blind space stays open behind it. Overla
 stands behind the gap, the panel and the door each cover half of it, and the hinges are half
 overlay ones; it is joined to the bottom and the top. Inset, it stands behind the end of the panel
 with the hinges of a side. A door hinged on the other side (**First door hinged**) needs no
-upright.
+upright. An overlay upright is 60 mm over its joints: with biscuits, take #10, #0 or a domino, as a
+#20 slot is longer than that.
 
 **Blind door hinged on** Blind panel leaves the upright out: the door hangs on the panel itself, on
 blind corner hinges for a door flush with its panel, their plates screwed to the panel's back. The
@@ -513,13 +539,31 @@ are drilled as the cabinet is made:
   of 12 mm or more. Spaced
   as dowels; counted as "Cam lock and bolt, 15 mm". The cabinet comes apart again.
 - **Pocket screws**: a 9.5 mm pocket in the bottom's, the top's or the plinth board's face
-  (**Pocket face**: Outside, under the bottom, over the top and on the plinth board's front at
-  the toe kick; or Inside, the opposite faces), at 15 degrees to it, aimed at the middle of its
+  (**Pocket face**: Outside, under the bottom and over the top; or Inside, the opposite
+  faces. The plinth board's pockets are always in its back face, as its front shows), at 15 degrees to it, aimed at the middle of its
   end, and a 3.5 mm pilot from there on out through the end and up to 15 mm into the side
   (less in a thin side), as long as the screw: the pocket ends where the screw's head seats, so
   the tip stops 3 mm short of the side's outside face. Boards of 15 mm or more. The angle is
   fixed. Spaced as dowels; counted as "Pocket screw, 32 mm".
   Each pocket is a cylinder cut on a slanted axis.
+- **Screws on hidden sides** (a checkbox below the method, for dowels, biscuits, cam locks and
+  pocket screws; box cabinets, not Joinery inside): a side another cabinet or an end panel
+  hides is **screwed through**, as Screws, and a side that shows keeps the method you chose,
+  so no pocket or screw head shows outside. In a run of cabinets the sides the next cabinet
+  stands against are screwed through, and the two ends of the run keep the method. The sizes
+  are those of the method and Screws: **Joint spacing** and **Joint edge**. A cabinet sees its
+  neighbours as they are when it is built: the cabinet placed against another hides that side
+  at once, but the one it stands against keeps its own joints until its next Edit or Apply
+  settings, which work the hidden sides out again (and build the cabinet again when they
+  changed). A new cabinet is built at its own origin and only then placed (Along a line, or
+  against the cabinet it is placed against), so one made **At the origin** or **Along a line**
+  that lands within 1 mm of another, unlinked cabinet does not see it: that side follows at its
+  next Edit or Apply settings too. The reply of a cabinet placed beside another says so. A
+  hidden side shows a 4.5 mm hole through the side from its outside face, three at each of its
+  two joints, into a 3.5 mm pilot in the bottom's or top's end, and no pocket under the bottom
+  or over the top at that end; the screws themselves are drawn only with Fastener models on.
+  The screws join each side to its own cabinet's bottom and top; Bolts join the cabinets to
+  each other. A corner cabinet ignores the checkbox: its ends are its run's visible ends.
 - **Biscuits**: a slot across the joint, half in each board, in the middle of the end's
   thickness, for a flat glued biscuit: **Biscuit size** #0, #10 or #20 (53, 59 or 62 mm long,
   9, 11 or 13 mm into each board, 4 mm thick; drawn as a rectangle, a biscuit jointer cuts a
@@ -1036,7 +1080,7 @@ Edit and Apply settings.
 
 Woodwork settings is a dialog per group: **General settings** (board thickness, back,
 labels), **Fronts settings** (what doors and drawer fronts share: overlay or
-inset, reveal, handle position, grip gap, front style and its sizes), **Doors settings**
+inset, reveal, handle position, grip gap, hand hole sizes, front style and its sizes), **Doors settings**
 (door handles, hinge opening, double dividers), **Drawer settings** (drawer handles and the
 tab's width, box boards, box joints, front, slide type and slide position), **Plinth and wall mount settings**, **Joinery settings** (the methods and their sizes),
 **Cut list settings**, and **Display settings** (hardware and fastener models,
@@ -1044,6 +1088,7 @@ see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
 is stored. Their sizes are in the design's units (see [Sizes in mm or inches](#sizes-in-mm-or-inches)).
+The button's menu has lines between General, the four groups Fronts to Joinery, Cut list and Display.
 A script runs the same entries (`woodwork.settings-general`, `woodwork.settings-joinery`, ...),
 each with its own settings, its sizes in mm.
 
@@ -1079,7 +1124,7 @@ shown, 110 degrees, full extension). Every new cabinet takes them and remembers 
 them later leaves the cabinets made before as they are, and Apply settings gives them the
 methods, the models, the hinge opening, the slide type and the slide position stored. A corner cabinet takes the
 carcass method (dowels for a dado). A script cannot give them to `woodwork.cabinet` (an unknown field is refused): it runs `woodwork.settings-joinery` first, such as
-`{"joints": "confirmat", "joint_spacing": 300}`. A size that shows only with a choice needs the
+`{"joints": "confirmat", "joint_spacing": 300}`. A script that ticks `screw_hidden` sends `joints` too: a run with only `screw_hidden` is refused. A size that shows only with a choice needs the
 choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `back`,
 `plinth_setback` with `plinth_type`).
 
@@ -1163,6 +1208,11 @@ Nothing has to be done after an upgrade: an older cabinet is read as the release
 meant it, whether or not it is built again. A cabinet that is built again is written in the
 current shape — an Edit, or Rebuild cabinets with **As made** (With the settings builds only the
 cabinets whose settings differ and leaves the others as they are).
+
+With **Screws on hidden sides**, the sides a neighbour hides are worked out again as they are then, and
+a cabinet whose sides changed is built again and reports `hidden` in what changed, though no
+setting did. An Edit that changes no field does the same: it still builds the cabinet again
+when only the hidden sides changed.
 
 ## Panel
 
@@ -1381,7 +1431,8 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
 | **Left end overhang**, **Right end overhang** | Past a free end of a run, left and right as seen from its front. In an L that is the left run's left end and the right run's right end. |
 | **Dog holes** | Holes through the first piece on a square grid, for bench dogs, **Dog hole diameter** across (20 mm, or 3/4 in) and **Dog hole spacing** apart (96 mm, the MFT grid, or 3.75 in; at least 76.2 mm, 3 in, as a smaller grid makes so many holes the run gets slow, and at least the diameter and 10 mm, and on a torsion box also a board and 10 mm more, so the ribs stand clear between the rows): **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
-| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
+| **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. **Sketch**: the opening is a closed sketch of your own, cut as it is drawn (see below). |
+| **Sketch** | With the cut-out **Sketch**: any line of a closed sketch drawn on a horizontal plane at any height. The sketch's own outline is cut through the top, arcs and all. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
@@ -1402,10 +1453,36 @@ front edge. The cut-out and the tool's opening go through whichever pieces they 
 go into every piece on one grid, at least 60 mm and half a hole from a joint. A side wing needs a top of
 one piece front to back.
 
+### A cut-out from a sketch
+
+A sink, a hob or a router plate is not a rectangle: with the cut-out **Sketch**, draw the
+outline on a horizontal plane (the top face, the floor plane, any height), pick any line of it, and the top is cut along the
+sketch's own outline, curves and all. The outline may be any closed shape: a sink template with
+rounded corners, a slot, an insert.
+
+The sketch is drawn on a horizontal plane, at any height: the cut goes straight down through the
+whole top whether the sketch is on its face, above it or on the floor, and takes only the worktop
+(the top skin of a torsion box). A sketch on a plane that is not horizontal is refused, as is one
+that is not over the worktop at all, and one whose
+picked line belongs to an outline with a spline in it (draw the outline with lines and arcs
+instead). Every piece the outline crosses is cut, so an outline over the corner of an L cuts both
+of its pieces, and on an island the outline may lie over the joint between pieces: it cuts each of
+them. On a torsion box the outline is cut through the top skin, as the rectangular cut-out is.
+
+You may draw the sketch on the worktop's own top face. When the worktop is made again (Worktop run
+again, a base, Apply settings) that sketch is kept and set on its plane as it stands: it no longer
+follows the face, so redraw it if the top's height changes. Drawn on a face, the sketch also
+shows the face's edges as lines: pick a line of your own outline, not one of those (an outline that would cut away a whole piece of the top, as the face's edges do, is refused; a notch reaching past the edge is cut).
+
+The worktop remembers the sketch and reads it again each time it is made again, so an edited
+sketch gives an edited cut: **run Worktop again**, or let a [base](#base) or **Apply settings**
+make the top again. If the sketch is gone, the top is made without the cut-out and the reply says
+so.
+
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
 with nothing picked and its name, and it is made again as it was, over the same cabinets, replacing
-the old one. To change it, **pick a piece to edit it**: the dialog opens with that worktop's
+the old one (except that a Cut-out set to a sketch is taken, so the sketch picked for it makes the hole). To change it, **pick a piece to edit it**: the dialog opens with that worktop's
 values (its name says "Editing ..."); change what you want and run, and it is made again with the
 dialog's values over its cabinets. A board of a [base](#base) picked means the cabinets
 on that base; any other body in the pick is ignored. A worktop made before this version has no

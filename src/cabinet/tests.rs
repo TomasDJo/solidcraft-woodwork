@@ -251,6 +251,26 @@ fn the_plinth_set_back_is_a_parameter() {
 }
 
 #[test]
+fn the_plinth_boards_pocket_is_in_its_back_face_whatever_pocket_face_says() {
+    // The plinth's front shows: its pockets are in the back face, so the screw rises toward
+    // the front (-Y) from the pocket (#469). Under the bottom, the pocket is in the face that
+    // faces away from the toe kick's front too, with Pocket face outside or inside.
+    for face in ["outside", "inside"] {
+        let p = json!({"plinth": 100, "joints": "pocket", "pocket_face": face});
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L", "Side R"] {
+            let pocket = named(&commands, &format!("Cabinet joint {side} Plinth pocket"));
+            let axis = pocket["axis"].as_array().unwrap();
+            assert!(axis[1].as_f64().unwrap() < 0.0, "{face} {side}: {axis:?}");
+        }
+        // the bottom keeps Pocket face: under it for outside, over it for inside
+        let bottom = named(&commands, "Cabinet joint Side L Bottom pocket");
+        let up = bottom["axis"][2].as_f64().unwrap();
+        assert_eq!(up > 0.0, face == "outside", "{face}: {up}");
+    }
+}
+
+#[test]
 fn the_plinth_board_is_joined_to_the_sides() {
     // #402: the toekick board's ends meet the sides' inner faces. A domino goes in the middle
     // of its height, half in each board, centred on its thickness.
@@ -3514,6 +3534,95 @@ fn a_boards_holes_are_cut_together_at_the_end() {
     assert!(knob.get("body_name").is_none());
 }
 
+#[test]
+fn screws_on_hidden_sides_screws_a_hidden_side_and_keeps_the_joint_of_a_shown_one() {
+    // The sides' joints: a side a neighbour hides is screwed through, a side that shows keeps
+    // the chosen joint (pocket screws here), so no screw head shows outside (#305).
+    let p = json!({"name": "K", "joints": "pocket", "screw_hidden": true,
+        "_hidden": {"left": false, "right": true}});
+    let (commands, _) = build(&p).unwrap();
+    // the left side shows: a pocket in the bottom's face
+    assert_eq!(
+        named(&commands, "K joint Side L Bottom pocket")["targets"],
+        json!(["K Bottom"])
+    );
+    // the right side is hidden: a screw through it, from outside
+    let clear = named(&commands, "K joint Side R Bottom screws");
+    assert_eq!(clear["targets"], json!(["K Side R"]));
+    assert_eq!(clear["diameter"], "4.5 mm");
+    // both kinds are counted for the cut list
+    let added = |name: &str| {
+        (commands.iter())
+            .find(|c| c.0 == "parameters.add" && c.1["name"] == name)
+            .map(|c| c.1["expression"].as_str().unwrap_or_default().to_string())
+    };
+    assert!(added("K_pocket_screws").is_some());
+    assert!(added("K_screws").is_some());
+    // the sizes the two methods take are made, once
+    assert!(added("K_joint_spacing").is_some());
+    assert!(added("K_joint_edge").is_some());
+    // no `_hidden`: both sides show, so both keep the pocket screws
+    let (commands, _) =
+        build(&json!({"name": "K", "joints": "pocket", "screw_hidden": true})).unwrap();
+    named(&commands, "K joint Side L Bottom pocket");
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // unticked: a hidden side is no reason to screw it
+    let (commands, _) = build(&json!({"name": "K", "joints": "pocket",
+        "_hidden": {"left": true, "right": true}}))
+    .unwrap();
+    named(&commands, "K joint Side R Bottom pocket");
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "K joint Side R Bottom screws"));
+    // over dowels the hidden side is screwed too; finger joints have no side to change
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "dowels", "screw_hidden": true,
+        "_hidden": {"left": true, "right": false}}),
+    )
+    .unwrap();
+    named(&commands, "K joint Side L Bottom screws");
+    let (commands, _) = build(
+        &json!({"name": "K", "joints": "finger", "screw_hidden": true,
+        "_hidden": {"left": true, "right": true}}),
+    )
+    .unwrap();
+    assert!(commands.iter().all(|c| !c.0.contains("screws")
+        && !c.1["name"].as_str().is_some_and(|n| n.ends_with(" screws"))));
+}
+
+#[test]
+fn screws_on_hidden_sides_changes_only_the_carcass_sides() {
+    // The bottom and back rails and the plinth board keep the chosen joint, whatever the
+    // sides' neighbours hide (#305, #469).
+    let hidden = json!({"left": true, "right": true});
+    let plinth = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 100,
+        "back": "rails", "_hidden": hidden});
+    let rails = json!({"name": "K", "joints": "pocket", "screw_hidden": true, "plinth": 0,
+        "bottom": "rails", "drawers": 2, "doors": 0, "_hidden": hidden});
+    for (p, part) in [
+        (&plinth, "Plinth"),
+        (&plinth, "Rail back top"),
+        (&rails, "Rail bottom front"),
+    ] {
+        let (commands, _) = build(p).unwrap();
+        for side in ["Side L", "Side R"] {
+            named(&commands, &format!("K joint {side} {part} pocket"));
+            assert!(
+                commands
+                    .iter()
+                    .all(|c| c.1["name"] != format!("K joint {side} {part} screws").as_str()),
+                "{side} {part}"
+            );
+        }
+    }
+    let (commands, _) = build(&plinth).unwrap();
+    // the sides into the bottom are the ones that change
+    named(&commands, "K joint Side L Bottom screws");
+}
+
 fn stacked(stack: Value, more: Value) -> Value {
     let mut p = json!({"shelves": 0, "slide_type": "wood", "drawer_stack": stack});
     p.as_object_mut()
@@ -4785,6 +4894,7 @@ fn a_blind_panel_is_joined_by_the_insides_method() {
         for (fronts, joints) in [("overlay", overlay), ("inset", inset)] {
             let mut p = base.clone();
             p["joints_inner"] = json!(method);
+            p["biscuit"] = json!("10"); // the default #20 is longer than the stile
             p["fronts"] = json!(fronts);
             let (commands, _) = build(&p).unwrap();
             for joint in joints {
@@ -4837,6 +4947,22 @@ fn what_a_blind_side_refuses() {
     assert!(why(json!({"width": 1200, "blind": "top"})).contains("blind must be"));
     // a stale blind width on a cabinet with no blind side is not used
     assert!(build(&json!({"blind": "none", "blind_width": 5000})).is_ok());
+}
+
+#[test]
+fn a_thick_panel_takes_no_door_hinged_behind_it() {
+    let p = |t: f64| json!({"width": 1200, "blind": "left", "doors": 1, "thickness": t});
+    let said = build(&p(32.0)).unwrap_err();
+    assert!(said.contains("30 mm or less"), "{said}");
+    assert!(build(&p(30.0)).is_ok());
+}
+
+#[test]
+fn a_biscuit_longer_than_the_blind_stile_is_refused() {
+    let p = |biscuit: &str| json!({"width": 1200, "blind": "left", "doors": 1, "joints_inner": "biscuit", "biscuit": biscuit});
+    let said = build(&p("20")).unwrap_err();
+    assert!(said.contains("the blind stile"), "{said}");
+    assert!(build(&p("10")).is_ok());
 }
 
 #[test]
@@ -4898,4 +5024,143 @@ fn a_door_can_hinge_on_the_blind_panel() {
     let said = with(json!({"fronts": "inset", "reveal": 6})).unwrap_err();
     assert_eq!(crate::settings::problem(&said, false).0, "reveal", "{said}");
     assert!(with(json!({"blind_hinge": "divider"})).is_err());
+}
+
+/// The hand hole's commands on `part`: the sketch's plane origin, the slot and the cut.
+fn hand_hole<'a>(commands: &'a [(&str, Value)], part: &str) -> [&'a Value; 3] {
+    let name = format!("Cabinet {part} hand hole");
+    let at = |id: &str, name: &str| {
+        let found = commands
+            .iter()
+            .position(|c| c.0 == id && c.1["name"] == name);
+        found.unwrap_or_else(|| panic!("no {id} {name}"))
+    };
+    let sketch = at("sketch.create", &format!("{name} sketch"));
+    [
+        &commands[sketch].1["plane"]["origin"],
+        &commands[sketch + 1].1,
+        &commands[at("solid.extrude", &name)].1,
+    ]
+}
+
+#[test]
+fn a_hand_hole_is_a_slot_through_the_front() {
+    let p = json!({"drawers": 2, "handles": "hand"});
+    let (commands, _) = build(&p).unwrap();
+    let [origin, line, cut] = hand_hole(&commands, "Drawer 1 Front");
+    // auto on a drawer: a whole slot 25 mm below the top edge
+    let z = origin[2].as_str().unwrap();
+    assert!(z.ends_with("- 25 mm - Cabinet_hole_height/2"), "{z}");
+    // two lines and two arcs a drawer
+    assert_eq!(count(&commands, "sketch.line"), 4);
+    assert_eq!(count(&commands, "sketch.arc.center_point"), 4);
+    assert_eq!(line["points"][0][1], "Cabinet_hole_height/2");
+    // a narrow front shortens it: 30 mm of front stay on each side
+    let end = line["points"][1][0].as_str().unwrap();
+    assert!(end.starts_with("(min(Cabinet_hole_length, "), "{end}");
+    assert!(end.contains(" - 60 mm) - Cabinet_hole_height)/2"), "{end}");
+    assert_eq!(cut["operation"], "cut");
+    assert_eq!(cut["targets"], json!(["Cabinet Drawer 1 Front"]));
+    // no screw holes, so no handle in the hardware
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front handle 1"));
+}
+
+#[test]
+fn the_hand_hole_goes_by_the_handle_position() {
+    let z = |position: &str| {
+        let p = json!({"doors": 1, "door_handles": "hand", "handle_position": position});
+        let (commands, _) = build(&p).unwrap();
+        let [origin, ..] = hand_hole(&commands, "Door");
+        origin[2].as_str().unwrap().to_string()
+    };
+    assert!(
+        z("top").ends_with(" - 25 mm - Cabinet_hole_height/2"),
+        "{}",
+        z("top")
+    );
+    assert!(
+        z("bottom").ends_with(" + 25 mm + Cabinet_hole_height/2"),
+        "{}",
+        z("bottom")
+    );
+    // the edges: the slot is centred on the door's own top or bottom, so half of it cuts
+    let (top, bottom) = (z("top edge"), z("bottom edge"));
+    assert_eq!(z("top"), format!("{top} - 25 mm - Cabinet_hole_height/2"));
+    assert_eq!(
+        z("bottom"),
+        format!("{bottom} + 25 mm + Cabinet_hole_height/2")
+    );
+    // a door's auto is the middle
+    assert_eq!(z("auto"), z("middle"));
+    assert!(
+        z("middle").starts_with(&format!("{bottom} + (")),
+        "{}",
+        z("middle")
+    );
+    // every other handle takes the two edges as top and bottom
+    let knob = |position: &str| {
+        let p = json!({"doors": 1, "door_handles": "knob", "handle_position": position});
+        let (commands, _) = build(&p).unwrap();
+        let hole = commands
+            .iter()
+            .find(|c| c.1["name"] == "Cabinet Door handle 1");
+        hole.unwrap().1["base"][2].clone()
+    };
+    assert_eq!(knob("top edge"), knob("top"));
+    assert_eq!(knob("bottom edge"), knob("bottom"));
+}
+
+#[test]
+fn a_hand_hole_radius_makes_a_rounded_rectangle() {
+    let p = |radius: f64| json!({"doors": 1, "door_handles": "hand", "hole_radius": radius});
+    let drawn = |radius: f64| {
+        let (commands, _) = build(&p(radius)).unwrap();
+        [
+            count(&commands, "sketch.line"),
+            count(&commands, "sketch.arc.center_point"),
+        ]
+    };
+    assert_eq!(drawn(5.0), [4, 4]);
+    // half the height or more is fully round: two lines and two arcs
+    for radius in [0.0, 15.0, 40.0] {
+        assert_eq!(drawn(radius), [2, 2], "{radius}");
+    }
+}
+
+#[test]
+fn what_a_hand_hole_refuses() {
+    let why = |p: Value| build(&p).unwrap_err();
+    let low = "Hand hole: the front is too low for the slot; pick Top edge or Bottom edge";
+    // three drawers in 330 mm: fronts of about 107 mm, and an 80 mm slot 25 down needs 115
+    let mut tall = json!({"drawers": 3, "height": 330, "plinth": 0, "handles": "hand"});
+    tall["hole_height"] = json!(80);
+    assert_eq!(why(tall.clone()), low);
+    tall["handle_position"] = json!("top edge");
+    build(&tall).unwrap();
+    let framed = "Hand hole: a Shaker front takes it at Top edge or Bottom edge only";
+    for style in ["shaker", "glass"] {
+        let mut p = json!({"doors": 1, "door_handles": "hand", "front_style": style});
+        assert_eq!(why(p.clone()), framed);
+        p["handle_position"] = json!("bottom edge");
+        let (commands, _) = build(&p).unwrap();
+        // the notch is cut in every board of the frame it reaches
+        let [.., cut] = hand_hole(&commands, "Door");
+        assert!(cut["targets"].as_array().unwrap().len() > 1);
+    }
+    let p = json!({"doors": 1, "door_handles": "hand", "hole_length": 40, "hole_height": 40});
+    assert_eq!(why(p), "the hand hole length must be more than its height");
+}
+
+#[test]
+fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
+    // three inset doors on two double-counted boards: each 134 mm, not the 150 the front splits
+    // into, so an 80 mm slot would shorten to under its height
+    let mut p = json!({"width": 494, "thickness": 18, "dividers": 2, "doors": 3, "fronts": "inset",
+                       "door_handles": "hand", "hole_height": 80});
+    let narrow = "Hand hole: the front is too narrow for the slot";
+    assert_eq!(build(&p).unwrap_err(), narrow);
+    p["hole_height"] = json!(60);
+    build(&p).unwrap();
 }

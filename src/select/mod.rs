@@ -66,6 +66,13 @@ impl Cabinet {
         found
     }
 
+    /// Whether this cabinet has an end panel (not a filler) on the `place` side (right or left).
+    pub fn has_end_panel(&self, measure: &Value, place: &str) -> bool {
+        let letter = if place == "left" { "L" } else { "R" };
+        let end = format!("{} End panel {letter}", self.name);
+        names(measure).any(|name| name == end)
+    }
+
     /// The way from this cabinet to one placed against it (`place`: right, left or above), in
     /// the world, and which of this cabinet's sizes lies that way: half of it is how far its
     /// middle is from that side. A corner cabinet's return ends in one of its two sides, the
@@ -129,7 +136,7 @@ impl Cabinet {
     }
 }
 
-fn names(measure: &Value) -> impl Iterator<Item = &str> {
+pub(crate) fn names(measure: &Value) -> impl Iterator<Item = &str> {
     measure["bodies"]
         .as_array()
         .into_iter()
@@ -252,16 +259,21 @@ pub fn cabinets_of(
 }
 
 /// The first words of a cabinet's boards and parts after the cabinet's name.
-const BOARD_WORDS: [&str; 17] = [
+const BOARD_WORDS: [&str; 16] = [
     "Side", "Top", "Bottom", "Back", "Door", "Drawer", "Shelf", "Plinth", "Rail", "Divider",
-    "Cleat", "Wall", "Leg", "Filler", "End", "Caster", "Blind",
+    "Cleat", "Wall", "Leg", "Filler", "End", "Caster",
 ];
 
 /// The cabinet a body belongs to by its name alone: what comes before its first board word.
 fn by_board_word(body: &str) -> Option<String> {
     let words: Vec<&str> = body.split(' ').collect();
     (1..words.len())
-        .find(|&i| BOARD_WORDS.contains(&words[i]))
+        .find(|&i| {
+            // "Blind" alone is a word of a name too (`Old Blind Cabinet`)
+            let blind =
+                words[i] == "Blind" && matches!(words.get(i + 1), Some(&("panel" | "stile")));
+            blind || BOARD_WORDS.contains(&words[i])
+        })
         .map(|i| words[..i].join(" "))
 }
 

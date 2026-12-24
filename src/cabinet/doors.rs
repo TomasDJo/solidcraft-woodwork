@@ -123,6 +123,7 @@ pub fn build(cabinet: &Cabinet) {
         cabinet.handle(&part, &handle_x, &handle_z, 2);
         cabinet.grooves(&part, [&x0, efront, &gz], [&door_w, et, &gh]);
         cabinet.grip(&part, [&x0, efront, &gz], [&door_w, et, &gh], grip_top);
+        cabinet.hand_hole(&part, [&x0, efront, &gz], [&door_w, et, &gh]);
         // The hinge: turning outwards up to `hinge_angle` (110 degrees by default) about the
         // front edge on the door's hinge side. A cup hinge carries the door out and round so that its edge clears the door of
         // the next cabinet; about the back edge it would swing a panel thickness into it. An

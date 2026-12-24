@@ -1442,3 +1442,9 @@ fn inch_sheets_are_exact_and_an_unknown_one_is_refused() {
         "sheet must be 2440x1220, 2500x1250, 2800x2070, 3050x1530, 48x96in or 49x97in"
     );
 }
+
+#[test]
+fn a_blind_panel_is_banded_as_a_door_and_its_stile_not() {
+    assert!(matches!(role("Blind panel L", 0), (Edges::All, Some(2))));
+    assert!(matches!(role("Blind stile R", 0), (Edges::None, Some(2))));
+}

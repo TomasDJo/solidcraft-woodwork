@@ -51,6 +51,10 @@ pub struct Input<'a> {
     /// The doors' handles (`door_handles`); `handles` is the drawer fronts'.
     pub door_handles: &'a str,
     pub handle_at: &'a str,
+    /// `handle_at` is the edge itself (Top edge, Bottom edge): a hand hole there is a notch.
+    pub handle_edge: bool,
+    /// The hand hole's length, height and radius in mm, where a front has one.
+    pub hand: Option<[f64; 3]>,
     /// Grooves cut into the fronts' faces (`front_style`, #182): `None` for flat fronts.
     pub grooves: Option<crate::fittings::Grooves<'a>>,
     /// Shaker fronts (`front_style` shaker, #183): the frame's width and the panel's thickness.
@@ -730,9 +734,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         matches!(
             handles,
-            "none" | "knob" | "pull" | "grip" | "groove" | "tab"
+            "none" | "knob" | "pull" | "grip" | "groove" | "tab" | "hand"
         ),
-        "handles must be none, knob, pull, grip, groove or tab",
+        "handles must be none, knob, pull, grip, groove, tab or hand",
     )?;
     crate::fittings::profile_fits(handles, t)?;
     let door_handles = crate::fittings::door_handles(p)?;
@@ -748,7 +752,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::frame(p, size, t, smallest, drawers > 0.0)?,
         false => None,
     };
-    let handle_at = crate::fittings::handle_position(p)?;
+    let (handle_at, handle_edge) = crate::fittings::handle_position(p)?;
     let low = if drawer_h > 0.0 {
         front_h.min(drawer_h)
     } else {
@@ -844,7 +848,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // Overlay, the hinge plates' screws stand 37 mm behind the carcass's front: in the stile.
     check(
-        inset || !inset || !hung || on_panel || t <= 30.0,
+        inset || !hung || on_panel || t <= 30.0,
         "the blind panel is too thick for a door to hinge behind it: panels of 30 mm or less",
     )?;
     let shelf_d = match back {
@@ -1095,6 +1099,35 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !(integrated && drawers > 0.0 && handles == "pull") || box_w >= 150.0,
         "integrated drawer fronts are too narrow for pulls",
     )?;
+    let hand_doors = doors > 0.0 && door_handles == "hand";
+    let hand_drawers = drawers > 0.0 && handles == "hand";
+    let hand = match hand_doors || hand_drawers {
+        true => Some(crate::fittings::hand_hole_sizes(size)?),
+        false => None,
+    };
+    if let Some(sizes) = hand {
+        use crate::fittings::{hand_hole_fits, slot};
+        if hand_doors {
+            let at = slot(handle_at, handle_edge, true);
+            // inset doors one a compartment are each their compartment wide (`doors::build`)
+            let width = match inset && dividers > 0.0 && doors == dividers + 1.0 {
+                true => cell_w - 2.0 * g,
+                false => door_w,
+            };
+            hand_hole_fits(sizes, at, [width, door_h], frame.map(|f| f[0]))?;
+        }
+        if hand_drawers {
+            let at = slot(handle_at, handle_edge, false);
+            let width = if integrated { box_w } else { wide };
+            // the lowest front: a stack's own, else the top one's or the others'
+            let height = match stack {
+                Some(_) => fronts.iter().copied().fold(f64::MAX, f64::min),
+                None => lowest_drawer,
+            };
+            let framed = frame.filter(|_| framed_drawers).map(|f| f[0]);
+            hand_hole_fits(sizes, at, [width, height], framed)?;
+        }
+    }
     // the tab's bottom lies under the box at the front's lower edge: undermount runners and
     // strips go under the bottom, and drawers over doors have the rail under them
     check(
@@ -1137,6 +1170,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         handles,
         door_handles,
         handle_at,
+        handle_edge,
+        hand,
         grooves,
         frame,
         glass,

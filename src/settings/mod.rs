@@ -12,7 +12,7 @@ const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
 /// nearest in use to the metric one in `table`. A setting that is not here has the same default
 /// in both (0, or hardware that only comes in mm: the cam locks).
 #[rustfmt::skip]
-const INCHES: [(&str, f64); 29] = [
+const INCHES: [(&str, f64); 31] = [
     ("thickness", 0.75), ("reveal", 0.09375), ("back_thickness", 0.25),
     ("drawer_thickness", 0.5), ("drawer_bottom", 0.25), ("tab_width", 4.75),
     ("strip_thickness", 0.5), ("strip_height", 0.75), ("false_back", 4.75),
@@ -21,7 +21,7 @@ const INCHES: [(&str, f64); 29] = [
     ("cleat_height", 3.5), ("cleat_thickness", 0.75), ("kerf", 0.125), ("trim", 0.375),
     ("worktop_thickness", 1.5), ("worktop_stock_depth", 24.0), ("worktop_stock_length", 120.0),
     ("joint_spacing", 10.0), ("joint_edge", 2.0), ("dowel_d", 0.3125), ("dowel_length", 1.375),
-    ("dado_depth", 0.25),
+    ("dado_depth", 0.25), ("hole_length", 4.0), ("hole_height", 1.25),
 ];
 
 /// What a setting is: a choice and its default, or a length with its default and bounds, in mm
@@ -30,6 +30,8 @@ const INCHES: [(&str, f64); 29] = [
 #[derive(Clone, Copy)]
 enum Def {
     Choice(&'static str),
+    /// A checkbox, off by default.
+    Flag,
     Length(f64, f64, f64),
 }
 
@@ -91,6 +93,8 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("joints_inner", "", Choice("dowels"), Box),
         ("biscuit", "", Choice("20"), Cabinets),
         ("pocket_face", "", Choice("outside"), Cabinets),
+        // box cabinets only: a corner cabinet has no side a neighbour hides (#305)
+        ("screw_hidden", "", Flag, Box),
         ("hardware_models", "", Choice("on"), Cabinets),
         ("hinge_angle", "", Choice("110"), Cabinets),
         ("slide_type", "", Choice("full"), Box),
@@ -114,6 +118,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
         ("grip_gap", "", Length(20.0, 5.0, 50.0), Cabinets),
+        ("hole_length", "", Length(100.0, 40.0, 600.0), Cabinets),
+        ("hole_height", "", Length(30.0, 15.0, 80.0), Cabinets),
+        ("hole_radius", "", Length(0.0, 0.0, 40.0), Cabinets),
         ("front_style", "", Choice("flat"), Cabinets),
         ("groove_shape", "", Choice("square"), Cabinets),
         ("groove_spacing", "", Length(50.0, 10.0, 300.0), Cabinets),
@@ -176,7 +183,7 @@ fn def(key: &str) -> Option<Def> {
 fn bounds(key: &str) -> Option<(f64, f64)> {
     match def(key)? {
         Def::Length(_, low, high) => Some((low, high)),
-        Def::Choice(_) => None,
+        Def::Choice(_) | Def::Flag => None,
     }
 }
 
@@ -225,6 +232,7 @@ fn default(key: &str, stored: &Value) -> Option<Value> {
     Some(match (def(key)?, inches) {
         (Def::Choice(_), _) if key == "sheet" && in_inches(stored) => json!("48x96in"),
         (Def::Choice(c), _) => json!(c),
+        (Def::Flag, _) => json!(false),
         (_, Some((_, inches))) => json!(kit::round(inches * 25.4)),
         (Def::Length(mm, ..), _) => json!(mm),
     })
@@ -357,6 +365,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
                     _ => json!(v),
                 }
             }
+            Def::Flag => json!(settings[key] == true),
             Def::Length(..) => json!(mm(stored, key)),
         };
     }
@@ -514,6 +523,13 @@ pub fn apply(
             all.remove("runner_pitch");
         }
     }
+    // A hand hole's sizes are for a cabinet that gets one: on another they cut nothing, and
+    // writing them would list it as changed and build it again (one made before them has none).
+    let hand =
+        wanted["door_handles"] == "hand" || entry == "cabinet" && wanted["handles"] == "hand";
+    if let Some(all) = wanted.as_object_mut().filter(|_| !hand) {
+        all.retain(|key, _| !key.starts_with("hole_"));
+    }
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {
@@ -526,6 +542,8 @@ pub fn apply(
             // A cabinet made before the runners' grid (#259) has no `runner_pitch`, read as 0
             // (`cabinet::input`): the setting 0 leaves it unchanged, not built again.
             "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
+            // a cabinet made before the setting has none: it screws nothing (#305)
+            "screw_hidden" => (out[key.as_str()] == true) != (*value == true),
             _ => !same(&out[key.as_str()], value),
         };
         if differs {
@@ -604,6 +622,13 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("drawer box", "drawer_thickness"),
         ("front grooves", "groove_depth"),
         ("grip gap", "grip_gap"),
+        ("hand hole length", "hole_length"),
+        ("hand hole height", "hole_height"),
+        ("hand hole radius", "hole_radius"),
+        // the front's size or the Handle position, both fields of the dialog
+        ("hand hole: the front is too low", "handle_position"),
+        ("hand hole: a shaker", "handle_position"),
+        ("hand hole: the front is too narrow", "width"),
         ("glass drawer", "handles"),
         ("shaker", "frame_width"),
         ("cleat thickness", "cleat_thickness"),
@@ -651,7 +676,7 @@ pub fn on_cabinet(field: &'static str) -> &'static str {
     match field {
         "cleat_height" | "cleat_thickness" => "wall_mount",
         "back_thickness" | "drawer_thickness" | "sled_bottom" | "groove_depth" | "frame_width"
-        | "grip_gap" => "shape",
+        | "grip_gap" | "hole_length" | "hole_height" | "hole_radius" => "shape",
         f => f,
     }
 }
@@ -785,6 +810,9 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "reveal",
             "handle_position",
             "grip_gap",
+            "hole_length",
+            "hole_height",
+            "hole_radius",
             "front_style",
             "groove_shape",
             "groove_spacing",
@@ -840,6 +868,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "finger_width",
             "finger_bottom",
             "pocket_face",
+            "screw_hidden",
         ],
     ),
     (

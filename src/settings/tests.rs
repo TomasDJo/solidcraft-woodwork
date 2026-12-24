@@ -96,6 +96,8 @@ fn a_design_started_in_inches_has_round_inch_defaults() {
     assert_eq!(dialog["thickness"]["default"], 19.05);
     assert_eq!(dialog["joint_spacing"]["default"], 254.0);
     assert_eq!(dialog["cam_d"]["default"], 15.0, "hardware in mm");
+    assert_eq!(dialog["hole_length"]["default"], 101.6);
+    assert_eq!(dialog["hole_height"]["default"], 31.75);
     let cabinet = fields("cabinet", &stored, true);
     assert_eq!(cabinet["reveal"]["default"], 2.38125); // 3/32 in
     let mut p = json!({"plinth": "yes"});
@@ -665,6 +667,18 @@ fn a_refusal_names_the_field_it_is_about() {
         "wall_mount"
     );
     assert_eq!(problem("depth is too small", false).1, "Depth is too small");
+    // a hand hole's: its sizes are settings, its place and the front's size dialog fields
+    for size in ["length", "height", "radius"] {
+        let why = format!("the hand hole {size} must be 1 to 2 mm");
+        assert_eq!(field(&why, false), format!("hole_{size}"));
+        assert_eq!(on_cabinet(field(&why, false)), "shape");
+    }
+    let low = "Hand hole: the front is too low for the slot; pick Top edge or Bottom edge";
+    assert_eq!(field(low, false), "handle_position");
+    let framed = "Hand hole: a Shaker front takes it at Top edge or Bottom edge only";
+    assert_eq!(field(framed, true), "handle_position");
+    let narrow = "Hand hole: the front is too narrow for the slot";
+    assert_eq!(field(narrow, false), "width");
     // a size out of bounds is said on its own field
     let (f, _) = trouble(&json!({"thickness": 60}), &json!({})).unwrap();
     assert_eq!(f, "thickness");
@@ -825,6 +839,29 @@ fn apply_gives_the_runner_pitch_only_to_a_cabinet_that_can_use_it() {
 }
 
 #[test]
+fn only_a_box_cabinet_takes_screws_on_hidden_sides() {
+    // A corner cabinet has no side a neighbour hides (#305).
+    let stored = json!({"document": {"settings": {"joints": "pocket", "screw_hidden": true}}});
+    let mut p = json!({});
+    design("corner", &mut p, &stored);
+    assert!(p.get("screw_hidden").is_none(), "{p}");
+    let mut p = json!({});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["screw_hidden"], true);
+    // off by default
+    let mut p = json!({});
+    design("cabinet", &mut p, &json!({}));
+    assert_eq!(p["screw_hidden"], false);
+    // a cabinet made without the key is not built again by Apply settings for it
+    let old = json!({"name": "A", "joints": "pocket"});
+    let changed = apply("cabinet", &old, &json!({}), false).map_or(vec![], |a| a.1);
+    assert!(
+        !changed.contains(&"screw_hidden".to_string()),
+        "{changed:?}"
+    );
+}
+
+#[test]
 fn the_worktop_dialog_starts_at_what_the_settings_stored() {
     // nothing stored: the defaults
     let none = worktop_fields(&json!({}), &json!({}));
@@ -903,4 +940,34 @@ fn an_inch_design_lists_the_inch_sheets_first_and_starts_at_4_x_8_ft() {
         (&json!("2440x1220"), &json!("2440x1220"))
     );
     assert_eq!(metric["choices"][1]["const"], "2440x1220");
+}
+
+#[test]
+fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
+    let sizes = ["hole_length", "hole_height", "hole_radius"];
+    for entry in ["cabinet", "corner"] {
+        // made before hand holes: as built now, without their sizes
+        let mut made = json!({"units": "mm", "plinth": "yes"});
+        design(entry, &mut made, &json!({}));
+        made["_defaults"] = defaults(entry, &json!({}));
+        for key in sizes {
+            made.as_object_mut().unwrap().remove(key);
+        }
+        let settled = apply(entry, &made, &json!({}), false).map_or(made.clone(), |a| a.0);
+        assert!(
+            sizes.iter().all(|k| settled.get(k).is_none()),
+            "{entry}: {settled}"
+        );
+        // another length in the settings is nothing to it either
+        let longer = json!({"document": {"settings": {"hole_length": 127}}});
+        assert_eq!(apply(entry, &settled, &longer, false), None, "{entry}");
+        // until it gets the hand hole, with the settings' sizes
+        let hand = json!({"document": {"settings": {"door_handles": "hand", "hole_length": 127}}});
+        let (params, changed) = apply(entry, &settled, &hand, false).unwrap();
+        assert!(
+            changed.iter().any(|k| k == "hole_length"),
+            "{entry}: {changed:?}"
+        );
+        assert_eq!(params["hole_length"], json!(127.0));
+    }
 }
