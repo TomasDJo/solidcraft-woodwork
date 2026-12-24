@@ -5337,11 +5337,15 @@ fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards(
         .unwrap_err()
         .contains("recessed box plinth needs a depth"));
     assert!(box_plinth(128.0, "none").is_ok());
-    // dowels: the side boards' run would be 36 mm, under two edges, so a hole falls in the front
-    assert!(box_plinth(128.0, "dowels")
-        .unwrap_err()
-        .contains("the plinth side boards"));
+    // dowels: the side boards' run is 36 mm, under a row's room: one fastener in the middle
+    assert!(box_plinth(128.0, "dowels").is_ok());
     assert!(box_plinth(50.0, "dowels").is_ok());
+    // a narrow cabinet builds too (its front's run is 78 mm; bottom rails take no plinth, so
+    // none to test there; the width minimum comes before a run too short for one fastener)
+    for width in [150.0, 100.0] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": width, "joints": "dowels"});
+        assert!(build(&p).is_ok(), "{width}");
+    }
     // every board of it has its label when labels are on, the mitred ones too
     let (commands, _) =
         build(&json!({"plinth": 100, "plinth_type": "box", "labels": true})).unwrap();

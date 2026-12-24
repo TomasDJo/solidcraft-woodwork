@@ -708,7 +708,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   run of the plinth's height, one fastener in the middle, as the board plinth's), never up into the bottom, where
   a back's groove or rabbet is. Under screws, confirmat, dado or finger carcass joints the side boards' joints up into the sides are `pocket` (`inward`; `joint::plinth_pocketed`, which also makes the pocket check apply), and under dado or finger the others use `screws` (`joint::plinth_screwed`
   makes the spacing parameters, `joint_by("screws")`; its boards are not extended into the face board as the board plinth's
-  are) and `message` says so; `slot_fits` checks the biscuit as for `board`, and `Joinery::plinth_fits` the side boards' and the front's runs against `joint_edge`. `Kit::prism` labels its boards from their bounding boxes. The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
+  are) and `message` says so; `slot_fits` checks the biscuit as for `board`, and `Joinery::plinth_fits` that the side boards' and the front's runs have room for one fastener; a run under a row's room (`plinth_single`) takes one in the middle. `Kit::prism` labels its boards from their bounding boxes. The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
   `<Name> <Side> notch` (`plinth_setback` deep, plinth high) out of each side's (a corner's two
   ends') front bottom corner, no board; the cut list finds the notched sides by those feature
   names (`cutlist::notched`, passed in as `_notched`) and gives them a line of their own with

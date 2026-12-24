@@ -444,8 +444,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         // the side boards' runs between the front mitre and the rear board, the front's between
         // the sides' boards
         let side = side_mm - input.plinth_setback - 2.0 * input.t;
-        joinery.plinth_fits(side, p, "the plinth side boards")?;
-        joinery.plinth_fits(input.w - 4.0 * input.t, p, "the plinth front board")?;
+        joinery.plinth_fits(side, "the plinth side boards")?;
+        if !input.bottom_rails {
+            joinery.plinth_fits(input.w - 4.0 * input.t, "the plinth front board")?;
+        }
     }
     if input.plinth > 0.0 && input.plinth_type == "board" {
         joinery.finger_fits(CARCASS, input.plinth, "the plinth board")?;
@@ -1398,6 +1400,16 @@ impl Cabinet<'_> {
             None,
         );
         let run = format!("{eside_d} - {kick} - 2*{et}");
+        // a run too short for a row (a narrow or shallow cabinet) takes one fastener
+        let side_mm = if input.back == "overlay" {
+            input.d - input.bt
+        } else {
+            input.d
+        };
+        let side_single = self
+            .joinery
+            .plinth_single(side_mm - input.plinth_setback - 2.0 * input.t);
+        let front_single = self.joinery.plinth_single(input.w - 4.0 * input.t);
         let mut joints = vec![
             (
                 "Side L",
@@ -1439,7 +1451,10 @@ impl Cabinet<'_> {
                 out,
                 along,
                 run: run.clone(),
-                single: false,
+                single: match face.starts_with("Side") {
+                    true => side_single,
+                    false => front_single,
+                },
                 between: false,
                 fixed: None,
                 inward: inward || (up && face.starts_with("Side")),

@@ -408,17 +408,19 @@ impl<'a> Joinery<'a> {
         )
     }
 
-    /// `fits` for a recessed box plinth's runs (#440), which are fastened whatever the carcass
-    /// method is bar none (dado and finger take screws and pocket screws there).
-    pub fn plinth_fits(&self, run_mm: f64, p: &Value, what: &str) -> Result<(), String> {
-        if self.method(CARCASS) == "none" {
-            return Ok(());
-        }
-        let edge = self.kit.size(p, "joint_edge", 50.0)?;
+    /// Checks that a recessed box plinth's run of `run_mm` (#440) has room for one fastener: a
+    /// run too short for a row takes one in the middle (`plinth_single`).
+    pub fn plinth_fits(&self, run_mm: f64, what: &str) -> Result<(), String> {
         check(
-            run_mm > 2.0 * edge + 10.0,
-            &format!("`joint_edge` leaves no room for the joints along {what}"),
+            self.method(CARCASS) == "none" || run_mm > 10.0,
+            &format!("the cabinet is too narrow or shallow for the joints along {what}"),
         )
+    }
+
+    /// Whether a recessed box plinth's run of `run_mm` is too short for a row of fasteners
+    /// (`joint_edge` clear at each end): one goes in the middle.
+    pub fn plinth_single(&self, run_mm: f64) -> bool {
+        run_mm <= 2.0 * self.mm_size("joint_edge") + 10.0
     }
 
     /// Checks that a biscuit or domino slot of `scope` fits along a single joint `run_mm` long
