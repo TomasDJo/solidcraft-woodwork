@@ -11,6 +11,24 @@ pub const SLIDE: f64 = 12.7; // ball-bearing drawer slide, each side
                              // The box stays a panel thickness and this much inside its front's lower and upper edge: the
                              // lowest box then clears the cabinet's bottom, and the highest its top, by this and the gap.
 pub const BOX_CLEAR: f64 = 8.0;
+/// The height of a drawer's box front for a front `front` mm high with `lift` clear at each end,
+/// as `build` sizes the box: a bottom `bottom` thick under it on dado runners, and on strip
+/// runners (`strip` is the strip's `[thickness, height]` and the play) under the strip above
+/// less the strip's rise (#433: the check of a hand hole on a box front reads it).
+pub fn box_front_mm(
+    front: f64,
+    lift: f64,
+    bottom: f64,
+    strip: Option<([f64; 2], f64)>,
+    dado: bool,
+) -> f64 {
+    match strip {
+        Some(([_, height], play)) => front - lift - (height - BOX_CLEAR).max(0.0) - play - bottom,
+        None if dado => front - 2.0 * lift - bottom,
+        None => front - 2.0 * lift,
+    }
+}
+
 pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it themselves
                                   // The bottom in a groove (#247) round all four of the box's boards: this deep into each, its
                                   // underside this far up from their lower edge.

@@ -5406,3 +5406,33 @@ fn a_drawer_with_no_front_shows_the_boxs_own_front() {
     }
     assert!(build(&json!({"drawers": 2, "drawer_front": "wrong"})).is_err());
 }
+
+#[test]
+fn a_drawer_with_no_front_is_sized_by_the_boxs_own_front() {
+    // #433: the pull and the hand hole must fit the box front, not the front a box would have
+    let narrow = |front: &str| {
+        let p = json!({"width": 220, "drawers": 1, "drawer_front": front, "handles": "pull"});
+        build(&p).map(|_| ())
+    };
+    assert!(narrow("integrated").is_ok());
+    assert!(narrow("none").unwrap_err().contains("too narrow for pulls"));
+    let low = |front: &str| {
+        let p = json!({"drawers": 6, "drawer_front": front, "handles": "hand",
+                       "handle_position": "top", "hole_height": 40});
+        build(&p).map(|_| ())
+    };
+    assert!(low("separate").is_ok(), "{:?}", low("separate"));
+    assert!(
+        low("none").unwrap_err().contains("too low"),
+        "{:?}",
+        low("none")
+    );
+    // on strip runners the box front is shorter (74.667 mm for six drawers, tests/test_drawers.py)
+    let strips = |hole: f64| {
+        let p = json!({"drawers": 6, "drawer_front": "none", "handles": "hand", "slide_type": "strips",
+                       "handle_position": "top", "hole_height": hole});
+        build(&p).map(|_| ())
+    };
+    assert!(strips(39.0).is_ok(), "{:?}", strips(39.0));
+    assert!(strips(40.0).unwrap_err().contains("too low"));
+}

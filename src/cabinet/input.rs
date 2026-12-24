@@ -1103,8 +1103,18 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
         _ => inner_w - 2.0 * SLIDE,
     };
+    // With no front the face is the box's own front: between the sides unless the corners are
+    // finger-jointed, and the box's height (a front less a lift at each end).
+    let face_w = match (no_front, box_fingers) {
+        (true, false) => box_w - 2.0 * box_t[0],
+        _ => box_w,
+    };
+    let lift = match inset && !mixed {
+        true => BOX_CLEAR,
+        false => t + BOX_CLEAR,
+    };
     check(
-        !((integrated || no_front) && drawers > 0.0 && handles == "pull") || box_w >= 150.0,
+        !((integrated || no_front) && drawers > 0.0 && handles == "pull") || face_w >= 150.0,
         "integrated drawer fronts and boxes without a front are too narrow for pulls",
     )?;
     // a box front is a plain board: no grip edge, groove or tab to cut into it (#433)
@@ -1131,11 +1141,21 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         }
         if hand_drawers {
             let at = slot(handle_at, handle_edge, false);
-            let width = if integrated || no_front { box_w } else { wide };
+            let width = if integrated || no_front { face_w } else { wide };
             // the lowest front: a stack's own, else the top one's or the others'
             let height = match stack {
                 Some(_) => fronts.iter().copied().fold(f64::MAX, f64::min),
                 None => lowest_drawer,
+            };
+            let height = match no_front {
+                true => super::drawers::box_front_mm(
+                    height,
+                    lift,
+                    box_t[1],
+                    strips.then_some((strip, play)),
+                    grooved,
+                ),
+                false => height,
             };
             let framed = frame.filter(|_| framed_drawers).map(|f| f[0]);
             hand_hole_fits(sizes, at, [width, height], framed)?;

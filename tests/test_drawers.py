@@ -202,3 +202,13 @@ def test_drawers_with_no_front_show_the_boxs_own_front(approval):
     assert any("slide" in h["item"].lower() for h in cutlist["hardware"]), cutlist["hardware"]
     # a cabinet made with separate fronts after it keeps its front boards
     assert "T Drawer 1 Front" in boxes(results[-1])
+
+
+def test_a_no_front_drawer_on_strip_runners_has_the_height_the_check_reads(approval):
+    # #433: the hand hole check reads the box front's height (`box_front_mm`); built, it is that
+    results = cli([setting(approval, {"drawer_front": "none", "slide_type": "strips"}),
+                   plugin(approval, "cabinet", {"shelves": 0, "drawers": 6}), MEASURE])
+    front = boxes(results[2])["Cabinet Drawer 1 Box front"]
+    # the unit test `a_drawer_with_no_front_is_sized_by_the_boxs_own_front` puts the hand hole's
+    # limit at this height: 35 mm of wall and inset round a 39 mm hole
+    assert abs(front[5] - front[2] - 74.667) < 0.01, front
