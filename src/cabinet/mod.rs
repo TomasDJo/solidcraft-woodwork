@@ -403,7 +403,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // cross dividers (#380) are joined by the inside's method too, with no divider
     let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     // a blind panel and its stile (#461) too
-    let inner = inner || crossed || input.blind.contains(&true);
+    // and friction drawers' runner boards (#460), as fixed shelves
+    let boards =
+        input.friction && (input.drawers > 1.0 || (input.drawers > 0.0 && !input.on_bottom));
+    let inner = inner || crossed || input.blind.contains(&true) || boards;
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
@@ -418,6 +421,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         p,
         "the dividers and the rail",
     )?;
+    // friction drawers' runner boards (#460): their run starts `STOP` behind the front
+    if boards {
+        let run = input.shelf_d - drawers::STOP;
+        joinery.fits(INNER, run, p, "the runner boards")?;
+    }
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
         joinery.slot_fits(CARCASS, RAIL_D, 0.0, "a top rail")?;
@@ -654,14 +662,20 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             summary["drawers"] = json!(said);
         }
     }
-    // The dado grooves run out at the back (#261): only a back board stops a drawer pushed
-    // shut. Built all the same with Back rails or None, which the run says.
-    let dado = input.runner.is_some() && input.strip.is_none();
+    // The dado grooves run out at the back (#261), and friction drawers (#460) have no stop of
+    // their own: only a back board stops a drawer pushed shut. Built all the same with Back
+    // rails or None, which the run says.
+    let dado = input.runner.is_some() && (input.strip.is_none() || input.friction);
     if dado && input.drawers > 0.0 && matches!(input.back, "rails" | "none") {
-        summary["message"] = json!(
-            "Nothing stops the dado runner drawers at the back with Back rails or None (only \
-             one overlapping a rail): fit a stop block behind each."
-        );
+        let kind = if input.friction {
+            "friction"
+        } else {
+            "dado runner"
+        };
+        summary["message"] = json!(format!(
+            "Nothing stops the {kind} drawers at the back with Back rails or None (only one \
+             overlapping a rail): fit a stop block behind each."
+        ));
     }
     // one compartment
     summary["inner"] =

@@ -222,10 +222,19 @@ pub fn build(cabinet: &Cabinet) {
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
     // runs in a groove `depth` deep in each side, `play` short of its end and round it.
     // On strip runners (#146) there is no groove: the bottom runs on a strip on each side.
+    // Friction drawers (#460) the same, on one board across the opening, a panel thick (`et`),
+    // as the fixed shelf's joint it takes is sized for.
+    let friction = cabinet.input.friction;
     let strip = strip.map(|[st, sh]| {
         [
-            kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
-            kit.parameter("strip_height", sh, "drawer runner strip height"),
+            match friction {
+                true => String::new(),
+                false => kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
+            },
+            match friction {
+                true => et.clone(),
+                false => kit.parameter("strip_height", sh, "drawer runner strip height"),
+            },
         ]
     });
     let wood = runner.map(|[depth, play]| {
@@ -478,7 +487,14 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        let rise = (strip.as_ref()).map(|[_, sh]| format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)));
+        // A friction drawer's lowest box on the carcass bottom (#460): from where the lift puts
+        // it (over its front's lower edge, raised by a grip gap at the bottom) down to the
+        // bottom panel's top.
+        let floor = cabinet.input.on_bottom && i == 0;
+        let rise = (strip.as_ref()).map(|[_, sh]| match floor {
+            true => format!("(({} + {et}) - ({edge} + {lift}))", cabinet.epl),
+            false => format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+        });
         let z = match &rise {
             Some(rise) => format!("{z} + {rise}"),
             None => z,
@@ -918,13 +934,46 @@ pub fn build(cabinet: &Cabinet) {
                     format!("({ein} + {})", mm(STOP)),
                     format!("({eshelf_d} - {})", mm(STOP)),
                 );
+                let sz = format!("{z} - {sh}");
+                // A friction drawer's (#460): one board across the opening, `<Runner board n>`,
+                // joined to each side as a fixed shelf is (in a dado as long again as the
+                // grooves); none under the lowest on the carcass bottom.
+                if friction {
+                    if !floor {
+                        let part = format!("Runner board {}", i + 1);
+                        let inner = crate::joint::INNER;
+                        let (x0, wide) = match cabinet.joinery.extension(inner) {
+                            Some(g) => (format!("{et} - {g}"), format!("{ew} - 2*{et} + 2*{g}")),
+                            None => (et.clone(), format!("{ew} - 2*{et}")),
+                        };
+                        panel(&part, [&x0, &stop, &sz], [&wide, &deep, sh]);
+                        let mid = format!("{sz} + {sh}/2");
+                        let right = format!("{ew} - {et}");
+                        for (face, plane, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                            let joint = crate::joint::Joint {
+                                face: face.to_string(),
+                                end: part.clone(),
+                                at: [plane.clone(), stop.clone(), mid.clone()],
+                                into: [into, 0, 0],
+                                out: [0, 0, -1],
+                                along: [0, 1, 0],
+                                run: deep.clone(),
+                                single: false,
+                                between: false,
+                                fixed: None,
+                                inward: false,
+                            };
+                            cabinet.joinery.joint(inner, &joint);
+                        }
+                    }
+                    continue;
+                }
                 let sides = [
                     ("Side L", et.clone()),
                     ("Side R", format!("{ew} - {et} - {st}")),
                 ];
                 for (side, sx) in sides {
                     let part = format!("{side} strip {}", i + 1);
-                    let sz = format!("{z} - {sh}");
                     panel(&part, [&sx, &stop, &sz], [st, &deep, sh]);
                 }
                 continue;

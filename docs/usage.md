@@ -419,7 +419,17 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   ![Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.](images/strip-runners.png)
 
   *Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.*
-- **False back** (dado and strip runners, #258): a runner drawer has no stop, and pulled too far
+- **Friction** (Slide type Friction, #460): no slides, groove or strips. Each drawer's box
+  slides on a board across the opening under it (`Name Runner board 1` and on, a panel thick,
+  from 20 mm behind the front to the back), set out as on
+  strip runners: the box the opening less `Name_runner_play` (1 mm) a side, the board above a
+  drawer its kicker. The lowest drawer runs on the carcass bottom, with no board (it keeps one
+  over doors, on the rail, and on Bottom rails). The boards are joined to the sides by Joinery
+  inside, as fixed shelves are. It pulls out two thirds of its box's depth and runs to the back,
+  which stops it (with Back rails or None nothing does, and the run's message says to fit a
+  stop block). There is no least slide depth. The boards are in the cut list; no slides are
+  counted.
+- **False back** (dado and strip runners and friction, #258): a runner drawer has no stop, and pulled too far
   it tips out. So each runner drawer's box gets a second back inside it,
   `Name Drawer 1 False back`: a board between the box's sides, as high as them and as thick as
   the box's boards, its back face **False back** (Woodwork settings' Drawers, 120 mm unless set)
@@ -1083,8 +1093,8 @@ the lowest one in an overlay cabinet clears the bottom panel, 40 mm with 18 mm b
 Runner pitch its tongue runs in its slot's groove, and one pitch holds it (40 mm and up). On dado
 runners its two side edges are rabbeted from below to a tongue as thick as Drawer bottom thickness,
 so it runs in the same grooves as a box drawer's bottom; on strip runners it rests on the strips
-at full thickness. A sled has no sides for metal slides and is refused on them (Woodwork settings,
-Drawers: Dado runners or Strip runners), and so is a change to metal slides while a cabinet has a
+at full thickness, and with Friction on its board. A sled has no sides for metal slides and is refused on them (Woodwork settings,
+Drawers: Dado runners, Strip runners or Friction), and so is a change to metal slides while a cabinet has a
 sled. With a Runner pitch (see [Hinges and slides](#hinges-and-slides)), a front height is
 rounded up to whole pitches: `Front height: 130 mm rounded to 3 pitches, 190 + 2 mm reveal.`
 

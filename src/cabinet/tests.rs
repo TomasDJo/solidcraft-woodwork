@@ -1943,6 +1943,99 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
 }
 
 #[test]
+fn friction_drawers_run_on_a_board_under_each() {
+    // #460: no slides, groove or strips: each box slides on a board across the opening under
+    // it (`<Cabinet> Runner board <n>`, a panel thick), the box the opening less the play
+    // a side, out two thirds of its depth, stopped by the back; no least slide depth. The
+    // lowest runs on the carcass bottom, no board; the boards are joined to the sides as fixed
+    // shelves are.
+    let p = json!({"drawers": 3, "slide_type": "friction", "joints_inner": "dowels"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!has(&commands, "Cabinet Runner board 1"));
+    for n in [2, 3] {
+        let board = named(&commands, &format!("Cabinet Runner board {n}"));
+        assert_eq!(board["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+        assert_eq!(board["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert_eq!(board["height"], "Cabinet_thickness");
+        for side in ["Side L", "Side R"] {
+            let joint = format!("Cabinet joint {side} Runner board {n}");
+            assert!(
+                commands.iter().any(|c| c.1.to_string().contains(&joint)),
+                "{joint}"
+            );
+        }
+    }
+    // a panel thick whatever the panel, so a dado sized for the panel fits it: 16 mm panels
+    let p = json!({"drawers": 2, "slide_type": "friction", "thickness": 16,
+        "joints_inner": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_height")));
+    let board = named(&commands, "Cabinet Runner board 2");
+    assert_eq!(board["height"], "Cabinet_thickness");
+    let dado = "Cabinet joint Side L Runner board 2 dado";
+    assert!(named(&commands, dado)["height"]
+        .as_str()
+        .unwrap()
+        .contains("Cabinet_thickness"));
+    // too little room under the next drawer's board names the panel thickness, not the hidden
+    // strip height
+    let stack = json!([{"front": 100, "kind": "box"}, {"front": 100, "kind": "box"}]);
+    let p = json!({"drawer_stack": stack, "slide_type": "friction", "thickness": 50,
+        "fronts": "inset"});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("lower the panel thickness"), "{e}");
+    assert!(!e.contains("strip"), "{e}");
+    // no negative play (the box wider than the opening), and the runner boards' own run
+    // (from `STOP` behind the front) has room for the joints' edge distances
+    let p = json!({"drawers": 2, "slide_type": "friction", "runner_play": -1});
+    let e = build(&p).unwrap_err();
+    assert_eq!(e, "the runner play must be 0 or more");
+    let p = json!({"drawers": 2, "slide_type": "friction", "fronts": "inset", "depth": 200,
+        "false_back": 0, "joints_inner": "dowels", "joint_edge": 75});
+    let e = build(&p).unwrap_err();
+    assert!(
+        e.contains("joint_edge") && e.contains("runner boards"),
+        "{e}"
+    );
+    // the lowest keeps its board where no full bottom is under it: over doors (on the rail),
+    // on bottom rails
+    for p in [
+        json!({"drawers": 2, "doors": 1, "slide_type": "friction"}),
+        json!({"drawers": 2, "bottom": "rails", "slide_type": "friction"}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        assert!(has(&commands, "Cabinet Runner board 1"), "{p}");
+    }
+    let p = json!({"drawers": 2, "doors": 1, "drawers_at": "bottom", "slide_type": "friction"});
+    assert!(!has(&build(&p).unwrap().0, "Cabinet Runner board 1"));
+    for part in ["Side L strip 1", "Side L runner 1"] {
+        assert!(!has(&commands, &format!("Cabinet {part}")), "{part}");
+    }
+    assert!(!commands.iter().any(|c| c.1.to_string().contains("HW_")));
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_thickness")));
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 1 Left")["corner"][0],
+        "Cabinet_thickness + Cabinet_runner_play - Cabinet_width/2"
+    );
+    let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+    assert_eq!(
+        limit.1["max"],
+        ((560.0 - 12.0 - 6.0 + 2.0) * 2.0 / 3.0_f64).round()
+    );
+    // shallower than the shortest slide: built
+    let p = json!({"drawers": 1, "slide_type": "friction", "depth": 200, "false_back": 0});
+    assert!(build(&p).is_ok());
+    // nothing stops them at the back without a back board, as on dado runners
+    let p = json!({"drawers": 2, "slide_type": "friction", "back": "none"});
+    let message = build(&p).unwrap().1["message"].to_string();
+    assert!(message.contains("fit a stop block"), "{message}");
+}
+
+#[test]
 fn dado_runner_drawers_with_no_back_board_say_nothing_stops_them() {
     // #261: the grooves run out at the back, so only a back board stops a drawer pushed shut;
     // with Back rails or None the run says so (built all the same)

@@ -1172,6 +1172,31 @@ fn drawers_on_strips_or_runners_count_no_slides() {
         )),
         1
     );
+    // a single friction drawer (#460), on the carcass bottom with no board: no hole in its box
+    // side and no named slide; one of before the slides' names has its holes
+    let measure = |holes: u64| {
+        json!({"bodies": [{"name": "A Drawer 1 Front"},
+            {"name": "A Drawer 1 Left", "face_types": {"cylinder": holes}}]})
+    };
+    let none = json!({"timeline": []});
+    assert_eq!(pairs(&hardware(&measure(0), &BTreeMap::new(), &none)), 0);
+    assert_eq!(pairs(&hardware(&measure(2), &BTreeMap::new(), &none)), 1);
+    // face types with no round face listed are none; no face types at all is unknown
+    let bare = json!({"bodies": [{"name": "A Drawer 1 Front"},
+        {"name": "A Drawer 1 Left", "face_types": {"plane": 6}}]});
+    assert_eq!(pairs(&hardware(&bare, &BTreeMap::new(), &none)), 0);
+    let unknown = json!({"bodies": [{"name": "A Drawer 1 Front"}, {"name": "A Drawer 1 Left"}]});
+    assert_eq!(pairs(&hardware(&unknown, &BTreeMap::new(), &none)), 1);
+    // a friction drawer's runner board (#460) too
+    let bodies = named(&["A Drawer 1 Front", "A Runner board 1"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &json!({"timeline": []})
+        )),
+        0
+    );
     // a groove (dado runners) is a feature, also under such a name
     let design = json!({"timeline": named(&["B Drawer C Side L runner 1"])});
     let bodies = named(&["B Drawer C Side L", "B Drawer C Drawer 1 Front"]);

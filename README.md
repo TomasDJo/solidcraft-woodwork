@@ -28,7 +28,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
     bottom, middle or top of the box side, or undermount, screwed to the cabinet sides), dado runners (on a runner pitch grid
-    if you like) or wooden strip runners (with a false back so they do not tip out), the bottom in a
+    if you like), wooden strip runners (with a false back so they do not tip out) or friction (a board under each), the bottom in a
     groove, with lower sides and back if you like.
   - Fronts flat, Shaker (a frame round a panel), glass in a Shaker frame, or with
     vertical or horizontal grooves (square, round or V), and drawer fronts separate, integrated or none (the drawer
