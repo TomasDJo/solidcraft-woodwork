@@ -1068,7 +1068,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let named = named
         .ok_or("slide_type must be partial, full, over, wood, strips, under_partial or under_full")?
         .1;
-    // A wooden runner has no stop: the drawer comes out two thirds of its box's depth.
+    // A wooden runner has no stop: the drawer comes out two thirds of its box's depth. On dado
+    // runners the groove's end stops it there (#261): the bottom keeps the last third less
+    // `drawers::STOP` in the groove, some 20 mm or more at the least depth (150 mm and a panel).
     let travel = match wood {
         true => (box_d * 2.0 / 3.0).round(),
         false => crate::hardware::travel(kind_of, slide.0),
@@ -1089,8 +1091,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let box_w = match (strips, grooved, under) {
         // On runners (dado or strip) the box stands the play off each side (#285): on strips
         // the box's sides are at the cabinet's sides, the strips under its bottom.
-        // ponytail: the dado runners' grooves still run out at the front (#261, open): the
-        // design that closes them gives the dado its own box width, and this arm with it.
         (_, true, _) | (true, _, _) => inner_w - 2.0 * play,
         (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
         _ => inner_w - 2.0 * SLIDE,

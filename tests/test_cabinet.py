@@ -379,11 +379,12 @@ def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
     fronts = [boxes(results[1])[f"Cabinet Drawer {i} Front"] for i in (1, 2, 3)]
     assert [round(f[5] - f[2], 3) for f in fronts] == [254, 254, 190], fronts
     assert [round(f[2], 3) for f in fronts] == [2, 258, 514], fronts
-    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, front to back
+    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, from 20 mm
+    # behind the front to the back (#261)
     grooves = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
     assert [round(f["centroid"][2] - 4, 3) for f in sorted(grooves, key=lambda f: f["centroid"][2])] == [27 + 64 * i for i in range(11)]
-    assert all(abs(f["area"] - 8 * 542) < 0.01 for f in grooves), [f["area"] for f in grooves]
+    assert all(abs(f["area"] - 8 * (542 - 20)) < 0.01 for f in grooves), [f["area"] for f in grooves]
     names = [f["name"] for f in results[2]["timeline"]]
     assert "Cabinet Side L runners" in names and "Cabinet Side R runners" in names, names
     listed = results[4]["result"]

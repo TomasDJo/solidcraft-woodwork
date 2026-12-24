@@ -353,13 +353,17 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
 - **Dado runners** (Slide type Dado runners, the drawer's bottom running in a groove, a dado, in each side): no slides, holes or models. The box stands 1 mm
   clear of each side on a bottom wider than it, whose edges run in a groove in each carcass
-  side (`Name Side L runner 1` and on, front to back), as high as the bottom plus 1 mm of play
-  above and below, 6 mm deep, the bottom 1 mm short of its end. The parameters
+  side (`Name Side L runner 1` and on, from 20 mm behind the front to the back, so an empty
+  slot shows a clean face), as high as the bottom plus 1 mm of play above and below, 6 mm deep,
+  the bottom 1 mm short of its end. The bottom's edges run in the grooves only behind the
+  drawer's travel: in front of that they are notched (`Name Drawer 1 Bottom notch L` and `R`), so
+  the groove's end stops the drawer when it is out, and the drawer goes in from the back, before
+  the back panel. The parameters
   `Name_runner_depth` (3 mm up to the panel thickness less 6) and `Name_runner_play`. With no
   slide to stop it, the box runs all the way to the cabinet's back and stops against it (not with
   Back None, where nothing stops it), so
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
-  front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
+  front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth, where the groove's end stops it. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
 - **Runner pitch** (Woodwork settings' Drawers, shown with Slide type Dado runners; 0 is off,
   else 32 to 300 mm): a cabinet without doors on dado runners puts its drawers on a grid. Whole

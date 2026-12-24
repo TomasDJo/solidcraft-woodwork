@@ -36,7 +36,11 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
     bottom = box["Cabinet Drawer 2 Bottom"]
     assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 249, 287, 267], bottom
     deep = bottom[4] - bottom[1]
-    assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - deep * (574 * 18 - 2 * 6 * 12)) < 1, deep
+    # #261: the tongue notched where it reaches into the sides (5 mm of it, 6 thick) from the
+    # bottom's front to 20 mm behind the carcass front (-280) plus the travel (544 * 2/3, 363),
+    # so it runs in the stopped grooves only behind its travel, and their end stops it
+    notches = 2 * 5 * 6 * (-280 + 20 + 363 - bottom[1])
+    assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - (deep * (574 * 18 - 2 * 6 * 12) - notches)) < 1, deep
     assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
     assert bottom[1] == box["Cabinet Drawer 2 Front"][1] + 9, (bottom, box["Cabinet Drawer 2 Front"])
     # drawer 3 removed: the top 140 down where it was, and no fourth drawer
@@ -92,6 +96,9 @@ def test_drawers_on_the_runner_pitch(approval):
     assert "Cabinet Side L runners" in names and "Cabinet Side L runner 3" not in names, names
     grooves = [f for f in results[12]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
+    # #261: they stop 20 mm behind the front (-280), so an empty slot shows a clean face, and
+    # run to the back's front face (262): the grooves' floors centred between
+    assert all(abs(f["centroid"][1] - (-260 + 262) / 2) < 0.01 for f in grooves), [f["centroid"] for f in grooves]
 
 
 def no_overlaps(box):

@@ -1864,6 +1864,46 @@ fn the_runner_strips_stop_short_of_the_front() {
 }
 
 #[test]
+fn the_dado_runner_grooves_stop_short_of_the_front() {
+    // #261: the grooves start a set-back behind the front, the drawer's own and the grid's, so
+    // the face of the carcass stays clean with an empty slot; the bottom runs in them only
+    // behind its travel, notched in front, so the groove's end is the drawer's stop.
+    for p in [
+        json!({"drawers": 2, "slide_type": "wood"}),
+        json!({"drawers": 2, "slide_type": "wood", "runner_pitch": 64}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L runner 1", "Side R runner 1"] {
+            let groove = named(&commands, &format!("Cabinet {side}"));
+            assert_eq!(
+                groove["corner"][1], "(0 mm + 20 mm) - Cabinet_depth/2",
+                "{side}"
+            );
+            assert_eq!(
+                groove["width"], "((Cabinet_depth - 12 mm - Cabinet_back_thickness) - 20 mm)",
+                "{side}"
+            );
+        }
+        let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+        let travel = limit.1["max"].as_f64().unwrap();
+        for side in ["L", "R"] {
+            let notch = named(&commands, &format!("Cabinet Drawer 1 Bottom notch {side}"));
+            assert_eq!(notch["operation"], "cut");
+            assert_eq!(
+                notch["corner"][1],
+                "-Cabinet_reveal - Cabinet_thickness - 1 mm - Cabinet_depth/2"
+            );
+            assert_eq!(
+                notch["width"],
+                format!(
+                    "(0 mm + 20 mm + {travel} mm) - (-Cabinet_reveal - Cabinet_thickness - 1 mm)"
+                )
+            );
+        }
+    }
+}
+
+#[test]
 fn a_strip_runner_box_stands_at_the_cabinet_sides_and_reaches_the_strip_above() {
     // #285: the box's sides stand close to the cabinet's sides, the opening less the runner's
     // play on each side, and reach up to just under the strip above (the next drawer's strip
@@ -2852,7 +2892,7 @@ fn a_bottom_tab_sticks_out_under_the_front() {
         let (commands, _) = build(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
         assert!(has(&commands, "Cabinet Drawer 1 Bottom tab 1"), "{p}");
         assert!(
-            !any(&commands, "notch") && !any(&commands, "Bottom groove"),
+            !any(&commands, "Box back notch") && !any(&commands, "Bottom groove"),
             "{p}"
         );
     }
