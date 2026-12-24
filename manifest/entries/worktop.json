@@ -1,6 +1,7 @@
 {
   "name": "worktop",
   "effect": "edit",
+  "job": true,
   "dialog_hook": true,
   "slots": [
     {"kind": "menu", "name": "Worktop"},
@@ -25,6 +26,7 @@
       "stock_depth",
       "stock_length",
       "name",
+      "keep_height",
       "front_overhang",
       "back_overhang",
       "left_overhang",
@@ -235,6 +237,16 @@
         "default": "Worktop",
         "minLength": 1,
         "maxLength": 40
+      },
+      "keep_height": {
+        "type": "string",
+        "title": "Keep overall height",
+        "description": "Yes lowers each cabinet by the top's thickness, keeping the overall height.",
+        "default": "no",
+        "oneOf": [
+          {"const": "yes", "title": "Yes"},
+          {"const": "no", "title": "No"}
+        ]
       },
       "front_overhang": {
         "type": "number",

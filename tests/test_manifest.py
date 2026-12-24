@@ -140,7 +140,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 79, choices
+    assert choices == 80, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -228,7 +228,7 @@ SECTIONS = {
     ],
     "worktop": [
         (None, False, "selection", "selection layout joint construction box_height compartments compartments_y openings opening_margin "
-         "material thickness stock_depth stock_length name"),
+         "material thickness stock_depth stock_length name keep_height"),
         ("Overhangs", False, "front_overhang", "front_overhang back_overhang left_overhang right_overhang"),
         ("Dog holes", True, "dog_holes", "dog_holes dog_d dog_spacing zone_x zone_y zone_length zone_width"),
         ("Cut-out", True, "cutout", "cutout cutout_sketch cutout_length cutout_width cutout_x cutout_y rebate_width rebate_depth"),

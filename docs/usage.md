@@ -1338,8 +1338,10 @@ stands them on it:
   A height with an expression of your own keeps it too: the base takes the lift off the
   expression (`A_height = Tall - 100 mm - 170 mm`), so the cabinet still follows what it
   followed.
-  Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
-  on it, so the height you typed is the finished height (worktop + base + box).
+  Under a worktop with its own **Keep overall height** Yes, the box is lower by the worktop's
+  thickness too and the worktop is made again on it, so the height you typed is the finished
+  height (worktop + base + box); with No, only the lift is taken off. Base then Worktop, or
+  Worktop then Base, end the same, and nothing is taken off twice.
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
   remembered cabinets, with its name and options kept, whatever is picked.
 - **Made again:** run Base with the same **Name** to make it again, for example after a
@@ -1455,6 +1457,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
 | **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
+| **Keep overall height** | **Yes**: each cabinet under it is built again lower by the worktop's thickness (a torsion box's Box height), so the worktop's top lands where the cabinets' tops were: the height you typed is the finished height. With a [Base](#base) that keeps the overall height too, both are taken off, in either order, never twice. Run again with **No**, the cabinets get the worktop's part back; a cabinet whose base is deleted keeps it. A cabinet holding something Woodwork did not make (a fillet, a body of yours) is not built again: the run stops and names it; move it out, or run Apply settings with Rebuild anyway first. **No** by default, as before; a worktop made before this version leaves its cabinets as they are. Worktop runs as a long job, so its dialog has no Preview. |
 
 An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
 the dialog's **Stock depth** and **Stock length**; in a sheet material (birch

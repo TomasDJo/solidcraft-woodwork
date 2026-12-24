@@ -825,3 +825,61 @@ def test_dog_holes_of_another_size_and_spacing(approval):
     assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(xs, xs[1:])), xs
     assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(ys, ys[1:])), ys
     assert made["dog_holes"] == len(xs) * len(ys), (made["dog_holes"], len(xs), len(ys))
+
+
+def test_keep_overall_height_with_a_base_in_either_order(approval):
+    # #421: A, 900 tall, a 100 mm riser keeping the overall height and a 38 mm worktop with
+    # Keep overall height: base then worktop, or worktop then base, end the same (A 762 tall,
+    # its top at 862, the worktop's at 900). The base deleted, A keeps the worktop's part;
+    # the worktop run again with No gives it back.
+    a = plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0})
+    riser = plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100})
+    top = plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"})
+    first_base = designed(approval, NONE, [a, pick("A Side L"), riser, pick("A Side L"), top, MEASURE])
+    results = designed(approval, NONE, [
+        a, pick("A Side L"), top, MEASURE, pick("A Side L"), riser, MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}), MEASURE,
+        reopen(approval, "Worktop", keep_height="no"), MEASURE])
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 0 and box["A Side L"][5] == 862, box["A Side L"]
+    assert box["Worktop"][2] == 862 and box["Worktop"][5] == 900, box["Worktop"]
+    for box in (boxes(first_base[5]), boxes(results[6])):
+        assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
+        assert box["Worktop"][2] == 862 and box["Worktop"][5] == 900, box["Worktop"]
+    # the base gone: A keeps the worktop's part, 862 tall, where it stands
+    side = boxes(results[9])["A Side L"]
+    assert side[5] - side[2] == 862, side
+    # run again with No: A 900 tall again, the worktop on it
+    box = boxes(results[11])
+    assert box["A Side L"][5] - box["A Side L"][2] == 900, box["A Side L"]
+    assert box["Worktop"][2] == box["A Side L"][5], (box["A Side L"], box["Worktop"])
+
+
+def test_keep_overall_height_under_a_torsion_box(approval):
+    # #421: a torsion box takes its box height (120 mm) off the cabinet: its top stays at 720;
+    # a worktop made before the field (none sent) leaves the cabinet as it is
+    old = plugin(approval, "worktop", {"front_overhang": 0})
+    del old["params"]["params"]["keep_height"]
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "keep_height": "yes"}), MEASURE,
+                   plugin(approval, "cabinet", {"name": "C", "place": "origin"}),
+                   unground("C"), move("C", 3000), pick("C Top"), old, MEASURE])
+    box = boxes(results[3])
+    assert box["A Side L"][5] == 600 and box["Bench box Top"][5] == 720, (box["A Side L"], box["Bench box Top"])
+    assert boxes(results[9])["C Side L"][5] == 720, boxes(results[9])["C Side L"]
+
+
+def test_keep_overall_height_names_what_the_cabinets_would_lose(approval):
+    # #421: a fillet the user put on A's door would be lost when Worktop builds A again lower:
+    # refused, naming it, as Base and Apply settings do
+    error = refused([
+        plugin(approval, "cabinet", {"name": "A", "doors": 2}),
+        {"command": "component.activate", "params": {"component": "A"}},
+        {"command": "solid.fillet", "params": {"body": "A Door L", "radius": "5 mm", "name": "Fillet 1",
+                                               "edges": [{"body": "A Door L", "index": 1}]}},
+        {"command": "component.activate", "params": {"component": "Untitled"}},
+        pick("A Top"), plugin(approval, "worktop", {"keep_height": "yes"})])
+    assert error.removeprefix("Woodwork: ") == (
+        "Worktop would lose what Woodwork did not make: `A`: features `Fillet 1`. Move them out "
+        "of the cabinets first, or run Apply settings with Rebuild anyway."), error

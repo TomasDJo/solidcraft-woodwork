@@ -129,24 +129,34 @@ pub fn keeps_height(p: &Value) -> bool {
     }
 }
 
-/// The thickness in mm of the worktop over `cabinet`, of `worktops` (each its name, remembered
-/// values and the cabinets it stands on), 0 with none (#303).
-pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f64 {
+/// What the worktop over `cabinet`, of `worktops` (each its name, remembered values and the
+/// cabinets it stands on), takes off its height in mm (`worktop::kept_height`, #303, #421): 0
+/// with none. `keep`: the base's Keep overall height.
+pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)], keep: bool) -> f64 {
     (worktops.iter())
         .find(|w| w.2.iter().any(|c| c == cabinet))
-        .map_or(0.0, |(_, p, _)| p["thickness"].as_f64().unwrap_or(38.0))
+        .map_or(0.0, |(_, p, _)| crate::worktop::kept_height(p, keep))
 }
 
-/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
-/// `lift` mm (#303): with `keep` its overall height stays, so its height is lower by the lift;
-/// without (or off its base: `lift` 0), it gets its own height back. `base_lift` (mm) notes what
-/// was taken off, so a frame made again takes off the difference; a cabinet with Height from
-/// line reads the line less it (`lib.rs` `along_line`, #293). False when nothing changes.
-pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
+/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that takes `lift`
+/// mm off its height (#303: its lift with Keep overall height, else 0) and a worktop that takes
+/// `top` (#421, `worktop::kept_height`): its height is lower by both, so its overall height
+/// stays; with both 0 it gets its own height back. `base_lift` (mm) is the one record of what
+/// was taken off, so a base or worktop made again takes off only the difference and nothing is
+/// taken twice; `worktop_lift` the worktop's part of it, which the cabinet keeps when its base
+/// is gone. A cabinet with Height from line reads the line less `base_lift` (`lib.rs`
+/// `along_line`, #293). False when nothing changes.
+pub fn fitted(params: &mut Value, lift: f64, top: f64) -> bool {
     let was = params["base_lift"].as_f64().unwrap_or(0.0);
-    let now = if keep { lift } else { 0.0 };
+    let now = lift + top;
     if (was - now).abs() < 1e-6 {
         return false;
+    }
+    match top > 0.0 {
+        true => params["worktop_lift"] = json!(top),
+        false => {
+            params.as_object_mut().map(|all| all.remove("worktop_lift"));
+        }
     }
     // a height from a line too: the line read again overrides it, and one that cannot be read
     // keeps this
