@@ -440,6 +440,13 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     if input.plinth > 0.0 && matches!(input.plinth_type, "board" | "box") {
         joinery.slot_fits(CARCASS, input.plinth, 1.0, "the plinth board")?;
     }
+    if input.plinth > 0.0 && input.plinth_type == "box" {
+        // the side boards' runs between the front mitre and the rear board, the front's between
+        // the sides' boards
+        let side = side_mm - input.plinth_setback - 2.0 * input.t;
+        joinery.plinth_fits(side, p, "the plinth side boards")?;
+        joinery.plinth_fits(input.w - 4.0 * input.t, p, "the plinth front board")?;
+    }
     if input.plinth > 0.0 && input.plinth_type == "board" {
         joinery.finger_fits(CARCASS, input.plinth, "the plinth board")?;
     }
@@ -601,7 +608,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     doors::build(&cabinet);
     drawers::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
-    let screwed = input.plinth > 0.0 && crate::joint::plinth_pocketed(p);
+    let screwed = crate::joint::plinth_pocketed(p, input.plinth);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
     let (commands, mut summary) = kit.finish(drill, [w, h, d]);
@@ -1372,8 +1379,17 @@ impl Cabinet<'_> {
                 ],
             ),
         ];
-        for (side, outline) in boxed {
-            kit.prism(&format!("Plinth {side}"), &outline, epl);
+        // each board's bounding box, for its label
+        let deep = format!("{eside_d} - {kick}");
+        let boxes = [
+            ([zero.clone(), kick.to_string()], [ew.clone(), et.clone()]),
+            ([zero.clone(), kick.to_string()], [et.clone(), deep.clone()]),
+            ([right.clone(), kick.to_string()], [et.clone(), deep]),
+        ];
+        for ((side, outline), (at, size)) in boxed.into_iter().zip(boxes) {
+            let corner = [at[0].as_str(), at[1].as_str(), zero.as_str()];
+            let size = [size[0].as_str(), size[1].as_str(), epl.as_str()];
+            kit.prism(&format!("Plinth {side}"), &outline, corner, size);
         }
         kit.panel(
             "Plinth rear",

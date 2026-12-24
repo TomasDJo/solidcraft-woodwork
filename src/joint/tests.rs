@@ -882,3 +882,11 @@ fn solid_stretches_leave_out_what_is_blocked() {
     );
     assert!(solid(0.0, 10.0, &[[0.5, 9.5]]).is_empty());
 }
+
+#[test]
+fn a_recessed_box_plinth_follows_the_resolved_height() {
+    // #440: Match selected resolves the height, whatever `plinth` of the params says
+    let p = serde_json::json!({"plinth_type": "box", "joints": "finger", "plinth": 0});
+    assert!(plinth_pocketed(&p, 100.0) && plinth_screwed(&p, 100.0));
+    assert!(!plinth_pocketed(&p, 0.0) && !plinth_screwed(&p, 0.0));
+}

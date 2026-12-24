@@ -122,7 +122,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let et = kit.parameter("thickness", t, "panel thickness");
     // Over a plinth board or notch the ends and backs reach below the bottom (`BOTTOM`).
     let closed = plinth > 0.0 && !matches!(plinth_type, "legs" | "casters");
-    let joinery = Joinery::new(&kit, p, (t, &et), false, closed)?;
+    // a recessed box plinth is a board here (`input`): not the box-only joint checks
+    let mut joined = p.clone();
+    if joined["plinth_type"] == "box" {
+        joined["plinth_type"] = json!("board");
+    }
+    let joinery = Joinery::new(&kit, &joined, (t, &et), false, closed)?;
     // ponytail: no dado on a corner cabinet: its L-shaped boards (notch, chamfer picked by
     // point) and the backs would all have to grow into the grooves.
     crate::kit::check(

@@ -459,7 +459,7 @@ impl Kit {
 
     /// A board that is not a box: the plan `outline` (corners from the front left, expressions)
     /// extruded up `height` from the floor, a body of the cabinet like a panel (a mitred board).
-    pub fn prism(&self, part: &str, outline: &[[String; 2]], height: &str) {
+    pub fn prism(&self, part: &str, outline: &[[String; 2]], corner: [&str; 3], size: [&str; 3]) {
         let body = format!("{} {part}", self.name);
         let sketch = format!("{body} outline");
         let zero = mm(0.0);
@@ -475,10 +475,13 @@ impl Kit {
         self.push((
             "solid.extrude",
             json!({
-                "sketch": sketch, "distance": height, "operation": "new",
+                "sketch": sketch, "distance": size[2], "operation": "new",
                 "name": body, "body_name": body,
             }),
         ));
+        if self.labels {
+            self.label(&body, &self.at(corner[0], corner[1], corner[2]), size);
+        }
         self.bodies.borrow_mut().push(body);
     }
 

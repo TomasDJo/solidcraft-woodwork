@@ -998,3 +998,10 @@ fn a_recessed_box_plinth_gives_a_corner_cabinet_its_plain_board() {
     let (_, plain) = build(&json!({"plinth": 100})).unwrap();
     assert!(plain.get("message").is_none());
 }
+
+#[test]
+fn a_recessed_box_corner_cabinet_skips_the_box_only_joint_checks() {
+    // #440: its board fallback takes no pocket screws, so 12 mm boards with screws are fine
+    let p = json!({"plinth": 100, "plinth_type": "box", "thickness": 12, "joints": "screws"});
+    assert!(build(&p).is_ok());
+}

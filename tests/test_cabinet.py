@@ -212,6 +212,11 @@ def test_the_recessed_box_plinth_reaches_the_rear_edge(approval):
     # the cut list: four boards, the front at its bounding box
     parts = str(results[3]["result"]["parts"])
     assert all(n in parts for n in names), parts
+    rows = {n: next(p for p in results[3]["result"]["parts"] if n in p["parts"]) for n in names}
+    size = lambda n: sorted((rows[n]["length"], rows[n]["width"]))
+    assert size(names[0]) == [100, 600] and size(names[3]) == [100, 564], {n: size(n) for n in names}
+    assert size(names[1]) == size(names[2]) == [100, 510], {n: size(n) for n in names}
+    assert all(rows[n]["thickness"] == 18 for n in names), rows
     # every joinery method builds it
     for method in ("dowels", "biscuit", "finger", "dado", "pocket", "none"):
         designed(approval, {"joints": method}, [plugin(approval, "cabinet", {"plinth": 100, "plinth_type": "box"})])

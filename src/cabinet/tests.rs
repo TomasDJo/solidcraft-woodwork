@@ -5324,3 +5324,32 @@ fn the_recessed_box_plinth_sides_are_pocket_screwed_up_into_the_carcass_sides() 
         .any(|c| c.1["name"] == "Cabinet joint Side L Plinth left dowels"));
     assert!(summary.get("message").is_none());
 }
+
+#[test]
+fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards() {
+    // thickness 18, depth 200: a set-back of 150 leaves under four panels; 128 just enough
+    let box_plinth = |setback: f64, joints: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "depth": 200, "plinth_setback": setback,
+                       "joints": joints});
+        build(&p).map(|_| ())
+    };
+    assert!(box_plinth(150.0, "none")
+        .unwrap_err()
+        .contains("recessed box plinth needs a depth"));
+    assert!(box_plinth(128.0, "none").is_ok());
+    // dowels: the side boards' run would be 36 mm, under two edges, so a hole falls in the front
+    assert!(box_plinth(128.0, "dowels")
+        .unwrap_err()
+        .contains("the plinth side boards"));
+    assert!(box_plinth(50.0, "dowels").is_ok());
+    // every board of it has its label when labels are on, the mitred ones too
+    let (commands, _) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "labels": true})).unwrap();
+    for side in ["front", "left", "right", "rear"] {
+        let label = format!("Cabinet Plinth {side} label");
+        assert!(
+            commands.iter().any(|c| c.1["name"] == label.as_str()),
+            "{label}"
+        );
+    }
+}
