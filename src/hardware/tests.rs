@@ -194,10 +194,13 @@ fn the_slide_length_is_a_standard_one_that_fits() {
     assert_eq!(slide_length("auto", "mm", 553.0), Ok((550.0, "550 mm")));
     assert_eq!(slide_length("auto", "mm", 275.0), Ok((270.0, "270 mm")));
     assert_eq!(slide_length("auto", "in", 532.0), Ok((508.0, "20 in")));
-    assert!(slide_length("auto", "mm", 252.0)
+    // #460: 200 mm (8 in) slides for shallow cabinets
+    assert_eq!(slide_length("auto", "mm", 252.0), Ok((200.0, "200 mm")));
+    assert_eq!(slide_length("auto", "in", 256.0), Ok((203.2, "8 in")));
+    assert!(slide_length("auto", "mm", 202.0)
         .unwrap_err()
         .contains("no standard slide fits"));
-    assert!(slide_length("auto", "in", 256.0).is_err());
+    assert!(slide_length("auto", "in", 206.0).is_err());
     // one chosen: any standard length that fits, either unit
     assert_eq!(slide_length("450 mm", "in", 532.0), Ok((450.0, "450 mm")));
     assert_eq!(slide_length("18 in", "mm", 532.0), Ok((457.2, "18 in")));

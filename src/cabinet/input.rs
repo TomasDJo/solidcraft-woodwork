@@ -8,7 +8,7 @@ use serde_json::Value;
 
 // ponytail: the shortest slide for the default `HW_` sizes; a slide's holes changed in
 // Parameters are not checked.
-const MIN_SLIDE: f64 = 250.0;
+const MIN_SLIDE: f64 = 200.0;
 /// The lowest drawer box side or back, in mm: a slide's members are 45 mm high (#221).
 const MIN_BOX_SIDE: f64 = 50.0;
 
@@ -1059,7 +1059,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     check(
         wood || under || drawers == 0.0 || box_d >= MIN_SLIDE,
-        "too shallow for drawers: the boxes need 250 mm slides at least",
+        "too shallow for drawers: the boxes need 200 mm slides at least",
     )?;
     let field = p.get("slide_length").and_then(Value::as_str);
     let field = field.unwrap_or("auto");
