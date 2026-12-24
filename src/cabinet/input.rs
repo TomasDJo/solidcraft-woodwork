@@ -3,6 +3,7 @@
 use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
 use super::{BACK_RAIL_H, BLIND_ARM, BLIND_GAP, BLIND_SHELF, BLIND_STILE, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
+use crate::hardware::{Undermount, UNDERMOUNT};
 use crate::kit::{check, length, num, Kit};
 use serde_json::Value;
 
@@ -119,8 +120,22 @@ pub struct Input<'a> {
     /// Dado and strip runners (#290): how far the false back stands in front of the box's back,
     /// in mm (its back face from the box's back end); 0 for none and on metal slides.
     pub false_back: f64,
-    /// Undermount slides (`slide_type` under_partial or under_full).
+    /// Undermount slides (`slide_type` under_partial, under_full or under_custom), and what they
+    /// ask of the boxes and the cabinet (#477): the usual, or a `custom` one's own numbers. The
+    /// rollouts' too.
     pub under: bool,
+    pub undermount: Undermount,
+    pub custom: bool,
+    /// Rollouts (#477): trays on undermount slides behind the doors, each box `rollout_h` high,
+    /// on `rollout_kind` slides (`hardware::SLIDE_TYPES`) of this length (as `slide`). Their
+    /// lower edges over the shelf zone's floor when given (`rollout_positions`), 0 past the
+    /// last; all 0 for evenly. The spacers' thickness on the sides that doors hinge on, 0 none.
+    pub rollouts: f64,
+    pub rollout_h: f64,
+    pub rollout_kind: &'static str,
+    pub rollout_slide: (f64, &'static str),
+    pub rollout_at: [f64; MAX_ROLLOUTS],
+    pub spacer: f64,
     /// Finger joints at the drawer boxes' corners (`drawer_joints`, #131).
     pub box_fingers: bool,
     /// The box's own front board is the drawer front (`drawer_front` integrated, #163).
@@ -146,13 +161,60 @@ pub struct Input<'a> {
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
     pub drawer_z: f64,
-    /// The drawer slides' length: mm, and with its unit (`450 mm`), from `slide_length`
+    /// The drawer slides' length: mm, and with its unit (`450 mm`), from `slide_length`; a
+    /// custom one's (#477) has no text here (`slide_label`)
     pub slide: (f64, &'a str),
     /// The slides' type (`hardware::SLIDE_TYPES`): its name in the cut list, and how far it
     /// pulls out, in mm
     pub slide_type: (&'a str, f64),
     /// Where the slide sits on the drawer box's side (#279): `bottom`, `middle` or `top`.
     pub slide_position: &'a str,
+}
+
+/// The most rollouts in a cabinet (#477).
+pub const MAX_ROLLOUTS: usize = 6;
+/// How far a rollout's box stands behind the front of the opening: clear of the doors.
+pub const ROLLOUT_SETBACK: f64 = 10.0;
+/// A rollout's box height with 0 (Auto), in mm: 100, or 4 in in an inch design.
+const ROLLOUT_H: [f64; 2] = [100.0, 101.6];
+/// The least room over a rollout, to what the next one's slides hang on.
+const ROLLOUT_OVER: f64 = 2.0;
+
+/// A text of lengths (`37, 261`, `1.5 in, 8 in`), in mm: a number without a unit is in the
+/// cabinet's. At most `N`, the rest 0, and how many there are: none for the field's own word
+/// (`even`, `standard`), as the dialog leaves an empty field out, which changes nothing.
+fn list<const N: usize>(
+    kit: &Kit,
+    p: &Value,
+    key: &str,
+    what: &str,
+) -> Result<([f64; N], usize), String> {
+    let text = p.get(key).and_then(Value::as_str).unwrap_or("").trim();
+    let mut all = [0.0; N];
+    if ["", "even", "standard"].contains(&text) {
+        return Ok((all, 0));
+    }
+    let mut count = 0;
+    for item in text.split(',').map(str::trim) {
+        let (number, inches) = match (item.strip_suffix("in"), item.strip_suffix("mm")) {
+            (Some(n), _) => (n, true),
+            (_, Some(n)) => (n, false),
+            _ => (item, kit.unit == "in"),
+        };
+        let value = (number.trim().parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0);
+        let (Some(value), Some(slot)) = (value, all.get_mut(count)) else {
+            return Err(format!(
+                "{what} must be up to {N} lengths over 0 with commas between them, such as `37, 261`: `{item}` is not one, or is one too many"
+            ));
+        };
+        *slot = if inches { value * 25.4 } else { value };
+        count += 1;
+    }
+    check(
+        all[..count].windows(2).all(|w| w[0] < w[1]),
+        &format!("{what} must go up, each more than the one before"),
+    )?;
+    Ok((all, count))
 }
 
 /// The lowest drawer front height but 0 (Auto), in mm: the smallest a drawer box fits behind.
@@ -246,6 +308,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         _ => return Err("bottom must be full or rails".into()),
     } && drawers > 0.0
         && doors == 0.0;
+    // Pull-out trays behind the doors (#477), checked below where their room is known.
+    let rollouts = num(p, "rollouts", 0.0)?;
+    check(
+        (0.0..=MAX_ROLLOUTS as f64).contains(&rollouts) && rollouts.fract() == 0.0,
+        &format!("rollouts must be 0 to {MAX_ROLLOUTS}"),
+    )?;
     // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
     // not used.
     let dividers = match drawers > 0.0 {
@@ -465,7 +533,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let grid = runner_pitch > 0.0 && drawers > 0.0;
     // the grooves: with drawers, or in an empty carcass waiting for them (no shelves)
-    let grooved = runner_pitch > 0.0 && (drawers > 0.0 || shelves == 0.0);
+    let grooved = runner_pitch > 0.0 && (drawers > 0.0 || (shelves == 0.0 && rollouts == 0.0));
     let k_min = ((box_front + g) / pitch.max(1.0) - 1e-9).ceil().max(1.0) as u32;
     let mut pitches = [0u32; 8];
     let mut slots = 0;
@@ -1042,8 +1110,59 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // Undermount (Blum's rule): the box 42 mm narrower inside than the opening, which leaves
     // room for sides of 16 mm at most; the box as long as the slide, which fits the inside.
     let under = kind_of.starts_with("under_");
+    let custom = kind_of == "under_custom";
+    let undermounted = (under && drawers > 0.0) || rollouts > 0.0;
+    // A custom undermount slide (#477): the numbers on its own sheet.
+    let undermount = match custom && undermounted {
+        true => {
+            let spec = Undermount {
+                narrower: size("slide_narrower", UNDERMOUNT.narrower)?,
+                shorter: size("slide_shorter", UNDERMOUNT.shorter)?,
+                recess: size("slide_recess", UNDERMOUNT.recess)?,
+                hole_up: size("slide_hole_height", UNDERMOUNT.hole_up)?,
+                holes: list(kit, p, "slide_holes", "the custom slide's side holes")?.0,
+            };
+            check(
+                spec.narrower >= 2.0 * box_t[0] && spec.narrower <= 200.0,
+                &format!(
+                    "a custom slide's box must be at least {} narrower inside than the opening, its two sides' thickness, and at most 200 mm",
+                    length(2.0 * box_t[0])
+                ),
+            )?;
+            check(
+                (0.0..=100.0).contains(&spec.shorter)
+                    && (3.0..=30.0).contains(&spec.recess)
+                    && (-8.0..=100.0).contains(&spec.hole_up),
+                "a custom slide's box can be 0 to 100 mm shorter than it, with its bottom 3 to 30 mm up, and its side holes -8 to 100 mm over the box's lower edge",
+            )?;
+            spec
+        }
+        false => UNDERMOUNT,
+    };
+    // its length, which needs room as a standard one does, behind `front` mm
+    let custom_length = |front: f64| -> Result<(f64, &'static str), String> {
+        let long = size("slide_size", 500.0)?;
+        check(
+            (150.0..=1500.0).contains(&long),
+            "a custom slide must be 150 to 1500 mm long",
+        )?;
+        let room = shelf_d - front - crate::hardware::SLIDE_CLEAR;
+        check(
+            long <= room + 1e-9,
+            &format!(
+                "the custom slide is {} long and there is {} for it: make the cabinet deeper or set a shorter Slide size (Woodwork settings, Drawers)",
+                length(long),
+                length(room.max(0.0))
+            ),
+        )?;
+        check(
+            undermount.holes.iter().all(|h| *h < long),
+            "the custom slide's side holes must be within its length",
+        )?;
+        Ok((long, ""))
+    };
     check(
-        !under || drawers == 0.0 || box_t[0] <= 16.0,
+        custom || !undermounted || box_t[0] <= 16.0,
         "undermount slides need drawer box sides of 16 mm or less",
     )?;
     // The false back (#258, #290): 0 for none, else clear of the box's back, and leaving the
@@ -1071,12 +1190,95 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let field = field.unwrap_or("auto");
     let slide = match (drawers > 0.0 && !wood, under) {
         (true, false) => crate::hardware::slide_length(field, kit.unit, box_d)?,
+        (true, true) if custom => custom_length(0.0)?,
         (true, true) => crate::hardware::under_length(field, kit.unit, shelf_d)?,
         (false, _) => (0.0, ""),
     };
+    // Rollouts (#477): on the drawers' undermount slides, or full extension ones when those are
+    // something else.
+    let rollout_kind = match kind_of {
+        "under_partial" => "under_partial",
+        "under_custom" => "under_custom",
+        _ => "under_full",
+    };
+    let rollout_h = match size("rollout_height", 0.0)? {
+        0.0 => ROLLOUT_H[usize::from(kit.unit == "in")],
+        h => h,
+    };
+    let spacer = size("rollout_spacer", 25.0)?;
+    let (mut rollout_at, mut rollout_slide) = ([0.0; MAX_ROLLOUTS], (0.0, ""));
+    if rollouts > 0.0 {
+        check(
+            dividers == 0.0,
+            "rollouts need a cabinet without dividers: set Dividers to 0",
+        )?;
+        check(
+            blinds == 0.0,
+            "a blind side takes no rollouts yet: set Rollouts to 0",
+        )?;
+        check(
+            drawers == 0.0 || mixed,
+            "rollouts go behind doors: a cabinet of drawers has no room for them",
+        )?;
+        check(
+            (MIN_BOX_SIDE..=400.0).contains(&rollout_h),
+            "a rollout's height must be 50 to 400 mm, or 0 for Auto",
+        )?;
+        check(
+            (0.0..=100.0).contains(&spacer) && (spacer == 0.0 || spacer >= 3.0),
+            "the hinge spacer must be 3 to 100 mm thick, or 0 for none",
+        )?;
+        check(t >= 6.0, "drawer slides need panels of 6 mm or more")?;
+        let spacers = if doors == 2.0 { 2.0 } else { doors.min(1.0) };
+        check(
+            inner_w - spacers * spacer - undermount.narrower >= 100.0,
+            "too narrow for rollouts",
+        )?;
+        // The room for each tray and its slides' foot under it, and over the last one the
+        // shelves', or a gap.
+        let (at, count) = list(kit, p, "rollout_positions", "the rollout positions")?;
+        check(
+            count == 0 || count as f64 == rollouts,
+            &format!("give a position for each of the {rollouts} rollouts, or `even`"),
+        )?;
+        let foot = BOX_CLEAR;
+        if count > 0 {
+            check(
+                at[0] >= foot,
+                &format!(
+                    "the lowest rollout must be at least {} over the floor of the opening, for its slides",
+                    length(foot)
+                ),
+            )?;
+            let apart = rollout_h + foot + ROLLOUT_OVER;
+            check(
+                at[..count].windows(2).all(|w| w[1] - w[0] >= apart - 1e-6),
+                &format!(
+                    "the rollouts are too close: at least {} from one to the next at this height",
+                    length(apart)
+                ),
+            )?;
+        }
+        let (used, gaps) = match count {
+            0 => (rollouts * (rollout_h + foot), rollouts + shelves),
+            n => (at[n - 1] + rollout_h, shelves + 1.0),
+        };
+        // a shelf needs room over the trays; a lone tray under the top only its own
+        let least = if shelves > 0.0 { 20.0 } else { ROLLOUT_OVER };
+        check(
+            (clear_h - used - shelves * t) / gaps >= least - 1e-6,
+            "the rollouts and shelves do not fit the height: fewer, lower or closer rollouts, or fewer shelves",
+        )?;
+        rollout_at = at;
+        rollout_slide = match custom {
+            true => custom_length(ROLLOUT_SETBACK)?,
+            false => crate::hardware::under_length(field, kit.unit, shelf_d - ROLLOUT_SETBACK)
+                .map_err(|e| format!("rollouts: {e}"))?,
+        };
+    }
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
     let named = named
-        .ok_or("slide_type must be partial, full, over, wood, strips, under_partial or under_full")?
+        .ok_or("slide_type must be partial, full, over, wood, strips, under_partial, under_full or under_custom")?
         .1;
     // A wooden runner has no stop: the drawer comes out two thirds of its box's depth. On dado
     // runners the groove's end stops it there (#261).
@@ -1112,7 +1314,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         // On runners (dado or strip) the box stands the play off each side (#285): on strips
         // the box's sides are at the cabinet's sides, the strips under its bottom.
         (_, true, _) | (true, _, _) => inner_w - 2.0 * play,
-        (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
+        (_, _, true) => inner_w - undermount.narrower + 2.0 * box_t[0],
         _ => inner_w - 2.0 * SLIDE,
     };
     // With no front the face is the box's own front: between the sides unless the corners are
@@ -1281,6 +1483,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         pitches,
         false_back,
         under,
+        undermount,
+        custom,
+        rollouts,
+        rollout_h,
+        rollout_kind,
+        rollout_slide,
+        rollout_at,
+        spacer,
         box_fingers,
         integrated,
         no_front,
@@ -1298,6 +1508,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         slide_type,
         slide_position,
     })
+}
+
+/// A slide's length with its unit: a standard one's own text, a custom one's in the cabinet's.
+fn label(kit: &Kit, (long, text): (f64, &str)) -> String {
+    match text {
+        "" => kit.length(long),
+        text => text.into(),
+    }
 }
 
 /// Which blind ends (#461) a door hinges at, on the blind panel or a stile behind it: with a door
@@ -1383,6 +1601,16 @@ pub fn open_above(room: f64, reveal: f64, fronts: &[f64]) -> f64 {
 }
 
 impl Input<'_> {
+    /// The drawer slides' length as the cut list and their models have it: `450 mm`, `18 in`.
+    pub fn slide_label(&self, kit: &Kit) -> String {
+        label(kit, self.slide)
+    }
+
+    /// The rollouts' (#477).
+    pub fn rollout_label(&self, kit: &Kit) -> String {
+        label(kit, self.rollout_slide)
+    }
+
     /// Each drawer's front height in mm, bottom up, and whether it is a sled: the stack's
     /// (#393), else on the runners' grid its pitches (#259), else the drawers alike, the top one
     /// `drawer_h` when that is set.

@@ -273,7 +273,7 @@ pub fn hinge(crank: f64) -> String {
 }
 
 /// The slide types, as the `slide_type` field names them, and as the cut list does.
-pub const SLIDE_TYPES: [(&str, &str); 7] = [
+pub const SLIDE_TYPES: [(&str, &str); 8] = [
     ("partial", "partial extension"),
     ("full", "full extension"),
     ("over", "over-travel"),
@@ -281,6 +281,7 @@ pub const SLIDE_TYPES: [(&str, &str); 7] = [
     ("strips", "strip runners"),
     ("under_partial", "undermount partial extension"),
     ("under_full", "undermount full extension"),
+    ("under_custom", "undermount custom"),
 ];
 
 /// How far a drawer on slides `length` mm long of `kind` (`SLIDE_TYPES`) pulls out, in mm: a
@@ -321,7 +322,7 @@ pub const SLIDES: [(&str, f64); 22] = [
     ("28 in", 711.2),
 ];
 /// The standard undermount slide lengths (Blum TANDEM and the like): the box is as long.
-pub const UNDER: [(&str, f64); 14] = [
+pub const UNDER: [(&str, f64); 15] = [
     ("250 mm", 250.0),
     ("270 mm", 270.0),
     ("300 mm", 300.0),
@@ -336,31 +337,64 @@ pub const UNDER: [(&str, f64); 14] = [
     ("15 in", 381.0),
     ("18 in", 457.2),
     ("21 in", 533.4),
+    ("24 in", 609.6),
 ];
+/// An undermount length Auto does not take, only a pick: a cabinet made before it keeps its
+/// slides when it is built again (#477).
+const PICKED: &str = "24 in";
+
+/// The undermount lengths Auto takes in a cabinet of `unit`, the shortest first.
+pub fn under_auto(unit: &str) -> impl Iterator<Item = &'static (&'static str, f64)> + '_ {
+    (UNDER.iter()).filter(move |s| s.0.ends_with(unit) && s.0 != PICKED)
+}
+
+/// What an undermount slide asks of its box and the cabinet (#477): common practice's
+/// (`UNDERMOUNT`), or the user's own numbers with Slide type Undermount custom. In mm.
+#[derive(Clone, Copy)]
+pub struct Undermount {
+    /// The box's inside narrower than the opening.
+    pub narrower: f64,
+    /// The box shorter than the slide.
+    pub shorter: f64,
+    /// The box's bottom over its sides' lower edge.
+    pub recess: f64,
+    /// The screw holes in the cabinet's sides: over the box's lower edge, and behind the front
+    /// of the opening (0 past the last one; all 0 for the shared `HW_setback` and `HW_pitch`).
+    pub hole_up: f64,
+    pub holes: [f64; 8],
+}
+pub const UNDERMOUNT: Undermount = Undermount {
+    narrower: 42.0,
+    shorter: 0.0,
+    recess: UNDER_RECESS,
+    hole_up: PROFILE_SCREWS,
+    holes: [0.0; 8],
+};
 /// Room a slide leaves behind it in the drawer box's depth (an undermount one in the inside).
-const SLIDE_CLEAR: f64 = 3.0;
+pub const SLIDE_CLEAR: f64 = 3.0;
 
 /// The drawer slide's length, in mm and as a length with its unit (`450 mm`, `18 in`):
 /// `field` is `slide_length`, `auto` (the longest standard length of the cabinet's `unit` that
 /// fits the box, `box_mm` deep, less `SLIDE_CLEAR`) or one of the standard lengths.
 pub fn slide_length(field: &str, unit: &str, box_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&SLIDES, field, unit, box_mm)
+    lengths(&SLIDES, "", field, unit, box_mm)
 }
 
 /// `slide_length` from the undermount lengths (`UNDER`), `room_mm` the cabinet's inside depth.
 pub fn under_length(field: &str, unit: &str, room_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&UNDER, field, unit, room_mm)
+    lengths(&UNDER, PICKED, field, unit, room_mm)
 }
 
 fn lengths(
     all: &[(&'static str, f64)],
+    picked: &str,
     field: &str,
     unit: &str,
     box_mm: f64,
 ) -> Result<(f64, &'static str), String> {
     let room = box_mm - SLIDE_CLEAR;
     if field == "auto" {
-        let mut ours = all.iter().filter(|(label, _)| label.ends_with(unit));
+        let mut ours = (all.iter()).filter(|(label, _)| label.ends_with(unit) && *label != picked);
         let shortest = ours.clone().next().map_or("", |s| s.0);
         let fits = ours.rfind(|(_, v)| *v <= room + 1e-9);
         return fits.map(|&(label, v)| (v, label)).ok_or(format!(

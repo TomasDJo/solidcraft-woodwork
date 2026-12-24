@@ -42,7 +42,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   equal to the stored one (or the default), as the hook fills omitted keys for scripts too.
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
   the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
-  `slide_position` (#279: where the slide sits on the drawer box's side)
+  `slide_position` (#279: where the slide sits on the drawer box's side), the custom undermount slide's sizes (#477, `settings::CUSTOM`)
   are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default; only keys absent, as
   the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,

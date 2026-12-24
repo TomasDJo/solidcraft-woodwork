@@ -140,7 +140,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 80, choices
+    assert choices == 81, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -220,7 +220,7 @@ def test_shape_choices_have_pictures(approval):
 SECTIONS = {
     "cabinet": [
         (None, False, "mode", "mode shape corner boards width return depth height thickness material doors door_hinge blind blind_width blind_hinge corner_doors drawers "
-         "drawer_height drawers_at sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support"),
+         "drawer_height drawers_at sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support rollouts rollout_height rollout_positions rollout_spacer slide_length"),
         ("Fronts and handles", True, "fronts", "fronts front_style reveal handles door_handles handle_position"),
         ("Plinth, top and back", True, "plinth", "plinth plinth_type top bottom back wall_mount labels"),
         ("Place", False, "selection", "selection place line start_at offset faces width_from_line height_line depth_line match"),
@@ -242,7 +242,7 @@ SECTIONS = {
         ("Stiffeners", True, "stiffener_spacing", "stiffener_spacing"),
     ],
     "settings-drawers": [
-        (None, False, "handles", "handles tab_width drawer_front drawer_joints slide_type slide_position strip_thickness strip_height "
+        (None, False, "handles", "handles tab_width drawer_front drawer_joints slide_type slide_position slide_size slide_narrower slide_shorter slide_recess slide_hole_height slide_holes strip_thickness strip_height "
          "runner_pitch false_back sled_bottom"),
         ("Box sizes", True, "drawer_thickness", "drawer_thickness drawer_bottom drawer_side_height drawer_back_height"),
     ],

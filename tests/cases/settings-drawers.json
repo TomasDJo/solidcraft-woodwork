@@ -16,7 +16,13 @@
     "strip_height": 18,
     "false_back": 120,
     "sled_bottom": 18,
-    "runner_pitch": 0
+    "runner_pitch": 0,
+    "slide_size": 500,
+    "slide_narrower": 42,
+    "slide_shorter": 0,
+    "slide_recess": 13,
+    "slide_hole_height": 14.5,
+    "slide_holes": "standard"
   },
   "expect": {
     "reply": {
