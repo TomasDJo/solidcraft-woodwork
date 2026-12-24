@@ -5369,3 +5369,40 @@ fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards(
         );
     }
 }
+
+#[test]
+fn a_drawer_with_no_front_shows_the_boxs_own_front() {
+    // #433: no `Front` board; the box front is the face, drilled for the handle
+    let none = json!({"drawers": 2, "drawer_front": "none", "handles": "pull"});
+    let (commands, _) = build(&none).unwrap();
+    let has = |name: &str| commands.iter().any(|c| c.1["name"] == name);
+    assert!(!has("Cabinet Drawer 1 Front") && !has("Cabinet Drawer 2 Front"));
+    assert!(has("Cabinet Drawer 1 Box front") && has("Cabinet Drawer 2 Box front"));
+    // two pull holes through the box front, as deep as the box board is thick
+    let holes: Vec<&Value> = (commands.iter())
+        .filter(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.contains("Drawer 1 Box front handle"))
+        })
+        .map(|c| &c.1)
+        .collect();
+    assert!(holes.len() >= 2, "{holes:?}");
+    assert!(
+        holes
+            .iter()
+            .any(|h| h["height"] == "Cabinet_drawer_thickness"),
+        "{holes:?}"
+    );
+    // the same cabinet with a separate front (and keys absent) keeps it
+    let (separate, _) = build(&json!({"drawers": 2, "handles": "pull"})).unwrap();
+    assert!(separate
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet Drawer 1 Front"));
+    // no grip edge, groove or tab into a plain box board, nor a bad choice
+    for handles in ["grip", "groove", "tab"] {
+        let p = json!({"drawers": 2, "drawer_front": "none", "handles": handles});
+        assert!(build(&p).is_err(), "{handles}");
+    }
+    assert!(build(&json!({"drawers": 2, "drawer_front": "wrong"})).is_err());
+}

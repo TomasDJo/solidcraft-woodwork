@@ -31,7 +31,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     if you like) or wooden strip runners (with a false back so they do not tip out), the bottom in a
     groove, with lower sides and back if you like.
   - Fronts flat, Shaker (a frame round a panel), glass in a Shaker frame, or with
-    vertical or horizontal grooves (square, round or V), and drawer fronts separate or integrated (the drawer
+    vertical or horizontal grooves (square, round or V), and drawer fronts separate, integrated or none (the drawer
     box's own front is the front). Where overlay doors meet on a divider: half overlay
     hinges, or double dividers so every door gets standard hinges.
   - A full top board, or top rails for a cabinet under a worktop, and corner cabinets: L-shaped with a pair of

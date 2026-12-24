@@ -61,12 +61,13 @@
       "drawer_front": {
         "type": "string",
         "title": "Drawer front",
-        "description": "New box cabinets' drawers: a front board of their own, or the box's front.",
+        "description": "New box cabinets' drawers: a front board of their own, the box's front as the front, or none.",
         "default": "keep",
         "oneOf": [
-          {"const": "keep", "title": "Keep"},
-          {"const": "separate", "title": "Separate"},
-          {"const": "integrated", "title": "Integrated", "description": "No separate front: the box's front board is the front."}
+          {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
+          {"const": "separate", "title": "Separate", "x-solidcraft-icon": "icons/options/drawer-front-separate.svg"},
+          {"const": "integrated", "title": "Integrated", "description": "No separate front: the box's front board is the front.", "x-solidcraft-icon": "icons/options/drawer-front-integrated.svg"},
+          {"const": "none", "title": "None", "description": "No front board at all: the drawer box's own front shows, for utility drawers.", "x-solidcraft-icon": "icons/options/none.svg"}
         ]
       },
       "drawer_joints": {

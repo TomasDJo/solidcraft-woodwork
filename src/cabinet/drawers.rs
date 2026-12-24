@@ -127,6 +127,7 @@ pub fn build(cabinet: &Cabinet) {
         under,
         box_fingers: fingers,
         integrated,
+        no_front,
         stack: remembered,
         ..
     } = cabinet.input;
@@ -361,6 +362,8 @@ pub fn build(cabinet: &Cabinet) {
         let drawer = format!("Drawer {}", i + 1);
         // A sled has a front of its own, never the box's (it has none).
         let integrated = integrated && !sled;
+        // No front board (#433): the box's own front is the face; a sled keeps its front.
+        let no_front = no_front && !sled;
         // On strip runners only the lowest box has a board under it (#444): the others go down
         // until their strip's lower edge is level with the top of the front below, so the box
         // under it, which reaches up to that strip, clears the front above it on its way out.
@@ -419,17 +422,19 @@ pub fn build(cabinet: &Cabinet) {
             true => (format!("{et} + {gap_x}"), box_w.clone()),
             false => (x0, front_w),
         };
-        cabinet.front(
-            &front,
-            [&x0, efront, &z],
-            [&front_w, et, front_h],
-            true,
-            framed,
-        );
-        cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
-        cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
-        cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
-        cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+        if !no_front {
+            cabinet.front(
+                &front,
+                [&x0, efront, &z],
+                [&front_w, et, front_h],
+                true,
+                framed,
+            );
+            cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
+            cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+            cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
+            cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+        }
         // The box touches the back of the front. Its sides run the full depth; front, back
         // and bottom sit between them.
         let (x, y, z) = (
@@ -593,11 +598,20 @@ pub fn build(cabinet: &Cabinet) {
                 false => (inner_x.clone(), inner_w.clone()),
             };
             if !integrated {
-                panel(
-                    &format!("{drawer} Box front"),
-                    [&end_x, &y, &bz],
-                    [&end_w, &bt, &box_h],
-                );
+                let box_front = format!("{drawer} Box front");
+                panel(&box_front, [&end_x, &y, &bz], [&end_w, &bt, &box_h]);
+                // No front board: its handle holes and hand hole go in the box's front, through
+                // its thickness, by its own top, bottom or middle.
+                if no_front {
+                    let hz = match cabinet.input.handle_at {
+                        "top" => format!("{bz} + {box_h} - {}", mm(HANDLE_EDGE)),
+                        "bottom" => format!("{bz} + {}", mm(HANDLE_EDGE)),
+                        _ => format!("{bz} + {box_h}/2"),
+                    };
+                    let back = format!("{y} + {bt}");
+                    cabinet.handle_in(&box_front, &format!("{ew}/2"), &hz, 0, &back, &bt);
+                    cabinet.hand_hole(&box_front, [&end_x, &y, &bz], [&end_w, &bt, &box_h]);
+                }
             }
             panel(
                 &format!("{drawer} Box back"),
