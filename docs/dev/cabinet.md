@@ -699,7 +699,16 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   back from the front: the field (shown for board or notch, 50 mm when absent: `KICK_RECESS`)
   is the parameter `<Prefix>_plinth_setback` while a board or notch uses it, kept once made
   (`Kit::has`, as the reveal), in Edit and matched (a selected cabinet without it leaves the
-  dialog's: `Kit::size`). `notch` cuts
+  dialog's: `Kit::size`). `box` (box cabinets only; `Cabinet::plinth_box`, #440) makes four boards the plinth high under
+  the sides and bottom (as on legs, `side_z` is the plinth), `plinth_setback` back from the front and flush with the
+  sides and the sides' rear edge: `Plinth front` (the width, mitred at both ends), `Plinth left`/`right` (from the
+  front mitre to `eside_d`, so they reach the outside rear edge) as plan outlines extruded (`Kit::prism`), and
+  the box `Plinth rear` between them. Joined by the carcass's joinery up into the sides (`Plinth left`, `right`) and the bottom
+  (`Plinth front`; none with bottom rails); `Plinth rear`'s two ends go into `Plinth left` and `right` (a vertical
+  run of the plinth's height, one fastener in the middle, as the board plinth's), never up into the bottom, where
+  a back's groove or rabbet is. Under screws, confirmat, dado or finger carcass joints the side boards' joints up into the sides are `pocket` (`inward`; `joint::plinth_pocketed`, which also makes the pocket check apply), and under dado or finger the others use `screws` (`joint::plinth_screwed`
+  makes the spacing parameters, `joint_by("screws")`; its boards are not extended into the face board as the board plinth's
+  are) and `message` says so; `slot_fits` checks the biscuit as for `board`, and `Joinery::plinth_fits` that the side boards' and the front's runs have room for one fastener; a run under a row's room (`plinth_single`) takes one in the middle. `Kit::prism` labels its boards from their bounding boxes. The cut list measures them in the component's axes (`cutlist::turned`). A corner cabinet given `box` builds its board plinth and says so in `message`. `notch` cuts
   `<Name> <Side> notch` (`plinth_setback` deep, plinth high) out of each side's (a corner's two
   ends') front bottom corner, no board; the cut list finds the notched sides by those feature
   names (`cutlist::notched`, passed in as `_notched`) and gives them a line of their own with

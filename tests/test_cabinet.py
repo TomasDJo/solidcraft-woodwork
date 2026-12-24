@@ -190,6 +190,41 @@ def test_plinth_types(approval):
     assert "A Plinth" not in box and box["A Side L"][2] == 100 and box["A Side L"][0] == boxes(results[7])["A Side L"][0], box["A Side L"]
 
 
+def test_the_recessed_box_plinth_reaches_the_rear_edge(approval):
+    # #440: four boards 100 high, 50 back from the front; the sides run to the rear board's
+    # outside face (the cabinet's rear edge), the rear board between them; an Edit onto it
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"name": "A", "plinth": 100, "plinth_type": "box"}),
+                   MEASURE,
+                   select("A Side L"),
+                   plugin(approval, "cutlist"),
+                   plugin(approval, "cabinet", {"name": "B", "plinth": 100, "place": "right"}),
+                   select("B Side L"),
+                   plugin(approval, "edit", {"plinth_type": "box"}),
+                   MEASURE])
+    box = boxes(results[1])
+    names = [f"A Plinth {side}" for side in ("front", "left", "right", "rear")]
+    assert all(n in box for n in names) and "A Plinth" not in box, sorted(box)
+    rear, left, right, front = (box[n] for n in (names[3], names[1], names[2], names[0]))
+    assert left[4] == right[4] == rear[4] == box["A Side L"][4], (left, rear)  # the rear edge
+    assert left[3] - left[0] == 18 and rear[4] - rear[1] == 18, (left, rear)
+    assert front[1] == box["A Side L"][1] + 50 and front[3] - front[0] == 600, front
+    assert left[5] == 100 and box["A Side L"][2] == 100 and box["A Bottom"][2] == 100, box["A Side L"]
+    # the cut list: four boards, the front at its bounding box
+    parts = str(results[3]["result"]["parts"])
+    assert all(n in parts for n in names), parts
+    rows = {n: next(p for p in results[3]["result"]["parts"] if n in p["parts"]) for n in names}
+    size = lambda n: sorted((rows[n]["length"], rows[n]["width"]))
+    assert size(names[0]) == [100, 600] and size(names[3]) == [100, 564], {n: size(n) for n in names}
+    assert size(names[1]) == size(names[2]) == [100, 510], {n: size(n) for n in names}
+    assert all(rows[n]["thickness"] == 18 for n in names), rows
+    # every joinery method builds it
+    for method in ("dowels", "biscuit", "finger", "dado", "pocket", "none"):
+        designed(approval, {"joints": method}, [plugin(approval, "cabinet", {"plinth": 100, "plinth_type": "box"})])
+    # Edit board -> box: the single board is gone, four stand there
+    box = boxes(results[7])
+    assert "B Plinth" not in box and all(f"B Plinth {s}" in box for s in ("front", "left", "right", "rear")), sorted(box)
+
+
 def test_the_plinth_board_is_joined_to_the_sides(approval):
     # #402: biscuit joinery with dominos holds the toekick too: one slot in the middle of its
     # height at each end, half in the side and half in the board.

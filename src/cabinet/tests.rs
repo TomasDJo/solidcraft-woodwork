@@ -5164,3 +5164,208 @@ fn a_hand_hole_is_checked_against_each_compartments_inset_door() {
     p["hole_height"] = json!(60);
     build(&p).unwrap();
 }
+
+#[test]
+fn recessed_box_plinth_sides_reach_the_rear_boards_outside_edge() {
+    // #440: four boards, the front and the sides mitred; the sides run to the rear board's
+    // outside face, not to its inside one.
+    let (commands, summary) = build(&json!({"plinth": 100, "plinth_type": "box"})).unwrap();
+    let names: Vec<_> = commands
+        .iter()
+        .filter_map(|c| c.1["body_name"].as_str())
+        .collect();
+    for side in ["front", "left", "right", "rear"] {
+        assert!(
+            names.contains(&format!("Cabinet Plinth {side}").as_str()),
+            "{side}"
+        );
+    }
+    assert!(!names.contains(&"Cabinet Plinth"));
+    // the sketches' outlines, a plan polygon each
+    let lines: Vec<&Value> = commands
+        .iter()
+        .filter(|c| c.0 == "sketch.line")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(lines.len(), 3);
+    let left = &lines[1]["points"];
+    let rear = commands
+        .iter()
+        .find(|c| c.1["name"] == "Cabinet Plinth rear")
+        .unwrap();
+    // the side's rear corners are at the depth the rear board's outside face is at
+    let depth = left[2][1].as_str().unwrap();
+    assert_eq!(left[3][1], depth);
+    assert_eq!(
+        rear.1["corner"][1],
+        format!("{depth} - Cabinet_thickness - Cabinet_depth/2")
+    );
+    assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+    // the front mitres: the front board's inside corners are a thickness in and back
+    let front = &lines[0]["points"];
+    assert_eq!(front[3][0], "Cabinet_thickness");
+    assert_eq!(front[3][1], "Cabinet_plinth_setback + Cabinet_thickness");
+    assert_eq!(left[1], front[3]);
+    // the sides stand on the plinth, as on legs, and the box is a body of the cabinet
+    assert_eq!(summary["bodies"].as_array().unwrap().len(), 10);
+    // a shallow one is refused
+    assert!(build(&json!({"plinth": 100, "plinth_type": "box", "depth": 100})).is_err());
+}
+
+#[test]
+fn the_recessed_box_rear_board_is_joined_into_the_side_boards() {
+    // #440: dowels from Plinth left and right into its ends, none up from the bottom
+    for back in ["groove", "rabbet", "overlay"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "back": back, "joints": "dowels"});
+        let (commands, _) = build(&p).unwrap();
+        let said = |what: &str| commands.iter().any(|c| c.1.to_string().contains(what));
+        for side in ["left", "right"] {
+            let joint = format!("Cabinet joint Plinth {side} Plinth rear dowels");
+            assert!(said(&joint), "{back}: {joint}");
+        }
+        assert!(!said("Bottom Plinth rear"), "{back}");
+    }
+    // no plinth, no depth check
+    let shallow = build(&json!({"plinth_type": "box", "depth": 300, "plinth_setback": 250}));
+    assert!(shallow.is_ok(), "{:?}", shallow.err());
+}
+
+#[test]
+fn the_recessed_box_plinth_is_screwed_under_dado_and_finger_joints() {
+    // #440: its boards do not reach into the face board, so a groove or fingers would be empty
+    for method in ["dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        let plinth = |n: &&&str| n.contains("Plinth") && n.contains("joint");
+        assert!(
+            !names.iter().filter(plinth).any(|n| n.ends_with(method)),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Plinth left Plinth rear screws"),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Bottom Plinth front screws"),
+            "{method}"
+        );
+        let rear = commands
+            .iter()
+            .find(|c| c.1["name"] == "Cabinet Plinth rear")
+            .unwrap();
+        assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert!(
+            summary["message"].as_str().unwrap().contains("is screwed"),
+            "{method}"
+        );
+    }
+    // the carcass's own joints stay dado, and a box plinth with other joints says nothing
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Bottom dado"));
+    let (_, summary) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"})).unwrap();
+    assert!(summary.get("message").is_none());
+}
+
+#[test]
+fn a_low_recessed_box_plinth_refuses_a_biscuit_that_does_not_fit() {
+    let low = json!({"plinth": 50, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"});
+    assert!(build(&low)
+        .unwrap_err()
+        .starts_with("that biscuit is too long for the plinth board"));
+    assert!(build(
+        &json!({"plinth": 64, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"})
+    )
+    .is_ok());
+}
+
+#[test]
+fn the_recessed_box_plinth_sides_are_pocket_screwed_up_into_the_carcass_sides() {
+    // #440: a screw or confirmat from inside a carcass side into its end grain is undrivable
+    for method in ["screws", "confirmat", "dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        for (side, board) in [("L", "left"), ("R", "right")] {
+            let joint = format!("Cabinet joint Side {side} Plinth {board}");
+            assert!(
+                names.contains(&format!("{joint} pocket").as_str()),
+                "{method} {joint}"
+            );
+            for wrong in ["screws", "confirmat", "confirmats"] {
+                assert!(
+                    !names
+                        .iter()
+                        .any(|n| n.starts_with(&joint) && n.contains(wrong)),
+                    "{method} {wrong}"
+                );
+            }
+        }
+        assert!(summary["message"]
+            .as_str()
+            .unwrap()
+            .contains("pocket screws up into the sides"));
+    }
+    // other joints keep their method: the rear board's ends, dowels all round
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"});
+    let (commands, summary) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Plinth left dowels"));
+    assert!(summary.get("message").is_none());
+}
+
+#[test]
+fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards() {
+    // thickness 18, depth 200: a set-back of 150 leaves under four panels; 128 just enough
+    let box_plinth = |setback: f64, joints: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "depth": 200, "plinth_setback": setback,
+                       "joints": joints});
+        build(&p).map(|_| ())
+    };
+    assert!(box_plinth(150.0, "none")
+        .unwrap_err()
+        .contains("recessed box plinth needs a depth"));
+    assert!(box_plinth(128.0, "none").is_ok());
+    // dowels: the side boards' run is 36 mm, under a row's room: one fastener in the middle
+    assert!(box_plinth(128.0, "dowels").is_ok());
+    assert!(box_plinth(50.0, "dowels").is_ok());
+    // a narrow cabinet builds too (its front's run is 78 mm; bottom rails take no plinth, so
+    // none to test there; the width minimum comes before a run too short for one fastener)
+    for width in [150.0, 100.0] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": width, "joints": "dowels"});
+        assert!(build(&p).is_ok(), "{width}");
+    }
+    // a biscuit's slot must fit a short run too: #20 is 62 mm, the front's run 28 mm
+    let wide = |joints: &str, biscuit: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": 100, "joints": joints,
+                       "biscuit": biscuit});
+        build(&p).map(|_| ())
+    };
+    let refused = wide("biscuit", "20").unwrap_err();
+    assert!(
+        refused.starts_with("that biscuit is too long for the plinth front board"),
+        "{refused}"
+    );
+    assert!(wide("dowels", "20").is_ok());
+    // every board of it has its label when labels are on, the mitred ones too
+    let (commands, _) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "labels": true})).unwrap();
+    for side in ["front", "left", "right", "rear"] {
+        let label = format!("Cabinet Plinth {side} label");
+        assert!(
+            commands.iter().any(|c| c.1["name"] == label.as_str()),
+            "{label}"
+        );
+    }
+}

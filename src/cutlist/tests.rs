@@ -1448,3 +1448,11 @@ fn a_blind_panel_is_banded_as_a_door_and_its_stile_not() {
     assert!(matches!(role("Blind panel L", 0), (Edges::All, Some(2))));
     assert!(matches!(role("Blind stile R", 0), (Edges::None, Some(2))));
 }
+
+#[test]
+fn a_mitred_plinth_board_is_measured_like_any_board() {
+    // #440: it is not exempt from `turned`, so a cabinet turned along a line lists its true size
+    let body = json!({"name": "Cabinet Plinth front", "volume_mm3": 0.96 * 600.0 * 18.0 * 100.0,
+                      "bbox": {"min": [0, 0, 0], "max": [600.0, 18.0, 100.0]}});
+    assert_eq!(turned(&json!({"bodies": [body]})), ["Cabinet Plinth front"]);
+}
