@@ -355,7 +355,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     check(plinth >= 0.0, "plinth cannot be negative")?;
     check(
-        plinth_type != "box" || d - plinth_setback >= 4.0 * t,
+        plinth == 0.0 || plinth_type != "box" || d - plinth_setback >= 4.0 * t,
         "the recessed box plinth needs a depth of at least its set-back and four panels",
     )?;
     check(

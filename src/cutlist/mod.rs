@@ -45,7 +45,6 @@ pub fn turned(measure: &Value) -> Vec<String> {
             (worktop(name) && name.ends_with(" Wing"))
                 || (loose(body)
                     && !crate::fittings::is_foot(name)
-                    && !crate::fittings::is_plinth_box(name)
                     && !worktop(name)
                     && !crate::worktop::box_board(name))
         })

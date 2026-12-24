@@ -1386,7 +1386,10 @@ impl Cabinet<'_> {
             ),
         ];
         let across = format!("{ew} - 4*{et}");
-        if !input.bottom_rails {
+        // The rear board's fasteners would run into a groove back's groove (12 to 18 mm in): with
+        // one the rear board is held by the side joints alone.
+        let (front_joined, rear_joined) = (!input.bottom_rails, input.back != "groove");
+        if front_joined {
             joints.push((
                 "Bottom",
                 "Plinth front",
@@ -1396,6 +1399,8 @@ impl Cabinet<'_> {
                 &across,
                 true,
             ));
+        }
+        if front_joined && rear_joined {
             joints.push((
                 "Bottom",
                 "Plinth rear",

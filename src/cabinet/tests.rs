@@ -5211,3 +5211,23 @@ fn recessed_box_plinth_sides_reach_the_rear_boards_outside_edge() {
     // a shallow one is refused
     assert!(build(&json!({"plinth": 100, "plinth_type": "box", "depth": 100})).is_err());
 }
+
+#[test]
+fn the_recessed_box_rear_board_stays_clear_of_a_groove_back() {
+    // #440: its joint 9 mm from the rear edge would reach the back's groove
+    let refs = |back: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "back": back, "joints": "dowels"});
+        let (commands, _) = build(&p).unwrap();
+        let said = |c: &(&str, Value)| c.1.to_string().contains("Plinth rear");
+        commands.iter().filter(|c| said(c)).count()
+    };
+    assert!(
+        refs("groove") < refs("overlay"),
+        "{} {}",
+        refs("groove"),
+        refs("overlay")
+    );
+    // no plinth, no depth check
+    let shallow = build(&json!({"plinth_type": "box", "depth": 300, "plinth_setback": 250}));
+    assert!(shallow.is_ok(), "{:?}", shallow.err());
+}
