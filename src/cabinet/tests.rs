@@ -5229,3 +5229,59 @@ fn the_recessed_box_rear_board_is_joined_into_the_side_boards() {
     let shallow = build(&json!({"plinth_type": "box", "depth": 300, "plinth_setback": 250}));
     assert!(shallow.is_ok(), "{:?}", shallow.err());
 }
+
+#[test]
+fn the_recessed_box_plinth_is_screwed_under_dado_and_finger_joints() {
+    // #440: its boards do not reach into the face board, so a groove or fingers would be empty
+    for method in ["dado", "finger"] {
+        let p = json!({"plinth": 100, "plinth_type": "box", "joints": method});
+        let (commands, summary) = build(&p).unwrap();
+        let names: Vec<&str> = commands
+            .iter()
+            .filter_map(|c| c.1["name"].as_str())
+            .collect();
+        let plinth = |n: &&&str| n.contains("Plinth") && n.contains("joint");
+        assert!(
+            !names.iter().filter(plinth).any(|n| n.ends_with(method)),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Plinth left Plinth rear screws"),
+            "{method}"
+        );
+        assert!(
+            names.contains(&"Cabinet joint Bottom Plinth front screws"),
+            "{method}"
+        );
+        let rear = commands
+            .iter()
+            .find(|c| c.1["name"] == "Cabinet Plinth rear")
+            .unwrap();
+        assert_eq!(rear.1["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert!(
+            summary["message"].as_str().unwrap().contains("is screwed"),
+            "{method}"
+        );
+    }
+    // the carcass's own joints stay dado, and a box plinth with other joints says nothing
+    let p = json!({"plinth": 100, "plinth_type": "box", "joints": "dado"});
+    let (commands, _) = build(&p).unwrap();
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Cabinet joint Side L Bottom dado"));
+    let (_, summary) =
+        build(&json!({"plinth": 100, "plinth_type": "box", "joints": "dowels"})).unwrap();
+    assert!(summary.get("message").is_none());
+}
+
+#[test]
+fn a_low_recessed_box_plinth_refuses_a_biscuit_that_does_not_fit() {
+    let low = json!({"plinth": 50, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"});
+    assert!(build(&low)
+        .unwrap_err()
+        .starts_with("that biscuit is too long for the plinth board"));
+    assert!(build(
+        &json!({"plinth": 64, "plinth_type": "box", "joints": "biscuit", "biscuit": "20"})
+    )
+    .is_ok());
+}

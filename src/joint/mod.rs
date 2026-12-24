@@ -41,6 +41,14 @@ pub fn screw_hidden(p: &Value) -> bool {
             .as_str()
             .is_some_and(|m| SCREWS_HIDDEN.contains(&m))
 }
+/// Whether a recessed box plinth (#440) is screwed: dado and finger joints need the end board to
+/// reach into the face board, which its boards do not, so its joints use plain screws.
+pub fn plinth_screwed(p: &Value) -> bool {
+    p["plinth_type"] == "box"
+        && p["plinth"].as_f64().is_some_and(|h| h > 0.0)
+        && matches!(p["joints"].as_str(), Some("dado" | "finger"))
+}
+
 /// The methods with fasteners in a row along the joint, spaced by `joint_spacing`.
 const SPACED: [&str; 6] = ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"];
 
@@ -219,7 +227,7 @@ impl<'a> Joinery<'a> {
         let uses = |m: &str| {
             let has = |x: &str| carcass == x || inside == x || bottom == x;
             // a hidden side is screwed through where Screws on hidden sides is ticked (#305)
-            has(m) || (m == "screws" && screw_hidden(p))
+            has(m) || (m == "screws" && (screw_hidden(p) || plinth_screwed(p)))
         };
         let mut sizes = Vec::new();
         for (key, default) in SIZES {

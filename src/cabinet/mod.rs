@@ -437,8 +437,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     }
     // the plinth board's ends into the sides: a biscuit runs up its height, a millimetre clear
     // of each edge; fingers need room for one pair along it (#402)
-    if input.plinth > 0.0 && input.plinth_type == "board" {
+    if input.plinth > 0.0 && matches!(input.plinth_type, "board" | "box") {
         joinery.slot_fits(CARCASS, input.plinth, 1.0, "the plinth board")?;
+    }
+    if input.plinth > 0.0 && input.plinth_type == "board" {
         joinery.finger_fits(CARCASS, input.plinth, "the plinth board")?;
     }
     // a divider between fixed shelves in dados is grooved from both sides at the same height
@@ -599,6 +601,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     doors::build(&cabinet);
     drawers::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
+    let screwed = input.plinth > 0.0 && crate::joint::plinth_screwed(p);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
     let (commands, mut summary) = kit.finish(drill, [w, h, d]);
@@ -617,6 +620,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         cost <= 230,
         "too many parts for one run: fewer doors, drawers or shelves, or no labels",
     )?;
+    if screwed {
+        summary["message"] =
+            json!("The recessed box plinth is screwed: dado and finger joints don't suit it.");
+    }
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
     if let Some(stack) = input.stack {
@@ -1314,6 +1321,11 @@ impl Cabinet<'_> {
     /// outside rear edge of the rear board, which stands between them. The side boards are
     /// joined up into the sides, the front and rear into the bottom.
     fn plinth_box(&self, kick: &str) {
+        // dado and finger joints need an end board that reaches into the face board: screws
+        let method = match self.joinery.method(CARCASS) {
+            "dado" | "finger" => "screws",
+            other => other,
+        };
         let Cabinet {
             kit,
             input,
@@ -1411,7 +1423,7 @@ impl Cabinet<'_> {
                 fixed: None,
                 inward,
             };
-            self.joinery.joint(CARCASS, &joint);
+            self.joinery.joint_by(method, &joint);
         }
         // The rear board's ends into the side boards, as the board plinth's into the sides: a
         // vertical run of the plinth's height, one fastener in the middle, its pocket in the
@@ -1431,7 +1443,7 @@ impl Cabinet<'_> {
                 fixed: None,
                 inward: true,
             };
-            self.joinery.joint(CARCASS, &joint);
+            self.joinery.joint_by(method, &joint);
         }
     }
 
