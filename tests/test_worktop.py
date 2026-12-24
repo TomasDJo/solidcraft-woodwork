@@ -137,6 +137,14 @@ def test_an_island_in_an_own_board_is_split_to_fit_its_own_sheet(approval):
         results = cli([plugin(approval, "material-item", walnut), *mobile_bench(approval),
                        plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Walnut"})])
     assert results[-1]["result"]["bodies"] == ["Worktop 1", "Worktop 2"], results[-1]["result"]
+    # removed from the user's list after a cut list kept it: made again on the snapshot's sheet
+    with own_settings():
+        results = cli([plugin(approval, "material-item", walnut), *mobile_bench(approval),
+                       plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Walnut"}),
+                       plugin(approval, "cutlist", {}),
+                       plugin(approval, "materials", {"item": "Walnut 38", "action": "remove"}),
+                       {"command": "select.clear", "params": {}}, plugin(approval, "worktop", {"name": "Worktop"})])
+    assert results[-1]["result"]["bodies"] == ["Worktop 1", "Worktop 2"], results[-1]["result"]
 
 
 def test_an_island_in_the_cut_list(approval):

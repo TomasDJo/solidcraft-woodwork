@@ -3358,11 +3358,20 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .find(|(n, ..)| chosen == *n)
                 .map_or([2440.0, 1220.0], |(_, size, _)| *size);
             // one of the user's own boards (#416) is laid out on its own sheet: the smallest of
-            // its thicknesses', so the pieces fit whichever
+            // its thicknesses', so the pieces fit whichever; as the cut list, the saved board's,
+            // else the design's snapshot's (one removed since)
             let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
-            let sheet = own::list(&saved)
+            let named = |list: Vec<Value>| -> Vec<Value> {
+                list.into_iter()
+                    .filter(|m| m["name"] == params["material"])
+                    .collect()
+            };
+            let mut boards = named(own::list(&saved));
+            if boards.is_empty() {
+                boards = named(own::list(&stored["document"]["priced"][own::MATERIALS]));
+            }
+            let sheet = boards
                 .iter()
-                .filter(|m| m["name"] == params["material"])
                 .filter_map(|m| Some([m["sheet"][0].as_f64()?, m["sheet"][1].as_f64()?]))
                 .min_by(|a, b| (a[0] * a[1]).total_cmp(&(b[0] * b[1])))
                 .unwrap_or(sheet);
