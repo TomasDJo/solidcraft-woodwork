@@ -239,3 +239,27 @@ def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approv
     plain, holed = volume(results[-1], "P Drawer 1 Box front"), volume(results[-1], "Cabinet Drawer 1 Box front")
     assert 100 * 30 * 12 * 0.9 < plain - holed < 100 * 30 * 12, (plain, holed)
 
+
+
+def test_friction_drawers_run_on_a_board_under_each(approval):
+    # #460: Slide type Friction: no slides, groove or strips; each box slides on a board across
+    # the opening under it (Strip height, 18 mm, thick), the box a play (1 mm) off each side, and
+    # the boards in the cut list, no slides counted. A 200 mm deep cabinet takes them too.
+    results = designed(approval, {"slide_type": "friction"}, [
+        plugin(approval, "cabinet", {"drawers": 2}), MEASURE, plugin(approval, "cutlist")])
+    b = boxes(results[1])
+    for n in (1, 2):
+        board = b[f"Cabinet Runner board {n}"]
+        assert (board[0], board[3], round(board[5] - board[2], 3)) == (-300 + 18, 300 - 18, 18), board
+        bottom = b[f"Cabinet Drawer {n} Bottom"]
+        assert round(board[5], 3) == round(bottom[2], 3), (board, bottom)
+    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 1, b["Cabinet Drawer 1 Left"]
+    assert not [n for n in b if " strip " in n], sorted(b)
+    assert not [n for n in boxes(results[1], models=True) if n.startswith("HW slide")], "slide models"
+    cutlist = results[2]["result"]
+    assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
+    parts = [n for p in cutlist["parts"] for n in p["parts"]]
+    assert "Cabinet Runner board 1" in parts and "Cabinet Runner board 2" in parts, parts
+    shallow = designed(approval, {"slide_type": "friction", "false_back": 0}, [
+        plugin(approval, "cabinet", {"drawers": 2, "depth": 200}), MEASURE])
+    assert "Cabinet Runner board 2" in boxes(shallow[1]), sorted(boxes(shallow[1]))

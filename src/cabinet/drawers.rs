@@ -222,9 +222,14 @@ pub fn build(cabinet: &Cabinet) {
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
     // runs in a groove `depth` deep in each side, `play` short of its end and round it.
     // On strip runners (#146) there is no groove: the bottom runs on a strip on each side.
+    // Friction drawers (#460) the same, on one board across the opening, `strip_height` thick.
+    let friction = cabinet.input.friction;
     let strip = strip.map(|[st, sh]| {
         [
-            kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
+            match friction {
+                true => String::new(),
+                false => kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
+            },
             kit.parameter("strip_height", sh, "drawer runner strip height"),
         ]
     });
@@ -918,13 +923,21 @@ pub fn build(cabinet: &Cabinet) {
                     format!("({ein} + {})", mm(STOP)),
                     format!("({eshelf_d} - {})", mm(STOP)),
                 );
+                let sz = format!("{z} - {sh}");
+                // A friction drawer's (#460): one board across the opening, `<Runner board n>`.
+                // ponytail: not joined to the sides (no dado, no fasteners): fix it as a shelf.
+                if friction {
+                    let part = format!("Runner board {}", i + 1);
+                    let width = format!("{ew} - 2*{et}");
+                    panel(&part, [et, &stop, &sz], [&width, &deep, sh]);
+                    continue;
+                }
                 let sides = [
                     ("Side L", et.clone()),
                     ("Side R", format!("{ew} - {et} - {st}")),
                 ];
                 for (side, sx) in sides {
                     let part = format!("{side} strip {}", i + 1);
-                    let sz = format!("{z} - {sh}");
                     panel(&part, [&sx, &stop, &sz], [st, &deep, sh]);
                 }
                 continue;

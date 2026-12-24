@@ -1943,6 +1943,43 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
 }
 
 #[test]
+fn friction_drawers_run_on_a_board_under_each() {
+    // #460: no slides, groove or strips: each box slides on a board across the opening under
+    // it (`<Cabinet> Runner board <n>`, Strip height thick), the box the opening less the play
+    // a side, out two thirds of its depth, stopped by the back; no least slide depth
+    let (commands, _) = build(&json!({"drawers": 2, "slide_type": "friction"})).unwrap();
+    for n in [1, 2] {
+        let board = named(&commands, &format!("Cabinet Runner board {n}"));
+        assert_eq!(board["corner"][0], "Cabinet_thickness - Cabinet_width/2");
+        assert_eq!(board["length"], "Cabinet_width - 2*Cabinet_thickness");
+        assert_eq!(board["height"], "Cabinet_strip_height");
+    }
+    for part in ["Side L strip 1", "Side L runner 1"] {
+        assert!(!has(&commands, &format!("Cabinet {part}")), "{part}");
+    }
+    assert!(!commands.iter().any(|c| c.1.to_string().contains("HW_")));
+    assert!(!commands
+        .iter()
+        .any(|c| c.1.to_string().contains("strip_thickness")));
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 1 Left")["corner"][0],
+        "Cabinet_thickness + Cabinet_runner_play - Cabinet_width/2"
+    );
+    let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+    assert_eq!(
+        limit.1["max"],
+        ((560.0 - 12.0 - 6.0 + 2.0) * 2.0 / 3.0_f64).round()
+    );
+    // shallower than the shortest slide: built
+    let p = json!({"drawers": 1, "slide_type": "friction", "depth": 200, "false_back": 0});
+    assert!(build(&p).is_ok());
+    // nothing stops them at the back without a back board, as on dado runners
+    let p = json!({"drawers": 2, "slide_type": "friction", "back": "none"});
+    let message = build(&p).unwrap().1["message"].to_string();
+    assert!(message.contains("fit a stop block"), "{message}");
+}
+
+#[test]
 fn dado_runner_drawers_with_no_back_board_say_nothing_stops_them() {
     // #261: the grooves run out at the back, so only a back board stops a drawer pushed shut;
     // with Back rails or None the run says so (built all the same)

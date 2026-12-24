@@ -106,7 +106,11 @@ pub struct Input<'a> {
     /// Strip runners (`slide_type` strips, #146): a strip this thick and this high on each side
     /// under the bottom, which is wider than the box and slides on them. With `runner` for the
     /// play. `None` otherwise.
+    /// Friction drawers (`slide_type` friction, #460) the same, on one board across the opening
+    /// under each box instead of a strip a side (only the height counts: the board's thickness).
     pub strip: Option<[f64; 2]>,
+    /// Friction drawers (#460): `strip`'s runners are a board across the opening.
+    pub friction: bool,
     /// The Runner pitch (#259) this cabinet's drawers are on, in mm: a cabinet without doors on
     /// dado runners takes it, its drawers or none; 0 when it does not (no pitch, another slide
     /// type, doors).
@@ -614,7 +618,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let sled_least = |lowest: bool| {
         let lip = 5.0;
-        let least = match (grid, kind_of == "strips") {
+        let least = match (grid, matches!(kind_of, "strips" | "friction")) {
             (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
             (_, true) => strip_lift(lowest) + sled_bottom,
             _ => match lowest && !inset {
@@ -901,22 +905,25 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // The slides' length, and so their screw holes, from the box's depth (`crate::hardware`).
     // On runners the box runs to the back (#257), from a reveal before the carcass when overlay.
-    let box_d = match matches!(kind_of, "wood" | "strips") {
+    let box_d = match matches!(kind_of, "wood" | "strips" | "friction") {
         true => shelf_d + if inset { 0.0 } else { g },
         false => shelf_d - BOX_BEHIND,
     };
-    let strips = kind_of == "strips";
+    // Friction drawers (#460) are strip runners whose strips are one board across the opening.
+    let friction = kind_of == "friction";
+    let strips = kind_of == "strips" || friction;
     let strip = [size("strip_thickness", 12.0)?, size("strip_height", 18.0)?];
     check(
         !strips
             || drawers == 0.0
+            || (friction && (10.0..=60.0).contains(&strip[1]))
             || ((6.0..=30.0).contains(&strip[0]) && (10.0..=60.0).contains(&strip[1])),
         "the runner strips must be 6 to 30 mm thick and 10 to 60 mm high",
     )?;
     // the bottom must bear on the strips: less play than a strip is thick
     let play = size("runner_play", 1.0)?;
     check(
-        !strips || drawers == 0.0 || (0.0..strip[0]).contains(&play),
+        !strips || drawers == 0.0 || friction || (0.0..strip[0]).contains(&play),
         "the runner play must be less than the strips are thick",
     )?;
     // On strip runners each drawer but the top has the next drawer's strip above it as a
@@ -1076,7 +1083,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
     let named = named
-        .ok_or("slide_type must be partial, full, over, wood, strips, under_partial or under_full")?
+        .ok_or("slide_type must be partial, full, over, wood, strips, friction, under_partial or under_full")?
         .1;
     // A wooden runner has no stop: the drawer comes out two thirds of its box's depth. On dado
     // runners the groove's end stops it there (#261).
@@ -1276,6 +1283,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         tab_w,
         runner: wood.then_some(runner),
         strip: strips.then_some(strip),
+        friction,
         runner_pitch,
         slots,
         pitches,

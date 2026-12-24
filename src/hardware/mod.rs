@@ -273,12 +273,13 @@ pub fn hinge(crank: f64) -> String {
 }
 
 /// The slide types, as the `slide_type` field names them, and as the cut list does.
-pub const SLIDE_TYPES: [(&str, &str); 7] = [
+pub const SLIDE_TYPES: [(&str, &str); 8] = [
     ("partial", "partial extension"),
     ("full", "full extension"),
     ("over", "over-travel"),
     ("wood", "dado runners"),
     ("strips", "strip runners"),
+    ("friction", "friction (runner boards)"),
     ("under_partial", "undermount partial extension"),
     ("under_full", "undermount full extension"),
 ];

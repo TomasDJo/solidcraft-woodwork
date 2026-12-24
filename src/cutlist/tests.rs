@@ -1172,6 +1172,16 @@ fn drawers_on_strips_or_runners_count_no_slides() {
         )),
         1
     );
+    // a friction drawer's runner board (#460) too
+    let bodies = named(&["A Drawer 1 Front", "A Runner board 1"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &json!({"timeline": []})
+        )),
+        0
+    );
     // a groove (dado runners) is a feature, also under such a name
     let design = json!({"timeline": named(&["B Drawer C Side L runner 1"])});
     let bodies = named(&["B Drawer C Side L", "B Drawer C Drawer 1 Front"]);
