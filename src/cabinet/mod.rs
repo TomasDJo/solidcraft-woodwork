@@ -654,6 +654,15 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             summary["drawers"] = json!(said);
         }
     }
+    // The dado grooves run out at the back (#261): only a back board stops a drawer pushed
+    // shut. Built all the same with Back rails or None, which the run says.
+    let dado = input.runner.is_some() && input.strip.is_none();
+    if dado && input.drawers > 0.0 && matches!(input.back, "rails" | "none") {
+        summary["message"] = json!(
+            "Nothing stops the dado runner drawers at the back with Back rails or None (only \
+             one overlapping a rail): fit a stop block behind each."
+        );
+    }
     // one compartment
     summary["inner"] =
         json!({ "width": input.cell_w, "height": input.clear_h, "depth": input.shelf_d });

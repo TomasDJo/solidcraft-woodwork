@@ -1864,6 +1864,89 @@ fn the_runner_strips_stop_short_of_the_front() {
 }
 
 #[test]
+fn the_dado_runner_grooves_stop_short_of_the_front() {
+    // #261: the grooves start a set-back behind the front, the drawer's own and the grid's, so
+    // the face of the carcass stays clean with an empty slot; the bottom runs in them only
+    // behind its travel, notched in front, so the groove's end is the drawer's stop.
+    for p in [
+        json!({"drawers": 2, "slide_type": "wood"}),
+        json!({"drawers": 2, "slide_type": "wood", "runner_pitch": 64}),
+    ] {
+        let (commands, _) = build(&p).unwrap();
+        for side in ["Side L runner 1", "Side R runner 1"] {
+            let groove = named(&commands, &format!("Cabinet {side}"));
+            assert_eq!(
+                groove["corner"][1], "(0 mm + 20 mm) - Cabinet_depth/2",
+                "{side}"
+            );
+            // out through the sides' back edges, so the drawer goes in from the back
+            assert_eq!(
+                groove["width"], "(Cabinet_depth - 0 mm - 20 mm + 1 mm)",
+                "{side}"
+            );
+        }
+        let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+        let travel = limit.1["max"].as_f64().unwrap();
+        for side in ["L", "R"] {
+            let notch = named(&commands, &format!("Cabinet Drawer 1 Bottom notch {side}"));
+            assert_eq!(notch["operation"], "cut");
+            // its inner edge the play off the carcass side's inside face, as the box's sides
+            let out = "Cabinet_thickness - Cabinet_runner_depth + Cabinet_runner_play";
+            assert_eq!(
+                notch["length"],
+                format!("Cabinet_thickness - ({out}) + 1 mm + Cabinet_runner_play")
+            );
+            if side == "R" {
+                assert_eq!(
+                    notch["corner"][0],
+                    "Cabinet_width - Cabinet_thickness - Cabinet_runner_play - Cabinet_width/2"
+                );
+            }
+            assert_eq!(
+                notch["corner"][1],
+                "-Cabinet_reveal - Cabinet_thickness - 1 mm - Cabinet_depth/2"
+            );
+            // up to the tongue the bottom keeps in the groove at full travel (542 deep inside,
+            // 20 mm set-back), from the back's face, so a depth edit keeps the tongue
+            let tongue = 542.0 - 20.0 - travel;
+            assert_eq!(
+                notch["width"],
+                format!(
+                    "(0 mm + (Cabinet_depth - 12 mm - Cabinet_back_thickness) - {tongue} mm) - (-Cabinet_reveal - Cabinet_thickness - 1 mm)"
+                )
+            );
+        }
+    }
+    // a box so shallow that its bottom would keep no tongue in the grooves is refused
+    let p = json!({"drawers": 1, "slide_type": "wood", "depth": 200, "thickness": 50,
+        "back_thickness": 50, "fronts": "inset", "wall_mount": "cleat", "cleat_thickness": 50,
+        "false_back": 0});
+    let e = build(&p).unwrap_err();
+    assert!(e.contains("too shallow for dado runners"), "{e}");
+}
+
+#[test]
+fn dado_runner_drawers_with_no_back_board_say_nothing_stops_them() {
+    // #261: the grooves run out at the back, so only a back board stops a drawer pushed shut;
+    // with Back rails or None the run says so (built all the same)
+    let said = |back: &str| {
+        let p = json!({"drawers": 2, "slide_type": "wood", "back": back});
+        let (_, summary) = build(&p).unwrap();
+        summary["message"].as_str().unwrap_or_default().to_string()
+    };
+    for back in ["rails", "none"] {
+        assert!(
+            said(back).contains("fit a stop block"),
+            "{back}: {}",
+            said(back)
+        );
+    }
+    assert_eq!(said("groove"), "");
+    let p = json!({"drawers": 2, "back": "none"});
+    assert!(build(&p).unwrap().1.get("message").is_none());
+}
+
+#[test]
 fn a_strip_runner_box_stands_at_the_cabinet_sides_and_reaches_the_strip_above() {
     // #285: the box's sides stand close to the cabinet's sides, the opening less the runner's
     // play on each side, and reach up to just under the strip above (the next drawer's strip
@@ -2852,7 +2935,7 @@ fn a_bottom_tab_sticks_out_under_the_front() {
         let (commands, _) = build(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
         assert!(has(&commands, "Cabinet Drawer 1 Bottom tab 1"), "{p}");
         assert!(
-            !any(&commands, "notch") && !any(&commands, "Bottom groove"),
+            !any(&commands, "Box back notch") && !any(&commands, "Bottom groove"),
             "{p}"
         );
     }

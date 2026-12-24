@@ -1041,7 +1041,12 @@ fn rebuild(
     // The drawer builder (#393) says the stack it made, from the values built with.
     if let Some(said) = params.get("_stacked") {
         let said = said.as_str().unwrap_or_default();
-        summary["message"] = json!(format!("{}{said}", cabinet::stack_message(params)?));
+        // after it what the cabinet's build said (#261: no stop at the back)
+        let built = summary["message"]
+            .as_str()
+            .map_or(String::new(), |m| format!(" {m}"));
+        let stack = cabinet::stack_message(params)?;
+        summary["message"] = json!(format!("{stack}{said}{built}"));
     }
     // A stack fitted to a changed room says what changed (#393).
     if let Some(fit) = summary["drawers"].as_str().map(String::from) {

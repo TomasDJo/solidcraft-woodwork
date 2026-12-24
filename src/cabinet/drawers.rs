@@ -34,15 +34,28 @@ pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it 
                                   // underside this far up from their lower edge.
 pub const BOTTOM_GROOVE: f64 = 6.0;
 pub const BOTTOM_UP: f64 = 10.0;
-/// How far the runner strips stop short of the front (#261): the face of the carcass stays
-/// clean with an empty slot, and the drawer's bottom still reaches past them.
+/// How far the runners (strips and dado grooves) stop short of the front (#261): the face of
+/// the carcass stays clean with an empty slot, and the drawer's bottom still reaches past them.
+/// ponytail: a constant, not a setting; one when a maker wants another set-back.
 pub const STOP: f64 = 20.0;
+/// The least of a dado runner drawer's bottom left in the grooves at full travel (#261).
+pub const TONGUE: f64 = 20.0;
 /// How far the slide's edge stands from the box side's edge when the slide is at the bottom or
 /// the top of it (#279): the drawer member (35 mm) then stands level with the bottom board's
 /// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
 /// the slide (see `slide_z`).
 pub const SLIDE_EDGE: f64 = 5.0;
 pub const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
+
+/// A dado runner groove's front and depth (#261): from `STOP` behind the front out through the
+/// side's back edge (`ed`, the outside depth), so the drawer goes in from the back.
+fn stopped(ein: &str, ed: &str) -> (String, String) {
+    let stop = mm(STOP);
+    (
+        format!("({ein} + {stop})"),
+        format!("({ed} - {ein} - {stop} + 1 mm)"),
+    )
+}
 
 /// A cabinet's drawers bottom up (#393): each front's height as an expression and in mm, and
 /// whether it is a sled. The remembered stack, each its own height; else the one Drawers and
@@ -328,7 +341,7 @@ pub fn build(cabinet: &Cabinet) {
             false => format!("{low} + {lift}"),
         };
         let (gz, gh) = (format!("{base} - {play}"), format!("{bb} + 2*{play}"));
-        let gd = format!("{ein} + {eshelf_d} + 1 mm");
+        let (gy, gd) = stopped(ein, &cabinet.ed);
         let sides = [
             ("Side L", format!("{et} - {depth}")),
             ("Side R", format!("{ew} - {et}")),
@@ -336,7 +349,7 @@ pub fn build(cabinet: &Cabinet) {
         for (side, gx) in sides {
             let target = [format!("{} {side}", kit.name)];
             let part = format!("{side} runner 1");
-            kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+            kit.panel(&part, [&gx, &gy, &gz], [depth, &gd, &gh], Some(&target));
             kit.push((
                 "solid.pattern.rectangular",
                 json!({
@@ -863,6 +876,36 @@ pub fn build(cabinet: &Cabinet) {
                     tab(&z, efront);
                 }
             }
+            // #261: the dado grooves stop `STOP` behind the front, so the bottom (a box's or a
+            // sled's) runs in them only behind its travel: notched where it reaches out into
+            // the sides and the play off them, as the box's sides stand (so it does not rub),
+            // from its front to `STOP + travel` behind the front. The groove's end
+            // stops the drawer, and the drawer goes in from the back, before the back panel.
+            if strip.is_none() {
+                let bottom = format!("{drawer} Bottom");
+                let target = [format!("{} {bottom}", kit.name)];
+                let ny = format!("{efront} - 1 mm");
+                // From the back's face less the tongue it keeps at full travel (`input` refuses
+                // less than `TONGUE`), so a depth edit keeps the tongue in the groove.
+                // ponytail: the travel (the slider's limit) is a build-time number, as on
+                // slides: after a depth edit the drawer may be pulled past the groove's end
+                // until the cabinet is built again (Edit).
+                let tongue = cabinet.input.shelf_d - STOP - travel;
+                let nd = format!("({ein} + {eshelf_d} - {}) - ({ny})", mm(tongue));
+                let (nz, nh) = match (sled, &sb) {
+                    (true, Some(sb)) => (format!("{sz} - 1 mm"), format!("{sb} + 2 mm")),
+                    _ => (format!("{z} - 1 mm"), format!("{bb} + 2 mm")),
+                };
+                let nw = format!("{et} - ({out}) + 1 mm + {play}");
+                let sides = [
+                    ("L", format!("{out} - 1 mm")),
+                    ("R", format!("{ew} - {et} - {play}")),
+                ];
+                for (side, nx) in sides {
+                    let part = format!("{bottom} notch {side}");
+                    kit.panel(&part, [&nx, &ny, &nz], [&nw, &nd, &nh], Some(&target));
+                }
+            }
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
             // Its strip on each side, under the bottom from a set-back behind the front to the
             // back (#261), in the cabinet's component: `<Side> strip <n>`, a board of the cut
@@ -886,18 +929,14 @@ pub fn build(cabinet: &Cabinet) {
                 }
                 continue;
             }
-            // Its groove in each side, from the front to the back, in the cabinet's component:
-            // named `<Side> runner <n>`, which the cut list notes.
-            // ponytail: the groove runs out at the front, unlike the strips (#261): the bottom
-            // slides out of it, so a set-back there would lock the drawer in. The dado half of
-            // #261 is open: it needs another design (the drawer in from the back, or a bottom
-            // that does not run in the groove).
+            // Its groove in each side, from `STOP` behind the front to the back (#261), in the
+            // cabinet's component: named `<Side> runner <n>`, which the cut list notes.
             // The grid's grooves are cut once for the cabinet, above (#259).
             if grid {
                 continue;
             }
             let (gz, gh) = (format!("{tongue} - {play}"), format!("{bb} + 2*{play}"));
-            let gd = format!("{ein} + {eshelf_d} + 1 mm");
+            let (gy, gd) = stopped(ein, &cabinet.ed);
             let sides = [
                 ("Side L", format!("{et} - {depth}")),
                 ("Side R", format!("{ew} - {et}")),
@@ -905,7 +944,7 @@ pub fn build(cabinet: &Cabinet) {
             for (side, gx) in sides {
                 let target = [format!("{} {side}", kit.name)];
                 let part = format!("{side} runner {}", i + 1);
-                kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+                kit.panel(&part, [&gx, &gy, &gz], [depth, &gd, &gh], Some(&target));
             }
             continue;
         }
