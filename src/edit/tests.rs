@@ -1401,3 +1401,25 @@ fn a_changed_drawer_counts_its_front_as_fitted() {
     assert_eq!(p["drawer_stack"][1]["front"], 158.0);
     crate::cabinet::checked(&p).unwrap();
 }
+
+#[test]
+fn edit_keeps_a_blind_side_and_reads_its_width_from_the_parameter() {
+    let made = remember(
+        "cabinet",
+        &json!({"width": 1200, "blind": "left", "blind_hinge": "panel", "blind_width": 400}),
+        "A",
+    );
+    let design = json!({"params": [{"name": "A_blind_width", "value": 450.0}]});
+    let (entry, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["blind"], "left");
+    assert_eq!(params["blind_hinge"], "panel");
+    assert_eq!(params["blind_width"], 450.0);
+    let shown = shown(&entry, &params);
+    assert_eq!(shown["blind"], "left");
+    assert_eq!(shown["blind_hinge"], "panel");
+    assert_eq!(shown["blind_width"], 450.0);
+    // a cabinet made before there were blind sides
+    assert_eq!(assumed("blind"), Some(json!("none")));
+    assert_eq!(assumed("blind_hinge"), Some(json!("stile")));
+    assert_eq!(assumed("blind_width"), Some(json!(0)));
+}

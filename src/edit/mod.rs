@@ -18,7 +18,7 @@ pub const SPEC: u32 = STEPS.len() as u32;
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 40] = [
+const SIZES: [&str; 41] = [
     "width",
     "height",
     "depth",
@@ -29,6 +29,8 @@ const SIZES: [&str; 40] = [
     "return",
     "reveal",
     "drawer_height",
+    // a blind corner cabinet's, 0 for Auto (#461)
+    "blind_width",
     "drawer_thickness",
     "drawer_bottom",
     "drawer_side_height",
@@ -71,7 +73,7 @@ const SIZES: [&str; 40] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 12] = [
+const BOX_ONLY: [&str; 15] = [
     "top",
     "bottom",
     "sizing",
@@ -84,6 +86,9 @@ const BOX_ONLY: [&str; 12] = [
     "drawers_at",
     "door_hinge",
     "back",
+    "blind",
+    "blind_width",
+    "blind_hinge",
 ];
 /// The Drawers function's change (#393), which it runs as an Edit: `{action, front, kind, pick}`,
 /// applied to the remembered `drawer_stack` (`merge`), never remembered itself.
@@ -133,7 +138,14 @@ pub const EDIT_ONLY: [&str; 9] = [
     "rebuild_anyway",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
-pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
+pub const SHOWN_SIZES: [&str; 6] = [
+    "width",
+    "height",
+    "depth",
+    "return",
+    "drawer_height",
+    "blind_width",
+];
 
 /// The dialog hook's reply for Edit: the fields the selected cabinet does not take, hidden.
 /// A corner cabinet has a `<Prefix>_return` parameter. Nothing picked, or
@@ -179,6 +191,8 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "shape",
         "sizing",
         "shelf_support",
+        "blind",
+        "blind_hinge",
     ];
     let numbers = [
         "shelves",
@@ -188,6 +202,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "drawer_height",
         "drawer_width",
         "drawer_depth",
+        "blind_width",
     ];
     for key in choices.iter().chain(&numbers) {
         let field = match *key {
@@ -366,9 +381,10 @@ fn assumed(key: &str) -> Option<Value> {
         "bottom" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
-        "corner_doors" | "handles" | "wall_mount" => json!("none"),
+        "corner_doors" | "handles" | "wall_mount" | "blind" => json!("none"),
         "door_handles" => json!("none"),
-        "doors" | "drawers" | "dividers" | "drawer_height" => json!(0),
+        "blind_hinge" => json!("stile"),
+        "doors" | "drawers" | "dividers" | "drawer_height" | "blind_width" => json!(0),
         "shelves" => json!(1),
         "fronts" => json!("overlay"),
         "front_style" => json!("flat"),

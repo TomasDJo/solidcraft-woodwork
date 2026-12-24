@@ -21,7 +21,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   new one on its own.
   - A box cabinet with shelves, dividers, a back (in a groove, in a rabbet, overlaid, or back
     rails instead of a panel), a bottom board or bottom rails, and a plinth / toe kick (a board,
-    notched sides, legs or casters).
+    notched sides, legs or casters). Or a blind corner cabinet: a fixed panel over the end the
+    next run covers, the doors over the rest.
   - Doors, drawers, or drawers above or below doors, overlay or inset, that open on their
     joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, hand holes, or no handles at all:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer

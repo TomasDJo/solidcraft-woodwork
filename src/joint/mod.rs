@@ -452,7 +452,7 @@ impl<'a> Joinery<'a> {
     }
 
     /// A size in mm (0 when the methods need none).
-    fn mm_size(&self, key: &str) -> f64 {
+    pub fn mm_size(&self, key: &str) -> f64 {
         (self.mm_sizes.iter())
             .find(|s| s.0 == key)
             .map_or(0.0, |s| s.1)

@@ -196,6 +196,7 @@ pub fn auto<'a>(names: &'a Value, picked: &[String]) -> Auto<'a> {
         "Drawer" => "a drawer",
         "Shelf" => "a shelf",
         "Divider" => "a divider",
+        "Blind" => "a blind panel",
         _ => "a part",
     };
     Auto::Edit(cabinet, what)
@@ -267,7 +268,12 @@ const BOARD_WORDS: [&str; 16] = [
 fn by_board_word(body: &str) -> Option<String> {
     let words: Vec<&str> = body.split(' ').collect();
     (1..words.len())
-        .find(|&i| BOARD_WORDS.contains(&words[i]))
+        .find(|&i| {
+            // "Blind" alone is a word of a name too (`Old Blind Cabinet`)
+            let blind =
+                words[i] == "Blind" && matches!(words.get(i + 1), Some(&("panel" | "stile")));
+            blind || BOARD_WORDS.contains(&words[i])
+        })
         .map(|i| words[..i].join(" "))
 }
 

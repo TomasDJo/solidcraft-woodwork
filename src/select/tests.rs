@@ -226,3 +226,14 @@ fn the_cabinets_are_the_ones_with_a_side_l_body() {
         ["Base 2", "Base"]
     );
 }
+
+#[test]
+fn blind_is_a_board_word_only_before_panel_or_stile() {
+    let picked: Vec<String> = ["Old Blind Cabinet Side L", "Base Blind panel L"]
+        .map(String::from)
+        .into();
+    assert_eq!(
+        applies_to(&[], &picked),
+        "Applies to 2 cabinets: Old Blind Cabinet, Base"
+    );
+}
