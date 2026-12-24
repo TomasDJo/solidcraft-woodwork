@@ -445,8 +445,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         // the sides' boards
         let side = side_mm - input.plinth_setback - 2.0 * input.t;
         joinery.plinth_fits(side, "the plinth side boards")?;
+        joinery.slot_fits(CARCASS, side, 1.0, "the plinth side boards")?;
         if !input.bottom_rails {
-            joinery.plinth_fits(input.w - 4.0 * input.t, "the plinth front board")?;
+            let front = input.w - 4.0 * input.t;
+            joinery.plinth_fits(front, "the plinth front board")?;
+            joinery.slot_fits(CARCASS, front, 1.0, "the plinth front board")?;
         }
     }
     if input.plinth > 0.0 && input.plinth_type == "board" {

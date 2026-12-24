@@ -5346,6 +5346,18 @@ fn the_recessed_box_plinth_needs_room_for_its_runs_and_labels_its_mitred_boards(
         let p = json!({"plinth": 100, "plinth_type": "box", "width": width, "joints": "dowels"});
         assert!(build(&p).is_ok(), "{width}");
     }
+    // a biscuit's slot must fit a short run too: #20 is 62 mm, the front's run 28 mm
+    let wide = |joints: &str, biscuit: &str| {
+        let p = json!({"plinth": 100, "plinth_type": "box", "width": 100, "joints": joints,
+                       "biscuit": biscuit});
+        build(&p).map(|_| ())
+    };
+    let refused = wide("biscuit", "20").unwrap_err();
+    assert!(
+        refused.starts_with("that biscuit is too long for the plinth front board"),
+        "{refused}"
+    );
+    assert!(wide("dowels", "20").is_ok());
     // every board of it has its label when labels are on, the mitred ones too
     let (commands, _) =
         build(&json!({"plinth": 100, "plinth_type": "box", "labels": true})).unwrap();
