@@ -1889,6 +1889,18 @@ fn the_dado_runner_grooves_stop_short_of_the_front() {
         for side in ["L", "R"] {
             let notch = named(&commands, &format!("Cabinet Drawer 1 Bottom notch {side}"));
             assert_eq!(notch["operation"], "cut");
+            // its inner edge the play off the carcass side's inside face, as the box's sides
+            let out = "Cabinet_thickness - Cabinet_runner_depth + Cabinet_runner_play";
+            assert_eq!(
+                notch["length"],
+                format!("Cabinet_thickness - ({out}) + 1 mm + Cabinet_runner_play")
+            );
+            if side == "R" {
+                assert_eq!(
+                    notch["corner"][0],
+                    "Cabinet_width - Cabinet_thickness - Cabinet_runner_play - Cabinet_width/2"
+                );
+            }
             assert_eq!(
                 notch["corner"][1],
                 "-Cabinet_reveal - Cabinet_thickness - 1 mm - Cabinet_depth/2"

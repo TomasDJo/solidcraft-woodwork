@@ -36,10 +36,10 @@ def test_drawers_on_top_above_below_change_and_remove(approval):
     bottom = box["Cabinet Drawer 2 Bottom"]
     assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 249, 287, 267], bottom
     deep = bottom[4] - bottom[1]
-    # #261: the tongue notched where it reaches into the sides (5 mm of it, 6 thick) from the
-    # bottom's front to 20 mm behind the carcass front (-280) plus the travel (544 * 2/3, 363),
+    # #261: the tongue notched where it reaches into the sides and the play off them (all 6 mm
+    # of it, 6 thick) from the bottom's front to 20 mm behind the carcass front (-280) plus the travel (544 * 2/3, 363),
     # so it runs in the stopped grooves only behind its travel, and their end stops it
-    notches = 2 * 5 * 6 * (-280 + 20 + 363 - bottom[1])
+    notches = 2 * 6 * 6 * (-280 + 20 + 363 - bottom[1])
     assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - (deep * (574 * 18 - 2 * 6 * 12) - notches)) < 1, deep
     assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
     assert bottom[1] == box["Cabinet Drawer 2 Front"][1] + 9, (bottom, box["Cabinet Drawer 2 Front"])

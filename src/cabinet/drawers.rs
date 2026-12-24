@@ -843,7 +843,8 @@ pub fn build(cabinet: &Cabinet) {
             }
             // #261: the dado grooves stop `STOP` behind the front, so the bottom (a box's or a
             // sled's) runs in them only behind its travel: notched where it reaches out into
-            // the sides, from its front to `STOP + travel` behind the front. The groove's end
+            // the sides and the play off them, as the box's sides stand (so it does not rub),
+            // from its front to `STOP + travel` behind the front. The groove's end
             // stops the drawer, and the drawer goes in from the back, before the back panel.
             if strip.is_none() {
                 let bottom = format!("{drawer} Bottom");
@@ -854,10 +855,10 @@ pub fn build(cabinet: &Cabinet) {
                     (true, Some(sb)) => (format!("{sz} - 1 mm"), format!("{sb} + 2 mm")),
                     _ => (format!("{z} - 1 mm"), format!("{bb} + 2 mm")),
                 };
-                let nw = format!("{et} - ({out}) + 1 mm");
+                let nw = format!("{et} - ({out}) + 1 mm + {play}");
                 let sides = [
                     ("L", format!("{out} - 1 mm")),
-                    ("R", format!("{ew} - {et}")),
+                    ("R", format!("{ew} - {et} - {play}")),
                 ];
                 for (side, nx) in sides {
                     let part = format!("{bottom} notch {side}");
