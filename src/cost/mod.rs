@@ -106,10 +106,8 @@ pub fn estimate(
     };
     let (mut lines, mut missing, mut total) = (Vec::new(), Vec::new(), 0.0);
     let (mut used_boards, mut used_hardware) = (Vec::new(), Vec::new());
-    // the item a line's price came from, when Prices had none
-    let from = |item: Option<&Value>, used: &mut Vec<Value>, row: &mut Value| {
-        let item = item?;
-        source(row, item);
+    // an item the design needs again, for its snapshot (without the snapshot's mark)
+    let keep = |item: &Value, used: &mut Vec<Value>| {
         let mut kept = item.clone();
         if let Some(all) = kept.as_object_mut() {
             all.remove("snapshot");
@@ -117,6 +115,12 @@ pub fn estimate(
         if !used.contains(&kept) {
             used.push(kept);
         }
+    };
+    // the item a line's price came from, when Prices had none
+    let from = |item: Option<&Value>, used: &mut Vec<Value>, row: &mut Value| {
+        let item = item?;
+        source(row, item);
+        keep(item, used);
         item["price"].as_f64()
     };
     let mut line = |mut row: Value, price: Option<f64>, ask: String| {
@@ -140,9 +144,14 @@ pub fn estimate(
         let qty = s["sheets"].as_f64().unwrap_or(0.0);
         let mut r = row(&name, qty, if qty == 1.0 { "sheet" } else { "sheets" });
         let board = crate::own::board(materials, material, t.as_f64().unwrap_or(0.0));
-        let price = match exact(&name) {
-            Some(p) => Some(p),
-            None => from(board, &mut used_boards, &mut r),
+        let price = match (exact(&name), board) {
+            // Prices wins, but the board still gives the layout its sheet and grain: kept too
+            (Some(p), Some(b)) => {
+                keep(b, &mut used_boards);
+                Some(p)
+            }
+            (Some(p), None) => Some(p),
+            (None, _) => from(board, &mut used_boards, &mut r),
         };
         line(r, price, format!("{name} = ?"));
     }
@@ -185,11 +194,24 @@ pub fn estimate(
     )
 }
 
+/// `text` as a quoted CSV cell a spreadsheet shows as it is: one starting like a formula (`=`, `+`,
+/// `-`, `@`, a tab or a return) gets a `'` first, as an article from a shared design's snapshot
+/// could be `=HYPERLINK(...)`.
+fn literal(text: &str) -> String {
+    let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let text = if formula {
+        format!("'{text}")
+    } else {
+        text.to_string()
+    };
+    format!("\"{}\"", text.replace('"', "\"\""))
+}
+
 /// The estimate as a CSV section, after the cut list's.
 pub fn csv(cost: &Value) -> String {
     let mut out = String::from("\nCost,Qty,Unit,Price,Total,Maker,Article,Store,Link\n");
     for l in cost["lines"].as_array().into_iter().flatten() {
-        let quoted = |k: &str| format!("\"{}\"", l[k].as_str().unwrap_or("").replace('"', "\"\""));
+        let quoted = |k: &str| literal(l[k].as_str().unwrap_or(""));
         let number = |v: &Value| v.as_f64().map(|n| n.to_string()).unwrap_or_default();
         let (qty, unit) = (number(&l["qty"]), l["unit"].as_str().unwrap_or(""));
         let source = ["maker", "article", "store", "link"].map(quoted).join(",");

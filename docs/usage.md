@@ -1166,15 +1166,17 @@ the item's own dialog, filled in with what is saved (empty for New); its Run sav
   **Price** a sheet, **Grain** (its parts are not turned on the sheet), **Color** (`#rrggbb`, how
   it looks in the model), **Store** and **Link**. One board is one name and thickness: saving
   Walnut 19 mm again replaces it, Walnut 12 mm is another, with its own sheet, price and grain.
-  Sizes are in the design's units and kept in mm; the cut list finds a board within 0.05 mm, so
-  a 3/4 in board (19.05 mm) is its 19.1 mm row. A built-in name (Birch plywood 18 mm) gives that
+  Sizes are in the design's units and kept in mm; the cut list finds the nearest board within
+  0.05 mm, so a 3/4 in board (19.05 mm) is its 19.1 mm row. A built-in name (Birch plywood 18 mm) gives that
   board its price, sheet size, store and link; it keeps its own look, grain and kind (an oak
   worktop is still bought to length). At most 64 boards.
 - **Your boards in the Material lists**: Cabinet, Material and Worktop list the four built-in
   boards, then yours by name (once, whatever its thicknesses), then None. The first time a
   design uses one it is made with its color (0.7 g/cm³). It is a sheet material, like MDF: a
-  torsion box takes it, and See-through boards changes it too. A part keeps a board you remove
-  later, and its dialog still lists it. A name nobody saved is refused: "unknown material
+  torsion box takes it, and See-through boards changes it too. A worktop in it is split to fit
+  its own sheet (the smallest, when it has several thicknesses). A part keeps a board you remove
+  later, and its dialog still lists it; a worktop made again keeps it once a cut list has kept
+  it with the design. A name nobody saved is refused: "unknown material
   `Cherry`: save it in Woodwork settings, Own materials, first". A base's Material lists the
   four built-in boards only: Material with All of it on a base refuses your own board, so give
   its boards yours with Selected parts.

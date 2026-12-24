@@ -611,6 +611,26 @@ fn see_through_boards_change_our_materials_and_new_ones() {
     assert_eq!(made["opacity"], 0.35);
     // off: solid again
     assert_eq!(material::opacity(&json!({})), 1.0);
+    // off: an own board made see-through, removed from the user's list since, is solid again;
+    // a material of the user's at another opacity is left alone (#416)
+    let list = json!({"materials": [
+        {"name": "Walnut", "user": true, "appearance": {"color": "#5a3a22", "opacity": 0.35}},
+        {"name": "Smoked glass", "user": true, "appearance": {"color": "#333333", "opacity": 0.5}}]});
+    let mut edits = Vec::new();
+    let mut run = |command: &str, args: Value| {
+        match command {
+            "material.list" => return Ok(list.clone()),
+            "material.edit" => edits.push(args),
+            _ => {}
+        }
+        Ok(json!({}))
+    };
+    let changed = material::see_through(&mut run, 1.0).unwrap();
+    assert_eq!(changed, ["Walnut"]);
+    assert_eq!(
+        edits[0],
+        json!({"material": "Walnut", "opacity": 1.0, "color": "#5a3a22"})
+    );
 }
 
 #[test]

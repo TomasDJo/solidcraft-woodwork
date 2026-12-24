@@ -3357,6 +3357,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .iter()
                 .find(|(n, ..)| chosen == *n)
                 .map_or([2440.0, 1220.0], |(_, size, _)| *size);
+            // one of the user's own boards (#416) is laid out on its own sheet: the smallest of
+            // its thicknesses', so the pieces fit whichever
+            let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+            let sheet = own::list(&saved)
+                .iter()
+                .filter(|m| m["name"] == params["material"])
+                .filter_map(|m| Some([m["sheet"][0].as_f64()?, m["sheet"][1].as_f64()?]))
+                .min_by(|a, b| (a[0] * a[1]).total_cmp(&(b[0] * b[1])))
+                .unwrap_or(sheet);
             let trim = settings::mm(stored, "trim");
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
@@ -3428,9 +3437,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 None => Value::Null,
             };
-            // a board given one of the user's own boards (#416) is kept too
+            // a board given one of the user's own boards (#416) is kept too, also one removed
+            // from the list since that the design's snapshot still has
             let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
-            let saved = own::names(&own::list(&saved));
+            let snapshot = &stored["document"]["priced"][own::MATERIALS];
+            let saved = own::names(&own::merged(own::MATERIALS, &own::list(&saved), snapshot));
             let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"), &saved);
             // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
             // and feature: it would fail once the top is gone, and the run with it. It is set

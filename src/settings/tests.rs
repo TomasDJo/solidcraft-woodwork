@@ -895,6 +895,10 @@ fn a_torsion_box_starts_at_birch_plywood() {
     let stored = json!({"document": {"settings": {"worktop_material": "MDF"}}});
     let mdf = worktop_fields(&json!({"construction": "torsion"}), &stored);
     assert_eq!(mdf["material"]["default"], "MDF");
+    // and one of the user's own boards (#416)
+    let stored = json!({"document": {"settings": {"worktop_material": "Walnut"}}});
+    let walnut = worktop_fields(&json!({"construction": "torsion"}), &stored);
+    assert_eq!(walnut["material"]["default"], "Walnut");
     // solid: oak
     assert_eq!(
         worktop_fields(&json!({"construction": "solid"}), &json!({}))["material"]["default"],

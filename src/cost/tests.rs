@@ -179,7 +179,9 @@ fn own_boards_and_hardware_price_what_prices_does_not() {
     assert_eq!(mine["lines"][0]["price"], json!(175.0));
     assert!(mine["lines"][0].get("store").is_none());
     assert_eq!(mine["lines"][2]["price"], json!(3.0));
-    assert_eq!(mine["used"]["materials"], json!([]));
+    // the board is still kept for its sheet and grain; the hinge item, priced by Prices, is not
+    assert_eq!(mine["used"]["materials"], json!([walnut()]));
+    assert_eq!(mine["used"]["hardware"].as_array().unwrap().len(), 3);
     let csv = csv(&cost);
     assert!(
         csv.contains("\"Hinge, cup\",4,pcs,3.2,12.8,\"Blum\",\"71B3550\",\"\",\"\"\n"),
@@ -223,4 +225,27 @@ fn nothing_saved_prices_as_before() {
         .unwrap()
         .iter()
         .all(|l| l.get("store").is_none()));
+}
+
+#[test]
+fn a_board_priced_by_prices_is_still_kept_for_its_sheet_and_grain() {
+    // the layout used Walnut 19's own sheet; Prices priced it: the snapshot keeps the board
+    let list = json!({"sheets": [{"material": "Walnut", "thickness_mm": 19.0, "sheets": 1}]});
+    let cost = estimate(&list, "Walnut 19 = 175", &[walnut()], &[]).unwrap();
+    assert_eq!(cost["lines"][0]["price"], json!(175.0));
+    assert_eq!(cost["used"]["materials"], json!([walnut()]));
+    // also when only the snapshot has it
+    let mut old = walnut();
+    old["snapshot"] = json!(true);
+    let cost = estimate(&list, "Walnut 19 = 175", &[old], &[]).unwrap();
+    assert_eq!(cost["used"]["materials"], json!([walnut()]));
+}
+
+#[test]
+fn a_purchase_cell_that_looks_like_a_formula_is_written_as_text() {
+    let list = json!({"hardware": [{"item": "Hinge, cup", "qty": 1}]});
+    let hinge = json!({"type": "Hinge", "size": "", "article": "=1+1", "maker": "@me",
+        "price": 1.0, "snapshot": true});
+    let csv = csv(&estimate(&list, "", &[], &[hinge]).unwrap());
+    assert!(csv.contains(",\"'@me\",\"'=1+1\","), "{csv}");
 }

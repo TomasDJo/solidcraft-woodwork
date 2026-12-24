@@ -141,7 +141,12 @@ pub fn see_through(run: Run, opacity: f64) -> Result<Vec<String>, String> {
     let saved = crate::own::list(&saved);
     let names = crate::own::names(&saved);
     for m in list.as_array().into_iter().flatten() {
-        let own = (m["name"].as_str()).filter(|n| names.iter().any(|o| o == n));
+        // and, going solid, one this made see-through whose saved board was removed since: at
+        // exactly our opacity, so another material of the user's is left alone
+        let now = m["appearance"]["opacity"].as_f64().unwrap_or(1.0);
+        let ours_then = opacity >= 1.0 && (now - SEE_THROUGH).abs() < 1e-6;
+        let own =
+            (m["name"].as_str()).filter(|n| names.iter().any(|o| o == n) || ours_then && !known(n));
         // an own board (#416) keeps the color it was made with
         let color = m["appearance"]["color"].as_str().unwrap_or("#c9b08a");
         let (name, look) = match (BOARDS.iter().find(|b| m["name"] == b.0), own) {
@@ -149,7 +154,6 @@ pub fn see_through(run: Run, opacity: f64) -> Result<Vec<String>, String> {
             (None, Some(name)) => (name, ("color", color)),
             (None, None) => continue,
         };
-        let now = m["appearance"]["opacity"].as_f64().unwrap_or(1.0);
         if m["user"] != true || (now - opacity).abs() < 1e-6 {
             continue;
         }

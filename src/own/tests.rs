@@ -151,6 +151,13 @@ fn a_three_quarter_inch_board_is_found_by_the_cut_lists_tenth() {
     assert!(board(&all, "Maple ply", 19.05).is_some());
     assert!(board(&all, "Maple ply", 18.0).is_none());
     assert!(board(&all, "Other", 19.1).is_none());
+    // with 19 saved after 19.05: 19 finds 19, 19.1 (a 3/4 in row) finds 19.05
+    let both = [
+        all[0].clone(),
+        material(&json!({"name": "Maple ply", "thickness": 19.0})).unwrap(),
+    ];
+    assert_eq!(board(&both, "Maple ply", 19.0).unwrap()["thickness"], 19.0);
+    assert_eq!(board(&both, "Maple ply", 19.1).unwrap()["thickness"], 19.05);
 }
 
 #[test]

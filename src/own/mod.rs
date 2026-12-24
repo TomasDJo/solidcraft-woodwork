@@ -263,8 +263,11 @@ pub fn material_choices(materials: &[Value], none: bool, current: &[&str]) -> Ve
 /// The saved board of `name` and thickness `t` (mm), among `materials`: within 0.05 mm, as the
 /// cut list gives thicknesses to a tenth (a 3/4 in board, saved as 19.05, is its 19.1).
 pub fn board<'a>(materials: &'a [Value], name: &str, t: f64) -> Option<&'a Value> {
-    let near = |m: &&Value| (m["thickness"].as_f64()).is_some_and(|s| (s - t).abs() < 0.05 + 1e-9);
-    materials.iter().filter(|m| m["name"] == name).find(near)
+    // the nearest, so Walnut 19 is found for 19 even when Walnut 19.05 was saved first
+    let off = |m: &Value| (m["thickness"].as_f64()).map_or(f64::MAX, |s| (s - t).abs());
+    (materials.iter())
+        .filter(|m| m["name"] == name && off(m) < 0.05 + 1e-9)
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
 /// The user's items, then those of the design's snapshot (`priced`) the user has not, marked
