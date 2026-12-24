@@ -247,7 +247,8 @@ each side. The sizes are for Knape & Vogt's 8091 4x4 pocket door slide with its 
 - **The cut list** has the pocket walls among the boards, and in the hardware the slides (a pair
   a door), the pinion shaft with its length (one a door) and the pocket door hinges (four a door).
 
-They need boards of 18 to 19.1 mm, a reveal of 2 mm or more, and doors higher than they are wide,
+They need boards of 18 to 19.1 mm, a reveal of 2 mm or more, a cabinet deep enough for the
+shortest slide (333 mm with a 6 mm back in a groove), and doors higher than they are wide,
 at most 660 mm wide and 610 to 1829 mm high. Drawers, dividers and a blind side do not go with
 them yet. Not drilled: the hinge cups' own screws, the guide rollers' in the top and bottom, and
 the holes in the pocket wall to reach the hinges' adjusting screws (see KV's instructions).
@@ -1008,7 +1009,7 @@ cabinet is not built again. The fields are the cabinet's own: width, height, dep
 corner's return), the top (full or top rails) and the bottom (full or bottom rails) or a
 corner's shape, doors and the side the first door is hinged on, drawers, drawer front height
 and where the drawers go beside doors, shelves, shelf pin holes, dividers, the blind side, its
-width and what its door hinges on, fronts (overlay or inset), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
+width and what its door hinges on, fronts (overlay, inset or, on a box cabinet, [pocket doors](#pocket-doors): Edit changes a cabinet to them and back), handles and their position, back, plinth (Yes keeps the cabinet's own plinth, or gives
 one the height of Woodwork settings; No takes it away), plinth type, wall mount and labels; a
 drawer at a time is [Drawers](#drawers). What is the
 same for the
