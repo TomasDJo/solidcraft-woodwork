@@ -62,7 +62,7 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   lowers them as it lowers any other (#354). A cabinet whose base is gone
   (`reached_base` none)
   gets the base's part back in Apply settings and Edit (`fitted` with lift 0 and its
-  `worktop_lift`: it keeps the worktop's part, #421). A base's component
+  `worktop_lift`: it keeps the worktop's part while a worktop still lists it, #421). A base's component
   deleted is such a case (#359): the cabinet still notes it, and the walk for the base stops
   where the component is not in the design (`component.list`'s tree), so the app is never asked
   for the metadata of a component that is gone: it keeps the first failed command of a run and

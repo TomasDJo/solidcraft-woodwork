@@ -120,9 +120,13 @@ Worktop over selected cabinets, and boards bought to length.
   part read from the base the cabinet reaches (`reached_base`: its `lift` when it keeps the
   overall height) plus the worktop's, `worktop_lift` the worktop's part, so a base made before or
   after takes off only the difference, a run with No gives the worktop's part back, and a deleted
-  base leaves the worktop's part (Edit and Apply settings). No rebuild when the sum is the same
-  (a base making the worktop again with `_remake`). A worktop with no `keep_height` (made before,
-  or a script that sends none) does not touch its cabinets; a base counts such a worktop with
+  base leaves the worktop's part (Edit and Apply settings, `lib.rs` `worktop_part`: only while a
+  worktop in the design, one with a file, still lists the cabinet; a deleted worktop gives its
+  part back too). No rebuild when the sum is the same
+  (a base making the worktop again with `_remake`). A worktop with no `keep_height` (made before)
+  does not touch its cabinets, and its dialog (the hook, `lib.rs` `kept_before`, by its
+  metadata) starts the field at Yes when a cabinet it lists stands on a base that keeps the
+  overall height, so a run from the dialog changes no height unasked; a base counts such a worktop with
   its own Keep overall height, as before #421. The cabinets are checked with `lost` first
   (`lib.rs` `refit`, shared with Base): what Woodwork did not make stops the run, naming it
   ("Worktop would lose ..."), unless `rebuild_anyway` is in the parameters; the reply has `lost`.

@@ -857,17 +857,11 @@ def test_keep_overall_height_with_a_base_in_either_order(approval):
 
 
 def test_keep_overall_height_under_a_torsion_box(approval):
-    # #421: a torsion box takes its box height (120 mm) off the cabinet: its top stays at 720;
-    # a worktop made before the field (none sent) leaves the cabinet as it is
-    old = plugin(approval, "worktop", {"front_overhang": 0})
-    del old["params"]["params"]["keep_height"]
+    # #421: a torsion box takes its box height (120 mm) off the cabinet: its top stays at 720
     results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
-                   plugin(approval, "worktop", {**TORSION, "keep_height": "yes"}), MEASURE,
-                   plugin(approval, "cabinet", {"name": "C", "place": "origin"}),
-                   unground("C"), move("C", 3000), pick("C Top"), old, MEASURE])
+                   plugin(approval, "worktop", {**TORSION, "keep_height": "yes"}), MEASURE])
     box = boxes(results[3])
     assert box["A Side L"][5] == 600 and box["Bench box Top"][5] == 720, (box["A Side L"], box["Bench box Top"])
-    assert boxes(results[9])["C Side L"][5] == 720, boxes(results[9])["C Side L"]
 
 
 def test_keep_overall_height_names_what_the_cabinets_would_lose(approval):
@@ -883,3 +877,40 @@ def test_keep_overall_height_names_what_the_cabinets_would_lose(approval):
     assert error.removeprefix("Woodwork: ") == (
         "Worktop would lose what Woodwork did not make: `A`: features `Fillet 1`. Move them out "
         "of the cabinets first, or run Apply settings with Rebuild anyway."), error
+
+
+def test_an_old_worktop_run_from_its_dialog_keeps_the_heights(approval):
+    # #421: a worktop made before Keep overall height (its metadata without the field), then a
+    # riser that keeps it, which takes the worktop's 38 mm off A too: opened on a piece, the
+    # worktop's dialog starts the field at Yes, so a run with only an overhang changed leaves A's
+    # top at 862
+    saved = ROOT / "dist" / "worktop-old.sc"
+    a = plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0})
+    made = designed(approval, NONE, [a, pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+                                     {"command": "component.metadata", "params": {"component": "Worktop"}}],
+                    "--save", str(saved))
+    key = "io.github.tomasdjo.woodwork"
+    blob = made[3]["metadata"][key]
+    del blob["params"]["keep_height"]
+    results = cli([{"command": "component.metadata.set", "params": {"component": "Worktop", "values": {key: blob}}},
+                   pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+                   MEASURE, reopen(approval, "Worktop", front_overhang=10), MEASURE], "--in", str(saved))
+    for i in (3, 5):
+        box = boxes(results[i])
+        assert box["A Side L"][5] == 862 and box["Worktop"][5] == 900, (i, box["A Side L"], box["Worktop"])
+
+
+def test_a_deleted_worktop_gives_its_part_back(approval):
+    # #421: the worktop and the base deleted, Apply settings gives A all its 900 back
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Worktop"}},
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}), MEASURE])
+    side = boxes(results[5])["A Side L"]
+    assert side[5] - side[2] == 762, side
+    side = boxes(results[9])["A Side L"]
+    assert side[5] - side[2] == 900, side

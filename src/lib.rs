@@ -421,7 +421,10 @@ fn apply(
         let (_, mut base) = edit::merge(ours, &json!({}), &design)?;
         // off the base it was lowered for (#303): its own height back, but the worktop's part
         // (#421)
-        let top = base["worktop_lift"].as_f64().unwrap_or(0.0);
+        let top = match on_base {
+            Some(_) => 0.0,
+            None => worktop_part(&base, &name, &tree, stored, run),
+        };
         let left = on_base.is_none() && base::fitted(&mut base, 0.0, top);
         match settings {
             false => todo.push((name, about, entry, base, vec![])),
@@ -1352,6 +1355,66 @@ fn live_base<'a>(about: &'a Value, tree: &Value) -> Option<&'a str> {
     let was = &about["metadata"][edit::KEY]["link"];
     let base = was["to"].as_str().filter(|_| was["place"] == "base")?;
     in_tree(tree, base).then_some(base)
+}
+
+/// What a worktop still takes off `cabinet`'s height off its base (#421): its `worktop_lift`
+/// while a worktop in the design (`tree`; one with a file in `stored`, as every worktop made
+/// since #397 has) lists it, else 0, so a cabinet whose worktop is gone gets that part back
+/// too. Reads nothing when it has no `worktop_lift`.
+fn worktop_part(params: &Value, cabinet: &str, tree: &Value, stored: &Value, run: Run) -> f64 {
+    let Some(top) = params["worktop_lift"].as_f64().filter(|t| *t > 0.0) else {
+        return 0.0;
+    };
+    let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .collect();
+    let tops = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .filter(|c| files.contains(&worktop::file(c).as_str()));
+    for name in tops {
+        let Ok(about) = run("component.metadata", json!({"component": name})) else {
+            continue;
+        };
+        let ours = &about["metadata"][edit::KEY];
+        let lists = |c: &Value| c.as_str() == Some(cabinet);
+        if ours["entry"] == "worktop"
+            && ours["cabinets"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(lists))
+        {
+            return top;
+        }
+    }
+    0.0
+}
+
+/// Whether a worktop remembered without Keep overall height (made before #421) took its
+/// thickness off then: a cabinet it lists stands on a base that keeps the overall height, which
+/// counted the worktop (#303). The dialog starts the field at that, so a run from it changes no
+/// height unasked.
+/// False for one that remembers the field.
+fn kept_before(worktop: &str, run: Run) -> Result<bool, String> {
+    let about = run("component.metadata", json!({"component": worktop}))?;
+    let ours = &about["metadata"][edit::KEY];
+    if ours["params"].get("keep_height").is_some() {
+        return Ok(false);
+    }
+    let tree = run("component.list", json!({}))?;
+    let all = ours["cabinets"].as_array().cloned().unwrap_or_default();
+    for cabinet in all
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|c| in_tree(&tree, c))
+    {
+        let about = run("component.metadata", json!({"component": cabinet}))?;
+        if let Some(base) = reached_base(&about, &tree, run) {
+            let of = run("component.metadata", json!({"component": base}))?;
+            if base::keeps_height(&of["metadata"][edit::KEY]["params"]) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// The live base a cabinet stands on, held to it directly or through the cabinets it is
@@ -2616,7 +2679,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // replacement the rebuild itself accepts (#297).
             if base.is_none() {
                 // but the worktop's part (#421)
-                let top = params["worktop_lift"].as_f64().unwrap_or(0.0);
+                let top = worktop_part(&params, &name, &tree, stored, run);
                 base::fitted(&mut params, 0.0, top);
             }
             // The sizes the rebuild settles, taken before the check so both build one cabinet
@@ -4194,6 +4257,11 @@ fn form(entry: &str, values: &Value, inches: bool, run: Run) -> Result<Value, St
             let mut reply = legacy;
             for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
                 reply[key] = field.clone();
+            }
+            // made before Keep overall height (#421): at what applied then
+            let name = k["name"].as_str().unwrap_or_default();
+            if kept_before(name, run).unwrap_or(false) {
+                reply["keep_height"]["default"] = json!("yes");
             }
             return Ok(reply);
         }
