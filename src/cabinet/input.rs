@@ -943,7 +943,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let play = size("runner_play", 1.0)?;
     check(
         !strips || drawers == 0.0 || (play >= 0.0 && (friction || play < strip[0])),
-        "the runner play must be less than the strips are thick",
+        match friction {
+            true => "the runner play must be 0 or more",
+            false => "the runner play must be less than the strips are thick",
+        },
     )?;
     // On strip runners each drawer but the top has the next drawer's strip above it as a
     // kicker, and its box's sides reach up to it (#285): room for them under the front.

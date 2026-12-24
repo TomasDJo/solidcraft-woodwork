@@ -1990,7 +1990,8 @@ fn friction_drawers_run_on_a_board_under_each() {
     // no negative play (the box wider than the opening), and the runner boards' own run
     // (from `STOP` behind the front) has room for the joints' edge distances
     let p = json!({"drawers": 2, "slide_type": "friction", "runner_play": -1});
-    assert!(build(&p).is_err());
+    let e = build(&p).unwrap_err();
+    assert_eq!(e, "the runner play must be 0 or more");
     let p = json!({"drawers": 2, "slide_type": "friction", "fronts": "inset", "depth": 200,
         "false_back": 0, "joints_inner": "dowels", "joint_edge": 75});
     let e = build(&p).unwrap_err();
