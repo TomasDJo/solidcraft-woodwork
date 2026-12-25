@@ -248,7 +248,7 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     let [bt, _] = input.box_t;
     // On runners (dado or strip) the box stands the runner's play off each side (#267, #285):
     // on strips the box's sides are at the cabinet's sides, the strips under its bottom.
-    let clear = input.runner.map_or(drawers::SLIDE, |[_, play]| play);
+    let clear = input.runner.map_or(kit.slide.side_clear, |[_, play]| play);
     let w = match input.under {
         true => inside[0] + 42.0 + 2.0 * input.t, // Blum's rule
         false => inside[0] + 2.0 * (bt + clear + input.t),
@@ -273,11 +273,13 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
         None => box_d + drawers::BOX_BEHIND,
     };
     if input.under {
-        // the box is as long as a standard undermount slide: the shortest that holds it
-        let mut ours = (crate::hardware::UNDER.iter()).filter(|s| s.0.ends_with(kit.unit));
-        let slide = ours.find(|s| s.1 >= box_d - 1e-9);
-        box_d = slide.ok_or("no standard undermount slide is that long")?.1;
-        shelf_d = box_d + 3.0;
+        // the box is as long as one of the slide's lengths: the shortest that holds it (#498)
+        let ours = kit.slide.choices(kit.unit);
+        let slide = ours.iter().find(|s| s.1 >= box_d - 1e-9);
+        box_d = slide
+            .ok_or("no length of the undermount slide is that long")?
+            .1;
+        shelf_d = box_d + kit.slide.behind;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
     let round = crate::kit::round;

@@ -359,6 +359,18 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   side beside it two more at the same height: `HW_setback` behind the front, and as many whole
   `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 200 mm deep, for the shortest
   slide (a cabinet about 260 mm deep, #460; on dado or strip runners shallower still).
+- **The cabinet's Drawer slide** (#498) sizes the boxes, the length and these holes. Woodwork's
+  slides, or one of yours with the same measurements, use the parameters above and the standard
+  lengths. Another slide's **Side clearance** makes each box twice that narrower than the
+  opening; Auto takes the longest of its **Lengths** that is no more than the box's depth less
+  its **Room behind**; its holes start **First hole** behind the front and repeat every **Hole
+  spacing**; an undermount slide's **Recess** raises the box's bottom and sizes the runner. A
+  box must be its shortest length and the room behind deep. A 600 mm cabinet with 18 mm sides on
+  a slide with Side clearance 13 and Lengths `300, 400, 500`, boxes 470 deep: the box is 538 mm
+  wide, on 400 mm slides. A length it doesn't come in is refused: "a `450 mm` slide is not in
+  `My range`'s lengths (300, 400, 500): pick one of them, or Auto". Its **Extension** sets how
+  far the drawer pulls out: partial three quarters of the length, full the length, over-travel
+  25 mm more.
 - **Slide position** (Woodwork settings, Drawer settings: Middle by default): where the slide
   sits on the drawer box's side. Bottom puts the slide's lower edge 5 mm above the box's lower
   edge, or a little higher when the drawer bottom is thick, so the hole stays clear of the
@@ -494,8 +506,12 @@ needs them. Change one in Parameters and every cabinet's holes follow:
  Its arm is
   cranked 18 mm on an inset door and 9.5 mm on a door hung on a divider (half overlay). Each
   slide is bars as long as the slide: one on the drawer box, which slides out with it, one on
-  the carcass side, and on a 3-section slide a middle one between them (it moves with the
-  drawer, not half as far as a real one). They follow the
+  the carcass side, and on a 3-section slide (full extension and over-travel) a middle one
+  between them, which moves half as far as the drawer: it hangs on a slider of its own
+  (`<Drawer> Slide slide`). You drive `<Drawer> slide` as before, to its full travel, and a
+  motion link moves the middle members at ratio 0.5. A drawer made
+  before gets it when it is built again (Edit, Apply settings). The members are as thick as
+  the slide's Side clearance takes (`HW slide cabinet 400 mm t13`). They follow the
   cabinet's and the `HW_` parameters. They only show: the holes are cut as before,
   and the cut list, drawings' board lists, Worktop, Place and Joinery leave them out. Every
   model is a copy of a component in `Woodwork hardware` at the root (`HW hinge`, `HW hinge

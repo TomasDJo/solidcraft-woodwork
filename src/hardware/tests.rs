@@ -1,5 +1,13 @@
 use super::*;
 
+fn slide_length(field: &str, unit: &str, box_mm: f64) -> Result<(f64, String), String> {
+    slide::Slide::of(&json!({})).length(field, unit, box_mm)
+}
+
+fn under_length(field: &str, unit: &str, room_mm: f64) -> Result<(f64, String), String> {
+    slide::Slide::of(&json!({"fitting": "under"})).length(field, unit, room_mm)
+}
+
 #[test]
 fn only_the_missing_parameters_are_made() {
     let all = parameters(&json!({}));
@@ -133,7 +141,11 @@ fn a_slide_model_on_each_side_as_long_as_the_slide() {
     let middle = copies(&commands, "HW slide middle 500 mm");
     assert_eq!((drawer.len(), cabinet.len(), middle.len()), (4, 4, 4));
     let in_drawer = |c: &&Value| c["parent"] == "Cabinet Drawer 1";
-    assert!(drawer[..2].iter().all(in_drawer) && middle[..2].iter().all(in_drawer));
+    assert!(drawer[..2].iter().all(in_drawer));
+    // the middle members on a slider of their own, at half the drawer's travel (#498)
+    assert!(middle[..2]
+        .iter()
+        .all(|c| c["parent"] == "Cabinet Drawer 1 Slide"));
     assert!(cabinet.iter().all(|c| c["parent"] == "Cabinet"));
     // against the box side's outer face (4 mm thick), the carcass side's inner face (6 mm),
     // and the middle member between them
@@ -190,20 +202,44 @@ fn a_slide_model_on_each_side_as_long_as_the_slide() {
 #[test]
 fn the_slide_length_is_a_standard_one_that_fits() {
     // auto: the longest that fits with 3 mm behind it, in the cabinet's unit
-    assert_eq!(slide_length("auto", "mm", 532.0), Ok((500.0, "500 mm")));
-    assert_eq!(slide_length("auto", "mm", 553.0), Ok((550.0, "550 mm")));
-    assert_eq!(slide_length("auto", "mm", 275.0), Ok((270.0, "270 mm")));
-    assert_eq!(slide_length("auto", "in", 532.0), Ok((508.0, "20 in")));
+    assert_eq!(
+        slide_length("auto", "mm", 532.0),
+        Ok((500.0, "500 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 553.0),
+        Ok((550.0, "550 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 275.0),
+        Ok((270.0, "270 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "in", 532.0),
+        Ok((508.0, "20 in".to_string()))
+    );
     // #460: 200 mm (8 in) slides for shallow cabinets
-    assert_eq!(slide_length("auto", "mm", 252.0), Ok((200.0, "200 mm")));
-    assert_eq!(slide_length("auto", "in", 256.0), Ok((203.2, "8 in")));
+    assert_eq!(
+        slide_length("auto", "mm", 252.0),
+        Ok((200.0, "200 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "in", 256.0),
+        Ok((203.2, "8 in".to_string()))
+    );
     assert!(slide_length("auto", "mm", 202.0)
         .unwrap_err()
         .contains("no standard slide fits"));
     assert!(slide_length("auto", "in", 206.0).is_err());
     // one chosen: any standard length that fits, either unit
-    assert_eq!(slide_length("450 mm", "in", 532.0), Ok((450.0, "450 mm")));
-    assert_eq!(slide_length("18 in", "mm", 532.0), Ok((457.2, "18 in")));
+    assert_eq!(
+        slide_length("450 mm", "in", 532.0),
+        Ok((450.0, "450 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("18 in", "mm", 532.0),
+        Ok((457.2, "18 in".to_string()))
+    );
     let e = slide_length("550 mm", "mm", 532.0).unwrap_err();
     assert!(e.contains("does not fit drawer boxes 532 mm deep"), "{e}");
     assert!(slide_length("460 mm", "mm", 532.0).is_err());
@@ -211,8 +247,14 @@ fn the_slide_length_is_a_standard_one_that_fits() {
     let p = json!({"drawers": 1, "slide_length": "400 mm"});
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     assert_eq!(copies(&commands, "HW slide drawer 400 mm").len(), 2);
-    assert_eq!(slide_length("auto", "in", 720.0), Ok((711.2, "28 in")));
-    assert_eq!(slide_length("auto", "mm", 700.0), Ok((650.0, "650 mm")));
+    assert_eq!(
+        slide_length("auto", "in", 720.0),
+        Ok((711.2, "28 in".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 700.0),
+        Ok((650.0, "650 mm".to_string()))
+    );
     let p = json!({"drawers": 1, "depth": 400, "slide_length": "500 mm"});
     assert!(crate::cabinet::build(&p).is_err());
 }
@@ -544,9 +586,18 @@ fn a_corners_fold_has_cups_but_no_hinge_models() {
 #[test]
 fn undermount_lengths_fit_the_inside_depth() {
     // 560 deep, a groove back: 542 inside; 3 mm behind the slide
-    assert_eq!(under_length("auto", "mm", 542.0), Ok((500.0, "500 mm")));
-    assert_eq!(under_length("auto", "in", 542.0), Ok((533.4, "21 in")));
-    assert_eq!(under_length("15 in", "mm", 542.0), Ok((381.0, "15 in")));
+    assert_eq!(
+        under_length("auto", "mm", 542.0),
+        Ok((500.0, "500 mm".to_string()))
+    );
+    assert_eq!(
+        under_length("auto", "in", 542.0),
+        Ok((533.4, "21 in".to_string()))
+    );
+    assert_eq!(
+        under_length("15 in", "mm", 542.0),
+        Ok((381.0, "15 in".to_string()))
+    );
     assert!(under_length("650 mm", "mm", 700.0).is_err()); // side-mount only
     assert!(slide_length("21 in", "in", 700.0).is_err()); // undermount only
     assert!(under_length("auto", "mm", 240.0)

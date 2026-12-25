@@ -644,7 +644,21 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   (`slide_type`, Woodwork settings, `BOX_ONLY`: `slides` by default, then the **Drawer slide**
   item's kind, `own::catalogue::slide_kind`: `partial`, `full`, `over`, `under_partial`,
   `under_full`, an old value read as itself; `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
-  (`Input::slide_type`), and 2-section slides have no middle member. **Slide position**
+  (`Input::slide_type`), and 2-section slides have no middle member. **The Drawer slide
+  item's sizes** (#498, `hardware::slide::Slide`, `Kit::slide`, from `own::items::slide_of`):
+  `clear()`, `setback()`, `pitch()` are `HW_slide_t`, `HW_setback`, `HW_pitch` when that
+  measurement is Woodwork's, else mm; Woodwork's lengths keep `SLIDES` / `UNDER` (inches too),
+  another item's are its mm lengths (`choices`); `length` (Auto: the longest within the room
+  less `behind`; a field not in its lengths refused naming the item) replaces
+  `slide_length`/`under_length`, `least()` (shortest + behind) replaces `MIN_SLIDE`, `recess`
+  `UNDER_RECESS` in `drawers` and `from_drawers`. Model names carry another clearance
+  (`HW slide cabinet 400 mm t13`, thicknesses `MEMBERS` x clear / 12.7) or recess
+  (`HW slide under 450 mm r15`, runner recess + 1 high), which `hardware::shape` reads back
+  (`suffixed`). **Motion** (#498): on a 3-section slide with models (not `off`) the middle
+  members are copies in `<Name> <Drawer n> Slide` (bodiless until then), on `<Name> <Drawer n>
+  Slide slide` (cabinet to it, -Y, 0 to travel / 2; made by `drawers` itself, not
+  `Kit::close`, so the summary's joints stay the ones to drive) and `joint.motion_link {a:
+  <Drawer n> slide, b: that, ratio: 0.5}`: about 4 commands a drawer. **Slide position**
   (`slide_position`, #279: where the slide sits on the drawer box's side): a design-wide
   setting, in the Drawers group (`Box`, so no corner cabinet takes it), `middle` by default.
   `Input::slide_position` reads it; `drawers`' `slide_z` is the middle of the side's height

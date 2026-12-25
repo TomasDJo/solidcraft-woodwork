@@ -1,6 +1,6 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
-use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
+use super::drawers::{BOX_BEHIND, BOX_CLEAR};
 use super::{BACK_RAIL_H, BLIND_ARM, BLIND_GAP, BLIND_SHELF, BLIND_STILE, GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
 use crate::kit::{check, length, num, Kit};
@@ -8,7 +8,6 @@ use serde_json::Value;
 
 // ponytail: the shortest slide for the default `HW_` sizes; a slide's holes changed in
 // Parameters are not checked.
-const MIN_SLIDE: f64 = 200.0;
 /// The lowest drawer box side or back, in mm: a slide's members are 45 mm high (#221).
 const MIN_BOX_SIDE: f64 = 50.0;
 
@@ -158,7 +157,7 @@ pub struct Input<'a> {
     pub door_h: f64,
     pub drawer_z: f64,
     /// The drawer slides' length: mm, and with its unit (`450 mm`), from `slide_length`
-    pub slide: (f64, &'a str),
+    pub slide: (f64, String),
     /// The slides' type (`hardware::SLIDE_TYPES`): its name in the cut list, and how far it
     /// pulls out, in mm
     pub slide_type: (&'a str, f64),
@@ -768,7 +767,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         )?;
     }
     check(
-        drawers == 0.0 || inner_w - 2.0 * SLIDE >= 100.0,
+        drawers == 0.0 || inner_w - 2.0 * kit.slide.side_clear >= 100.0,
         "too narrow for drawers",
     )?;
     // the slides' screw holes stop 3 mm short of the outside (`hardware::screw_depth`)
@@ -1117,16 +1116,21 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || box_d - false_back - box_t[0] - if integrated { 0.0 } else { box_t[0] } >= 50.0,
         "too shallow for runner drawers: the false back leaves the drawer less than 50 mm inside",
     )?;
+    // the slide's shortest length and the room behind it (#498)
+    let least = kit.slide.least();
     check(
-        wood || under || drawers == 0.0 || box_d >= MIN_SLIDE,
-        "too shallow for drawers: the boxes need 200 mm slides at least",
+        wood || under || drawers == 0.0 || box_d >= least,
+        &format!(
+            "too shallow for drawers: the boxes need {} mm slides at least",
+            least - kit.slide.behind
+        ),
     )?;
     let field = p.get("slide_length").and_then(Value::as_str);
     let field = field.unwrap_or("auto");
     let slide = match (drawers > 0.0 && !wood, under) {
-        (true, false) => crate::hardware::slide_length(field, kit.unit, box_d)?,
-        (true, true) => crate::hardware::under_length(field, kit.unit, shelf_d)?,
-        (false, _) => (0.0, ""),
+        (true, false) => kit.slide.length(field, kit.unit, box_d)?,
+        (true, true) => kit.slide.length(field, kit.unit, shelf_d)?,
+        (false, _) => (0.0, String::new()),
     };
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
     let named = named
@@ -1167,7 +1171,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         // the box's sides are at the cabinet's sides, the strips under its bottom.
         (_, true, _) | (true, _, _) => inner_w - 2.0 * play,
         (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
-        _ => inner_w - 2.0 * SLIDE,
+        _ => inner_w - 2.0 * kit.slide.side_clear,
     };
     // With no front the face is the box's own front: between the sides unless the corners are
     // finger-jointed, and the box's height (a front less a lift at each end).

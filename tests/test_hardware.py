@@ -286,10 +286,11 @@ def test_models_show_and_move_with_the_doors_and_drawers(approval):
     assert hidden(results[-1]) == definitions  # and only they are hidden
     # open: the hinges swing with the door, the drawer members slide 200 out, the cabinet members stay
     assert all(opened[n] != shut[n] for n in hinges)
-    # (the middle members, on a full extension slide, are in the drawer's component too)
-    middles = sorted(n for n in shut if n.startswith("HW slide middle 500 mm (Cabinet:1/Cabinet Drawer 1:1/"))
-    assert len(middles) == 2
-    assert all(abs(opened[n][1] - (shut[n][1] - 200)) < 0.01 for n in drawer + middles)
+    # (the middle members, on a full extension slide, on their own slider, half as far: #498)
+    middles = sorted(n for n in shut if n.startswith("HW slide middle 500 mm (Cabinet:1/Cabinet Drawer 1 Slide:1/"))
+    assert len(middles) == 2, sorted(shut)
+    assert all(abs(opened[n][1] - (shut[n][1] - 200)) < 0.01 for n in drawer)
+    assert all(abs(opened[n][1] - (shut[n][1] - 100)) < 0.01 for n in middles)
     assert all(opened[n] == shut[n] for n in carcass + plates)
     # wider in Parameters: the models follow, as the holes do
     assert abs(abs(middle(wider[carcass[-1]])[0] - middle(shut[carcass[-1]])[0]) - 50) < 0.2

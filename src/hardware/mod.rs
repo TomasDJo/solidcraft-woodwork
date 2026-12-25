@@ -20,10 +20,11 @@
 //! re-evaluates such cuts (upstream fix in 0.47).
 
 use crate::fittings::{self, CUP_CENTRE, CUP_D, CUP_DEPTH, PITCH};
-use crate::kit::{check, mm, Kit};
+use crate::kit::{mm, Kit};
 
 pub mod hinge;
 pub mod linkage;
+pub mod slide;
 use crate::Commands;
 use serde_json::{json, Value};
 
@@ -344,46 +345,6 @@ pub const UNDER: [(&str, f64); 14] = [
     ("18 in", 457.2),
     ("21 in", 533.4),
 ];
-/// Room a slide leaves behind it in the drawer box's depth (an undermount one in the inside).
-const SLIDE_CLEAR: f64 = 3.0;
-
-/// The drawer slide's length, in mm and as a length with its unit (`450 mm`, `18 in`):
-/// `field` is `slide_length`, `auto` (the longest standard length of the cabinet's `unit` that
-/// fits the box, `box_mm` deep, less `SLIDE_CLEAR`) or one of the standard lengths.
-pub fn slide_length(field: &str, unit: &str, box_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&SLIDES, field, unit, box_mm)
-}
-
-/// `slide_length` from the undermount lengths (`UNDER`), `room_mm` the cabinet's inside depth.
-pub fn under_length(field: &str, unit: &str, room_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&UNDER, field, unit, room_mm)
-}
-
-fn lengths(
-    all: &[(&'static str, f64)],
-    field: &str,
-    unit: &str,
-    box_mm: f64,
-) -> Result<(f64, &'static str), String> {
-    let room = box_mm - SLIDE_CLEAR;
-    if field == "auto" {
-        let mut ours = all.iter().filter(|(label, _)| label.ends_with(unit));
-        let shortest = ours.clone().next().map_or("", |s| s.0);
-        let fits = ours.rfind(|(_, v)| *v <= room + 1e-9);
-        return fits.map(|&(label, v)| (v, label)).ok_or(format!(
-            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is `{shortest}`, with {SLIDE_CLEAR} mm behind it)"
-        ));
-    }
-    let &(label, v) = (all.iter())
-        .find(|(label, _)| *label == field)
-        .ok_or("slide_length must be auto or a standard length such as `450 mm` or `18 in`")?;
-    check(
-        v <= room + 1e-9,
-        &format!("a `{label}` slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
-    )?;
-    Ok((v, label))
-}
-
 /// Whether a body (`inspect.measure`'s name) is a model's definition or a copy of one, such as
 /// `HW hinge (Base:1/Base Door:1/HW hinge:2)` or `HW slide drawer 450 mm`.
 /// A joint's fastener (`<Name> joint ... fastener`, its pattern's copies `... fastener (2)`) is
@@ -515,11 +476,14 @@ fn shape(model: &str) -> Commands {
             ("solid.box", web),
         ];
     }
-    if let Some(length) = model.strip_prefix(SLIDE_UNDER) {
-        // the runner: a bar centred on X, its top 1 mm over the bottom's lower face
-        let [w, h] = UNDER_SIZE;
-        let corner = [mm(-w / 2.0), mm(0.0), mm(UNDER_RECESS - h)];
-        let size = [mm(w), length.trim().to_string(), mm(h)];
+    if let Some(rest) = model.strip_prefix(SLIDE_UNDER) {
+        // the runner: a bar centred on X, its top 1 mm over the bottom's lower face, as high as
+        // the item's recess and 1 mm (`HW slide under 450 mm r15`, #498)
+        let (length, recess) = suffixed(rest, " r", UNDER_RECESS);
+        let w = UNDER_SIZE[0];
+        let h = recess + UNDER_SIZE[1] - UNDER_RECESS;
+        let corner = [mm(-w / 2.0), mm(0.0), mm(recess - h)];
+        let size = [mm(w), length.to_string(), mm(h)];
         return vec![(
             "solid.box",
             block(
@@ -530,7 +494,10 @@ fn shape(model: &str) -> Commands {
     }
     let member = MEMBERS.iter().find(|m| model.starts_with(m.0));
     if let Some(&(name, t, height)) = member {
-        let length = model.strip_prefix(name).unwrap_or_default().trim();
+        // thicker or thinner with the item's side clearance (`HW slide cabinet 400 mm t13`)
+        let rest = model.strip_prefix(name).unwrap_or_default();
+        let (length, clear) = suffixed(rest, " t", 12.7);
+        let t = t * (clear / 12.7);
         let corner = [mm(-t / 2.0), mm(0.0), mm(-height / 2.0)];
         let size = [mm(t), length.to_string(), mm(height)];
         return vec![(
@@ -607,6 +574,15 @@ fn shape(model: &str) -> Commands {
         ("solid.cylinder", joined(rim, "rim")),
         ("solid.box", joined(boss, "boss")),
     ]
+}
+
+/// A slide model's length and the size its name ends with after `tag` (` t13`), else `standard`.
+fn suffixed<'a>(rest: &'a str, tag: &str, standard: f64) -> (&'a str, f64) {
+    let rest = rest.trim();
+    match rest.rsplit_once(tag) {
+        Some((length, v)) => v.parse().map_or((rest, standard), |v| (length.trim(), v)),
+        None => (rest, standard),
+    }
 }
 
 /// A copy of `model` in the cabinet's component `parent`, at `at` in that component's

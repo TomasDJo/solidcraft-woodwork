@@ -2438,7 +2438,7 @@ fn a_cabinet_sized_from_its_drawers_inside() {
     from_drawers(&mut p).unwrap();
     assert_eq!(p["width"], json!(578.0));
     let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
-    assert_eq!((input.slide.1, input.shelf_d), ("450 mm", 453.0));
+    assert_eq!((input.slide.1.as_str(), input.shelf_d), ("450 mm", 453.0));
     // outside sizing is left alone; no drawers are refused; with Match selected (Sizing is
     // hidden then) it is outside sizing
     let mut p = json!({"drawers": 1, "width": 600});

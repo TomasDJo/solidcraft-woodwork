@@ -244,6 +244,8 @@ pub struct Kit {
     pub hinge_angle: f64,
     /// The Hinge item its doors hang on (`_items.hinge`, #497): its cups' and models' sizes.
     pub hw: crate::hardware::hinge::Hinge,
+    /// The Drawer slide item its drawers run on (`_items.slide`, #498): lengths, clearance, holes.
+    pub slide: crate::hardware::slide::Slide,
     /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
     /// (`hardware::linkage`); else, and when absent, about a fixed line.
     pub real: bool,
@@ -307,6 +309,7 @@ impl Kit {
             models,
             hinge_angle,
             hw: crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]),
+            slide: crate::hardware::slide::Slide::of(&crate::own::items::slide_of(p)),
             real,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),
