@@ -300,7 +300,8 @@ fn component(
         // a joint's side named by a copy's `_as` (Real hinge's links, #504)
         for (key, side) in [("_a", "a"), ("_b", "b")] {
             if let Some(name) = args.get(key).and_then(Value::as_str) {
-                args[side] = inner.get(name).cloned().unwrap_or_default();
+                let made = inner.get(name).cloned();
+                args[side] = made.ok_or(format!("{name}: its model copy was not made"))?;
                 args.as_object_mut().map(|all| all.remove(key));
             }
         }

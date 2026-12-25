@@ -381,7 +381,8 @@ pub fn stack_message(p: &Value) -> Result<String, String> {
 }
 
 /// A cabinet `build` made with too many parts for one run with Real hinge's links (#504): made
-/// again without them, and the run says so, unless it fell back further, to Simple.
+/// again without them, and the run says so, unless it fell back further, to Simple; a door that
+/// hits on the way is still said.
 pub fn without_links(
     p: &Value,
     build: fn(&Value) -> Result<(Commands, Value), String>,
@@ -389,12 +390,12 @@ pub fn without_links(
     let mut p = p.clone();
     p["_links"] = json!(false);
     let (commands, mut summary) = build(&p)?;
-    if !summary["hinge_motion"]
-        .as_str()
-        .is_some_and(|m| m.starts_with("simple"))
-    {
-        summary["hinge_motion"] = json!("real: hinge links left out, too many parts for one run");
-    }
+    let left_out = "real: hinge links left out, too many parts for one run";
+    summary["hinge_motion"] = match summary["hinge_motion"].as_str() {
+        Some(m) if m.starts_with("simple") => json!(m),
+        Some(hits) => json!(format!("{left_out}; {hits}")),
+        None => json!(left_out),
+    };
     Ok((commands, summary))
 }
 

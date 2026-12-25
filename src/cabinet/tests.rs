@@ -6206,4 +6206,14 @@ fn real_hinge_doors_show_their_hinges_links() {
     );
     assert_eq!(commands.iter().filter(|c| c.0 == "joint.cam").count(), 4);
     assert!(crate::hardware::wanted(&commands).contains(&"HW hinge".to_string()));
+    // and a door that hits on the way is still said
+    let mut p = p;
+    p["hinge_angle"] = json!("165");
+    let said = build(&p).unwrap().1["hinge_motion"].clone();
+    let said = said.as_str().unwrap_or_default();
+    assert!(
+        said.starts_with("real: hinge links left out, too many parts for one run; real: on ")
+            && said.contains("the door hits"),
+        "{said}"
+    );
 }
