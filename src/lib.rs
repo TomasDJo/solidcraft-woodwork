@@ -183,6 +183,15 @@ fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
     own::items::resolve(params, &own::list(&user))
 }
 
+/// Whether the hardware items a cabinet's `params` name now differ from those it was built with
+/// (`_items`): one edited, copied over or removed in Woodwork settings, Hardware. An item that
+/// no longer resolves counts as changed, so the rebuild reports why.
+fn items_changed(params: &Value, run: Run) -> bool {
+    let mut now = params.clone();
+    let built = params.get("_items").cloned().unwrap_or_else(|| json!({}));
+    hardware_items(&mut now, run).map_or(true, |_| now["_items"] != built)
+}
+
 /// The Connector bolt a Bolts or Base run drills (#502): the first you saved, else Woodwork's.
 /// The run remembers it, so a replay drills the same and the cut list names it.
 fn bolt_item(run: Run) -> Value {
@@ -492,6 +501,15 @@ fn apply(
                 let moved = screws
                     && !(edit::same(&sides["left"], &base["_hidden"]["left"])
                         && edit::same(&sides["right"], &base["_hidden"]["right"]));
+                // a hardware item edited in Woodwork settings since it was built: built again
+                // with it, though no setting changed
+                let applied = match (applied, items_changed(&base, run)) {
+                    (Some((p, changed)), true) => {
+                        Some((p, [changed, vec!["hardware".into()]].concat()))
+                    }
+                    (None, true) => Some((base.clone(), vec!["hardware".into()])),
+                    (applied, false) => applied,
+                };
                 match applied {
                     Some((params, changed)) => {
                         let changed = match moved {

@@ -97,8 +97,8 @@ const UNPICKED: [(&str, &str); 4] = [
     ("pocket_screw", "Pocket screw"),
 ];
 
-/// The first item of type `kind` in the list that you saved (your edit of Woodwork's, else
-/// yours by name), as saved; none when you saved none.
+/// The first item of type `kind` in the list (by name) that you saved (an edit of Woodwork's or one of
+/// yours), as saved; none when you saved none.
 pub fn first_saved(user: &[Value], kind: &str) -> Option<Value> {
     let id = super::hardware_id;
     let saved = |i: &Value| user.iter().any(|u| id(u) == id(i));

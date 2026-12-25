@@ -90,18 +90,17 @@ fn the_item_field_lists_new_then_the_saved_items() {
     .unwrap();
     let listed = choices(HARDWARE, &[hinge], false);
     assert_eq!(listed[0]["const"], "new");
-    // Woodwork's own first (#496), then the user's
-    assert_eq!(listed[1]["const"], "Hinge, 35 mm cup");
-    let mine = catalogue::builtins().len() + 1;
-    assert_eq!(listed[mine]["const"], "Hinge");
-    assert_eq!(listed[mine]["title"], "Hinge, Blum 71B3550, 3.2");
+    // Woodwork's own (#496) and the user's, by name: `Hinge` before `Hinge, 35 mm cup`
+    let at = |id: &str| listed.iter().position(|c| c["const"] == id).unwrap();
+    assert_eq!(at("Hinge") + 1, at("Hinge, 35 mm cup"));
+    assert_eq!(listed[at("Hinge")]["title"], "Hinge, Blum 71B3550, 3.2");
     let mut edit = catalogue::builtin(HARDWARE, "Knob").unwrap();
     edit["price"] = json!(1.5);
     let edited = choices(HARDWARE, &[edit], false);
     assert!(edited.iter().any(|c| c["title"] == "Knob (edited), 1.5"));
     let boards = choices(MATERIALS, &[walnut()], false);
     assert_eq!(boards[1]["title"], "Birch plywood 18 mm, 0");
-    assert_eq!(boards[5]["title"], "Walnut 19 mm, 180, Timber Co");
+    assert_eq!(boards[4]["title"], "Walnut 19 mm, 180, Timber Co");
     // in an inch design the thickness is in inches
     let inches = choices(MATERIALS, &[walnut()], true);
     assert!(!inches[5]["title"].as_str().unwrap().contains("mm"));
@@ -198,8 +197,8 @@ fn an_item_under_one_of_woodworks_names_keeps_its_type() {
 
 #[test]
 fn the_clip_is_the_first_one_you_saved_in_the_list() {
-    // #499: as the joinery fasteners (#496): list order, your edit of Woodwork's first, then
-    // yours by name, whatever order storage has them in
+    // #499: as the joinery fasteners (#496): list order, by name, your edit of Woodwork's
+    // among yours, whatever order storage has them in
     let clip = |name: &str, out: f64| json!({"type": "Shelf clip", "name": name, "clip_out": out});
     let resolved = |user: &[Value]| {
         let mut p = json!({});
@@ -209,7 +208,8 @@ fn the_clip_is_the_first_one_you_saved_in_the_list() {
     let (zed, alpha) = (clip("Zed clip", 8.0), clip("Alpha clip", 9.0));
     assert_eq!(resolved(&[zed.clone(), alpha.clone()]), "Alpha clip");
     let edited = clip("Shelf clip", 7.0);
-    assert_eq!(resolved(&[zed, alpha, edited]), "Shelf clip");
+    assert_eq!(resolved(&[zed.clone(), edited.clone()]), "Shelf clip");
+    assert_eq!(resolved(&[zed, alpha, edited]), "Alpha clip");
     // none saved: no clip here, Woodwork's sizes
     assert_eq!(resolved(&[]), Value::Null);
 }

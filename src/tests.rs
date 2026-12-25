@@ -1605,6 +1605,48 @@ fn apply_settings_says_why_a_cabinet_stayed_off_its_line() {
     );
 }
 
+#[test]
+fn apply_settings_builds_again_a_cabinet_whose_hardware_item_was_edited() {
+    // #496: Cup from door end edited from 300 to 50 in Hardware, no setting changed: Apply
+    // settings builds the cabinet again with it; with the item as built it is left as it is
+    let hinge = crate::own::catalogue::builtin(own::HARDWARE, "Hinge, 35 mm cup").unwrap();
+    let mut built = hinge.clone();
+    built["cup_from_end"] = json!(300.0);
+    let applied = |saved: Value| {
+        let mut run = |command: &str, _: Value| {
+            Ok(match command {
+                "document.inspect" => json!({"sketches": [], "params": [
+                    {"name": "B_width", "value": 600.0}, {"name": "B_height", "value": 720.0},
+                    {"name": "B_depth", "value": 560.0}, {"name": "B_thickness", "value": 18.0}]}),
+                "inspect.measure" => json!({"bodies": [{"name": "B Side L"}]}),
+                "component.metadata" => json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": "B", "doors": 1, "hinge": "Hinge, 35 mm cup",
+                        "_items": {"hinge": built.clone()}}}}}),
+                "component.list" => {
+                    json!({"active": 0, "components": [{"name": "B", "occurrences": [
+                    {"id": 1, "parent": 0, "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]}]}]})
+                }
+                "joint.list" => json!({"joints": []}),
+                "_user_get" => saved.clone(),
+                _ => json!({}),
+            })
+        };
+        apply(&json!({}), &json!({}), true, true, &mut run).unwrap()
+    };
+    let mut edited = hinge.clone();
+    edited["cup_from_end"] = json!(50.0);
+    // (this cabinet lacks most settings, so it is built again anyway: the reason tells)
+    let hardware = |r: &Value| {
+        r["changed"]["B"]
+            .as_array()
+            .is_some_and(|c| c.contains(&json!("hardware")))
+    };
+    let reply = applied(json!([edited]));
+    assert!(hardware(&reply), "{reply}");
+    let reply = applied(json!([built.clone()]));
+    assert!(!hardware(&reply), "{reply}");
+}
+
 /// A base asks every cabinet it stands under about its spec before it builds any of them again
 /// (#298): one made by a newer Woodwork is refused with nothing changed, not after the earlier
 /// cabinets have lost their plinth.
@@ -3752,7 +3794,7 @@ fn own_materials_and_hardware_are_saved_edited_and_removed_for_the_user() {
     // the hook lists New, Woodwork's boards (#496) and the saved items
     let listed = dialog("materials", &json!({}), &mut run).unwrap();
     assert_eq!(listed["item"]["choices"][1]["const"], "Birch plywood 18");
-    assert_eq!(listed["item"]["choices"][5]["const"], "Walnut 19");
+    assert_eq!(listed["item"]["choices"][4]["const"], "Walnut 19");
     // Copy: the same values, as a new item named `<name> copy`; Woodwork's own opens too
     execute(
         "hardware",

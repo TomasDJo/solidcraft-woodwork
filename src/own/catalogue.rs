@@ -263,8 +263,8 @@ pub fn builtin(key: &str, id: &str) -> Option<Value> {
     all.into_iter().find(|i| id_of(i) == id)
 }
 
-/// The list as its dialog shows it: Woodwork's items first, each replaced by the user's edit of
-/// it (marked `edited`), then the user's own, by type and name (boards by name and thickness).
+/// The list as its dialog shows it: Woodwork's items, each replaced by the user's edit of it
+/// (marked `edited`), and the user's own, all by name (boards by name and thickness).
 pub fn listed(key: &str, user: &[Value]) -> Vec<Value> {
     let id = super::id_of(key);
     let ours = match key {
@@ -281,30 +281,20 @@ pub fn listed(key: &str, user: &[Value]) -> Vec<Value> {
             None => b.clone(),
         })
         .collect();
-    let mut own: Vec<Value> = (user.iter())
+    let own: Vec<Value> = (user.iter())
         .filter(|u| !ours.iter().any(|b| id(b) == id(u)))
         .cloned()
         .collect();
+    // a thickness is never negative, so its bits order as it does
     let by = |i: &Value| match key {
         super::MATERIALS => (
             i["name"].as_str().unwrap_or("").to_lowercase(),
-            i["thickness"].as_f64().unwrap_or(0.0),
+            i["thickness"].as_f64().unwrap_or(0.0).to_bits(),
         ),
-        _ => (
-            format!(
-                "{}\n{}",
-                i["type"].as_str().unwrap_or(""),
-                id(i).to_lowercase()
-            ),
-            0.0,
-        ),
+        _ => (id(i).to_lowercase(), 0),
     };
-    own.sort_by(|a, b| {
-        by(a)
-            .partial_cmp(&by(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
     all.extend(own);
+    all.sort_by_cached_key(by);
     all
 }
 

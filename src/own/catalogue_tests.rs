@@ -119,7 +119,7 @@ fn an_item_is_found_in_the_users_list_then_woodworks_then_as_remembered() {
 }
 
 #[test]
-fn the_list_shows_woodworks_first_an_edit_marked_then_the_users_by_type_and_name() {
+fn the_list_shows_every_item_by_name_an_edit_marked() {
     let mut edit = named("Knob");
     edit["price"] = json!(1.5);
     let user = [
@@ -130,9 +130,12 @@ fn the_list_shows_woodworks_first_an_edit_marked_then_the_users_by_type_and_name
     ];
     let all = listed(HARDWARE, &user);
     let ids: Vec<String> = all.iter().map(hardware_id).collect();
-    let n = builtins().len();
-    assert_eq!(ids[0], "Hinge, 35 mm cup");
-    assert_eq!(ids[n..], ["Blind hinge", "Soft hinge", "Bar pull"]);
+    // Woodwork's and yours together, by name whatever their type
+    assert_eq!(all.len(), builtins().len() + 3);
+    let mut sorted = ids.clone();
+    sorted.sort_by_key(|i| i.to_lowercase());
+    assert_eq!(ids, sorted);
+    assert_eq!(ids[..2], ["Adjustable leg", "Bar pull"]);
     let knob = all.iter().find(|i| hardware_id(i) == "Knob").unwrap();
     assert_eq!(
         (knob["edited"].clone(), knob["price"].clone()),
@@ -143,11 +146,11 @@ fn the_list_shows_woodworks_first_an_edit_marked_then_the_users_by_type_and_name
         .iter()
         .map(hardware_id)
         .collect();
-    assert_eq!(hinges, ["Hinge, 35 mm cup", "Blind hinge", "Soft hinge"]);
-    // Own materials: Woodwork's boards first
+    assert_eq!(hinges, ["Blind hinge", "Hinge, 35 mm cup", "Soft hinge"]);
+    // Own materials: by name too
     let boards = listed(MATERIALS, &[]);
     assert_eq!(crate::own::material_id(&boards[0]), "Birch plywood 18");
-    assert_eq!(crate::own::material_id(&boards[3]), "Oak 38");
+    assert_eq!(crate::own::material_id(&boards[3]), "White melamine 18");
 }
 
 #[test]
@@ -261,7 +264,7 @@ fn the_item_dialog_has_each_measurement_with_woodworks_default() {
 }
 
 #[test]
-fn a_field_lists_woodworks_then_the_users_items_of_its_type_and_a_removed_current_one() {
+fn a_field_lists_its_types_items_by_name_and_a_removed_current_one() {
     let mine = json!({"type": "Hinge", "name": "Soft hinge"});
     let knob = json!({"type": "Knob", "name": "Brass knob"});
     let user = [mine, knob];
@@ -279,7 +282,7 @@ fn a_field_lists_woodworks_then_the_users_items_of_its_type_and_a_removed_curren
         ["keep", "Hinge, 35 mm cup", "Soft hinge"]
     );
     let pins = ids(field_choices("shelf_pin", &[], &[], false));
-    assert_eq!(pins, ["Shelf pin, 5 mm", "Shelf pilaster strip"]);
+    assert_eq!(pins, ["Shelf pilaster strip", "Shelf pin, 5 mm"]);
     // Slide type: slides and the runners, and an old kind a script sends, as its slide
     // a hook choice is a const and a title only: the app drops a reply with more
     for c in slide_type_choices("over") {
