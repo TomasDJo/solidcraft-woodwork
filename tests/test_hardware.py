@@ -545,3 +545,80 @@ def test_hw_cup_from_end_moves_the_cups(approval):
     before, after = (sorted(z for _, _, z in holes(r, 17.5)) for r in (results[1], results[3]))
     assert before == [98, 610] and after == [66, 642], (before, after)
     assert all((z - 18 - 16) % 32 == 0 for z in after), after
+
+
+def test_a_hinge_item_sizes_the_cups_and_its_model(approval):
+    # #497: a 26 mm cup 11 deep, 4 mm in from the door's edge: centred 17 mm in from the hinge
+    # edge (x = -298 + 17); its model is named and sized by the item, its cup, arm and rim
+    narrow = {"type": "Hinge", "name": "Narrow", "cup_d": 26, "cup_depth": 11, "boring": 4,
+              "plate_t": 6, "plate_d": 40, "plate_h": 44, "arm_l": 48}
+    with own_settings():
+        results = designed(approval, NONE, [plugin(approval, "hardware-item", narrow),
+                                            plugin(approval, "cabinet", {"doors": 1, "hinge": "Narrow"}),
+                                            faces("Cabinet Door"), MEASURE])
+    cups = holes(results[2], 13)
+    assert len(cups) == 2 and all(c[0] == -281 for c in cups), cups
+    assert not holes(results[2], 17.5)
+    model = boxes(results[3], models=True)["HW hinge 26x11 p6x40x44 a48"]
+    # the 31 mm rim across and up, the 11 deep cup to the 48 mm arm's end
+    size = [round(model[i + 3] - model[i], 2) for i in range(3)]
+    assert size == [31, 59, 31], (model, size)
+    assert "HW hinge plate 6x40x44" in boxes(results[3], models=True)
+
+
+def door_at(approval, motion, degrees):
+    """Door L's and Door R's centres of mass on a two-door cabinet at each of `degrees`, with
+    Hinge motion `motion`, and the reply of a sweep of Door L from 1 to 110 against the cabinet."""
+    where = [{"command": "occurrence.properties", "params": {"occurrence": f"Cabinet {d}:1"}} for d in ("Door L", "Door R")]
+    steps = [plugin(approval, "cabinet", {"doors": 2})]
+    for deg in degrees:
+        steps += [drive("Cabinet Door L hinge", deg), drive("Cabinet Door R hinge", deg), *where]
+    steps += [drive("Cabinet Door L hinge", 1), {"command": "joint.sweep", "params": {
+        "joint": "Cabinet Door L hinge", "from": 1, "to": 110, "occurrences": ["Cabinet Door L:1"],
+        "against": ["Cabinet:1"]}}]
+    results = designed(approval, {**NONE, "hardware_models": "off", "hinge_motion": motion}, steps)
+    centres = [r["total"]["center_of_mass"] for r in results if isinstance(r, dict) and "total" in r]
+    return [centres[i:i + 2] for i in range(0, len(centres), 2)], results[-1]
+
+
+def test_real_hinge_moves_the_door_out_and_round(approval):
+    # #497: with Real hinge the door turns as with Simple, and its hinge line moves as the
+    # linkage of Woodwork's hinge moves it (its worked example, 18 mm doors, 2 mm reveal):
+    # across the door and to the front at 45 degrees, into the cabinet at 110. The right door
+    # mirrors the left.
+    simple, _ = door_at(approval, "simple", [45, 110])
+    real, sweep = door_at(approval, "real", [45, 110])
+    for (s, r), (dx, dy) in zip(zip(simple, real), [(5.984, -2.723), (14.306, 17.098)]):
+        for door, sign in ((0, 1), (1, -1)):
+            moved = [r[door][0] - s[door][0], r[door][1] - s[door][1]]
+            assert abs(moved[0] - sign * dx) < 0.1 and abs(moved[1] - dy) < 0.1, (moved, dx, dy)
+    # it opens all the way without running into the cabinet
+    assert sweep["stopped_at"] is None, sweep
+
+
+def test_an_edited_real_hinge_cabinet_makes_its_cams_again(approval):
+    # #497: Edit builds the cabinet again: its carriers, sliders and cams once, the door driven
+    joints = {"command": "joint.list", "params": {}}
+    results = designed(approval, {**NONE, "hardware_models": "off", "hinge_motion": "real"}, [
+        plugin(approval, "cabinet", {"doors": 2}), select("Cabinet Top"),
+        plugin(approval, "edit", {"width": 800}), drive("Cabinet Door L hinge", 60), joints])
+    listed = results[-1]
+    names = sorted(j["name"] for j in listed["joints"])
+    assert names.count("Cabinet Door L hinge X") == 1 and names.count("Cabinet Door R hinge Y") == 1, names
+    assert len(listed["links"]) == 4 and not listed["conflicts"], (listed["links"], listed["conflicts"])
+    assert results[-2]["moved"], results[-2]
+
+
+def test_a_cabinet_made_before_keeps_its_fixed_axis_until_built_again(approval):
+    # #497: Hinge motion set to Real hinge later changes nothing until Apply settings builds the
+    # cabinet again; then its doors get the carriers under the same joint names
+    saved = ROOT / "dist" / "simple-doors.sc"
+    joints = {"command": "joint.list", "params": {}}
+    designed(approval, {**NONE, "hardware_models": "off"}, [plugin(approval, "cabinet", {"doors": 2})],
+             "--save", str(saved))
+    results = cli([entry_step(approval, "settings-doors", {"hinge_motion": "real"}), joints,
+                   plugin(approval, "rebuild", {}), joints], "--in", str(saved))
+    names = [sorted(j["name"] for j in r["joints"]) for r in (results[1], results[3])]
+    assert names[0] == ["Cabinet Door L hinge", "Cabinet Door R hinge"], names[0]
+    assert results[2]["result"]["applied"] == ["Cabinet"], results[2]
+    assert {"Cabinet Door L hinge", "Cabinet Door L hinge X", "Cabinet Door R hinge Y"} <= set(names[1]), names[1]

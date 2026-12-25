@@ -47,7 +47,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   draws them as drag fields kept within their bounds, and `settings::patch` leaves out a value
   equal to the stored one (or the default), as the hook fills omitted keys for scripts too.
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
-  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
+  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `hinge_motion` (absent: Simple), `slide_type`,
   `slide_position` (#279: where the slide sits on the drawer box's side)
   are no Cabinet or Corner field. **Hardware items (#496):** `hinge`, `slide`, `shelf_pin`,
   `knob`, `pull`, `leg`, `caster` are settings (`slide` `Box`, the rest `Cabinets`; default

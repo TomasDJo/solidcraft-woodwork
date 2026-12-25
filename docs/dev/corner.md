@@ -25,3 +25,8 @@ Corner cabinets (L-shaped and diagonal): fronts, boards, corner hand, end panel 
   way that panel faces (`select::Cabinet::seat`, read from the boxes of the two sides and the
   back): so one continues a corner cabinet's return turned a quarter, and a turned run carries
   on turned, corner cabinets included. Quarter turns only.
+- Hinge motion Real hinge (#497, `hardware::linkage`): only the L's first door hung on the back
+  leg's end (`input::Input::travel`, `Corner::travel`, its front faces -Y as a box cabinet's
+  door does). A pair hung on the return, the folding door and the diagonal door keep the fixed
+  line (`Kit::hinge`). The cups and plate holes take the cabinet's Hinge item's sizes
+  (`Kit::hw`), as on the box cabinet.

@@ -104,7 +104,7 @@ component can hold its cabinets.
 | **Plinth / toe kick** | Yes (the default) or No. See [Plinth / toe kick](#plinth--toe-kick). |
 | **Shelf pin holes** | 32 mm system rows of 5 mm holes; the shelves rest on them. Off, the shelves are fixed and joined by Joinery inside (a cabinet made before 0.2.0 keeps them unjoined, as it has no method). |
 | **Shelf support** | With Shelf pin holes on: **Pin holes** (the rows above, the default) or **Pilaster strips**: a 16 mm wide, 5 mm deep dado at the front and back of each side (and each divider face carrying shelves; on a corner cabinet each end and each back) over the shelves' height, the back one 37 mm from the shelf's back and the front one 68 mm behind the opening's front, clear of the doors' hinge plates (so the shelves need 121 mm of depth), a metal strip in each, flush with the face, and four clips under each shelf (eight under a corner cabinet's). The strips and clips are models, as the hinges are: the cut list leaves them out of the boards and buys them in the hardware, the strips by their length ("Shelf pilaster strip, 652 mm") and the clips by count. ![Shelves on pilaster strips: a strip at the front and back of each side, four clips under each shelf, the front strip behind the doors' hinge plates.](images/pilaster-strips.png) |
-| **Doors** | Doors with 35 mm hinge cup holes, and the hinge plates' screw holes in the sides: one, two, or one per compartment. The cups are 13 mm deep, so panels must be 15 mm or more (15 mm boards are standard in many countries; a thinner board is refused with a message), a corner cabinet's too. |
+| **Doors** | Doors with hinge cup holes (35 mm with Woodwork's hinge, else the cabinet's Hinge's), and the hinge plates' screw holes in the sides: one, two, or one per compartment. Woodwork's cups are 13 mm deep, so panels must be 15 mm or more (15 mm boards are standard in many countries; a thinner board is refused with a message), a corner cabinet's too; another hinge needs its cup's depth and 2 mm. |
 | **First door hinged** | The side the first door is hinged on. The next ones alternate, and two doors always open from the middle. With three overlay doors or more the end doors always hinge on the sides, so only the doors between hinge on a divider; this is then the side the first of those hinges on (Right: the middle one of three hinges on its right), and the rest alternate. |
 | **Drawer box thickness**, **Drawer bottom thickness** (Woodwork settings) | The drawer boxes' sides, front and back (12 mm by default, 10 to 25) and their bottoms between the sides (6 mm, 3 to 19). The bottom sits in a groove in the sides, the box front (or an integrated front) and the back, 6 mm deep and 10 mm up from their lower edge, so it is 12 mm wider and deeper than the space between them; the cut list gives it so. On undermount slides the groove is at their 13 mm; on dado or strip runners the bottom carries the box and has no groove. The box keeps its outside size; the front, back and bottom get smaller. The parameters `Name_drawer_thickness` and `Name_drawer_bottom`: change them in Parameters for one cabinet, and Edit keeps them. |
 | **Drawer side height**, **Drawer back height** (Woodwork settings) | Lower drawer box sides and back: 0 (the default) keeps the sides as tall as the box and the back as tall as the sides; otherwise their height, at least 50 mm (a slide is 45 mm high). The back may be lower or taller than the sides, so low sides can have a tall back. More than a drawer's box is that box's height, for the sides and the back alike. They stand on the box's bottom edge, the slide's screw holes in the middle of the side; the box's front, or an integrated front, stays full height. A finger-jointed box takes it too: the back's corner fingers are laid out over the height it shares with the sides, and the taller board stands whole above the other. The parameters `Name_drawer_side_height` and `Name_drawer_back_height`: change them in Parameters for one cabinet; the sides never grow past the box. ![Lower drawer sides and an even lower back, the box's front full height.](images/drawer-heights.png) ![Low finger-jointed sides and a back taller than them.](images/drawer-back-taller.png) |
@@ -276,6 +276,28 @@ unless chosen), drawers slide out as far as their slides (**Slide type**, the sa
 turns about its front edge, as on a cup hinge, so it clears the door of the next cabinet; an
 inset door swings out of the opening clear of the side.
 
+**Hinge motion** (Woodwork settings, Doors; Simple by default) picks how doors move:
+
+- **Simple**: each door turns about that fixed line.
+- **Real hinge**: the door moves as its hinge's linkage would move it: it comes out from the
+  side and round as it opens, sized from the cabinet's **Hinge** (its cup, plate and arm).
+  You still drive `<Cabinet> <Door> hinge`, 0 to the opening angle, and drag the door as
+  before; two hidden carriers on sliders (`<Door> hinge X` and `<Door> hinge Y`) follow it on
+  cams. It is slower: each Real hinge door in the design adds about 3 ms to every drive and drag
+  step (0.5 ms for the whole design with Simple), so a kitchen of many doors drags less
+  smoothly.
+- Real hinge is for full overlay doors on a side (or a double divider's board) and an L corner
+  cabinet's first door on its back leg. Half overlay, inset, blind corner and diagonal corner
+  doors, and the door that folds, keep the fixed line.
+- A hinge whose linkage can't open the doors as far as **Hinge opening**, or would bring a door
+  within 0.5 mm of the side or the next cabinet's door, is refused for Real hinge, naming it:
+  "`Hinge, 35 mm cup` cannot open this door 165 degrees with Real hinge motion: ...". Woodwork's
+  hinge opens to 110 degrees.
+- A cabinet with too many parts for one run with Real hinge is made with Simple instead, and
+  the run says so (`hinge_motion: "simple: too many parts for one run"`).
+- Cabinets made before keep their doors' motion until they are built again (Edit, Apply
+  settings).
+
 The cabinet is grounded so they have something fixed to open against; unground it to move
 it. A cabinet placed against another is held to that one instead.
 
@@ -300,6 +322,17 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 | `HW_slide_t` | 12.7 mm | A slide's thickness: each drawer box is twice this narrower than the opening |
 | `HW_box_screw_d`, `HW_box_screw_depth` | 3 mm, 8 mm | A slide's screw holes in a drawer box's sides |
 
+- **The cabinet's Hinge** (#497) sizes these holes and the model. Woodwork's hinge, or one of
+  yours with the same measurements, uses the parameters above. Any other hinge's sizes are
+  written into the cabinet's own expressions in mm: its **Cup diameter** and **Cup depth**, its
+  cups' middle **Boring distance** plus half the cup in from the hinge edge, **Cups from door
+  end**, and its plates' holes **Plate holes behind front**. Its model is named by its sizes
+  (`HW hinge 26x11 p6x40x44 a48` and `HW hinge plate 6x40x44`): the cup, a rim 5 mm wider, the
+  plate (**Plate thickness**, **Plate depth**, **Plate height**) and an arm **Arm length** long,
+  a third of the plate high. A door must be the cup's depth and 2 mm thick: "a 13 mm deep hinge
+  cup (`Hinge, 35 mm cup`) needs doors 15 mm or thicker: make Panel thickness 15 mm or more, or
+  pick a hinge with a shallower cup". Edit and Apply settings drill the holes again with the
+  item's current sizes.
 - Each door gets its cups (two up to 900 mm high, three up to 1600, four up to 2000, five
   above: about 100 mm from the ends and the rest evenly between) and the side it hangs on a
   plate's two holes beside each cup. With three overlay doors or more, a door hinged in the middle of
@@ -1160,7 +1193,7 @@ saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimat
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
-**Hinge opening**: 95, 110 or 165 degrees, **Hinge**, **Slide type**: slides (the **Drawer slide** below it), dado runners, strip runners or friction,
+**Hinge opening**: 95, 110 or 165 degrees, **Hinge motion**: Simple or Real hinge (see [Doors and drawers move](#doors-and-drawers-move)), **Hinge**, **Slide type**: slides (the **Drawer slide** below it), dado runners, strip runners or friction,
 **Slide position**: bottom, middle or top of the drawer box's side,
 **Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate, integrated with the box, or none), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
 defaults (dowels inside and out, 250 mm apart, 50 from the edges, 8 x 35 mm dowels, models
@@ -1240,8 +1273,9 @@ to make one of yours". None of them changes the design or adds an undo step.
   mm"). A Drawer slide adds **Fitting** (side-mount or undermount), **Extension** (partial,
   full or over-travel; undermount is partial or full: "an undermount slide is partial or full
   extension") and **Lengths**, the lengths it comes in, in mm separated by commas (`300, 350,
-  400`; `18 in` for inches). A hinge's **Overlay** is shown, not used yet: the cabinet sizes
-  its doors as before. The cut list lists a cabinet's hinges, slides, shelf pins or strips,
+  400`; `18 in` for inches). A hinge's cup, plate and arm sizes drill its cabinets' holes and
+  size its model (see [Hinges and slides](#hinges-and-slides)); its **Overlay** is shown, not
+  used yet: the cabinet sizes its doors as before. The cut list lists a cabinet's hinges, slides, shelf pins or strips,
   knobs, pulls, legs and casters by the item it was built with, and that item prices them: two
   cabinets on two hinges give two lines. Woodwork's items keep the line's words (`Hinge,
   cup`); yours are named after them (`Soft hinge`, `Quiet slide, 450 mm, pair`). A line

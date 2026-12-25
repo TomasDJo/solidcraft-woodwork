@@ -583,7 +583,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let n = input.dividers as u32;
     let cabinet = Cabinet {
         kit: &kit,
-        input,
+        input: input.clone(),
         joinery,
         ecell: format!(
             "(({eiw} - {}*{et}) / {})",
@@ -629,6 +629,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // shared hardware parameters and the models' definitions, the first time, and the moves
     // of the models' copies. Too many: the cabinet is made without the models.
     let cost = crate::hardware::cost(&commands);
+    // Real hinge's carriers and cams (#497) go first: its doors turn about a fixed line.
+    if cost > 230 && kit.real {
+        let mut p = p.clone();
+        p["hinge_motion"] = json!("simple");
+        let (commands, mut summary) = build(&p)?;
+        summary["hinge_motion"] = json!("simple: too many parts for one run");
+        return Ok((commands, summary));
+    }
     if cost > 230 && kit.models != "off" {
         let mut p = p.clone();
         p["hardware_models"] = json!("off");

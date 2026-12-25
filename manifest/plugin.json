@@ -54,6 +54,8 @@
       "sketch.text",
       "sketch.finish",
       "joint.limits",
+      "joint.cam",
+      "sketch.spline.fit_point",
       "material.list",
       "material.create",
       "material.assign",

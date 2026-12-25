@@ -1,0 +1,270 @@
+//! Real hinge (#497, Woodwork settings, Doors, Hinge motion): the door moves as its cup hinge's
+//! four-bar would move it, out from the side and round, and not only about a fixed line.
+//!
+//! The four-bar can't be driven from a joint that means the door's angle (no joint of its loop
+//! turns one way through the swing), so the door keeps its revolute, `<Door> hinge`, on the same
+//! line as Simple's, and two cams move that line. The revolute stands on a carrier that two
+//! sliders move, across (`<Door> hinge X`) and front to back (`<Door> hinge Y`), and each slider
+//! follows the door's joint through a `joint.cam` whose profile, a sketch in the door's
+//! component centred on the line, is the four-bar's shift of the line at each degree.
+//!
+//! Top view, in mm, of a door hinged on its left (`Frame`): the side's inner face is x = 0 and
+//! the carcass's front y = 0, the carcass at y > 0; the door's back face is y = 0 and its front
+//! y = -t, its hinge edge x = -overlay. The door turns clockwise seen from above.
+
+use super::hinge::Hinge;
+use crate::kit::{mm, Kit};
+use serde_json::json;
+
+type P = [f64; 2];
+type P2 = (f64, f64);
+
+// ponytail: `sqrt` and one `sin_cos` a degree, not `hypot` and one a point: the build runs on a
+// fuel budget, and the linkage's few thousand points were most of it.
+fn dist(a: P, b: P) -> f64 {
+    let (x, y) = (a[0] - b[0], a[1] - b[1]);
+    (x * x + y * y).sqrt()
+}
+
+/// The least gap the door keeps to the side and to the next cabinet's door, in mm.
+const CLEAR: f64 = 0.5;
+/// The cam profile's points: one every 5 degrees.
+const STEP: usize = 5;
+
+/// A door's four-bar: its two pins in the door, D1 and D2 (as they stand with the door shut),
+/// the arm's two in the carcass, G1 and G2, and the line Simple turns about, F, the door's front
+/// hinge-side edge.
+#[derive(Debug)]
+pub struct Linkage {
+    d: [P; 2],
+    g: [P; 2],
+    f: P,
+}
+
+impl Linkage {
+    /// The linkage of `hinge` on a door `t` thick that overlays the side `overlay` mm: pins in
+    /// the cup scaled from a 35 x 13 mm cup's, the arm's from the plate's thickness and holes.
+    pub fn new(hinge: &Hinge, t: f64, overlay: f64) -> Linkage {
+        let cup = -overlay + hinge.boring + hinge.cup_d / 2.0;
+        let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
+        let g1 = [hinge.plate_t + 8.5, hinge.plate_setback - hinge.arm_l + 3.0];
+        Linkage {
+            d: [
+                [cup - 7.5 * across, -11.0 * into],
+                [cup - 9.5 * across, -2.5 * into],
+            ],
+            g: [g1, [hinge.plate_t + 5.0, g1[1] + 10.0]],
+            f: [-overlay, -t],
+        }
+    }
+
+    /// Where the door's point `p` (as it stands shut) is turned by the angle whose sine and
+    /// cosine are `turn`, the door shifted by `s`.
+    fn at(&self, p: P, (sin, cos): P2, s: P) -> P {
+        let (x, y) = (p[0] - self.f[0], p[1] - self.f[1]);
+        [
+            self.f[0] + cos * x + sin * y + s[0],
+            self.f[1] - sin * x + cos * y + s[1],
+        ]
+    }
+
+    /// The line F's shift at each whole degree from 0 to `top`, the links kept at their length
+    /// (Newton's method from the degree before); `Err` with the degree where it locks.
+    fn shifts(&self, top: usize) -> Result<Vec<P>, usize> {
+        let l = [0, 1].map(|i| dist(self.d[i], self.g[i]));
+        let (mut s, mut out) = ([0.0, 0.0], vec![[0.0, 0.0]]);
+        for deg in 1..=top {
+            let turn = (deg as f64).to_radians().sin_cos();
+            for _ in 0..30 {
+                let p = [0, 1].map(|i| self.at(self.d[i], turn, s));
+                let r = [0, 1].map(|i| dist(p[i], self.g[i]));
+                let f = [r[0] - l[0], r[1] - l[1]];
+                if f[0].abs().max(f[1].abs()) < 1e-10 {
+                    break;
+                }
+                let j = [0, 1].map(|i| [0, 1].map(|k| (p[i][k] - self.g[i][k]) / r[i]));
+                let det = j[0][0] * j[1][1] - j[0][1] * j[1][0];
+                if det.abs() < 1e-6 {
+                    return Err(deg);
+                }
+                s[0] -= (j[1][1] * f[0] - j[0][1] * f[1]) / det;
+                s[1] -= (-j[1][0] * f[0] + j[0][0] * f[1]) / det;
+            }
+            out.push(s);
+        }
+        Ok(out)
+    }
+
+    /// The least gap at `deg` (shifted `s`) from a door that stands `off` mm further out than
+    /// the linkage's (its real edge), to the side's front (x from -t to 0, y >= 0) and to the
+    /// next cabinet's door (x <= -t, y from -t to 0): from its hinge edge, through its
+    /// thickness, and the first 40 mm of its back face.
+    fn gaps(&self, deg: f64, s: P, t: f64, off: f64) -> [f64; 2] {
+        let edge = self.f[0];
+        let edge_points = (0..=t.ceil() as usize).map(|k| [edge, -(k as f64).min(t)]);
+        let back = (1..40).map(|u| [edge + u as f64, 0.0]);
+        let mut least = [f64::MAX; 2];
+        let turn = deg.to_radians().sin_cos();
+        let norm = |a: f64, b: f64| (a * a + b * b).sqrt();
+        for p in edge_points.chain(back).map(|p| self.at(p, turn, s)) {
+            let (x, y) = (p[0] + off, p[1]);
+            let side = norm((-t - x).max(x).max(0.0), (-y).max(0.0));
+            let other = norm((x + t).max(0.0), (-t - y).max(y).max(0.0));
+            least = [least[0].min(side), least[1].min(other)];
+        }
+        least
+    }
+}
+
+/// The line's shift, across and front to back, at each whole degree up to the door's opening
+/// `top`: a door `t` thick with a `reveal`, on `hinge`. The linkage is sized for a door that
+/// overlays the side by `t - reveal / 2` (17 mm for 18 mm boards and a 2 mm reveal); the real
+/// door's edge is a reveal from the side's outside, half a reveal further out, and moves the
+/// same. Refused when the linkage locks before `top` or brings the real door within `CLEAR` of
+/// the side or the next door.
+pub fn travel(hinge: &Hinge, t: f64, reveal: f64, top: f64) -> Result<[Vec<f64>; 2], String> {
+    let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
+    let top = top.round() as usize;
+    let name = &hinge.name;
+    let fix = "change its Arm length, Plate thickness or Plate holes behind front, or pick Simple hinge motion";
+    let shifts = linkage.shifts(top).map_err(|deg| {
+        format!("`{name}` cannot open this door {top} degrees with Real hinge motion: its linkage locks at {deg} degrees; {fix}")
+    })?;
+    for (deg, s) in shifts.iter().enumerate().skip(1) {
+        let [side, other] = linkage.gaps(deg as f64, *s, t, reveal / 2.0);
+        let what = if side < other {
+            "the side"
+        } else {
+            "the next door"
+        };
+        if side.min(other) < CLEAR {
+            return Err(format!("`{name}` cannot open this door {top} degrees with Real hinge motion: at {deg} degrees the door comes within {CLEAR} mm of {what}; {fix}"));
+        }
+    }
+    Ok([0, 1].map(|i| shifts.iter().map(|s| s[i]).collect()))
+}
+
+/// A follower's travel at each degree of a whole turn from its travel up to the door's
+/// opening: then a smooth way to 0 at half a turn, and the second half the first's negative
+/// (`L(d + 180) = -L(d)`). The cam is then as wide everywhere, so a follower on either side of
+/// its axis gets the same travel: SolidCraft picks the side, and it does not matter.
+fn turn(travel: &[f64]) -> Vec<f64> {
+    let top = travel.len() - 1;
+    let mut out = travel.to_vec();
+    let (p0, m0) = (travel[top], travel[top] - travel[top.saturating_sub(1)]);
+    let m1 = -(travel.get(1).copied().unwrap_or(0.0) - travel[0]);
+    let n = (180 - top) as f64;
+    for d in top + 1..180 {
+        let u = (d - top) as f64 / n;
+        let (u2, u3) = (u * u, u * u * u);
+        let h =
+            p0 * (2.0 * u3 - 3.0 * u2 + 1.0) + m0 * n * (u3 - 2.0 * u2 + u) + m1 * n * (u3 - u2);
+        out.push(h);
+    }
+    let half: Vec<f64> = out.iter().map(|v| -v).collect();
+    out.extend(half);
+    out
+}
+
+/// The cam profile's points about the line, in the door's frame (x across the door from its
+/// hinge edge, y into the carcass), for a follower on the line at `along` degrees: its radius
+/// under the follower when the door stands at d degrees is r0 less the travel.
+pub fn profile(travel: &[f64], along: f64) -> Vec<P> {
+    let full = turn(travel);
+    let r0 = 40.0 + full.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    (0..360)
+        .step_by(STEP)
+        .map(|d| {
+            let r = r0 - full[d];
+            let (sin, cos) = (along + d as f64).to_radians().sin_cos();
+            [r * cos, r * sin]
+        })
+        .collect()
+}
+
+/// `e` plus `v` mm, as an expression.
+fn plus(e: &str, v: f64) -> String {
+    let v = (v * 1e4).round() / 1e4;
+    match v < 0.0 {
+        true => format!("{e} - {}", mm(-v)),
+        false => format!("{e} + {}", mm(v)),
+    }
+}
+
+/// Real hinge's door: `part` hangs on two carriers that two sliders move, and turns on the
+/// second about the upright `line` (x and y in the cabinet's coordinates), `turn` the way it
+/// opens, up to `limit`; two cams make the sliders follow the door's joint, from `travel`
+/// (`travel`). `z` is the profiles' height. The door's front faces -Y, so its frame's x is
+/// along -`turn` X and its y along Y.
+pub fn hinge(
+    kit: &Kit,
+    part: &str,
+    line: [&str; 2],
+    z: &str,
+    turn: i32,
+    limit: f64,
+    travel: &[Vec<f64>; 2],
+) {
+    let name = &kit.name;
+    let joint = format!("{name} {part} hinge");
+    let carriers = [
+        format!("{part} hinge carrier X"),
+        format!("{part} hinge carrier"),
+    ];
+    kit.push(("component.activate", json!({"component": name})));
+    for c in &carriers {
+        let args = json!({"name": format!("{name} {c}"), "grounded": false, "activate": false});
+        kit.push(("component.create", args));
+    }
+    // the door's frame: x across it from the hinge edge, y into the carcass
+    let (x, y) = ([-turn, 0, 0], [0, 1, 0]);
+    let origin = |occurrence: String, z: [i32; 3]| json!({"occurrence": occurrence, "point": [0, 0, 0], "z": z});
+    let bases = [format!("{name}:1"), format!("{name} {}:1", carriers[0])];
+    for (i, (axis, slider)) in [(x, "X"), (y, "Y")].into_iter().enumerate() {
+        let carrier = format!("{name} {}:1", carriers[i]);
+        // as built: the two origins on one line, `flip` so nothing moves
+        kit.push((
+            "joint.create",
+            json!({"type": "slider", "name": format!("{joint} {slider}"), "flip": true,
+                "a": origin(bases[i].clone(), axis), "b": origin(carrier, axis)}),
+        ));
+    }
+    kit.hinge(part, Some(&carriers[1]), "hinge", line, None, turn, limit);
+    // The profiles, in the door's component, about the line.
+    kit.push((
+        "component.activate",
+        json!({"component": format!("{name} {part}")}),
+    ));
+    for (i, slider) in ["X", "Y"].into_iter().enumerate() {
+        let sketch = format!("{joint} cam {slider}");
+        let points: Vec<[String; 2]> = (profile(&travel[i], 90.0 * i as f64).iter())
+            .map(|p| {
+                let world = [-f64::from(turn) * p[0], p[1]];
+                [plus(line[0], world[0]), plus(line[1], world[1])]
+            })
+            .collect();
+        kit.push((
+            "sketch.create",
+            json!({"plane": "XY", "name": sketch, "offset": z}),
+        ));
+        kit.push((
+            "sketch.spline.fit_point",
+            json!({"points": points, "periodic": true}),
+        ));
+        kit.push(("sketch.finish", json!({})));
+    }
+    kit.push(("component.activate", json!({"component": name})));
+    for slider in ["X", "Y"] {
+        // the follower's line through the door's hinge line
+        let tip =
+            json!({"occurrence": format!("{name} {part}:1"), "axis": format!("{joint} axis")});
+        kit.push((
+            "joint.cam",
+            json!({"a": joint, "b": format!("{joint} {slider}"),
+                "profile": {"sketch": format!("{joint} cam {slider}")}, "tip": tip}),
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests;

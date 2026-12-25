@@ -1011,5 +1011,50 @@ fn a_corner_cabinet_takes_fifteen_millimetre_panels_with_doors() {
     // #460
     assert!(build(&json!({"thickness": 15, "doors": "hinged right"})).is_ok());
     let refused = build(&json!({"thickness": 14, "doors": "hinged right"})).unwrap_err();
-    assert!(refused.contains("panels of 15 mm or more"), "{refused}");
+    assert!(
+        refused.contains("needs doors 15 mm or thicker"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn real_hinge_moves_the_first_door_on_the_back_leg_only() {
+    // #497: the L's first door, hung on the back leg's end, on two cammed sliders; the door that
+    // folds, a pair hung on the return and the diagonal door keep the fixed line
+    let cams = |extra: Value| {
+        let mut p = json!({"width": 1000, "return": 900, "hinge_motion": "real"});
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            p[k] = v.clone();
+        }
+        let (commands, _) = build(&p).unwrap();
+        (commands
+            .iter()
+            .filter(|c| c.0 == "joint.cam")
+            .map(|c| c.1["a"].clone()))
+        .collect::<Vec<_>>()
+    };
+    let door = json!("Cabinet Door hinge");
+    assert_eq!(cams(json!({"doors": "hinged right"})), [door.clone(), door]);
+    let (commands, _) = build(
+        &json!({"width": 1000, "return": 900, "doors": "hinged right", "hinge_motion": "real"}),
+    )
+    .unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Door return fold")["a"]["occurrence"],
+        "Cabinet Door:1"
+    );
+    assert!(cams(json!({"doors": "hinged left"})).is_empty());
+    assert!(cams(json!({"doors": "hinged right", "shape": "diagonal"})).is_empty());
+}
+
+#[test]
+fn a_real_hinge_l_corner_stays_within_one_run() {
+    // #497: Real hinge's carriers and cams on the first door; the corner has no fallback, so
+    // its fullest L must fit (2400 mm high: five cups a door, shelves, labels, models)
+    let p = json!({"width": 1200, "return": 1200, "height": 2400, "shelves": 6, "labels": true,
+        "doors": "hinged right", "hinge_motion": "real"});
+    let (commands, _) = build(&p).unwrap();
+    let cost = crate::hardware::cost(&commands);
+    assert!(commands.iter().any(|c| c.0 == "joint.cam"));
+    assert!(cost <= 230, "{cost}");
 }

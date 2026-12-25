@@ -74,6 +74,8 @@ struct Corner<'a> {
     wall_mount: &'a str,
     // The mount board's thickness and height: the backs stand that much off the walls.
     emount: Option<[String; 2]>,
+    /// Real hinge's travel for the first door (`input::Input::travel`).
+    travel: Option<[Vec<f64>; 2]>,
 }
 
 /// The build's checks of the fields, without making anything: the dialog hook's.
@@ -113,6 +115,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         wall_mount,
         mount_t,
         mount_h,
+        travel,
     } = input::read(&kit, p)?;
 
     let ea = kit.parameter("width", a, "along the back wall");
@@ -176,6 +179,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         false => ed.clone(),
     };
     let corner = Corner {
+        travel,
         kit: &kit,
         joinery,
         right,

@@ -108,6 +108,8 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("screw_hidden", "", Flag, Box),
         ("hardware_models", "", Choice("on"), Cabinets),
         ("hinge_angle", "", Choice("110"), Cabinets),
+        // Real hinge (#497): doors move as their hinge's linkage would; absent is Simple
+        ("hinge_motion", "", Choice("simple"), Cabinets),
         // Slides take the Drawer slide item (#496); the old kinds are read as that slide
         ("slide_type", "", Choice("slides"), Box),
         ("slide", "", Choice("Drawer slide, full extension"), Box),
@@ -587,6 +589,11 @@ pub fn apply(
             "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
             // a cabinet made before the setting has none: it screws nothing (#305)
             "screw_hidden" => (out[key.as_str()] == true) != (*value == true),
+            // one made before Hinge motion has none: its doors turn about a fixed line (#497)
+            "hinge_motion" => {
+                let made = out.get(key.as_str()).cloned().unwrap_or(json!("simple"));
+                !same(&made, value)
+            }
             // one made before the hardware items has none: Woodwork's own (#496)
             k if crate::own::items::default_of(k).is_some() => {
                 let made = out.get(k).cloned();
@@ -683,6 +690,9 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("cleat thickness", "cleat_thickness"),
         ("cleat", "cleat_height"),
         ("panels of", "thickness"),
+        // a hinge cup deeper than the doors (#497), and a hinge that can't open them Real
+        ("make panel thickness", "thickness"),
+        ("real hinge motion", "hinge"),
         ("height is too small", "height"),
         ("width is too small", "width"),
         ("too low", "height"),
@@ -892,7 +902,13 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
     ),
     (
         "doors",
-        &["door_handles", "hinge_angle", "hinge", "double_dividers"],
+        &[
+            "door_handles",
+            "hinge_angle",
+            "hinge_motion",
+            "hinge",
+            "double_dividers",
+        ],
     ),
     (
         "drawers",

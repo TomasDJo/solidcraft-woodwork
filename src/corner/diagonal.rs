@@ -79,11 +79,11 @@ pub fn door(corner: &Corner, on_return: bool) {
     let (x0, x1) = (inset.clone(), format!("{inset} + {len}"));
     let (cup_x, pull_x) = match at_end {
         true => (
-            format!("{x1} - HW_cup_inset"),
+            format!("{x1} - {}", kit.hw.cup_inset()),
             format!("{x0} + {}", fittings::handle_edge(corner.eframe.as_ref())),
         ),
         false => (
-            format!("{x0} + HW_cup_inset"),
+            format!("{x0} + {}", kit.hw.cup_inset()),
             format!("{x1} - {}", fittings::handle_edge(corner.eframe.as_ref())),
         ),
     };
@@ -121,7 +121,13 @@ pub fn door(corner: &Corner, on_return: bool) {
     let base = format!("{epl} + {et}");
     // over the door's own height, shorter with a grip gap
     let cup_top = format!("{gz} + {gh}");
-    let cups = hardware::cups(&gz, &cup_top, h - plinth - 2.0 * o_mm - corner.gap, &base);
+    let cups = hardware::cups(
+        kit,
+        &gz,
+        &cup_top,
+        h - plinth - 2.0 * o_mm - corner.gap,
+        &base,
+    );
     let at = |z: &str| json!([cup_x, back, z]);
     let toward = [if at_end { 1 } else { -1 }, 0, 0];
     let crank = if corner.inset { 18.0 } else { 0.0 };

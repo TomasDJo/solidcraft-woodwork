@@ -1,0 +1,125 @@
+use super::*;
+use serde_json::{json, Value};
+
+fn woodworks() -> Hinge {
+    Hinge::of(&json!(null))
+}
+
+#[test]
+fn the_built_in_hinge_s_linkage_is_the_worked_example() {
+    // #497: 18 mm doors, 2 mm reveal: the door overlays the side 16 mm
+    let l = Linkage::new(&woodworks(), 18.0, 17.0);
+    assert_eq!(l.d, [[-2.0, -11.0], [-4.0, -2.5]]);
+    assert_eq!(l.g, [[17.0, -12.0], [13.5, -2.0]]);
+    // the hinge-side edge's corners at 45 and 110 degrees, to 0.1 mm
+    let shifts = l.shifts(110).unwrap();
+    let corner =
+        |deg: usize, y: f64| l.at([-17.0, y], (deg as f64).to_radians().sin_cos(), shifts[deg]);
+    let near = |a: P, b: P| dist(a, b) < 0.06;
+    assert!(near(corner(45, 0.0), [1.7, -8.0]), "{:?}", corner(45, 0.0));
+    assert!(
+        near(corner(45, -18.0), [-11.0, -20.7]),
+        "{:?}",
+        corner(45, -18.0)
+    );
+    assert!(
+        near(corner(110, 0.0), [14.2, -7.1]),
+        "{:?}",
+        corner(110, 0.0)
+    );
+    assert!(
+        near(corner(110, -18.0), [-2.7, -0.9]),
+        "{:?}",
+        corner(110, -18.0)
+    );
+    // it closes at 0 and opens past 110 without locking
+    assert_eq!(shifts[0], [0.0, 0.0]);
+    assert!(l.shifts(180).is_ok());
+}
+
+#[test]
+fn the_door_keeps_clear_of_the_side_and_the_next_door() {
+    let [across, back] = travel(&woodworks(), 18.0, 2.0, 110.0).unwrap();
+    assert_eq!((across.len(), back.len()), (111, 111));
+    let l = Linkage::new(&woodworks(), 18.0, 17.0);
+    for deg in 1..=110 {
+        let gaps = l.gaps(deg as f64, [across[deg], back[deg]], 18.0, 1.0);
+        assert!(gaps[0].min(gaps[1]) >= CLEAR, "{deg} {gaps:?}");
+    }
+}
+
+#[test]
+fn a_hinge_that_cannot_open_the_door_is_refused() {
+    // 165 degrees is past what a 110 degree hinge's linkage clears
+    let wide = travel(&woodworks(), 18.0, 2.0, 165.0).unwrap_err();
+    assert!(
+        wide.starts_with("`Hinge, 35 mm cup` cannot open this door 165 degrees"),
+        "{wide}"
+    );
+    assert!(wide.contains("pick Simple hinge motion"), "{wide}");
+    // a short arm's links lock up
+    let short = Hinge {
+        arm_l: 30.0,
+        plate_t: 0.0,
+        ..woodworks()
+    };
+    let refused = travel(&short, 18.0, 2.0, 110.0).unwrap_err();
+    assert!(refused.contains("Arm length"), "{refused}");
+}
+
+#[test]
+fn the_cam_is_as_wide_all_round() {
+    // so a follower on either side of its axis gets the same travel
+    let [across, back] = travel(&woodworks(), 18.0, 2.0, 110.0).unwrap();
+    for t in [&across, &back] {
+        let p = profile(t, 0.0);
+        assert_eq!(p.len(), 72);
+        let r = |q: P| q[0].hypot(q[1]);
+        let width = r(p[0]) + r(p[36]);
+        for k in 0..36 {
+            assert!((r(p[k]) + r(p[k + 36]) - width).abs() < 1e-9, "{k}");
+        }
+        // under a follower at 0 degrees the radius at d is r0 less the travel at d
+        assert!((r(p[0]) - r(p[9]) - (t[45] - t[0])).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn a_real_hinge_door_hangs_on_two_cammed_sliders() {
+    let p = json!({"name": "A", "hinge_motion": "real"});
+    let kit = Kit::new(&p).unwrap();
+    let travel = travel(&kit.hw, 18.0, 2.0, 110.0).unwrap();
+    hinge(&kit, "Door", ["X0", "Y0"], "Z", -1, 110.0, &travel);
+    let (commands, _) = kit.finish(vec![], [1.0, 1.0, 1.0]);
+    let named = |name: &str| commands.iter().find(|c| c.1["name"] == name).map(|c| &c.1);
+    let x = named("A Door hinge X").unwrap();
+    assert_eq!(
+        (x["type"].as_str(), x["a"]["z"].clone()),
+        (Some("slider"), json!([1, 0, 0]))
+    );
+    assert_eq!(
+        named("A Door hinge Y").unwrap()["b"]["occurrence"],
+        "A Door hinge carrier:1"
+    );
+    // the door's joint keeps its name, on the second carrier
+    let door = named("A Door hinge").unwrap();
+    assert_eq!(door["a"]["occurrence"], "A Door hinge carrier:1");
+    let cams: Vec<&Value> = commands
+        .iter()
+        .filter(|c| c.0 == "joint.cam")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(cams.len(), 2);
+    assert_eq!(cams[0]["b"], "A Door hinge X");
+    assert_eq!(cams[1]["profile"]["sketch"], "A Door hinge cam Y");
+    // the profile's points about the line, 40 mm and more off it
+    let spline = commands
+        .iter()
+        .find(|c| c.0 == "sketch.spline.fit_point")
+        .unwrap();
+    assert_eq!(spline.1["points"][0][1], "Y0 + 0 mm");
+    assert!(spline.1["points"][0][0]
+        .as_str()
+        .unwrap()
+        .starts_with("X0 + "));
+}

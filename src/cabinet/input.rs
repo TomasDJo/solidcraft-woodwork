@@ -13,7 +13,7 @@ const MIN_SLIDE: f64 = 200.0;
 const MIN_BOX_SIDE: f64 = 50.0;
 
 /// The checked input. Lengths are in mm.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Input<'a> {
     /// Two rails instead of a top (`top` rails, #282): a worktop goes over them.
     pub rails: bool,
@@ -69,6 +69,9 @@ pub struct Input<'a> {
     pub hinge_right: bool, // the first door is hinged on its right
     /// Inset fronts sit inside the carcass opening; overlay ones cover its edges.
     pub inset: bool,
+    /// Real hinge (#497): the doors' hinge line's shift across and front to back at each
+    /// degree (`hardware::linkage::travel`); `None` with Simple, or no overlay doors.
+    pub travel: Option<[Vec<f64>; 2]>,
     /// The gap around and between the fronts.
     pub reveal: f64,
     /// A blind corner cabinet (#461): whether its left and its right end are blind, covered by
@@ -773,10 +776,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         drawers == 0.0 || t >= 6.0,
         "drawer slides need panels of 6 mm or more",
     )?;
-    check(
-        doors == 0.0 || t >= crate::fittings::CUP_PANEL,
-        "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
-    )?;
+    if doors > 0.0 {
+        kit.hw.fits(t)?;
+    }
     let handles = p.get("handles").and_then(Value::as_str).unwrap_or("none");
     check(
         matches!(
@@ -1276,7 +1278,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || t >= super::drawers::BOTTOM_GROOVE + 3.0,
         "integrated drawer fronts must be at least 9 mm thick for the bottom's groove",
     )?;
+    let travel = match kit.real && doors > 0.0 && !inset {
+        true => Some(crate::hardware::linkage::travel(
+            &kit.hw,
+            t,
+            g,
+            kit.hinge_angle,
+        )?),
+        false => None,
+    };
     Ok(Input {
+        travel,
         rails,
         bottom_rails,
         w,

@@ -40,6 +40,9 @@ pub struct Input<'a> {
     pub reveal: f64,
     /// The doors sit inside the opening, not in front of it (only with doors).
     pub inset: bool,
+    /// Real hinge (#497) on the L's first door, hung on the back leg's end
+    /// (`hardware::linkage::travel`); `None` otherwise.
+    pub travel: Option<[Vec<f64>; 2]>,
     /// How it hangs on the wall, and the mount board's thickness and height
     /// (`fittings::wall_mount`).
     pub wall_mount: &'a str,
@@ -196,10 +199,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (clear_h - shelves * t) / (shelves + 1.0) >= 20.0,
         "height is too small for the plinth and shelves",
     )?;
-    check(
-        !doors || t >= crate::fittings::CUP_PANEL,
-        "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
-    )?;
+    if doors {
+        kit.hw.fits(t)?;
+    }
     check(
         !doors || h - plinth >= 300.0,
         "too low for a door with two hinges",
@@ -216,7 +218,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !pins || clear_h >= 4.0 * PITCH,
         "too low for shelf pin holes",
     )?;
+    let travel = match kit.real && on_return == Some(false) && !diagonal && !inset {
+        true => Some(crate::hardware::linkage::travel(
+            &kit.hw,
+            t,
+            reveal,
+            kit.hinge_angle,
+        )?),
+        false => None,
+    };
     Ok(Input {
+        travel,
         a,
         b,
         d,

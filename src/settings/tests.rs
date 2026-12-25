@@ -664,7 +664,7 @@ fn a_refusal_names_the_field_it_is_about() {
     assert_eq!(field("too low for that many drawers", false), "height");
     assert_eq!(
         field(
-            "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
+            "a 13 mm deep hinge cup (`Hinge, 35 mm cup`) needs doors 15 mm or thicker: make Panel thickness 15 mm or more, or pick a hinge with a shallower cup",
             false
         ),
         "thickness"

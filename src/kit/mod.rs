@@ -242,6 +242,11 @@ pub struct Kit {
     pub models: &'static str,
     /// `hinge_angle`: how far a door opens, in degrees, the hinge joint's limit
     pub hinge_angle: f64,
+    /// The Hinge item its doors hang on (`_items.hinge`, #497): its cups' and models' sizes.
+    pub hw: crate::hardware::hinge::Hinge,
+    /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
+    /// (`hardware::linkage`); else, and when absent, about a fixed line.
+    pub real: bool,
     pub name: String,
     pub prefix: String,
     /// What its expressions are written in and its standard parts come in: mm or in
@@ -283,6 +288,11 @@ impl Kit {
             Some("165") => 165.0,
             _ => return Err("hinge_angle must be 95, 110 or 165".into()),
         };
+        let real = match p.get("hinge_motion").and_then(Value::as_str) {
+            None | Some("simple") => false,
+            Some("real") => true,
+            _ => return Err("hinge_motion must be simple or real".into()),
+        };
         Ok(Kit {
             name: name.into(),
             prefix: prefix(name),
@@ -296,6 +306,8 @@ impl Kit {
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
             hinge_angle,
+            hw: crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]),
+            real,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),
             bodies: RefCell::default(),

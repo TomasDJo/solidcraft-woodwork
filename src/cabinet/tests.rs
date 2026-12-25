@@ -2786,7 +2786,9 @@ fn doors_hinge_on_the_sides_and_only_the_middle_ones_on_a_divider() {
     );
     assert_eq!(cups("Door 3").len(), 2);
     let models = crate::hardware::wanted(&commands);
-    assert!(models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
+    assert!(models.contains(
+        &crate::hardware::hinge::Hinge::of(&json!(null)).model(crate::hardware::HALF_OVERLAY)
+    ));
     let plates = |side: &str| {
         let all = commands.iter().filter(|c| {
             c.1["name"]
@@ -2960,7 +2962,9 @@ fn double_dividers_give_each_door_its_own_board() {
         .collect();
     assert!(names.iter().all(|n| !n.ends_with("(half overlay)")));
     let models = crate::hardware::wanted(&commands);
-    assert!(!models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
+    assert!(!models.contains(
+        &crate::hardware::hinge::Hinge::of(&json!(null)).model(crate::hardware::HALF_OVERLAY)
+    ));
     let plates = |board: &str| {
         let all = commands.iter().filter(|c| {
             c.1["name"]
@@ -5758,7 +5762,10 @@ fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
     assert!(cups.into_iter().all(|c| c.1["height"] == "HW_cup_depth"));
     for t in [14.0, 12.0] {
         let refused = build(&json!({"thickness": t, "doors": 2})).unwrap_err();
-        assert!(refused.contains("panels of 15 mm or more"), "{t} {refused}");
+        assert!(
+            refused.contains("needs doors 15 mm or thicker"),
+            "{t} {refused}"
+        );
     }
     assert!(build(&json!({"thickness": 12, "doors": 0})).is_ok());
 }
@@ -5777,4 +5784,133 @@ fn a_cabinet_without_items_builds_as_one_with_woodworks() {
     crate::own::items::resolve(&mut named, &[]).unwrap();
     assert_eq!(named["_items"]["hinge"]["cup_d"], 35.0);
     assert_eq!(build(&old).unwrap().0, build(&named).unwrap().0);
+}
+
+/// A Hinge item with Woodwork's measurements but those given (#497).
+fn hinge_item(name: &str, sizes: Value) -> Value {
+    let mut item = json!({"type": "Hinge", "name": name, "cup_d": 35.0, "cup_depth": 13.0,
+        "boring": 5.0, "cup_from_end": 100.0, "plate_setback": 37.0, "plate_t": 8.5,
+        "plate_d": 40.0, "plate_h": 48.0, "arm_l": 52.0});
+    for (k, v) in sizes.as_object().into_iter().flatten() {
+        item[k] = v.clone();
+    }
+    item
+}
+
+#[test]
+fn the_hinge_item_sizes_the_cups_and_the_plate_holes() {
+    // #497's worked example: a 720 x 600 one-door cabinet, a 26 mm cup 11 deep, 4 mm in
+    let narrow = hinge_item(
+        "Narrow",
+        json!({"cup_d": 26.0, "cup_depth": 11.0, "boring": 4.0,
+        "plate_setback": 40.0, "cup_from_end": 120.0}),
+    );
+    let p = json!({"doors": 1, "_items": {"hinge": narrow}});
+    let (commands, _) = build(&p).unwrap();
+    let cup = named(&commands, "Cabinet Door hinge cup 1");
+    assert_eq!(
+        (&cup["diameter"], &cup["height"]),
+        (&json!("26 mm"), &json!("11 mm"))
+    );
+    // centred 17 mm in from the hinge edge, 120 mm from the door's ends (then on the grid)
+    assert!(
+        cup["base"][0].as_str().unwrap().contains("+ 17 mm"),
+        "{}",
+        cup["base"]
+    );
+    assert!(
+        cup["base"][2].as_str().unwrap().contains("+ 120 mm"),
+        "{}",
+        cup["base"]
+    );
+    let plate = named(&commands, "Cabinet Side L hinge plate 1.1");
+    assert!(
+        plate["base"][1].as_str().unwrap().contains("+ 40 mm"),
+        "{}",
+        plate["base"]
+    );
+    // and its models are named by its sizes
+    let models = crate::hardware::wanted(&commands);
+    assert!(
+        models.contains(&"HW hinge 26x11 p8.5x40x48 a52".to_string()),
+        "{models:?}"
+    );
+    // Woodwork's hinge keeps the shared parameters, so Parameters still changes every cup
+    let (commands, _) = build(&json!({"doors": 1})).unwrap();
+    let cup = named(&commands, "Cabinet Door hinge cup 1");
+    assert_eq!(
+        (&cup["diameter"], &cup["height"]),
+        (&json!("HW_cup_d"), &json!("HW_cup_depth"))
+    );
+    assert!(cup["base"][0].as_str().unwrap().contains("HW_cup_inset"));
+    assert!(cup["base"][2].as_str().unwrap().contains("HW_cup_from_end"));
+    assert!(crate::hardware::wanted(&commands).contains(&"HW hinge".to_string()));
+}
+
+#[test]
+fn a_hinge_cup_deeper_than_the_door_is_refused_by_name() {
+    let deep = hinge_item("Deep", json!({"cup_depth": 16.0}));
+    let p = json!({"doors": 1, "thickness": 16, "_items": {"hinge": deep}});
+    let refused = build(&p).unwrap_err();
+    assert_eq!(refused, "a 16 mm deep hinge cup (`Deep`) needs doors 18 mm or thicker: make Panel thickness 18 mm or more, or pick a hinge with a shallower cup");
+    let p = json!({"doors": 1, "thickness": 18, "_items": {"hinge": deep}});
+    assert!(build(&p).is_ok());
+}
+
+#[test]
+fn real_hinge_doors_move_on_cams_and_simple_ones_as_before() {
+    let cams = |p: &Value| {
+        let (commands, summary) = build(p).unwrap();
+        let n = commands.iter().filter(|c| c.0 == "joint.cam").count();
+        (commands, summary, n)
+    };
+    // Simple, and a cabinet made before the setting, turn about the fixed line
+    let (before, _, n) = cams(&json!({"doors": 2}));
+    assert_eq!(n, 0);
+    assert_eq!(
+        cams(&json!({"doors": 2, "hinge_motion": "simple"})).0,
+        before
+    );
+    // Real hinge: each door on two sliders, each cammed off the door's own joint
+    let (commands, summary, n) = cams(&json!({"doors": 2, "hinge_motion": "real"}));
+    assert_eq!(n, 4);
+    for door in ["Door L", "Door R"] {
+        let slider = named(&commands, &format!("Cabinet {door} hinge X"));
+        assert_eq!(slider["type"], "slider");
+        // the joint people drive keeps its name and its limit
+        let limits = commands
+            .iter()
+            .find(|c| c.0 == "joint.limits" && c.1["joint"] == format!("Cabinet {door} hinge"));
+        assert_eq!(limits.unwrap().1["max"], 110.0);
+    }
+    assert_eq!(
+        summary["joints"],
+        json!(["Cabinet Door L hinge", "Cabinet Door R hinge"])
+    );
+    // an inset door keeps the fixed line: the linkage is a full overlay hinge's
+    assert_eq!(
+        cams(&json!({"doors": 2, "fronts": "inset", "hinge_motion": "real"})).2,
+        0
+    );
+    // a hinge whose linkage can't open the doors so far is refused, naming it
+    let p = json!({"doors": 1, "hinge_motion": "real", "hinge_angle": "165"});
+    let refused = build(&p).unwrap_err();
+    assert!(
+        refused.contains("cannot open this door 165 degrees with Real hinge motion"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn too_many_parts_for_real_hinge_fall_back_to_simple() {
+    // #497: a cabinet that builds today is never refused for Real hinge
+    let p = json!({"doors": 2, "height": 2000, "shelves": 8, "labels": true, "dividers": 1,
+        "double_dividers": true, "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hinge_motion"],
+        "simple: too many parts for one run"
+    );
+    assert!(!commands.iter().any(|c| c.0 == "joint.cam"));
+    assert_eq!(summary["hardware_models"], Value::Null);
 }
