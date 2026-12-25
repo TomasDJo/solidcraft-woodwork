@@ -1116,15 +1116,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || box_d - false_back - box_t[0] - if integrated { 0.0 } else { box_t[0] } >= 50.0,
         "too shallow for runner drawers: the false back leaves the drawer less than 50 mm inside",
     )?;
-    // the slide's shortest length and the room behind it (#498)
-    let least = kit.slide.least();
-    check(
-        wood || under || drawers == 0.0 || box_d >= least,
-        &format!(
-            "too shallow for drawers: the boxes need {} mm slides at least",
-            least - kit.slide.behind
-        ),
-    )?;
+    // a box shorter than the slide's shortest length and the room behind is refused by
+    // `Slide::length`, naming the item (#498)
     let field = p.get("slide_length").and_then(Value::as_str);
     let field = field.unwrap_or("auto");
     let slide = match (drawers > 0.0 && !wood, under) {

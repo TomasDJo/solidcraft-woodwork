@@ -650,7 +650,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   measurement is Woodwork's, else mm; Woodwork's lengths keep `SLIDES` / `UNDER` (inches too),
   another item's are its mm lengths (`choices`); `length` (Auto: the longest within the room
   less `behind`; a field not in its lengths refused naming the item) replaces
-  `slide_length`/`under_length`, `least()` (shortest + behind) replaces `MIN_SLIDE`, `recess`
+  `slide_length`/`under_length`, `length` refusing a box shorter than the shortest + behind replaces `MIN_SLIDE`, `recess`
   `UNDER_RECESS` in `drawers` and `from_drawers`. Model names carry another clearance
   (`HW slide cabinet 400 mm t13`, thicknesses `MEMBERS` x clear / 12.7) or recess
   (`HW slide under 450 mm r15`, runner recess + 1 high), which `hardware::shape` reads back

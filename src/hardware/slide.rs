@@ -112,12 +112,6 @@ impl Slide {
         }
     }
 
-    /// The least box depth (side-mount) or inside depth (undermount) it fits: its shortest
-    /// length and the room behind it.
-    pub fn least(&self) -> f64 {
-        self.lengths.iter().fold(f64::MAX, |m, &v| m.min(v)) + self.behind
-    }
-
     /// The slide's length, in mm and as a length with its unit (`450 mm`, `18 in`): `field` is
     /// `slide_length`, `auto` (the longest of its lengths that fits `room_mm` less the room
     /// behind) or one of its lengths.

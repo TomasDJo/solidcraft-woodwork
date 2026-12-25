@@ -27,7 +27,6 @@ fn the_item_s_lengths_and_clearance_size_the_boxes() {
         slide.length("auto", "mm", 470.0),
         Ok((400.0, "400 mm".into()))
     );
-    assert_eq!(slide.least(), 303.0);
     // a 600 wide cabinet of 18 mm sides: the box 564 - 2 x 13 wide
     let (commands, _) = build(&on(range(), json!({"width": 600}))).unwrap();
     let all = serde_json::to_string(&commands).unwrap_or_default();
@@ -58,10 +57,13 @@ fn a_length_not_in_the_item_or_none_that_fits_is_refused() {
         slide.length("300 mm", "mm", 400.0),
         Ok((300.0, "300 mm".into()))
     );
-    // the least box is the shortest length and the room behind it
+    // through the build: a box shorter than the shortest length and the room behind it
     let refused = build(&on(range(), json!({"depth": 300}))).unwrap_err();
+    assert!(refused.starts_with("the drawer boxes are "), "{refused}");
     assert!(
-        refused.contains("the boxes need 300 mm slides"),
+        refused.ends_with(
+            "mm deep: no length of `My range` fits (the shortest is 300 mm, with 3 mm behind it)"
+        ),
         "{refused}"
     );
 }
