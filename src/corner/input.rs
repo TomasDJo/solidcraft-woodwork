@@ -1,6 +1,5 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
-use crate::fittings::PITCH;
 use crate::kit::{check, num, Kit};
 use serde_json::Value;
 
@@ -40,6 +39,12 @@ pub struct Input<'a> {
     pub reveal: f64,
     /// The doors sit inside the opening, not in front of it (only with doors).
     pub inset: bool,
+    /// Real hinge (#497) on the L's first door, hung on the back leg's end
+    /// (`hardware::linkage::travel`); `None` otherwise.
+    pub travel: Option<[Vec<f64>; 2]>,
+    /// Where a Real hinge door hits the side or the next door on the way, said by the run
+    /// (`hardware::linkage::hits`).
+    pub hits: Option<String>,
     /// How it hangs on the wall, and the mount board's thickness and height
     /// (`fittings::wall_mount`).
     pub wall_mount: &'a str,
@@ -58,7 +63,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let t = size("thickness", 18.0)?;
     let plinth = size("plinth", 0.0)?;
     // a corner cabinet has no recessed box: it gets the plain board (`build` says so)
-    let plinth_type = match crate::fittings::plinth_type(p, plinth)? {
+    let plinth_type = match crate::fittings::plinth_type(kit, p, plinth)? {
         "box" => "board",
         other => other,
     };
@@ -196,14 +201,23 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (clear_h - shelves * t) / (shelves + 1.0) >= 20.0,
         "height is too small for the plinth and shelves",
     )?;
-    check(
-        !doors || t >= crate::fittings::CUP_PANEL,
-        "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
-    )?;
+    if doors {
+        kit.hw.fits(t)?;
+    }
     check(
         !doors || h - plinth >= 300.0,
         "too low for a door with two hinges",
     )?;
+    if doors {
+        let edge = if inset { t + reveal } else { reveal };
+        let end = crate::fittings::pull_end(
+            handle_at,
+            h - plinth,
+            crate::fittings::floor_unit(plinth, d),
+        );
+        kit.handle
+            .fits(handles, h - plinth - 2.0 * edge, end, "doors")?;
+    }
     check(
         !split || t >= 16.0,
         "8 mm dowels need panels of 16 mm or more",
@@ -213,10 +227,23 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "shelf pin holes need panels of 12 mm or more",
     )?;
     check(
-        !pins || clear_h >= 4.0 * PITCH,
+        !pins || clear_h >= 4.0 * kit.pins.pitch,
         "too low for shelf pin holes",
     )?;
+    let travel = match kit.real && on_return == Some(false) && !diagonal && !inset {
+        true => Some(crate::hardware::linkage::travel(
+            &kit.hw,
+            t,
+            reveal,
+            kit.hinge_angle,
+        )?),
+        false => None,
+    };
+    let hits =
+        (travel.as_ref()).and_then(|tr| crate::hardware::linkage::hits(&kit.hw, t, reveal, tr));
     Ok(Input {
+        travel,
+        hits,
         a,
         b,
         d,

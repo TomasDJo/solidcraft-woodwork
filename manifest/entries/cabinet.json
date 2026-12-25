@@ -24,6 +24,7 @@
       "material",
       "doors",
       "door_hinge",
+      "hinge",
       "blind",
       "blind_width",
       "blind_hinge",
@@ -31,6 +32,7 @@
       "drawers",
       "drawer_height",
       "drawers_at",
+      "slide",
       "sizing",
       "drawer_width",
       "drawer_depth",
@@ -38,14 +40,19 @@
       "shelves",
       "shelf_pins",
       "shelf_support",
+      "shelf_pin",
       "fronts",
       "front_style",
       "reveal",
       "handles",
       "door_handles",
+      "knob",
+      "pull",
       "handle_position",
       "plinth",
       "plinth_type",
+      "leg",
+      "caster",
       "top",
       "bottom",
       "back",
@@ -226,17 +233,11 @@
         "title": "Material",
         "description": "Change single parts with Material.",
         "default": "Birch plywood",
-        "oneOf": [
-          {"const": "Birch plywood"},
-          {"const": "MDF"},
-          {"const": "White melamine"},
-          {"const": "Oak"},
-          {"const": "none", "title": "None"}
-        ],
         "x-solidcraft-visible-when": {
           "field": "mode",
           "in": ["auto", "new"]
-        }
+        },
+        "x-solidcraft-choices": "hook"
       },
       "doors": {
         "type": "integer",
@@ -263,6 +264,20 @@
           "field": "doors",
           "in": [1, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         }
+      },
+      "hinge": {
+        "type": "string",
+        "title": "Hinge",
+        "description": "The doors' hinge, from Woodwork settings, Hardware.",
+        "default": "Hinge, 35 mm cup",
+        "x-solidcraft-visible-when": {
+          "any": [
+            {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]},
+            {"field": "corner_doors", "in": ["hinged left", "hinged right"]}
+          ]
+        },
+        "x-solidcraft-choices": "hook",
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#own-materials-and-hardware"
       },
       "blind": {
         "type": "string",
@@ -374,6 +389,17 @@
           ]
         }
       },
+      "slide": {
+        "type": "string",
+        "title": "Drawer slide",
+        "description": "The drawers' slide, from Woodwork settings, Hardware.",
+        "default": "Drawer slide, full extension",
+        "x-solidcraft-visible-when": {
+          "field": "drawers",
+          "in": [1, 2, 3, 4, 5, 6, 7, 8]
+        },
+        "x-solidcraft-choices": "hook"
+      },
       "sizing": {
         "type": "string",
         "title": "Size by",
@@ -448,7 +474,10 @@
         "description": "Rows of holes for movable shelves, on the 32 mm system. Off: fixed ones.",
         "default": false,
         "x-solidcraft-visible-when": {
-          "not": {"field": "shelves", "eq": 0}
+          "not": {
+            "field": "shelves",
+            "eq": 0
+          }
         }
       },
       "shelf_support": {
@@ -464,6 +493,20 @@
           "field": "shelf_pins",
           "eq": true
         }
+      },
+      "shelf_pin": {
+        "type": "string",
+        "title": "Shelf pin",
+        "description": "The shelves' pin or pilaster strip, from Woodwork settings, Hardware.",
+        "default": "Shelf pin, 5 mm",
+        "x-solidcraft-visible-when": {
+          "field": "shelf_pins",
+          "eq": true
+        },
+        "x-solidcraft-choices": "hook",
+        "x-solidcraft-defaults": [
+          {"when": {"field": "shelf_support", "eq": "strips"}, "value": "Shelf pilaster strip"}
+        ]
       },
       "fronts": {
         "type": "string",
@@ -557,6 +600,32 @@
           ]
         }
       },
+      "knob": {
+        "type": "string",
+        "title": "Knob",
+        "description": "The knob of the doors and drawers, from Woodwork settings, Hardware.",
+        "default": "Knob",
+        "x-solidcraft-visible-when": {
+          "any": [
+            {"field": "door_handles", "eq": "knob"},
+            {"field": "handles", "eq": "knob"}
+          ]
+        },
+        "x-solidcraft-choices": "hook"
+      },
+      "pull": {
+        "type": "string",
+        "title": "Pull",
+        "description": "The pull of the doors and drawers, from Woodwork settings, Hardware.",
+        "default": "Pull, 128 mm",
+        "x-solidcraft-visible-when": {
+          "any": [
+            {"field": "door_handles", "eq": "pull"},
+            {"field": "handles", "eq": "pull"}
+          ]
+        },
+        "x-solidcraft-choices": "hook"
+      },
       "handle_position": {
         "type": "string",
         "title": "Handle position",
@@ -614,6 +683,28 @@
             {"field": "plinth", "eq": "yes"}
           ]
         }
+      },
+      "leg": {
+        "type": "string",
+        "title": "Leg",
+        "description": "The plinth's leg, from Woodwork settings, Hardware.",
+        "default": "Adjustable leg",
+        "x-solidcraft-visible-when": {
+          "field": "plinth_type",
+          "eq": "legs"
+        },
+        "x-solidcraft-choices": "hook"
+      },
+      "caster": {
+        "type": "string",
+        "title": "Caster",
+        "description": "The plinth's caster, from Woodwork settings, Hardware.",
+        "default": "Caster, locking",
+        "x-solidcraft-visible-when": {
+          "field": "plinth_type",
+          "eq": "casters"
+        },
+        "x-solidcraft-choices": "hook"
       },
       "top": {
         "type": "string",

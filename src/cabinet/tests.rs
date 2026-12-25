@@ -197,7 +197,10 @@ fn plinth_types() {
     );
     let low = json!({"plinth": 40, "plinth_type": "casters"});
     let err = build(&low).unwrap_err();
-    assert_eq!(err, "casters need a plinth of at least 50 mm");
+    assert_eq!(
+        err,
+        "a `Caster, locking` needs a plinth of 50 mm or more: make Plinth / toe kick 50 mm or more"
+    );
     assert!(build(&json!({"plinth": 50, "plinth_type": "casters"})).is_ok());
     let none = json!({"plinth_type": "casters"}); // no plinth: nothing to refuse
     assert_eq!(
@@ -2438,7 +2441,7 @@ fn a_cabinet_sized_from_its_drawers_inside() {
     from_drawers(&mut p).unwrap();
     assert_eq!(p["width"], json!(578.0));
     let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
-    assert_eq!((input.slide.1, input.shelf_d), ("450 mm", 453.0));
+    assert_eq!((input.slide.1.as_str(), input.shelf_d), ("450 mm", 453.0));
     // outside sizing is left alone; no drawers are refused; with Match selected (Sizing is
     // hidden then) it is outside sizing
     let mut p = json!({"drawers": 1, "width": 600});
@@ -2786,7 +2789,9 @@ fn doors_hinge_on_the_sides_and_only_the_middle_ones_on_a_divider() {
     );
     assert_eq!(cups("Door 3").len(), 2);
     let models = crate::hardware::wanted(&commands);
-    assert!(models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
+    assert!(models.contains(
+        &crate::hardware::hinge::Hinge::of(&json!(null)).model(crate::hardware::HALF_OVERLAY)
+    ));
     let plates = |side: &str| {
         let all = commands.iter().filter(|c| {
             c.1["name"]
@@ -2960,7 +2965,9 @@ fn double_dividers_give_each_door_its_own_board() {
         .collect();
     assert!(names.iter().all(|n| !n.ends_with("(half overlay)")));
     let models = crate::hardware::wanted(&commands);
-    assert!(!models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
+    assert!(!models.contains(
+        &crate::hardware::hinge::Hinge::of(&json!(null)).model(crate::hardware::HALF_OVERLAY)
+    ));
     let plates = |board: &str| {
         let all = commands.iter().filter(|c| {
             c.1["name"]
@@ -3679,8 +3686,9 @@ fn the_front_strip_clears_the_hinge_plates() {
     // A plate is `PLATE_SIZE` 40 deep, centred on its screw holes `HW_setback` (37) behind the
     // opening's front; the front strip's dado starts 3 mm behind it, on every board a door
     // hangs on: sides, a double divider's boards, overlay and inset.
-    let plate_back = PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0;
-    assert_eq!(STRIP_SETBACK - STRIP[0] / 2.0, plate_back + 3.0);
+    let plate_back = fittings::PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0;
+    let pins = fittings::Pins::of(&json!(null), crate::hardware::PLATE_SIZE[1]);
+    assert_eq!(pins.front - fittings::STRIP[0] / 2.0, plate_back + 3.0);
     let strips = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips"});
     let cases = [
         json!({"doors": 2}),
@@ -5758,7 +5766,393 @@ fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
     assert!(cups.into_iter().all(|c| c.1["height"] == "HW_cup_depth"));
     for t in [14.0, 12.0] {
         let refused = build(&json!({"thickness": t, "doors": 2})).unwrap_err();
-        assert!(refused.contains("panels of 15 mm or more"), "{t} {refused}");
+        assert!(
+            refused.contains("needs doors 15 mm or thicker"),
+            "{t} {refused}"
+        );
     }
     assert!(build(&json!({"thickness": 12, "doors": 0})).is_ok());
+}
+
+/// #496: a cabinet that names no items (made before) builds as one with Woodwork's, found as a
+/// run finds them; every number stays today's.
+#[test]
+fn a_cabinet_without_items_builds_as_one_with_woodworks() {
+    let old = json!({"doors": 2, "drawers": 2, "shelf_pins": true, "plinth": 100,
+        "plinth_type": "legs", "handles": "knob", "door_handles": "pull"});
+    let mut named = old.clone();
+    for (key, _, item, _) in crate::own::items::FIELDS {
+        named[key] = json!(item);
+    }
+    named["slide_type"] = json!("slides");
+    crate::own::items::resolve(&mut named, &[]).unwrap();
+    assert_eq!(named["_items"]["hinge"]["cup_d"], 35.0);
+    assert_eq!(build(&old).unwrap().0, build(&named).unwrap().0);
+}
+
+/// A Hinge item with Woodwork's measurements but those given (#497).
+fn hinge_item(name: &str, sizes: Value) -> Value {
+    let mut item = json!({"type": "Hinge", "name": name, "cup_d": 35.0, "cup_depth": 13.0,
+        "boring": 5.0, "cup_from_end": 100.0, "plate_setback": 37.0, "plate_t": 8.5,
+        "plate_d": 40.0, "plate_h": 48.0, "arm_l": 52.0});
+    for (k, v) in sizes.as_object().into_iter().flatten() {
+        item[k] = v.clone();
+    }
+    item
+}
+
+#[test]
+fn the_hinge_item_sizes_the_cups_and_the_plate_holes() {
+    // #497's worked example: a 720 x 600 one-door cabinet, a 26 mm cup 11 deep, 4 mm in
+    let narrow = hinge_item(
+        "Narrow",
+        json!({"cup_d": 26.0, "cup_depth": 11.0, "boring": 4.0,
+        "plate_setback": 40.0, "cup_from_end": 120.0}),
+    );
+    let p = json!({"doors": 1, "_items": {"hinge": narrow}});
+    let (commands, _) = build(&p).unwrap();
+    let cup = named(&commands, "Cabinet Door hinge cup 1");
+    assert_eq!(
+        (&cup["diameter"], &cup["height"]),
+        (&json!("26 mm"), &json!("11 mm"))
+    );
+    // centred 17 mm in from the hinge edge, 120 mm from the door's ends (then on the grid)
+    assert!(
+        cup["base"][0].as_str().unwrap().contains("+ 17 mm"),
+        "{}",
+        cup["base"]
+    );
+    assert!(
+        cup["base"][2].as_str().unwrap().contains("+ 120 mm"),
+        "{}",
+        cup["base"]
+    );
+    let plate = named(&commands, "Cabinet Side L hinge plate 1.1");
+    assert!(
+        plate["base"][1].as_str().unwrap().contains("+ 40 mm"),
+        "{}",
+        plate["base"]
+    );
+    // and its models are named by its sizes
+    let models = crate::hardware::wanted(&commands);
+    assert!(
+        models.contains(&"HW hinge 26x11 p8.5x40x48 a52".to_string()),
+        "{models:?}"
+    );
+    // Woodwork's hinge keeps the shared parameters, so Parameters still changes every cup
+    let (commands, _) = build(&json!({"doors": 1})).unwrap();
+    let cup = named(&commands, "Cabinet Door hinge cup 1");
+    assert_eq!(
+        (&cup["diameter"], &cup["height"]),
+        (&json!("HW_cup_d"), &json!("HW_cup_depth"))
+    );
+    assert!(cup["base"][0].as_str().unwrap().contains("HW_cup_inset"));
+    assert!(cup["base"][2].as_str().unwrap().contains("HW_cup_from_end"));
+    assert!(crate::hardware::wanted(&commands).contains(&"HW hinge".to_string()));
+}
+
+#[test]
+fn a_hinge_cup_deeper_than_the_door_is_refused_by_name() {
+    let deep = hinge_item("Deep", json!({"cup_depth": 16.0}));
+    let p = json!({"doors": 1, "thickness": 16, "_items": {"hinge": deep}});
+    let refused = build(&p).unwrap_err();
+    assert_eq!(refused, "a 16 mm deep hinge cup (`Deep`) needs doors 18 mm or thicker: make Panel thickness 18 mm or more, or pick a hinge with a shallower cup");
+    let p = json!({"doors": 1, "thickness": 18, "_items": {"hinge": deep}});
+    assert!(build(&p).is_ok());
+}
+
+#[test]
+fn real_hinge_doors_move_on_cams_and_simple_ones_as_before() {
+    let cams = |p: &Value| {
+        let (commands, summary) = build(p).unwrap();
+        let n = commands.iter().filter(|c| c.0 == "joint.cam").count();
+        (commands, summary, n)
+    };
+    // Simple, and a cabinet made before the setting, turn about the fixed line
+    let (before, _, n) = cams(&json!({"doors": 2}));
+    assert_eq!(n, 0);
+    assert_eq!(
+        cams(&json!({"doors": 2, "hinge_motion": "simple"})).0,
+        before
+    );
+    // Real hinge: each door on two sliders, each cammed off the door's own joint
+    let (commands, summary, n) = cams(&json!({"doors": 2, "hinge_motion": "real"}));
+    assert_eq!(n, 4);
+    for door in ["Door L", "Door R"] {
+        let slider = named(&commands, &format!("Cabinet {door} hinge X"));
+        assert_eq!(slider["type"], "slider");
+        // the joint people drive keeps its name and its limit
+        let limits = commands
+            .iter()
+            .find(|c| c.0 == "joint.limits" && c.1["joint"] == format!("Cabinet {door} hinge"));
+        assert_eq!(limits.unwrap().1["max"], 110.0);
+    }
+    assert_eq!(
+        summary["joints"],
+        json!(["Cabinet Door L hinge", "Cabinet Door R hinge"])
+    );
+    // an inset door keeps the fixed line: the linkage is a full overlay hinge's
+    assert_eq!(
+        cams(&json!({"doors": 2, "fronts": "inset", "hinge_motion": "real"})).2,
+        0
+    );
+    // a door that hits on the way is built, and the run says where
+    let p = json!({"doors": 1, "hinge_motion": "real", "hinge_angle": "165"});
+    let (_, summary) = build(&p).unwrap();
+    let said = summary["hinge_motion"].as_str().unwrap_or_default();
+    assert!(said.contains("the door hits"), "{summary}");
+    let p = json!({"doors": 1, "hinge_motion": "real"});
+    assert!(build(&p).unwrap().1.get("hinge_motion").is_none());
+}
+
+#[test]
+fn too_many_parts_for_real_hinge_fall_back_to_simple() {
+    // #497: a cabinet that builds today is never refused for Real hinge
+    let p = json!({"doors": 2, "height": 2000, "shelves": 8, "labels": true, "dividers": 1,
+        "double_dividers": true, "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hinge_motion"],
+        "simple: too many parts for one run"
+    );
+    assert!(!commands.iter().any(|c| c.0 == "joint.cam"));
+    assert_eq!(summary["hardware_models"], Value::Null);
+}
+
+#[test]
+fn the_shelf_pin_item_sizes_the_holes() {
+    // #499: a 1/4 in pin (6.35 mm), and one with other rows: the holes and the shelves follow
+    let pin = |d: f64, setback: f64, pitch: f64| {
+        json!({"shelves": 2, "shelf_pins": true, "_items": {"shelf_pin": {"type": "Shelf pin",
+            "name": "Pin", "pin_d": d, "pin_setback": setback, "pin_pitch": pitch}}})
+    };
+    let (commands, _) = build(&pin(6.35, 37.0, 32.0)).unwrap();
+    let hole = named(&commands, "Cabinet Side L pins");
+    assert_eq!(hole["diameter"], "6.35 mm");
+    assert!(
+        hole["base"][1].as_str().unwrap().contains("+ 37 mm"),
+        "{}",
+        hole["base"]
+    );
+    let rows = commands
+        .iter()
+        .find(|c| {
+            c.0 == "solid.pattern.rectangular" && c.1["name"].as_str().unwrap().contains("pin rows")
+        })
+        .unwrap();
+    assert_eq!(rows.1["spacing1"], "32 mm");
+    // Woodwork's pin is as before
+    let (before, _) = build(&json!({"shelves": 2, "shelf_pins": true})).unwrap();
+    assert_eq!(named(&before, "Cabinet Side L pins")["diameter"], "5 mm");
+    assert_eq!(build(&pin(5.0, 37.0, 32.0)).unwrap().0, before);
+    // rows 40 in, every 25 mm: the holes, their pattern and the shelves on them
+    let (commands, _) = build(&pin(5.0, 40.0, 25.0)).unwrap();
+    let hole = named(&commands, "Cabinet Side L pins");
+    assert!(
+        hole["base"][1].as_str().unwrap().contains("+ 40 mm"),
+        "{}",
+        hole["base"]
+    );
+    assert!(serde_json::to_string(&commands)
+        .unwrap_or_default()
+        .contains("* 25 mm + 2.5 mm"));
+}
+
+#[test]
+fn the_strip_and_clip_items_size_the_dados_strips_and_clips() {
+    // #499's worked example: a 12 x 4 strip with 8 x 5 clips
+    let p = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips", "_items": {
+        "shelf_pin": {"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4},
+        "clip": {"type": "Shelf clip", "name": "Small", "clip_out": 8, "clip_h": 5}}});
+    let (commands, _) = build(&p).unwrap();
+    let size =
+        |v: &Value| [&v["length"], &v["width"]].map(|s| s.as_str().unwrap_or("").to_string());
+    let dado = named(&commands, "Cabinet Side L pilaster dado front");
+    assert_eq!(size(dado), ["4 mm", "12 mm"]);
+    let strip = commands
+        .iter()
+        .find(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("Cabinet Side L pilaster front ("))
+        })
+        .unwrap();
+    assert_eq!(size(&strip.1), ["4 mm", "12 mm"]);
+    let clip = named(&commands, "Cabinet Shelf 1 clip");
+    assert_eq!(size(clip), ["8 mm", "12 mm"]);
+    assert_eq!(clip["height"], "5 mm");
+    // the front strip 3 mm behind the hinge plate: 37 + 20 + 3 + 6 in
+    assert!(
+        dado["corner"][1]
+            .as_str()
+            .unwrap()
+            .contains("+ 66 mm - 12 mm/2"),
+        "{}",
+        dado["corner"]
+    );
+}
+
+#[test]
+fn the_pull_item_spaces_its_holes() {
+    // #500: a 160 mm pull's holes 80 either side of the handle's middle, its 4 mm screws
+    let p = json!({"drawers": 1, "width": 600, "handles": "pull", "_items": {
+        "pull": {"type": "Pull", "name": "Long", "spacing": 160.0, "screw_d": 4.0},
+        "knob": {"type": "Knob", "name": "Small", "screw_d": 3.0}}});
+    let (commands, _) = build(&p).unwrap();
+    let hole = |n: usize| named(&commands, &format!("Cabinet Drawer 1 Front handle {n}"));
+    assert!(
+        hole(1)["base"][0]
+            .as_str()
+            .unwrap()
+            .contains("/2 + -80 mm -"),
+        "{}",
+        hole(1)["base"]
+    );
+    assert!(
+        hole(2)["base"][0]
+            .as_str()
+            .unwrap()
+            .contains("/2 + 80 mm -"),
+        "{}",
+        hole(2)["base"]
+    );
+    assert_eq!(hole(1)["diameter"], "4 mm");
+    // a knob takes its own screw
+    let mut knob = p.clone();
+    knob["handles"] = json!("knob");
+    let (commands, _) = build(&knob).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 1 Front handle 1")["diameter"],
+        "3 mm"
+    );
+    // Woodwork's pull as before
+    let (before, _) = build(&json!({"drawers": 1, "width": 600, "handles": "pull"})).unwrap();
+    let base = named(&before, "Cabinet Drawer 1 Front handle 2")["base"][0].clone();
+    assert!(base.as_str().unwrap().contains("/2 + 64 mm -"), "{base}");
+}
+
+#[test]
+fn a_pull_longer_than_its_front_is_refused() {
+    // #500 R1-F1: a pull that doesn't fit its front would silently lose its holes
+    let pull =
+        |spacing: f64| json!({"pull": {"type": "Pull", "name": "Bar pull", "spacing": spacing}});
+    let drawer = |w: f64| {
+        let p = json!({"drawers": 1, "width": w, "handles": "pull", "_items": pull(320.0)});
+        build(&p).map(|_| ())
+    };
+    let err = drawer(320.0).unwrap_err();
+    assert!(
+        err.starts_with("a 320 mm pull (Bar pull) doesn't fit the "),
+        "{err}"
+    );
+    assert!(
+        err.ends_with(" mm drawer fronts: pick a shorter pull or knobs"),
+        "{err}"
+    );
+    assert!(drawer(600.0).is_ok());
+    // a door keeps 100 mm above a pull at the top: a 300 mm pull fits a 396 mm door (a 400
+    // high cabinet's) only in the middle
+    let door = |at: &str| {
+        let p = json!({"doors": 1, "height": 400, "door_handles": "pull", "handle_position": at,
+                       "_items": pull(300.0)});
+        build(&p).map(|_| ())
+    };
+    let err = door("top").unwrap_err();
+    assert!(
+        err.contains("a 300 mm pull (Bar pull) doesn't fit the "),
+        "{err}"
+    );
+    assert!(
+        err.ends_with(" mm doors: pick a shorter pull or knobs, or Handle position Middle"),
+        "{err}"
+    );
+    assert!(door("bottom").is_err());
+    assert!(door("middle").is_ok(), "{:?}", door("middle"));
+}
+
+#[test]
+fn woodwork_s_pull_fits_every_front_it_is_allowed_on() {
+    let refused = |p: Value| build(&p).is_err_and(|e| e.contains("mm pull"));
+    for w in (100..=400).step_by(5) {
+        for front in ["separate", "integrated", "none"] {
+            let p = json!({"width": w, "drawers": 1, "drawer_front": front, "handles": "pull"});
+            assert!(!refused(p), "{w} {front}");
+        }
+    }
+    for h in (200..=800).step_by(5) {
+        for at in ["auto", "top", "middle", "bottom"] {
+            let p = json!({"height": h, "doors": 1, "door_handles": "pull", "handle_position": at});
+            assert!(!refused(p), "{h} {at}");
+        }
+    }
+}
+
+#[test]
+fn the_leg_and_caster_items_size_and_place_the_feet() {
+    // #501: a 600 x 560 cabinet on 30 mm legs, 60 in: centred 60 from each outside edge
+    let legs =
+        json!({"type": "Adjustable leg", "name": "Slim leg", "leg_d": 30.0, "leg_inset": 60.0});
+    let p = json!({"plinth": 100, "plinth_type": "legs", "_items": {"leg": legs}});
+    let (commands, _) = build(&p).unwrap();
+    let leg = |n: usize| named(&commands, &format!("Cabinet Leg {n}")).clone();
+    assert_eq!(leg(1)["diameter"], "30 mm");
+    assert_eq!(
+        leg(1)["base"],
+        json!(["60 mm - Cabinet_width/2", "60 mm - Cabinet_depth/2", "0 mm"])
+    );
+    assert_eq!(
+        [&leg(4)["base"][0], &leg(4)["base"][1]],
+        [
+            "Cabinet_width - 60 mm - Cabinet_width/2",
+            "Cabinet_depth - 60 mm - Cabinet_depth/2"
+        ]
+    );
+    // the caster example: a `Caster, 50 mm` under a 100 mm plinth
+    let caster = json!({"type": "Caster", "name": "Caster, 50 mm", "plate": 60.0, "plate_screws": 44.0,
+                        "screw_d": 3.0, "wheel_d": 50.0, "least_plinth": 65.0});
+    let on = |plinth: f64| {
+        let p = json!({"plinth": plinth, "plinth_type": "casters", "_items": {"caster": caster}});
+        build(&p)
+    };
+    let (commands, _) = on(100.0).unwrap();
+    let plate = named(&commands, "Cabinet Caster 1");
+    assert_eq!(
+        [&plate["length"], &plate["width"], &plate["height"]],
+        ["60 mm", "60 mm", "5 mm"]
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Caster 1 post")["diameter"],
+        "15 mm"
+    );
+    let wheel = named(&commands, "Cabinet Caster 1 wheel");
+    assert_eq!(wheel["diameter"], "min(50 mm, Cabinet_plinth - 2 mm)");
+    assert!(
+        wheel["height"].as_str().unwrap().starts_with("16.66"),
+        "{}",
+        wheel["height"]
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Bottom caster 1")["diameter"],
+        "3 mm"
+    );
+    let screws = named(&commands, "Cabinet Bottom caster 1 screws");
+    assert_eq!(
+        [&screws["spacing1"], &screws["spacing2"]],
+        ["44 mm", "44 mm"]
+    );
+    // under its Least plinth it is refused, naming it
+    assert_eq!(
+        on(60.0).unwrap_err(),
+        "a `Caster, 50 mm` needs a plinth of 65 mm or more: make Plinth / toe kick 65 mm or more"
+    );
+    assert!(on(65.0).is_ok());
+    // a 150 mm plate stays under the bottom panel: its middle half of it in from the side
+    let big = json!({"type": "Caster", "name": "Big", "plate": 150.0, "plate_screws": 120.0});
+    let p = json!({"plinth": 100, "plinth_type": "casters", "_items": {"caster": big}});
+    let (commands, _) = build(&p).unwrap();
+    let plate = named(&commands, "Cabinet Caster 1");
+    assert_eq!(
+        plate["corner"][0],
+        "(Cabinet_thickness + 75 mm) - 75 mm - Cabinet_width/2"
+    );
 }

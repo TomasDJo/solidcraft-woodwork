@@ -22,7 +22,9 @@
       "groove_spacing",
       "groove_depth",
       "frame_width",
-      "panel_thickness"
+      "panel_thickness",
+      "knob",
+      "pull"
     ],
     "properties": {
       "fronts": {
@@ -177,6 +179,20 @@
           "field": "front_style",
           "in": ["keep", "shaker", "glass"]
         }
+      },
+      "knob": {
+        "type": "string",
+        "title": "Knob",
+        "description": "New cabinets' knob of the doors and drawers, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-choices": "hook"
+      },
+      "pull": {
+        "type": "string",
+        "title": "Pull",
+        "description": "New cabinets' pull of the doors and drawers, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-choices": "hook"
       }
     }
   }

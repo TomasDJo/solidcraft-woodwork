@@ -242,6 +242,19 @@ pub struct Kit {
     pub models: &'static str,
     /// `hinge_angle`: how far a door opens, in degrees, the hinge joint's limit
     pub hinge_angle: f64,
+    /// The Hinge item its doors hang on (`_items.hinge`, #497): its cups' and models' sizes.
+    pub hw: crate::hardware::hinge::Hinge,
+    /// The Drawer slide item its drawers run on (`_items.slide`, #498): lengths, clearance, holes.
+    pub slide: crate::hardware::slide::Slide,
+    /// The Shelf pin (or strip) and Shelf clip items (#499): the pin rows, dados and clips.
+    pub pins: crate::fittings::Pins,
+    /// The Knob and Pull items (#500): their screw holes and the pull's hole spacing.
+    pub handle: crate::fittings::Handles,
+    /// The cabinet's Leg and Caster items (#501).
+    pub feet: crate::fittings::Feet,
+    /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
+    /// (`hardware::linkage`); else, and when absent, about a fixed line.
+    pub real: bool,
     pub name: String,
     pub prefix: String,
     /// What its expressions are written in and its standard parts come in: mm or in
@@ -283,6 +296,13 @@ impl Kit {
             Some("165") => 165.0,
             _ => return Err("hinge_angle must be 95, 110 or 165".into()),
         };
+        let real = match p.get("hinge_motion").and_then(Value::as_str) {
+            None | Some("simple") => false,
+            Some("real") => true,
+            _ => return Err("hinge_motion must be simple or real".into()),
+        };
+        let hw = crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]);
+        let plate_d = hw.plate_d;
         Ok(Kit {
             name: name.into(),
             prefix: prefix(name),
@@ -296,6 +316,12 @@ impl Kit {
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
             hinge_angle,
+            hw,
+            slide: crate::hardware::slide::Slide::of(&crate::own::items::slide_of(p)),
+            pins: crate::fittings::Pins::of(p, plate_d),
+            handle: crate::fittings::Handles::of(p),
+            feet: crate::fittings::Feet::of(p),
+            real,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),
             bodies: RefCell::default(),

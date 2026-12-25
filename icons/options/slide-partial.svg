@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Partial extension</title>
+  <path d="M38 12L62 12L62 54L38 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M22 28L44 28L44 38L22 38Z" fill="currentColor"/>
+  <path d="M18 20L22 20L22 46L18 46Z" fill="currentColor"/>
+</svg>

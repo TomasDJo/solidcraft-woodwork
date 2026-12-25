@@ -1,0 +1,19 @@
+{
+  "entry": "material-item",
+  "description": "Walnut 19 mm saved for the user (#416), in a sheet of its own.",
+  "params": {
+    "name": "Walnut",
+    "thickness": 19,
+    "sheet_length": 2500,
+    "sheet_width": 1250,
+    "price": 180,
+    "grain": true
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "saved": "Walnut 19"
+      }
+    }
+  }
+}

@@ -73,7 +73,8 @@ const SIZES: [&str; 41] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 15] = [
+const BOX_ONLY: [&str; 16] = [
+    "slide",
     "top",
     "bottom",
     "sizing",
@@ -95,7 +96,13 @@ const BOX_ONLY: [&str; 15] = [
 pub const DRAWER: &str = "_drawer";
 const CORNER_ONLY: [&str; 3] = ["corner_doors", "shape", "return"];
 /// The Edit fields both kinds of cabinet take.
-const CABINETS: [&str; 15] = [
+const CABINETS: [&str; 21] = [
+    "hinge",
+    "shelf_pin",
+    "knob",
+    "pull",
+    "leg",
+    "caster",
     "width",
     "height",
     "depth",
@@ -193,6 +200,14 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "shelf_support",
         "blind",
         "blind_hinge",
+        // the hardware items (#496)
+        "hinge",
+        "slide",
+        "shelf_pin",
+        "knob",
+        "pull",
+        "leg",
+        "caster",
     ];
     let numbers = [
         "shelves",
@@ -276,7 +291,29 @@ pub fn copy<'a>(
         }
     }
     let shown = shown(entry, params);
-    json!({"entry": entry, "spec": SPEC, "unit": params["unit"], "shown": shown, "parts": parts})
+    let mut copy = json!({"entry": entry, "spec": SPEC, "unit": params["unit"], "shown": shown, "parts": parts});
+    // the hardware items it was built with (#496), for the cut list to name and price: those not
+    // Woodwork's default, by type and name only, as every hook parses this file
+    let mut items = Map::new();
+    for (key, item) in params["_items"].as_object().into_iter().flatten() {
+        let id = crate::own::hardware_id(item);
+        let mut kept = json!({"type": item["type"], "name": id});
+        // a pull's spacing names its cut list line (#500): `Pull, 160 mm`
+        let spacing = item["spacing"]
+            .as_f64()
+            .filter(|&s| s != crate::fittings::PULL);
+        if let Some(spacing) = spacing.filter(|_| key == "pull") {
+            kept["spacing"] = json!(spacing);
+        }
+        if crate::own::items::default_of(key) != Some(id.as_str()) || kept.get("spacing").is_some()
+        {
+            items.insert(key.clone(), kept);
+        }
+    }
+    if !items.is_empty() {
+        copy["items"] = Value::Object(items);
+    }
+    copy
 }
 
 /// Whether a cabinet made by `entry` (`cabinet` or `corner`) takes the Edit field `key`.
@@ -387,7 +424,8 @@ fn assumed(key: &str) -> Option<Value> {
         "plinth_type" => json!("board"),
         "sizing" => json!("outside"),
         "shelf_support" => json!("pins"),
-        _ => return None,
+        // made before #496: Woodwork's item
+        k => json!(crate::own::items::default_of(k)?),
     })
 }
 
@@ -534,7 +572,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
 /// one after it. A step is `migrate_<n>`, from spec `n` to `n + 1`, and changes only the keys
 /// it is about. A step is idempotent: it does nothing when the params are already at the
 /// shape it makes, so a cabinet that already has the field keeps it.
-const STEPS: [fn(&mut Map<String, Value>); 3] = [migrate_0, migrate_1, migrate_2];
+const STEPS: [fn(&mut Map<String, Value>); 4] = [migrate_0, migrate_1, migrate_2, migrate_3];
 
 /// The params of a cabinet remembered by an older release, brought up to date: the steps from
 /// the shape it was written in (`spec`, 0 when it has none) to the current one. A step never
@@ -633,6 +671,27 @@ fn migrate_2(values: &mut Map<String, Value>) {
     if (count("drawers") > 0.0 || stack) && count("doors") == 0.0 && values.contains_key("shelves")
     {
         values.insert("shelves".into(), json!(0));
+    }
+}
+
+/// Slide type named the slide's kind (`partial` ... `under_full`); it is `slides` now, and the
+/// Drawer slide item is the kind (#496): such a cabinet gets Woodwork's slide of that kind, so it
+/// builds as before. Slide type was design-wide, so the cabinet followed the settings' one: the
+/// slide is its default too (`_defaults`), and Apply settings still changes it with the settings.
+fn migrate_3(values: &mut Map<String, Value>) {
+    if values.contains_key("slide") {
+        return; // already split
+    }
+    let mut params = Value::Object(values.clone());
+    crate::own::items::normal_slide(&mut params, false);
+    if let Value::Object(params) = params {
+        *values = params;
+    }
+    let slide = values.get("slide").cloned();
+    if let (Some(slide), Some(defaults)) = (slide, values.get_mut("_defaults")) {
+        if let Some(defaults) = defaults.as_object_mut() {
+            defaults.insert("slide".into(), slide);
+        }
     }
 }
 

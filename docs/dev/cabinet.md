@@ -473,6 +473,43 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   ending ` glass`): `lib.rs` gives those bodies `material::GLASS` (always `GLASS_OPACITY`, not
   in `BOARDS`, so See-through boards leaves it) and the Material entry skips them; the cut
   list leaves them out of the boards and buys them as `Glass, 4 mm, L x W mm` by size.
+- **Knob and Pull items** (#500, `fittings::Handles`, `Kit::handle`, from `_items.knob` and
+  `_items.pull`): `d(handles)` the screw hole, `offsets` (a pull's `-spacing/2`, `+spacing/2`;
+  `screw_offsets` before), `half` for `handle_height`'s end distance, and `spacing` in `input`'s
+  pull room check; Woodwork's are `HANDLE_D` and `PULL`. Both builders. The Edit file's `items`
+  keeps a pull's `spacing` when it is not 128 (`edit::copy`), and `cutlist::items::by_item`
+  names Woodwork's pull's line by it (`Pull, 160 mm`); one of yours keeps its name. `Handles::fits`
+  refuses a pull whose spacing, screw hole and a 5 mm margin at each end don't fit the drawer
+  fronts' width (a box face's when it is the face) or the doors' height less `pull_end`
+  (`HANDLE_END` at the top or bottom): the cabinet's `input` and the corner's, after the hinge
+  height check so Woodwork's 128 never trips.
+- **Joinery fastener items** (#502): `own::items::resolve` puts the first Confirmat screw,
+  Screw and Pocket screw you saved (`first_saved`, as the clip) in `_items.confirmat`, `.screw`
+  and `.pocket_screw`; `Joinery::new` reads them (`joint::sizes_of`, else `CONFIRMAT`, `SCREW`,
+  `POCKET_SCREW`) for the holes, `reach` and the model, and refuses boards not 10 mm thinner than
+  the screw. Connector bolts: `lib.rs` `bolt_item` (the first Connector bolt you saved, else Woodwork's)
+  and `base::BoltSize::from_item` into `base::bolts`, `bolt_cuts` and `meets_their_holes`. A
+  Bolts entry remembers the item it drilled (`params.bolt`) and a Base its own (`bolt` in its
+  metadata; run again it drills that one, as its holes are kept, and a base of before
+  #502, which remembers none, Woodwork's), and both note it in each
+  cabinet's Edit file (`record_bolt`, `items.bolt`; a replay notes it again after the build
+  wrote the file), so a replay drills and matches those sizes (none, an entry of before, is
+  Woodwork's) and the cut list's bolt line is named after it through `cutlist::items`' `whole`
+  table, as the confirmat, screw and pocket screw lines are after `_items`.
+- **Leg and Caster items** (#501, `fittings::Feet` in `src/fittings/feet.rs`, `Kit::feet`,
+  from `_items.leg` and `_items.caster`): a leg's diameter and `inset("legs")`; a caster's plate,
+  post (plate / 4), wheel (min(Wheel diameter, plinth - 2), a third of it wide), pilot holes and
+  `inset("casters")` (`LEG_INSET` from the sides' inside, or half the plate if more, so the plate
+  and its screws stay under the bottom). `plinth_type` takes the kit and refuses a plinth under
+  the caster's `least_plinth`, naming it. Both builders; Base's feet keep Woodwork's sizes.
+- **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
+  and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
+  `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's
+  middle: setback + the Hinge item's plate depth / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
+  all mm, Woodwork's the constants (`PIN_D`, `PIN_SETBACK`, `PITCH`, `STRIP`, `CLIP`). The clip
+  has no field: `own::items::resolve` puts the first Shelf clip of `catalogue::of_types` that the
+  user saved in `_items.clip`, else none (Woodwork's sizes); the cut list's `Shelf clip` line maps
+  to it (`cutlist::items` `whole`). Both builders, and the 4-pitch and strip-depth checks in `input`.
 - **Pilaster strips** (`shelf_support` pins / strips, #264; a Cabinet and Edit field shown with
   Shelf pin holes, `edit::CABINETS`, `Input::pilasters` in both builders): `Cabinet::strips` instead of
   the pin rows, made with the carcass: each face carrying shelves (both of a single divider,
@@ -641,9 +678,24 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   HW_pitch`); the box side holes are named `<Drawer n Left> slide k (450 mm, full extension)`, and the
   cut list counts `Drawer slide, full extension, 450 mm, pair` from ` Left slide 1 (` (the
   rest of the drawer fronts, older drawers, as `Drawer slide, pair`). **Slide type**
-  (`slide_type`, Woodwork settings and Edit, `BOX_ONLY`: `partial`, `full` by default, `over`;
-  `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
-  (`Input::slide_type`), and 2-section slides have no middle member. **Slide position**
+  (`slide_type`, Woodwork settings, `BOX_ONLY`: `slides` by default, then the **Drawer slide**
+  item's kind, `own::catalogue::slide_kind`: `partial`, `full`, `over`, `under_partial`,
+  `under_full`, an old value read as itself; `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
+  (`Input::slide_type`), and 2-section slides have no middle member. **The Drawer slide
+  item's sizes** (#498, `hardware::slide::Slide`, `Kit::slide`, from `own::items::slide_of`):
+  `clear()`, `setback()`, `pitch()` are `HW_slide_t`, `HW_setback`, `HW_pitch` when that
+  measurement is Woodwork's, else mm; Woodwork's lengths keep `SLIDES` / `UNDER` (inches too),
+  another item's are its mm lengths (`choices`); `length` (Auto: the longest within the room
+  less `behind`; a field not in its lengths refused naming the item) replaces
+  `slide_length`/`under_length`, `length` refusing a box shorter than the shortest + behind replaces `MIN_SLIDE`, `recess`
+  `UNDER_RECESS` in `drawers` and `from_drawers`. Model names carry another clearance
+  (`HW slide cabinet 400 mm t13`, thicknesses `MEMBERS` x clear / 12.7) or recess
+  (`HW slide under 450 mm r15`, runner recess + 1 high), which `hardware::shape` reads back
+  (`suffixed`). **Motion** (#498): on a 3-section slide with models (not `off`) the middle
+  members are copies in `<Name> <Drawer n> Slide` (bodiless until then), on `<Name> <Drawer n>
+  Slide slide` (cabinet to it, -Y, 0 to travel / 2; made by `drawers` itself, not
+  `Kit::close`, so the summary's joints stay the ones to drive) and `joint.motion_link {a:
+  <Drawer n> slide, b: that, ratio: 0.5}`: about 4 commands a drawer. **Slide position**
   (`slide_position`, #279: where the slide sits on the drawer box's side): a design-wide
   setting, in the Drawers group (`Box`, so no corner cabinet takes it), `middle` by default.
   `Input::slide_position` reads it; `drawers`' `slide_z` is the middle of the side's height
@@ -670,6 +722,31 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   is the same for every angle. Hinges a door: `fittings::cup_heights`, 2 up to 900 mm, 3 to
   1600, 4 to 2000, 5 above (the first two cups at the ends keep their names). The cup's two
   screw holes (45 apart, 9.5 off its centre) are not cut: 2 commands a cup more.
+  **The Hinge item's sizes** (#497, `hardware::hinge::Hinge`, `Kit::hw`, from `_items.hinge`):
+  `cup_d()`, `cup_depth()`, `cup_inset()` (boring + cup / 2), `cup_from_end()` and `setback()`
+  (the plate holes) are the shared `HW_*` parameters when every measurement is Woodwork's
+  (`standard`), else the item's values in mm; `HW_screw_*` and `HW_pitch` stay shared. The model's
+  name carries its sizes (`model(crank)`: `HW hinge 26x11 p6x40x44 a48 crank 18`; `plate()`:
+  `HW hinge plate 6x40x44`), which `hardware::shape` reads back (`hinge::sized`,
+  `plate_sized`): arm height plate height / 3, arm thickness plate thickness + 2.5, boss
+  height arm height + 10, wing depth plate depth x 0.3, rim cup + 5, today's sizes at the
+  built-in's. `Hinge::fits` refuses a door thinner than cup depth + 2, naming the item (both
+  inputs; `settings::field` maps it to Panel thickness).
+  **Hinge motion** (#497, `hinge_motion`, Woodwork settings' Doors and per cabinet, `Cabinets`;
+  `Kit::real`; absent is `simple`, no migration, `settings::apply` reads an absent one as
+  Simple): Real hinge (`hardware::linkage`) on a full overlay door that is not on a blind panel
+  (crank 0; others keep `Kit::hinge`): `input::Input::travel` (`linkage::travel`, refused when the
+  four-bar locks before Hinge opening; `Input::hits`, `linkage::hits`, the summary's
+  `hinge_motion` when it brings the door within 0.5 mm of the side or the next door: built all the
+  same, the user's to fix; the corner the same) is the hinge line's shift a degree, computed once a cabinet. `linkage::hinge` makes two
+  bodiless carriers, `<Door> hinge X` (cabinet to carrier X, along the door from its hinge edge,
+  `-turn` X) and `<Door> hinge Y` (carrier X to carrier, +Y) sliders at the origin (only their
+  direction counts), the door's revolute from the carrier (`Kit::hinge` with `on`), two
+  periodic fit-point splines (72 points) in the door's component about the hinge line (its
+  expressions plus mm), and two `joint.cam`, their `tip` the door's hinge axis so the follower's
+  line passes through it. The profile is odd about half a turn (as wide everywhere), because
+  SolidCraft picks the follower's side. About 15 commands a door; past 230 (`hardware::cost`)
+  `build` makes the cabinet with Simple first (summary `hinge_motion`), then drops the models.
   **Strip runners** (`strips`, #146; `Input::strip`, with `runner` for the play): the dado runners' drawer, its box the opening less `2*play` wide (#285: the box's sides stand close to the cabinet's sides, the strips under its bottom, not between it and the carcass), on `<Side> strip <n>` boards (`<Prefix>_strip_thickness` 12, `_strip_height` 18: Woodwork settings' Drawers `strip_thickness`, `strip_height`, `Box`, shown with Slide type Strip runners; then parameters, `edit::SIZES`) under the bottom from `ein + STOP` (20 mm, `drawers::STOP`, a constant), `eshelf_d - STOP` deep (#261: the runners stop short of the front, so the face of the carcass stays clean with an empty slot; the box's bottom still reaches past them, riding over the strips' front ends) (the box's base raised by `max(0, strip_h - BOX_CLEAR)` and the box that much lower, so the strip clears the carcass bottom, rail or drawer below; play less than the strip's thickness), made with `panel` in the cabinet's component; no `runner_depth`. The box's sides reach up to just under the strip above, the next drawer's strip a kicker so a drawer pulled out does not tip. Only the lowest box has a board under it (#444): it is lifted as on dado runners (`lift`), the others `BOX_CLEAR` less the reveal, so strip `n + 1`'s lower edge is level with front `n`'s top edge and box `n` ends `play` under it, clear of the front above (`input`'s `strip_lift` checks the same room). The top drawer has no strip above: its sides reach up to just under the top, or under the rail between the drawers and the doors. The front's height stays as it is, and the side and back height settings cap the boards. Two cabinets are refused for the room the strips leave (`input`, `MIN_BOX_SIDE` 50 mm): one whose lower drawers have less of it under the next drawer's strip (`side_room`: `front_h - strip_lift - play - bottom`, the lowest drawer's being the least), and one whose top drawer has less of it under the top or under the rail (`over - play - base`, the base from the drawers' lower edge `drawer_z`, at the top of the cabinet when they are over the doors, plus the grip gap when the drawer fronts have a grip edge at the bottom, which raises them and their boxes with them). Both messages say how much room is missing and name the strip height and the field the room grows with: the drawer front height with the doors (every front alike) and, with the drawers alone, the cabinet's height for the lower drawers (their fronts share what is left of the top one's) and the top front's height for the top drawer when it is set, else the cabinet's height. On dado and strip runners (no stop) the box runs to the back and stops against it (#257; with Back None nothing stops it, and on dado runners, whose grooves run out at the back, with Back rails only a drawer overlapping a rail: `cabinet::build` sets the summary's `message` to fit a stop block for dado runners with Back rails or None, built all the same; a Drawers rebuild appends it to the stack's message): `box_d` is `eshelf_d + ein - eback` (from a reveal before an overlay carcass), not `BOX_BEHIND` short, in `drawers`, `input` (travel) and `from_drawers`. **Friction** (`friction`, #460; `Input::friction` with `Input::strip`): strip runners whose strips are one board across the opening, `<Name> Runner board <n>` (`ew - 2*et` wide, a panel (`et`) thick, as the fixed shelf's joint is sized for (no `strip_height` parameter; `input`'s `strip_h` is `t`), from `ein + STOP`, `eshelf_d - STOP` deep), made in the strips' place in `drawers` with `panel`, wider by `Joinery::extension` and joined to each side by the inside's method (`joinery.joint(INNER, ..)`, as a fixed shelf; a cabinet with boards turns the inside's joinery on); everything else as on strips (box width, lift, rise, the room checks; no `strip_thickness` parameter, its range and the play check skipped). The lowest drawer has no board where a full carcass bottom is under it (`Input::on_bottom`: not drawers over doors, not Bottom rails): its `rise` is `(epl + et) - (edge + lift)`, so its bottom lies on the carcass bottom whatever lifts its front (inset fronts under doors, a grip gap at the bottom), and `input`'s `strip_lift(true)` is `plinth + t - drawer_z` (without the grip gap: the least room). `cabinet::build` checks the boards' own run (`shelf_d - STOP`) against `joint_edge` (`Joinery::fits`); the play must not be negative. `box_d` and travel as on runners, no `MIN_SLIDE`. `cabinet::build`'s Back rails or None message names friction drawers too. The cut list counts no slides for a drawer whose `Runner board <n>` (or the cabinet's `Runner board 2`) is there, or whose `<Drawer n> Left` has no hole and no named slide (a single friction drawer). **False back** (#258, #290): `Input::false_back` (Woodwork settings' Drawers `false_back`, default 120 mm, 0 none; parameter `<Prefix>_false_back`, in `edit::SIZES`): `<Drawer> False back`'s back face that far from the box's back end (`drawers`); `from_drawers` sizes the asked inside depth as the space in front of it (`box_d = inside + front board + false_back + its board`, else `+ back board`); `input` refuses less than a board or under 50 mm in front. The dado runners' grooves (a drawer's own and the grid's) stop `STOP` behind the front too (#261; `drawers::stopped`: from `ein + STOP` out through the sides' back edges, `ed - ein - STOP + 1 mm` deep, across the back's groove, so the drawer goes in from the back, before the back panel). The bottom (a box's or a sled's) runs in them only behind its travel: `<Drawer> Bottom notch L`/`R` cut it where it reaches into the sides and the play off them (`out - 1 mm` to `et + play`) from `efront - 1 mm` to `ein + eshelf_d - tongue`, `tongue` being `shelf_d - STOP - travel` in mm at build, so at full travel (two thirds of `box_d`) the groove's end stops it, and a depth edit in Parameters keeps the tongue in the groove (the travel, the slider's limit, stays the build's until the next Edit, as on slides). `input` refuses a cabinet whose tongue is under `drawers::TONGUE` (20 mm). The cut list counts no slides for a drawer whose `Side L strip <n>` body is there; the strips' screw holes are not drilled.
   **Bottom groove** (#247, every box but on runners or with a tab): `drawers`' `grooved`: the
   `Bottom` `BOTTOM_GROOVE` 6 mm larger on each edge, its underside `BOTTOM_UP` 10 mm over the box's

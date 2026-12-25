@@ -9,7 +9,15 @@
   "input_schema": {
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
-    "required": ["plinth", "plinth_type", "plinth_setback", "cleat_height", "cleat_thickness"],
+    "required": [
+      "plinth",
+      "plinth_type",
+      "leg",
+      "caster",
+      "plinth_setback",
+      "cleat_height",
+      "cleat_thickness"
+    ],
     "properties": {
       "plinth": {
         "type": "number",
@@ -39,6 +47,28 @@
             "eq": 0
           }
         }
+      },
+      "leg": {
+        "type": "string",
+        "title": "Leg",
+        "description": "New cabinets' plinth's leg, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-visible-when": {
+          "field": "plinth_type",
+          "in": ["legs"]
+        },
+        "x-solidcraft-choices": "hook"
+      },
+      "caster": {
+        "type": "string",
+        "title": "Caster",
+        "description": "New cabinets' plinth's caster, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-visible-when": {
+          "field": "plinth_type",
+          "in": ["casters"]
+        },
+        "x-solidcraft-choices": "hook"
       },
       "plinth_setback": {
         "type": "number",

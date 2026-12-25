@@ -128,6 +128,25 @@ def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
     assert "Worktop 2" in boxes(results[-1]), boxes(results[-1])
 
 
+def test_an_island_in_an_own_board_is_split_to_fit_its_own_sheet(approval):
+    # #416: 1200 deep fits the global 1220 sheet (one piece in plywood, above), not the user's
+    # Walnut's 2440 x 1000 one: two pieces
+    walnut = {"name": "Walnut", "thickness": 38, "sheet_length": 2440, "sheet_width": 1000,
+              "price": 180, "grain": True}
+    with own_settings():
+        results = cli([plugin(approval, "material-item", walnut), *mobile_bench(approval),
+                       plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Walnut"})])
+    assert results[-1]["result"]["bodies"] == ["Worktop 1", "Worktop 2"], results[-1]["result"]
+    # removed from the user's list after a cut list kept it: made again on the snapshot's sheet
+    with own_settings():
+        results = cli([plugin(approval, "material-item", walnut), *mobile_bench(approval),
+                       plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Walnut"}),
+                       plugin(approval, "cutlist", {}),
+                       plugin(approval, "materials", {"item": "Walnut 38", "action": "remove"}),
+                       {"command": "select.clear", "params": {}}, plugin(approval, "worktop", {"name": "Worktop"})])
+    assert results[-1]["result"]["bodies"] == ["Worktop 1", "Worktop 2"], results[-1]["result"]
+
+
 def test_an_island_in_the_cut_list(approval):
     island = {"layout": "island", "back_overhang": 40}
     results = cli([*mobile_bench(approval), plugin(approval, "worktop", {**island, "material": "Birch plywood"}),
@@ -762,6 +781,23 @@ def test_material_on_a_solid_worktop_kept_when_made_again(approval):
     assert materials(results[5], "Worktop")["Worktop"] == "MDF", materials(results[5], "Worktop")
     # run again from its piece: the dialog starts at MDF, which it now remembers
     assert materials(results[8], "Worktop")["Worktop"] == "MDF", materials(results[8], "Worktop")
+
+
+def test_own_board_on_a_torsion_box_kept_after_it_is_removed_from_the_list(approval):
+    # #416: the box front in the user's Walnut; a cut list keeps Walnut in the design's
+    # snapshot; Walnut is then removed from the user's list, and Apply settings still keeps it
+    walnut = {"name": "Walnut", "thickness": 18, "sheet_length": 2500, "sheet_width": 1250,
+              "price": 180, "grain": True}
+    with own_settings():
+        results = cli([plugin(approval, "material-item", walnut),
+                       plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                       plugin(approval, "worktop", TORSION),
+                       pick("Bench box Front"), plugin(approval, "material", {"material": "Walnut", "scope": "parts"}),
+                       plugin(approval, "cutlist", {}),
+                       plugin(approval, "materials", {"item": "Walnut 18", "action": "remove"}),
+                       plugin(approval, "rebuild", {"with": "settings"}), MEASURE])
+    assert "Bench" in results[8]["result"]["applied"], results[8]
+    assert materials(results[9], "Bench box ")["Bench box Front"] == "Walnut", materials(results[9], "Bench box ")
 
 
 def test_openings_tunnel_through_the_ribs(approval):

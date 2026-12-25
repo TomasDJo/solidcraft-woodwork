@@ -796,3 +796,27 @@ def test_a_base_keeps_the_hidden_side_of_a_cabinet_beside_its_own(approval):
                     for f in results[6]["faces"] if f.get("cylinder")})
     # a 4.5 mm hole through it: C's board still covers the side
     assert radii == [2.25], radii
+
+
+def test_a_base_run_again_keeps_the_bolt_it_drilled(approval):
+    # #502 R2-F1: a base bolted with an 8 mm `Bolt, M5` of yours, then a 10 mm `Bolt, A` saved
+    # (first by name now) and A edited (its holes go): Base run again drills A's 8 mm holes and
+    # 16 mm counterbores again, to meet B's, and the cut list names the bolt drilled
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    m5 = {"type": "Connector bolt", "name": "Bolt, M5", "bolt_hole": 8, "counterbore": 16, "counterbore_depth": 4}
+    other = {"type": "Connector bolt", "name": "Bolt, A", "bolt_hole": 10, "counterbore": 24}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", m5),
+            plugin(approval, "cabinet", {"name": "A", **bare}), select("A Side R"),
+            plugin(approval, "cabinet", {"name": "B", "place": "right", **bare}),
+            pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}),
+            plugin(approval, "hardware-item", other),
+            select("A Top"), plugin(approval, "edit", {"shelves": 2}),
+            pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}),
+            plugin(approval, "cutlist", {}), faces("A Side R"), faces("B Side L")])
+    hardware = {h["item"]: h["qty"] for h in results[11]["result"]["hardware"]}
+    assert hardware.get("Bolt, M5") == 4 and "Bolt, A" not in hardware, hardware
+    for side in (results[12], results[13]):
+        radii = {round(f["cylinder"]["radius"], 3) for f in side["faces"] if f.get("cylinder")}
+        assert {4, 8} <= radii and not radii & {4.5, 5, 10, 12}, radii

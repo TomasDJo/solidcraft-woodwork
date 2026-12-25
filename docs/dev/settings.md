@@ -5,7 +5,13 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   **Settings' sections (#128 step 2):** an entry per group, `settings-general`, `-fronts`
   (what doors and drawer fronts share), `-doors` (hinge opening, double dividers),
   `-drawers`, `-plinth`, `-joinery`, `-cutlist`, `-display` (menu "<Group> settings", the
-  settings icon), each with only its fields. Same `execute` branch and storage: a run sends only
+  settings icon), each with only its fields. The ribbon group also holds `materials` and
+  `hardware` (Own materials, Hardware, #416) after Cut list: not settings sections, nothing in
+  the design's storage, but the user's own lists (`src/own/`, `docs/dev/cutlist.md`). The
+  `material` field of Cabinet, Material and Worktop is hook-listed (`x-solidcraft-choices`):
+  `lib.rs` `dialog` adds the built-in boards, the user's own and None (not in Material), plus the
+  value the dialog has now, so a part in a board since removed still opens; Material has a hook
+  for this alone. Same `execute` branch and storage: a run sends only
   its fields, so `patch` leaves the rest as stored. All but `-display` are `"job": true` only
   so their dialogs have no Preview box (a settings run only stores, nothing to preview; a job
   is otherwise the same run, a few commands); Display keeps it for See-through boards. The hook (`settings::fields`) answers only
@@ -41,9 +47,20 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   draws them as drag fields kept within their bounds, and `settings::patch` leaves out a value
   equal to the stored one (or the default), as the hook fills omitted keys for scripts too.
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
-  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
+  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `hinge_motion` (absent: Simple), `slide_type`,
   `slide_position` (#279: where the slide sits on the drawer box's side)
-  are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
+  are no Cabinet or Corner field. **Hardware items (#496):** `hinge`, `slide`, `shelf_pin`,
+  `knob`, `pull`, `leg`, `caster` are settings (`slide` `Box`, the rest `Cabinets`; default
+  Woodwork's item, `own::items::FIELDS`) and Cabinet fields (`edit::CABINETS`, `slide` in
+  `BOX_ONLY`), in `PER_CABINET`: a cabinet without one (made before) counts as Woodwork's, so
+  Apply settings does not rebuild it. Their choices come from the hook (`lib.rs`'s `items`:
+  Woodwork's and the user's of the field's types, the current value, Keep in settings); the
+  Cabinet hook gives the stored item as the default (`settings::FIELDS`) and hides Drawer slide
+  on runners. `make` resolves them (`own::items::resolve`: the user's item, Woodwork's, the
+  remembered one) into `_items`, which the cabinet remembers. `slide_type` is `slides`, `wood`,
+  `strips` or `friction`; an old kind is `slides` plus Woodwork's slide of it
+  (`items::normal_slide`) in `design`, `patch` and `fields` (stored settings and scripts; a
+  `slide` given wins), and in a remembered cabinet by `edit::migrate_3`. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default; only keys absent, as
   the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
   and takes dowels for a stored dado, and no `screw_hidden`, #305), so
@@ -214,7 +231,9 @@ word (`select::BOARD_WORDS`: `Base 1 Door 2` is `Base 1`'s). Only a body with ne
 a hardware model's definition, is "not part of a cabinet". Each one's `edit::merge` with no changes (sizes from Parameters), then `settings::apply`
 (what the settings give it now: the design-wide ones stored or default, the hook's four only
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
-has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, the extras it
+has them all; a cabinet whose hardware items resolve to other values than its `_items`, an item
+edited in Hardware since, is built again all the same, `changed` naming `hardware`:
+`items_changed`) or as made, then `rebuild` (Edit's path, shared: delete, `make`, the extras it
 remembers — panels before it is placed, connector bolts after — materials, place, links), with a
 `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
 long as several cabinets) that the guest's `run` turns into `control.progress`. Before any of

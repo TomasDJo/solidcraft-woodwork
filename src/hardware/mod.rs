@@ -20,7 +20,11 @@
 //! re-evaluates such cuts (upstream fix in 0.47).
 
 use crate::fittings::{self, CUP_CENTRE, CUP_D, CUP_DEPTH, PITCH};
-use crate::kit::{check, mm, Kit};
+use crate::kit::{mm, Kit};
+
+pub mod hinge;
+pub mod linkage;
+pub mod slide;
 use crate::Commands;
 use serde_json::{json, Value};
 
@@ -87,13 +91,15 @@ pub fn on_grid(z: &str, base: &str) -> String {
 }
 
 /// The hinge cups' heights on a door from `z0` up to `z1`, `door_h` mm high
-/// (`fittings::cup_heights`), each moved onto the pins' grid over `base` (`on_grid`).
-pub fn cups(z0: &str, z1: &str, door_h: f64, base: &str) -> Vec<String> {
-    let cups = fittings::cup_heights(z0, z1, door_h);
+/// (`fittings::cup_heights`, the cabinet's hinge's distance from the ends), each moved onto the
+/// pins' grid over `base` (`on_grid`).
+pub fn cups(kit: &Kit, z0: &str, z1: &str, door_h: f64, base: &str) -> Vec<String> {
+    let cups = fittings::cup_heights(z0, z1, door_h, &kit.hw.cup_from_end());
     cups.iter().map(|z| on_grid(z, base)).collect()
 }
 
-/// A door's hinge cups (`<Door> hinge cup n`), `HW_cup_d` wide and `HW_cup_depth` deep, at
+/// A door's hinge cups (`<Door> hinge cup n`), the cabinet's hinge's (`HW_cup_d` wide and
+/// `HW_cup_depth` deep for Woodwork's), at
 /// `at(z)` on its back face for each height in `cups`, `into` the door (`toward` its hinge
 /// edge, from the cup), and a hinge model in
 /// each (`copy`, its arm cranked `crank` mm: `hinge`; with `cut` the model cuts the cup). `door` is the part: its component and its
@@ -111,6 +117,7 @@ pub fn cup_holes(
     // are drilled, but a door-to-door hinge (plate on the other door, no holes for it) is not
     // modelled.
     let cut = kit.models == "cut" && crank.is_some();
+    let (d, depth) = (kit.hw.cup_d(), kit.hw.cup_depth());
     for (j, z) in cups.iter().enumerate() {
         // A half overlay hinge's cups say so, for the cut list's hardware.
         let what = match crank == Some(HALF_OVERLAY) {
@@ -118,11 +125,18 @@ pub fn cup_holes(
             false => format!("hinge cup {}", j + 1),
         };
         if !cut {
-            fittings::hole(kit, door, at(z), into, "HW_cup_d", "HW_cup_depth", &what);
+            fittings::hole(kit, door, at(z), into, &d, &depth, &what);
         }
         if let Some(crank) = crank {
             let name = cut.then(|| format!("{component} {what}"));
-            copy(kit, &hinge(crank), &component, at(z), [into, toward], name);
+            copy(
+                kit,
+                &kit.hw.model(crank),
+                &component,
+                at(z),
+                [into, toward],
+                name,
+            );
         }
     }
 }
@@ -141,7 +155,7 @@ pub fn plate_holes(
     plate_screws(kit, board, &at, into, cups, t);
     for z in cups {
         // the hinge's mounting plate, over the two, fixed in the cabinet
-        copy(kit, PLATE, &kit.name, at(z), upright(into), None);
+        copy(kit, &kit.hw.plate(), &kit.name, at(z), upright(into), None);
     }
 }
 
@@ -178,7 +192,8 @@ pub fn blind_cups(kit: &Kit, door: &str, at: impl Fn(&str) -> Value, cups: &[Str
     for (j, z) in cups.iter().enumerate() {
         let what = format!("hinge cup {} (blind corner)", j + 1);
         let into = [0, -1, 0];
-        fittings::hole(kit, door, at(z), into, "HW_cup_d", "HW_cup_depth", &what);
+        let (d, depth) = (kit.hw.cup_d(), kit.hw.cup_depth());
+        fittings::hole(kit, door, at(z), into, &d, &depth, &what);
     }
 }
 
@@ -264,14 +279,6 @@ pub const BLIND_ANGLE: f64 = 95.0;
 /// A half overlay hinge's crank, for a door that covers half of a divider.
 pub const HALF_OVERLAY: f64 = 9.5;
 
-/// The hinge model for an arm cranked `crank` mm: 0 (straight, full overlay), 9.5 or 18.
-pub fn hinge(crank: f64) -> String {
-    match crank {
-        0.0 => HINGE.into(),
-        _ => format!("{HINGE} crank {crank}"),
-    }
-}
-
 /// The slide types, as the `slide_type` field names them, and as the cut list does.
 pub const SLIDE_TYPES: [(&str, &str); 8] = [
     ("partial", "partial extension"),
@@ -338,46 +345,6 @@ pub const UNDER: [(&str, f64); 14] = [
     ("18 in", 457.2),
     ("21 in", 533.4),
 ];
-/// Room a slide leaves behind it in the drawer box's depth (an undermount one in the inside).
-const SLIDE_CLEAR: f64 = 3.0;
-
-/// The drawer slide's length, in mm and as a length with its unit (`450 mm`, `18 in`):
-/// `field` is `slide_length`, `auto` (the longest standard length of the cabinet's `unit` that
-/// fits the box, `box_mm` deep, less `SLIDE_CLEAR`) or one of the standard lengths.
-pub fn slide_length(field: &str, unit: &str, box_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&SLIDES, field, unit, box_mm)
-}
-
-/// `slide_length` from the undermount lengths (`UNDER`), `room_mm` the cabinet's inside depth.
-pub fn under_length(field: &str, unit: &str, room_mm: f64) -> Result<(f64, &'static str), String> {
-    lengths(&UNDER, field, unit, room_mm)
-}
-
-fn lengths(
-    all: &[(&'static str, f64)],
-    field: &str,
-    unit: &str,
-    box_mm: f64,
-) -> Result<(f64, &'static str), String> {
-    let room = box_mm - SLIDE_CLEAR;
-    if field == "auto" {
-        let mut ours = all.iter().filter(|(label, _)| label.ends_with(unit));
-        let shortest = ours.clone().next().map_or("", |s| s.0);
-        let fits = ours.rfind(|(_, v)| *v <= room + 1e-9);
-        return fits.map(|&(label, v)| (v, label)).ok_or(format!(
-            "the drawer boxes are {box_mm:.0} mm deep: no standard slide fits (the shortest is `{shortest}`, with {SLIDE_CLEAR} mm behind it)"
-        ));
-    }
-    let &(label, v) = (all.iter())
-        .find(|(label, _)| *label == field)
-        .ok_or("slide_length must be auto or a standard length such as `450 mm` or `18 in`")?;
-    check(
-        v <= room + 1e-9,
-        &format!("a `{label}` slide does not fit drawer boxes {box_mm:.0} mm deep: pick a shorter one, or Auto"),
-    )?;
-    Ok((v, label))
-}
-
 /// Whether a body (`inspect.measure`'s name) is a model's definition or a copy of one, such as
 /// `HW hinge (Base:1/Base Door:1/HW hinge:2)` or `HW slide drawer 450 mm`.
 /// A joint's fastener (`<Name> joint ... fastener`, its pattern's copies `... fastener (2)`) is
@@ -509,11 +476,14 @@ fn shape(model: &str) -> Commands {
             ("solid.box", web),
         ];
     }
-    if let Some(length) = model.strip_prefix(SLIDE_UNDER) {
-        // the runner: a bar centred on X, its top 1 mm over the bottom's lower face
-        let [w, h] = UNDER_SIZE;
-        let corner = [mm(-w / 2.0), mm(0.0), mm(UNDER_RECESS - h)];
-        let size = [mm(w), length.trim().to_string(), mm(h)];
+    if let Some(rest) = model.strip_prefix(SLIDE_UNDER) {
+        // the runner: a bar centred on X, its top 1 mm over the bottom's lower face, as high as
+        // the item's recess and 1 mm (`HW slide under 450 mm r15`, #498)
+        let (length, recess) = suffixed(rest, " r", UNDER_RECESS);
+        let w = UNDER_SIZE[0];
+        let h = recess + UNDER_SIZE[1] - UNDER_RECESS;
+        let corner = [mm(-w / 2.0), mm(0.0), mm(recess - h)];
+        let size = [mm(w), length.to_string(), mm(h)];
         return vec![(
             "solid.box",
             block(
@@ -524,7 +494,10 @@ fn shape(model: &str) -> Commands {
     }
     let member = MEMBERS.iter().find(|m| model.starts_with(m.0));
     if let Some(&(name, t, height)) = member {
-        let length = model.strip_prefix(name).unwrap_or_default().trim();
+        // thicker or thinner with the item's side clearance (`HW slide cabinet 400 mm t13`)
+        let rest = model.strip_prefix(name).unwrap_or_default();
+        let (length, clear) = suffixed(rest, " t", 12.7);
+        let t = t * (clear / 12.7);
         let corner = [mm(-t / 2.0), mm(0.0), mm(-height / 2.0)];
         let size = [mm(t), length.to_string(), mm(height)];
         return vec![(
@@ -535,7 +508,6 @@ fn shape(model: &str) -> Commands {
             ),
         )];
     }
-    let [plate_t, plate_d, plate_h] = PLATE_SIZE;
     // a part joined to the model's first one
     let joined = |mut part: Value, what: &str| {
         part["operation"] = json!("join");
@@ -544,63 +516,72 @@ fn shape(model: &str) -> Commands {
         part.as_object_mut().map(|a| a.remove("body_name"));
         part
     };
-    match model {
-        // A cruciform plate: its middle along the side carries the arm, its wings up and down
-        // hold the two screws.
-        PLATE => {
-            let mid_h = ARM_SIZE[2];
-            let [wing_d, wing_t] = WINGS;
-            let wings = block(
-                [&mm(-wing_d / 2.0), &mm(0.0), &mm(-plate_h / 2.0)],
-                [&mm(wing_d), &mm(wing_t), &mm(plate_h)],
-            );
-            vec![
-                (
-                    "solid.box",
-                    block(
-                        [&mm(-plate_d / 2.0), &mm(0.0), &mm(-mid_h / 2.0)],
-                        [&mm(plate_d), &mm(plate_t), &mm(mid_h)],
-                    ),
+    // The parts the item does not measure keep their proportions to the plate (#497): at
+    // Woodwork's hinge's sizes these are `ARM_SIZE`, `BOSS` and `WINGS`.
+    let arm_h = |plate_h: f64| plate_h / 3.0;
+    // A cruciform plate: its middle along the side carries the arm, its wings up and down hold
+    // the two screws.
+    if let Some([plate_t, plate_d, plate_h]) = hinge::plate_sized(model) {
+        let mid_h = arm_h(plate_h);
+        let (wing_d, wing_t) = (plate_d * 3.0 / 10.0, WINGS[1]);
+        let wings = block(
+            [&mm(-wing_d / 2.0), &mm(0.0), &mm(-plate_h / 2.0)],
+            [&mm(wing_d), &mm(wing_t), &mm(plate_h)],
+        );
+        return vec![
+            (
+                "solid.box",
+                block(
+                    [&mm(-plate_d / 2.0), &mm(0.0), &mm(-mid_h / 2.0)],
+                    [&mm(plate_d), &mm(plate_t), &mm(mid_h)],
                 ),
-                ("solid.box", joined(wings, "wings")),
-            ]
-        }
-        _ => {
-            let crank: f64 = model
-                .strip_prefix("HW hinge crank ")
-                .map_or(0.0, |c| c.parse().unwrap_or(0.0));
-            let cup = json!({
-                "base": [mm(0.0), mm(0.0), mm(0.0)], "axis": [0, -1, 0],
-                "diameter": "HW_cup_d", "height": "HW_cup_depth",
-                "body_name": model, "name": format!("{model} cup"),
-            });
-            // On the plate's outer face (the model's X is away from the hinge edge), from 1 mm
-            // into the cup, so the two are one body, back to the plate's end.
-            let [arm_t, arm_l, arm_h] = ARM_SIZE;
-            let x0 = plate_t - ARM_REACH - crank;
-            let arm = block(
-                [&mm(x0), &mm(-1.0), &mm(-arm_h / 2.0)],
-                [&mm(arm_t), &mm(arm_l + 1.0), &mm(arm_h)],
-            );
-            // the rim on the door's back face, outside the cup hole, and the boss over the cup
-            // where the arm starts, both `LIFT` off the door (joined through the arm), so `cut`
-            // cuts only the cup: on the face itself they split the cup hole's face
-            let rim = json!({
-                "base": [mm(0.0), mm(LIFT), mm(0.0)], "axis": [0, 1, 0],
-                "diameter": mm(RIM[0]), "height": mm(RIM[1]),
-            });
-            let [boss_l, boss_h] = BOSS;
-            let boss = block(
-                [&mm(x0), &mm(LIFT), &mm(-boss_h / 2.0)],
-                [&mm(arm_t), &mm(boss_l), &mm(boss_h)],
-            );
-            vec![
-                ("solid.cylinder", cup),
-                ("solid.box", joined(arm, "arm")),
-                ("solid.cylinder", joined(rim, "rim")),
-                ("solid.box", joined(boss, "boss")),
-            ]
-        }
+            ),
+            ("solid.box", joined(wings, "wings")),
+        ];
+    }
+    let Some(hinge) = hinge::sized(model) else {
+        return vec![];
+    };
+    let [plate_t, _, plate_h] = hinge.plate;
+    let cup = json!({
+        "base": [mm(0.0), mm(0.0), mm(0.0)], "axis": [0, -1, 0],
+        "diameter": hinge.cup[0], "height": hinge.cup[1],
+        "body_name": model, "name": format!("{model} cup"),
+    });
+    // On the plate's outer face (the model's X is away from the hinge edge), from 1 mm into the
+    // cup, so the two are one body, back to the plate's end.
+    let (arm_t, arm_l, arm_h) = (plate_t + 2.5, hinge.arm_l, arm_h(plate_h));
+    let x0 = plate_t - ARM_REACH - hinge.crank;
+    let arm = block(
+        [&mm(x0), &mm(-1.0), &mm(-arm_h / 2.0)],
+        [&mm(arm_t), &mm(arm_l + 1.0), &mm(arm_h)],
+    );
+    // the rim on the door's back face, outside the cup hole, and the boss over the cup where
+    // the arm starts, both `LIFT` off the door (joined through the arm), so `cut` cuts only the
+    // cup: on the face itself they split the cup hole's face
+    let rim = json!({
+        "base": [mm(0.0), mm(LIFT), mm(0.0)], "axis": [0, 1, 0],
+        "diameter": mm(hinge.cup_d + RIM[0] - CUP_D), "height": mm(RIM[1]),
+    });
+    let (boss_l, boss_h) = (BOSS[0], arm_h + BOSS[1] - ARM_SIZE[2]);
+    let boss = block(
+        [&mm(x0), &mm(LIFT), &mm(-boss_h / 2.0)],
+        [&mm(arm_t), &mm(boss_l), &mm(boss_h)],
+    );
+    vec![
+        ("solid.cylinder", cup),
+        ("solid.box", joined(arm, "arm")),
+        ("solid.cylinder", joined(rim, "rim")),
+        ("solid.box", joined(boss, "boss")),
+    ]
+}
+
+/// A slide model's length and the size its name ends with after `tag` (` t13`), else `standard`.
+fn suffixed<'a>(rest: &'a str, tag: &str, standard: f64) -> (&'a str, f64) {
+    let rest = rest.trim();
+    match rest.rsplit_once(tag) {
+        Some((length, v)) => v.parse().map_or((rest, standard), |v| (length.trim(), v)),
+        None => (rest, standard),
     }
 }
 

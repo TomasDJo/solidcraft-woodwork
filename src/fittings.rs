@@ -5,23 +5,19 @@ use crate::kit::{mm, Kit};
 use crate::Commands;
 use serde_json::{json, Value};
 
+mod feet;
+pub use feet::*;
+
 pub const PITCH: f64 = 32.0; // 32 mm system: shelf pin holes
 pub const PIN_SETBACK: f64 = 37.0; // pin rows, from the front and from the back of the shelf
 pub const PIN_D: f64 = 5.0;
 /// A shelf pilaster strip's width and thickness, and so its dado's (#264).
 pub const STRIP: [f64; 2] = [16.0, 5.0];
-/// The front strip's middle, from the front of the shelf: behind a hinge plate on the pin
-/// rows' line (`PLATE_SIZE` 40 deep, centred on it) with 3 mm to spare, so a door's plates
-/// and their screw holes stay clear of it. On every face, doors or not: one shelf for all.
-pub const STRIP_SETBACK: f64 =
-    PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0 + 3.0 + STRIP[0] / 2.0;
 /// A pilaster clip: how far it stands out of the strip's face, and its height (#264).
 pub const CLIP: [f64; 2] = [10.0, 6.0];
 pub const DOOR_GAP: f64 = 2.0; // the default reveal: around and between the fronts
 pub const CUP_D: f64 = 35.0; // hinge cup
 pub const CUP_DEPTH: f64 = 13.0;
-/// The least door a hinge cup fits: its depth and a 2 mm skin on the front (#460: 15 mm boards).
-pub const CUP_PANEL: f64 = CUP_DEPTH + 2.0;
 pub const CUP_CENTRE: f64 = 22.5; // from the door edge: 5 mm of wood outside the cup
 pub const HANDLE_D: f64 = 5.0; // screw hole for a knob or pull
 pub const PULL: f64 = 128.0; // between the two screws of a pull
@@ -35,22 +31,62 @@ pub const TAB_R: f64 = 10.0; // and the radius of its two front corners
 pub const COVE_R: f64 = 6.0; // a cove under the tab's part past the front (#256): its radius,
 pub const COVE_DEPTH: f64 = 3.0; // and how deep it goes, at most half the bottom's thickness
 
-/// The top row of pins, counted in pitches above the bottom panel. Pin holes sit on a 32 mm
-/// grid there, two pitches clear of both ends of the clear height.
-pub fn top_pin_row(clear_h: &str) -> String {
-    format!("floor(({clear_h} - {}) / {})", mm(2.0 * PITCH), mm(PITCH))
+/// The cabinet's Shelf pin (or Shelf pilaster strip) and Shelf clip items' sizes (#499), in mm:
+/// Woodwork's are the constants above. The pin rows stand `setback` in from the front and the
+/// back, `pitch` apart; a strip's dado is `strip` wide and deep, the front one `front` in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pins {
+    pub d: f64,
+    pub setback: f64,
+    pub pitch: f64,
+    pub strip: [f64; 2],
+    pub clip: [f64; 2],
+    /// The front strip's middle behind the front: behind the hinge plate (`plate_d` deep,
+    /// centred on the pin rows' line) with 3 mm to spare, as `STRIP_SETBACK`.
+    pub front: f64,
 }
 
-/// A shelf's height `over` the bottom panel, moved to the nearest row of pins.
-pub fn on_pin_row(over: &str, top_row: &str) -> String {
-    let (pitch, r) = (mm(PITCH), mm(PIN_D / 2.0));
-    format!("min(max(round(({over} - {r}) / {pitch}), 2), {top_row}) * {pitch} + {r}")
-}
+impl Pins {
+    /// From a cabinet's `_items` (`shelf_pin`, `clip`); what an item lacks, or no item (a
+    /// cabinet made before #496), is Woodwork's. `plate_d` is the hinge plate's depth.
+    pub fn of(p: &Value, plate_d: f64) -> Pins {
+        let v = |item: &str, key: &str, standard: f64| {
+            p["_items"][item][key].as_f64().unwrap_or(standard)
+        };
+        let setback = v("shelf_pin", "pin_setback", PIN_SETBACK);
+        let strip = [
+            v("shelf_pin", "strip_w", STRIP[0]),
+            v("shelf_pin", "strip_t", STRIP[1]),
+        ];
+        Pins {
+            d: v("shelf_pin", "pin_d", PIN_D),
+            setback,
+            pitch: v("shelf_pin", "pin_pitch", PITCH),
+            strip,
+            clip: [v("clip", "clip_out", CLIP[0]), v("clip", "clip_h", CLIP[1])],
+            front: setback + plate_d / 2.0 + 3.0 + strip[0] / 2.0,
+        }
+    }
 
-/// `on_pin_row` in mm, for where a point on the shelf is. `clear_h` is the clear height.
-pub fn on_pin_row_mm(over: f64, clear_h: f64) -> f64 {
-    let top = ((clear_h - 2.0 * PITCH) / PITCH).floor();
-    ((over - PIN_D / 2.0) / PITCH).round().max(2.0).min(top) * PITCH + PIN_D / 2.0
+    /// The top row of pins, counted in pitches above the bottom panel. Pin holes sit on the
+    /// grid there, two pitches clear of both ends of the clear height.
+    pub fn top_row(&self, clear_h: &str) -> String {
+        let pitch = self.pitch;
+        format!("floor(({clear_h} - {}) / {})", mm(2.0 * pitch), mm(pitch))
+    }
+
+    /// A shelf's height `over` the bottom panel, moved to the nearest row of pins.
+    pub fn on_row(&self, over: &str, top_row: &str) -> String {
+        let (pitch, r) = (mm(self.pitch), mm(self.d / 2.0));
+        format!("min(max(round(({over} - {r}) / {pitch}), 2), {top_row}) * {pitch} + {r}")
+    }
+
+    /// `on_row` in mm, for where a point on the shelf is. `clear_h` is the clear height.
+    pub fn on_row_mm(&self, over: f64, clear_h: f64) -> f64 {
+        let (pitch, r) = (self.pitch, self.d / 2.0);
+        let top = ((clear_h - 2.0 * pitch) / pitch).floor();
+        ((over - r) / pitch).round().max(2.0).min(top) * pitch + r
+    }
 }
 
 /// How deep a pin hole goes into a panel it must not come through.
@@ -66,21 +102,21 @@ pub struct PinRows<'a> {
     /// The way into the panel, and its depth.
     pub into: [i32; 3],
     pub depth: &'a str,
-    /// The way to the second row, and what the two rows are `PIN_SETBACK` in from.
+    /// The way to the second row, and what the two rows are `Pins::setback` in from.
     pub across: [i32; 3],
     pub run: &'a str,
 }
 
 /// One hole, repeated up the panel to `top_row` and across to the second row.
 pub fn pin_rows(kit: &Kit, top_row: &str, rows: PinRows) -> [(&'static str, Value); 2] {
-    let (name, part) = (&kit.name, rows.part);
+    let (name, part, pins) = (&kit.name, rows.part, &kit.pins);
     let feature = format!("{name} {part} pins");
     [
         (
             "solid.cylinder",
             json!({
                 "base": rows.position, "axis": rows.into,
-                "diameter": mm(PIN_D), "height": rows.depth, "operation": "cut",
+                "diameter": mm(pins.d), "height": rows.depth, "operation": "cut",
                 "targets": [format!("{name} {part}")], "name": feature,
             }),
         ),
@@ -88,9 +124,9 @@ pub fn pin_rows(kit: &Kit, top_row: &str, rows: PinRows) -> [(&'static str, Valu
             "solid.pattern.rectangular",
             json!({
                 "features": [feature], "name": format!("{name} {part} pin rows"),
-                "dir1": [0, 0, 1], "count1": format!("{top_row} - 1"), "spacing1": mm(PITCH),
+                "dir1": [0, 0, 1], "count1": format!("{top_row} - 1"), "spacing1": mm(pins.pitch),
                 "dir2": rows.across, "count2": 2,
-                "spacing2": format!("{} - {}", rows.run, mm(2.0 * PIN_SETBACK)),
+                "spacing2": format!("{} - {}", rows.run, mm(2.0 * pins.setback)),
             }),
         ),
     ]
@@ -171,9 +207,9 @@ pub fn hole(
 
 /// Where the hinge cups go on a door from `z0` up to `z1`, `door_h` mm high: one near each
 /// end (the first two), and the rest evenly between them. Two hinges up to 900 mm, three up
-/// to 1600, four up to 2000, five above (`HINGES`).
-pub fn cup_heights(z0: &str, z1: &str, door_h: f64) -> Vec<String> {
-    let end = "HW_cup_from_end";
+/// to 1600, four up to 2000, five above (`HINGES`). `end` is how far the end ones are in from the
+/// door's ends (`HW_cup_from_end` for Woodwork's hinge).
+pub fn cup_heights(z0: &str, z1: &str, door_h: f64, end: &str) -> Vec<String> {
     let mut cups = vec![format!("{z0} + {end}"), format!("{z1} - {end}")];
     let n = HINGES.iter().filter(|&&up_to| door_h > up_to).count() + 2;
     for k in 1..n - 1 {
@@ -187,18 +223,88 @@ pub fn cup_heights(z0: &str, z1: &str, door_h: f64) -> Vec<String> {
 /// 18 to 19 mm doors).
 const HINGES: [f64; 3] = [900.0, 1600.0, 2000.0];
 
-/// Where the screws of a knob (one) or a pull (two) sit, from the handle's middle.
-pub fn screw_offsets(handles: &str) -> &'static [f64] {
-    match handles {
-        "none" | "grip" | "groove" | "tab" | "hand" => &[],
-        "knob" => &[0.0],
-        _ => &[-PULL / 2.0, PULL / 2.0],
+/// The cabinet's Knob and Pull items' sizes (#500), in mm: each one's screw hole and the
+/// pull's hole spacing. Woodwork's are `HANDLE_D` and `PULL`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handles {
+    pub knob_d: f64,
+    pub pull_d: f64,
+    pub spacing: f64,
+    /// Your Pull item's name, for a refusal; none for Woodwork's.
+    pub pull_name: Option<String>,
+}
+
+/// Room a pull's holes keep from the end of the front they're on, past the screw hole.
+const PULL_MARGIN: f64 = 5.0;
+
+impl Handles {
+    /// From a cabinet's `_items` (`knob`, `pull`); what an item lacks, or none, is Woodwork's.
+    pub fn of(p: &Value) -> Handles {
+        let v = |item: &str, key: &str, standard: f64| {
+            p["_items"][item][key].as_f64().unwrap_or(standard)
+        };
+        Handles {
+            knob_d: v("knob", "screw_d", HANDLE_D),
+            pull_d: v("pull", "screw_d", HANDLE_D),
+            spacing: v("pull", "spacing", PULL),
+            pull_name: p["_items"]["pull"]["name"].as_str().map(str::to_string),
+        }
+    }
+
+    /// Refuses a pull whose two holes, with a margin at each end, don't fit `size` mm of
+    /// `fronts` (as "drawer fronts") less the `end` its place keeps; any other handle fits.
+    pub fn fits(&self, handles: &str, size: f64, end: f64, fronts: &str) -> Result<(), String> {
+        if handles != "pull" || self.spacing + self.pull_d + 2.0 * PULL_MARGIN + end <= size {
+            return Ok(());
+        }
+        let name = self
+            .pull_name
+            .as_ref()
+            .map(|n| format!(" ({n})"))
+            .unwrap_or_default();
+        // At Top or Bottom the pull keeps `end` from the door's end; in the middle it doesn't.
+        let middle = if end > 0.0 {
+            ", or Handle position Middle"
+        } else {
+            ""
+        };
+        Err(format!(
+            "a {} mm pull{name} doesn't fit the {} mm {fronts}: pick a shorter pull or knobs{middle}",
+            self.spacing.round(),
+            size.round()
+        ))
+    }
+
+    /// The screw hole of `handles`' kind.
+    pub fn d(&self, handles: &str) -> f64 {
+        match handles {
+            "pull" => self.pull_d,
+            _ => self.knob_d,
+        }
+    }
+
+    /// Where the screws of a knob (one) or a pull (two, `spacing` apart) sit, from the
+    /// handle's middle.
+    pub fn offsets(&self, handles: &str) -> Vec<f64> {
+        match handles {
+            "none" | "grip" | "groove" | "tab" | "hand" => vec![],
+            "knob" => vec![0.0],
+            _ => vec![-self.spacing / 2.0, self.spacing / 2.0],
+        }
+    }
+
+    /// Half the handle along a door: a pull's half spacing, for `handle_height`.
+    pub fn half(&self, handles: &str) -> f64 {
+        match handles {
+            "pull" => self.spacing / 2.0,
+            _ => 0.0,
+        }
     }
 }
 
 /// The height of each screw of a handle whose middle is at `handle_z`.
-pub fn screw_heights(handles: &str, handle_z: &str) -> Vec<String> {
-    let screws = screw_offsets(handles).iter().map(|&offset| {
+pub fn screw_heights(kit: &Kit, handles: &str, handle_z: &str) -> Vec<String> {
+    let screws = kit.handle.offsets(handles).into_iter().map(|offset| {
         if offset < 0.0 {
             format!("{handle_z} - {}", mm(-offset))
         } else if offset > 0.0 {
@@ -469,127 +575,6 @@ fn rounded_rectangle(kit: &Kit, a: &str, b: &str, r: &str) {
 }
 
 pub const KICK_RECESS: f64 = 50.0; // `plinth_setback`'s default: the board or notch, back from the front
-pub const LEG_D: f64 = 40.0; // an adjustable leg
-pub const LEG_INSET: f64 = 50.0; // a leg's middle, in from the carcass's outside edges
-pub const CASTER_MIN: f64 = 50.0; // the lowest plinth a caster fits under
-pub const CASTER_PLATE: f64 = 80.0; // a caster's square mounting plate
-pub const CASTER_SCREWS: f64 = 60.0; // between the plate's screw holes, both ways
-pub const CASTER_SCREW_D: f64 = 4.0; // a pilot hole for one of them
-
-/// The `plinth_type` field: `board` (one set back, the default), `box` (a recessed box of four
-/// mitred boards, a box cabinet's only), `notch` (the sides notched
-/// at the front, no board: for one long board across a run), `legs` (the carcass on legs) or
-/// `casters` (on casters, under a `plinth` of `CASTER_MIN` or more; 0 is no plinth).
-pub fn plinth_type(p: &Value, plinth: f64) -> Result<&str, String> {
-    let kind = match p
-        .get("plinth_type")
-        .and_then(Value::as_str)
-        .unwrap_or("board")
-    {
-        kind @ ("board" | "box" | "notch" | "legs" | "casters") => kind,
-        _ => return Err("plinth_type must be board, box, notch, legs or casters".into()),
-    };
-    crate::kit::check(
-        plinth == 0.0 || kind != "casters" || plinth >= CASTER_MIN,
-        "casters need a plinth of at least 50 mm",
-    )?;
-    Ok(kind)
-}
-
-/// A leg or (`kind` casters) a caster, number `n`, under `(x, y)` from the carcass's front
-/// left corner at the floor, `height` high; a caster's screws go into the board `bottom`.
-pub fn foot(
-    kit: &Kit,
-    kind: &str,
-    n: usize,
-    [x, y]: [&str; 2],
-    height: &str,
-    [t, bottom]: [&str; 2],
-) {
-    match kind {
-        "legs" => leg(kit, n, kit.at(x, y, &mm(0.0)), height),
-        _ => caster(kit, n, x, y, height, t, bottom),
-    }
-}
-
-/// An adjustable leg, `<Name> Leg <n>`: a cylinder from the floor up to the bottom panel,
-/// `height` high, under `at` (`Kit::at`, at the floor). A body of its own, not a board: the
-/// cut list counts it as hardware.
-pub fn leg(kit: &Kit, n: usize, at: Value, height: &str) {
-    let body = format!("{} Leg {n}", kit.name);
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": at, "axis": [0, 0, 1], "diameter": mm(LEG_D), "height": height,
-            "name": body, "body_name": body,
-        }),
-    ));
-}
-
-/// A locking caster, `<Name> Caster <n>`, one body `height` high under `(x, y)` (from the
-/// carcass's front left corner, at the floor): a square plate under the bottom panel, a post
-/// and a wheel on the floor. The plate's four screws get pilot holes in the bottom panel, from
-/// its underside: one cut and a 2 x 2 pattern, at most half the panel deep so they stay clear
-/// of a back groove in its top. `bottom` is that panel's part name.
-pub fn caster(kit: &Kit, n: usize, x: &str, y: &str, height: &str, thickness: &str, bottom: &str) {
-    let name = &kit.name;
-    let body = format!("{name} Caster {n}");
-    let (plate, plate_t, wheel_w) = (mm(CASTER_PLATE), mm(5.0), mm(25.0));
-    let half = |v: f64| mm(v / 2.0);
-    let plate_at = kit.at(
-        &format!("{x} - {}", half(CASTER_PLATE)),
-        &format!("{y} - {}", half(CASTER_PLATE)),
-        &format!("{height} - {plate_t}"),
-    );
-    // A wheel of at most 75 mm on the floor, so it stays under the carcass on a high plinth,
-    // and a post from its middle 2 mm into the 5 mm plate: one solid.
-    let wheel_d = format!("min({}, {height} - {})", mm(75.0), mm(2.0));
-    let wheel_at = kit.at(&format!("{x} - {wheel_w}/2"), y, &format!("{wheel_d}/2"));
-    let post_h = format!("{height} - {} - {wheel_d}/2", mm(3.0));
-    let screw = |v: &str| format!("{v} - {}", half(CASTER_SCREWS));
-    let feature = format!("{name} {bottom} caster {n}");
-    kit.push((
-        "solid.box",
-        json!({
-            "length": plate, "width": plate, "height": plate_t, "corner": plate_at,
-            "name": body, "body_name": body,
-        }),
-    ));
-    // The post first: joined before it, the wheel would not touch the plate yet.
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": kit.at(x, y, &format!("{wheel_d}/2")), "axis": [0, 0, 1],
-            "diameter": mm(20.0), "height": post_h,
-            "operation": "join", "targets": [body], "name": format!("{body} post"),
-        }),
-    ));
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": wheel_at, "axis": [1, 0, 0], "diameter": wheel_d, "height": wheel_w,
-            "operation": "join", "targets": [body], "name": format!("{body} wheel"),
-        }),
-    ));
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": kit.at(&screw(x), &screw(y), height), "axis": [0, 0, 1],
-            "diameter": mm(CASTER_SCREW_D),
-            "height": format!("min({}, {thickness}/2 - {})", mm(10.0), mm(1.0)),
-            "operation": "cut", "targets": [format!("{name} {bottom}")], "name": feature,
-        }),
-    ));
-    kit.push((
-        "solid.pattern.rectangular",
-        json!({
-            "features": [feature], "name": format!("{feature} screws"),
-            "dir1": [1, 0, 0], "count1": 2, "spacing1": mm(CASTER_SCREWS),
-            "dir2": [0, 1, 0], "count2": 2, "spacing2": mm(CASTER_SCREWS),
-        }),
-    ));
-}
-
 pub const NAILER_H: f64 = 90.0; // ponytail: a hanging rail is always this high, no field for it
 
 /// The `wall_mount` field and its board's thickness and height in mm (0 without one): none,
@@ -728,6 +713,15 @@ fn numbered(body: &str, part: &str) -> bool {
 /// A floor unit has a plinth or is deep; a wall unit is shallow and has none.
 pub fn floor_unit(plinth: f64, depth: f64) -> bool {
     plinth > 0.0 || depth >= 450.0
+}
+
+/// What a door's pull keeps from the door's end at `at` (`handle_height`): `HANDLE_END` at
+/// the top or bottom, nothing in the middle.
+pub fn pull_end(at: &str, front_h: f64, floor: bool) -> f64 {
+    match place(at, front_h, floor) {
+        "middle" => 0.0,
+        _ => HANDLE_END,
+    }
 }
 
 /// `handle_position` with auto settled: top, middle or bottom.
@@ -1230,6 +1224,7 @@ pub fn grip(
 /// The middle of the handle on a door from `z0` up to `z1`, at `at`: top, middle, bottom or
 /// auto. `front_h` is the cabinet's height above its plinth, in mm.
 pub fn handle_height(
+    kit: &Kit,
     handles: &str,
     at: &str,
     z0: &str,
@@ -1237,8 +1232,7 @@ pub fn handle_height(
     front_h: f64,
     floor: bool,
 ) -> String {
-    let half = if handles == "pull" { PULL / 2.0 } else { 0.0 };
-    let end = mm(HANDLE_END + half);
+    let end = mm(HANDLE_END + kit.handle.half(handles));
     match place(at, front_h, floor) {
         "middle" => format!("({z0} + {z1}) / 2"),
         "top" => format!("{z1} - {end}"),

@@ -278,3 +278,56 @@ def test_friction_drawers_run_on_a_board_under_each(approval):
     assert not [n for n in boxes(shallow[1]) if "Runner board" in n], sorted(boxes(shallow[1]))
     hardware = shallow[2]["result"]["hardware"]
     assert not [h for h in hardware if "slide" in h["item"].lower()], hardware
+
+
+def test_a_slide_item_sizes_the_boxes_the_length_and_the_members(approval):
+    # #498's worked example: a 600 wide cabinet on a slide with Side clearance 13 and Lengths
+    # 300, 400, 500; boxes about 470 deep: 538 wide outside, Auto takes 400
+    item = {"type": "Drawer slide", "name": "My range", "fitting": "side", "extension": "full",
+            "lengths": "300, 400, 500", "side_clear": 13}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", item),
+            plugin(approval, "cabinet", {"drawers": 1, "width": 600, "depth": 500, "slide": "My range"}),
+            MEASURE, select("Cabinet Side L"), plugin(approval, "cutlist")])
+    box = boxes(results[2])
+    width = round(box["Cabinet Drawer 1 Right"][3] - box["Cabinet Drawer 1 Left"][0], 3)
+    assert width == 538, width
+    slides = [h["item"] for h in results[4]["result"]["hardware"] if h["item"].startswith("My range")]
+    assert slides == ["My range, 400 mm, pair"], results[4]["result"]["hardware"]
+    # the cabinet member 13 / 12.7 of 6 mm thick, 45 high, 400 long
+    member = boxes(results[2], models=True)["HW slide cabinet 400 mm t13"]
+    size = sorted(round(member[i + 3] - member[i], 2) for i in range(3))
+    assert size == [6.14, 45, 400], size
+
+
+def test_a_three_member_slide_s_middle_moves_half_as_far(approval):
+    # #498: a 450 mm over-travel slide (travel 475; boxes about 470 deep): drive only the
+    # drawer's joint; the middle members follow at half, each member always on its neighbour
+    joints = {"command": "joint.list", "params": {}}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "Cab", "drawers": 1, "depth": 500,
+                                     "slide": "Drawer slide, over-travel"}),
+        MEASURE, drive("Cab Drawer 1 slide", 237.5), MEASURE, drive("Cab Drawer 1 slide", 475), MEASURE, joints])
+    listed = results[-1]
+    drawer = next(j for j in listed["joints"] if j["name"] == "Cab Drawer 1 slide")
+    assert drawer["values"][0]["limits"] == [0, 475], drawer
+    assert [round(link["ratio"], 3) for link in listed["links"]] == [0.5], listed["links"]
+
+    def member(measure, kind):
+        """The left member's Y range, from its front end (min Y) back."""
+        found = sorted(v for n, v in boxes(measure, models=True).items()
+                       if n.startswith(f"HW slide {kind} 450 mm (") and "Woodwork hardware" not in n)
+        assert found, sorted(boxes(measure, models=True))
+        return found[0][1], found[0][4]
+    poses = [results[1], results[3], results[5]]
+    cabinet = [member(m, "cabinet") for m in poses]
+    middle = [member(m, "middle") for m in poses]
+    drawer_m = [member(m, "drawer") for m in poses]
+    out = lambda ranges: [round(ranges[0][0] - r[0], 2) for r in ranges]  # noqa: E731
+    assert out(cabinet) == [0, 0, 0], cabinet
+    assert out(middle) == [0, 118.75, 237.5], middle
+    assert out(drawer_m) == [0, 237.5, 475], drawer_m
+    overlap = lambda a, b: round(min(a[1], b[1]) - max(a[0], b[0]), 2)  # noqa: E731
+    assert [overlap(c, m) for c, m in zip(cabinet, middle)] == [450, 331.25, 212.5]
+    assert [overlap(m, d) for m, d in zip(middle, drawer_m)] == [450, 331.25, 212.5]

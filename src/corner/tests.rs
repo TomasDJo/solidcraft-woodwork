@@ -499,7 +499,7 @@ fn plinth_types() {
     let p = json!({"plinth": 40, "plinth_type": "casters"});
     assert_eq!(
         build(&p).unwrap_err(),
-        "casters need a plinth of at least 50 mm"
+        "a `Caster, locking` needs a plinth of 50 mm or more: make Plinth / toe kick 50 mm or more"
     );
 }
 
@@ -1011,5 +1011,127 @@ fn a_corner_cabinet_takes_fifteen_millimetre_panels_with_doors() {
     // #460
     assert!(build(&json!({"thickness": 15, "doors": "hinged right"})).is_ok());
     let refused = build(&json!({"thickness": 14, "doors": "hinged right"})).unwrap_err();
-    assert!(refused.contains("panels of 15 mm or more"), "{refused}");
+    assert!(
+        refused.contains("needs doors 15 mm or thicker"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn real_hinge_moves_the_first_door_on_the_back_leg_only() {
+    // #497: the L's first door, hung on the back leg's end, on two cammed sliders; the door that
+    // folds, a pair hung on the return and the diagonal door keep the fixed line
+    let cams = |extra: Value| {
+        let mut p = json!({"width": 1000, "return": 900, "hinge_motion": "real"});
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            p[k] = v.clone();
+        }
+        let (commands, _) = build(&p).unwrap();
+        (commands
+            .iter()
+            .filter(|c| c.0 == "joint.cam")
+            .map(|c| c.1["a"].clone()))
+        .collect::<Vec<_>>()
+    };
+    let door = json!("Cabinet Door hinge");
+    assert_eq!(cams(json!({"doors": "hinged right"})), [door.clone(), door]);
+    let (commands, _) = build(
+        &json!({"width": 1000, "return": 900, "doors": "hinged right", "hinge_motion": "real"}),
+    )
+    .unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Door return fold")["a"]["occurrence"],
+        "Cabinet Door:1"
+    );
+    assert!(cams(json!({"doors": "hinged left"})).is_empty());
+    assert!(cams(json!({"doors": "hinged right", "shape": "diagonal"})).is_empty());
+}
+
+#[test]
+fn a_real_hinge_l_corner_too_big_for_one_run_falls_back_to_simple() {
+    // #497: the fullest L (2400 mm high, 20 shelves, labels) fits one run with Simple, not with
+    // Real hinge's carriers and cams: it is made with Simple, never refused
+    let p = json!({"width": 1200, "return": 1200, "height": 2400, "shelves": 20, "labels": true,
+        "doors": "hinged right", "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hinge_motion"],
+        "simple: too many parts for one run"
+    );
+    assert!(!commands.iter().any(|c| c.0 == "joint.cam"));
+    assert!(crate::hardware::cost(&commands) <= 230);
+    // a smaller one keeps Real hinge
+    let p = json!({"width": 1000, "return": 900, "doors": "hinged right", "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
+    assert!(commands.iter().any(|c| c.0 == "joint.cam"));
+    assert_eq!(summary["hinge_motion"], Value::Null);
+}
+
+#[test]
+fn a_corner_s_pins_and_strips_take_the_cabinet_s_items() {
+    // #499: as the box cabinet's
+    let pin = json!({"type": "Shelf pin", "name": "Pin", "pin_d": 6.35});
+    let p = json!({"shelves": 2, "shelf_pins": true, "_items": {"shelf_pin": pin}});
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(named(&commands, "Cabinet Back pins")["diameter"], "6.35 mm");
+    let strip =
+        json!({"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4});
+    let p = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips",
+        "_items": {"shelf_pin": strip, "clip": {"type": "Shelf clip", "clip_out": 8, "clip_h": 5}}});
+    let (commands, _) = build(&p).unwrap();
+    let dado = named(&commands, "Cabinet Back pilaster dado front");
+    let sizes = [&dado["length"], &dado["width"]];
+    assert!(
+        sizes.contains(&&json!("4 mm")) && sizes.contains(&&json!("12 mm")),
+        "{dado}"
+    );
+    let clip = commands
+        .iter()
+        .find(|c| c.1["name"].as_str().is_some_and(|n| n.ends_with(" clip")))
+        .unwrap();
+    assert_eq!(clip.1["height"], "5 mm");
+}
+
+#[test]
+fn a_corner_door_refuses_a_pull_longer_than_the_door() {
+    // #500 R1-F1: both shapes' doors, at the top a pull keeps 100 mm from the door's end
+    let bar = json!({"pull": {"type": "Pull", "name": "Bar pull", "spacing": 448.0}});
+    for shape in ["L-shaped", "diagonal"] {
+        let door = |h: f64, items: &Value| {
+            let p = json!({"shape": shape, "height": h, "doors": "hinged right",
+                           "door_handles": "pull", "handle_position": "top", "_items": items});
+            build(&p).map(|_| ())
+        };
+        let err = door(420.0, &bar).unwrap_err();
+        assert!(
+            err.contains("a 448 mm pull (Bar pull) doesn't fit the "),
+            "{err}"
+        );
+        assert!(door(720.0, &bar).is_ok(), "{shape}");
+        // Woodwork's 128 mm pull fits every height
+        for h in (200..=800).step_by(10) {
+            let e = door(h as f64, &json!({}));
+            assert!(!e.is_err_and(|e| e.contains("mm pull")), "{shape} {h}");
+        }
+    }
+}
+
+#[test]
+fn a_corner_s_feet_take_the_leg_and_caster_items() {
+    // #501: as on the box cabinet
+    let legs = json!({"type": "Adjustable leg", "name": "Slim", "leg_d": 30.0, "leg_inset": 60.0});
+    let p = json!({"plinth": 100, "plinth_type": "legs", "_items": {"leg": legs}});
+    let (commands, _) = build(&p).unwrap();
+    let leg = named(&commands, "Cabinet Leg 4");
+    assert_eq!(leg["diameter"], "30 mm");
+    assert!(
+        leg["base"][0].as_str().unwrap().starts_with("60 mm"),
+        "{}",
+        leg["base"]
+    );
+    let caster = json!({"type": "Caster", "name": "Small", "plate": 60.0, "least_plinth": 65.0});
+    let p = json!({"plinth": 60, "plinth_type": "casters", "_items": {"caster": caster}});
+    assert!(build(&p)
+        .unwrap_err()
+        .starts_with("a `Small` needs a plinth of 65 mm"));
 }

@@ -17,6 +17,7 @@
       "drawer_front",
       "drawer_joints",
       "slide_type",
+      "slide",
       "slide_position",
       "strip_thickness",
       "strip_height",
@@ -84,20 +85,21 @@
       "slide_type": {
         "type": "string",
         "title": "Slide type",
-        "description": "New cabinets' drawers: metal slides by how far they pull out, or wooden runners.",
+        "description": "New cabinets' drawers: metal slides, the Drawer slide below, or wooden runners.",
         "default": "keep",
-        "oneOf": [
-          {"const": "keep", "title": "Keep"},
-          {"const": "partial", "title": "Partial extension", "description": "About three quarters out."},
-          {"const": "full", "title": "Full extension"},
-          {"const": "over", "title": "Over-travel", "description": "25 mm (1 in) further than full."},
-          {"const": "wood", "title": "Dado runners", "description": "No slides: the bottom runs in a groove in each side."},
-          {"const": "strips", "title": "Strip runners", "description": "No slides or groove: the bottom runs on a strip on each side."},
-          {"const": "friction", "title": "Friction", "description": "No slides: the box slides on a board under it."},
-          {"const": "under_partial", "title": "Undermount partial", "description": "Runners under the box: 42 mm (1 5/8 in) narrower inside, sides 16 mm (5/8 in)."},
-          {"const": "under_full", "title": "Undermount full", "description": "The same, pulling out fully."}
-        ],
+        "x-solidcraft-choices": "hook",
         "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides"
+      },
+      "slide": {
+        "type": "string",
+        "title": "Drawer slide",
+        "description": "New cabinets' drawers' slide, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-visible-when": {
+          "field": "slide_type",
+          "in": ["keep", "slides"]
+        },
+        "x-solidcraft-choices": "hook"
       },
       "slide_position": {
         "type": "string",

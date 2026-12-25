@@ -6,7 +6,18 @@ use crate::{joint, kit};
 use serde_json::{json, Map, Value};
 
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
-const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
+const FIELDS: [&str; 10] = [
+    "material",
+    "thickness",
+    "reveal",
+    "hinge",
+    "slide",
+    "shelf_pin",
+    "knob",
+    "pull",
+    "leg",
+    "caster",
+];
 
 /// The defaults of a design Woodwork started in inches (`in_inches`), in inches: the round size
 /// nearest in use to the metric one in `table`. A setting that is not here has the same default
@@ -97,7 +108,18 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("screw_hidden", "", Flag, Box),
         ("hardware_models", "", Choice("on"), Cabinets),
         ("hinge_angle", "", Choice("110"), Cabinets),
-        ("slide_type", "", Choice("full"), Box),
+        // Real hinge (#497): doors move as their hinge's linkage would; absent is Simple
+        ("hinge_motion", "", Choice("simple"), Cabinets),
+        // Slides take the Drawer slide item (#496); the old kinds are read as that slide
+        ("slide_type", "", Choice("slides"), Box),
+        ("slide", "", Choice("Drawer slide, full extension"), Box),
+        // the hardware items new cabinets take (#496, `own::items::FIELDS`)
+        ("hinge", "", Choice("Hinge, 35 mm cup"), Cabinets),
+        ("shelf_pin", "", Choice("Shelf pin, 5 mm"), Cabinets),
+        ("knob", "", Choice("Knob"), Cabinets),
+        ("pull", "", Choice("Pull, 128 mm"), Cabinets),
+        ("leg", "", Choice("Adjustable leg"), Cabinets),
+        ("caster", "", Choice("Caster, locking"), Cabinets),
         ("slide_position", "", Choice("middle"), Box),
         ("drawer_joints", "", Choice("none"), Box),
         ("drawer_front", "", Choice("separate"), Box),
@@ -248,6 +270,11 @@ fn kept() -> Vec<&'static str> {
 /// stored one, or the default when none is, is left out: the hook fills omitted keys.
 pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
     let mut set = Map::new();
+    // an old Slide type a script sends (#496): Slides and that slide, unless it gives one
+    let mut params = params.clone();
+    let given = params["slide"].is_string() && params["slide"] != "keep";
+    crate::own::items::normal_slide(&mut params, given);
+    let params = &params;
     for key in kept() {
         let value = &params[key];
         if value.is_null() || value == "keep" {
@@ -347,6 +374,8 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
             params["plinth"] = json!(plinth);
         }
     }
+    // a slide given, or stored, is the slide whatever the Slide type says (#496)
+    let given = params.get("slide").is_some_and(|s| !s.is_null()) || settings["slide"].is_string();
     for (key, field, def, to) in table() {
         let field = if field.is_empty() { key } else { field };
         if !takes(to) || params.get(field).is_some() {
@@ -368,6 +397,9 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
             Def::Flag => json!(settings[key] == true),
             Def::Length(..) => json!(mm(stored, key)),
         };
+    }
+    if entry == "cabinet" {
+        crate::own::items::normal_slide(params, given);
     }
 }
 
@@ -407,7 +439,14 @@ pub fn edit_plinth(changes: &Value, remembered: &Value, design: &Value, stored: 
 /// The per-cabinet fields that Settings also gives a default (Plinth's Yes or No through its
 /// height). A cabinet whose value is not the default it was built with chose its own, which
 /// Apply settings keeps; one that has that default follows the settings.
-pub const PER_CABINET: [&str; 9] = [
+pub const PER_CABINET: [&str; 16] = [
+    "hinge",
+    "slide",
+    "shelf_pin",
+    "knob",
+    "pull",
+    "leg",
+    "caster",
     "handles",
     "door_handles",
     "front_style",
@@ -480,9 +519,15 @@ pub fn apply(
     for key in PER_CABINET {
         let follows = match key {
             "plinth" => has_plinth == on(&before["plinth"]) && (has_plinth || !on_base),
-            _ => params
-                .get(key)
-                .is_none_or(|v| before.get(key).is_some_and(|b| same(v, b))),
+            // a hardware item a cabinet made before #496 had no default for: Woodwork's
+            _ => params.get(key).is_none_or(|v| {
+                let item = crate::own::items::default_of(key).map(|d| json!(d));
+                before
+                    .get(key)
+                    .cloned()
+                    .or(item)
+                    .is_some_and(|b| same(v, &b))
+            }),
         };
         let value = match (key, follows) {
             ("plinth", false) if has_plinth && on(&now["plinth"]) => Some(&now["plinth"]),
@@ -544,6 +589,17 @@ pub fn apply(
             "runner_pitch" => !same(&out.get(key.as_str()).cloned().unwrap_or(json!(0)), value),
             // a cabinet made before the setting has none: it screws nothing (#305)
             "screw_hidden" => (out[key.as_str()] == true) != (*value == true),
+            // one made before Hinge motion has none: its doors turn about a fixed line (#497)
+            "hinge_motion" => {
+                let made = out.get(key.as_str()).cloned().unwrap_or(json!("simple"));
+                !same(&made, value)
+            }
+            // one made before the hardware items has none: Woodwork's own (#496)
+            k if crate::own::items::default_of(k).is_some() => {
+                let made = out.get(k).cloned();
+                let made = made.unwrap_or(json!(crate::own::items::default_of(k)));
+                !same(&made, value)
+            }
             _ => !same(&out[key.as_str()], value),
         };
         if differs {
@@ -611,6 +667,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let words = why.to_lowercase();
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
+        // a pull longer than its fronts (#500), before "drawer" and "door"
+        ("mm pull", "pull"),
         ("drawer front height", "drawer_height"),
         ("blind width", "blind_width"),
         ("blind side", "blind"),
@@ -619,6 +677,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("sled bottom", "sled_bottom"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
+        // a box too shallow for any slide length (#498), before "drawer box"
+        ("mm deep: no", "depth"),
         ("drawer box", "drawer_thickness"),
         ("front grooves", "groove_depth"),
         ("grip gap", "grip_gap"),
@@ -634,6 +694,9 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("cleat thickness", "cleat_thickness"),
         ("cleat", "cleat_height"),
         ("panels of", "thickness"),
+        // a hinge cup deeper than the doors (#497), and a hinge that can't open them Real
+        ("make panel thickness", "thickness"),
+        ("real hinge motion", "hinge"),
         ("height is too small", "height"),
         ("width is too small", "width"),
         ("too low", "height"),
@@ -725,6 +788,15 @@ pub fn fields(entry: &str, stored: &Value, inches: bool) -> Value {
         .as_object()
         .cloned()
         .unwrap_or_default();
+    // an old Slide type (before #496) is shown as Slides and that slide
+    let mut slide = json!({"slide_type": settings.get("slide_type").cloned().unwrap_or_default()});
+    crate::own::items::normal_slide(&mut slide, settings.contains_key("slide"));
+    if slide["slide_type"] == "slides" {
+        settings.insert("slide_type".into(), json!("slides"));
+        if let Some(s) = slide.get("slide").filter(|s| s.is_string()) {
+            settings.entry("slide").or_insert(s.clone());
+        }
+    }
     if own {
         settings.retain(|key, _| def(key).is_some());
         for (key, ..) in table() {
@@ -762,6 +834,15 @@ pub fn fields(entry: &str, stored: &Value, inches: bool) -> Value {
         }
         reply.insert(key.clone(), field);
     }
+    // Cabinet's Drawer slide: none on the settings' runners
+    if entry == "cabinet"
+        && matches!(
+            settings.get("slide_type").and_then(Value::as_str),
+            Some("wood" | "strips" | "friction")
+        )
+    {
+        reply.insert("slide".into(), json!({"visible": false}));
+    }
     if let Some(section) = section {
         let keys = SECTIONS
             .iter()
@@ -785,7 +866,7 @@ pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
     let mut filled = json!({});
     design("worktop", &mut filled, stored);
     // a torsion box is sheet: its own default, as the dialog's (#380)
-    let sheet = |m: &Value| crate::material::SHEETS.iter().any(|s| m == s);
+    let sheet = |m: &Value| m.as_str().is_some_and(crate::material::sheet);
     if values["construction"] == "torsion" && !sheet(&filled["material"]) {
         filled["material"] = json!("Birch plywood");
     }
@@ -801,7 +882,7 @@ pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
 pub const SECTIONS: [(&str, &[&str]); 8] = [
     (
         "general",
-        &["thickness", "back", "back_thickness", "labels"],
+        &["thickness", "back", "back_thickness", "labels", "shelf_pin"],
     ),
     (
         "fronts",
@@ -819,9 +900,20 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "groove_depth",
             "frame_width",
             "panel_thickness",
+            "knob",
+            "pull",
         ],
     ),
-    ("doors", &["door_handles", "hinge_angle", "double_dividers"]),
+    (
+        "doors",
+        &[
+            "door_handles",
+            "hinge_angle",
+            "hinge_motion",
+            "hinge",
+            "double_dividers",
+        ],
+    ),
     (
         "drawers",
         &[
@@ -834,6 +926,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "drawer_joints",
             "drawer_front",
             "slide_type",
+            "slide",
             "slide_position",
             "strip_thickness",
             "strip_height",
@@ -848,6 +941,8 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "plinth",
             "plinth_type",
             "plinth_setback",
+            "leg",
+            "caster",
             "cleat_height",
             "cleat_thickness",
         ],

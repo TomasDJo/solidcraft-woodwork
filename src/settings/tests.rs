@@ -69,7 +69,19 @@ fn settings_dialog_starts_at_stored_values_or_cabinet_defaults() {
     assert_eq!(mm["dowel_d"], json!({"default": 10.0}));
     assert_eq!(mm["joint_spacing"], json!({"default": 250.0}));
     assert_eq!(mm["hinge_angle"], json!({"default": "165"}));
-    assert_eq!(mm["slide_type"], json!({"default": "full"}));
+    assert_eq!(mm["slide_type"], json!({"default": "slides"}));
+    assert_eq!(
+        mm["slide"],
+        json!({"default": "Drawer slide, full extension"})
+    );
+    // stored before #496: Slides and that slide
+    let old = json!({"document": {"settings": {"slide_type": "under_partial"}}});
+    let old = fields("settings-drawers", &old, false);
+    assert_eq!(old["slide_type"], json!({"default": "slides"}));
+    assert_eq!(
+        old["slide"],
+        json!({"default": "Drawer slide, undermount partial extension"})
+    );
     // the stored material, the Cabinet dialog's handles and the camera's Fit: never Keep
     assert_eq!(mm["material"], json!({"default": "MDF"}));
     assert_eq!(mm["handles"], json!({"default": "none"}));
@@ -213,7 +225,10 @@ fn design_fills_new_cabinets_from_the_settings() {
     assert_eq!(p["joint_spacing"], 254.0);
     assert_eq!(p["dowel_d"], 10.0);
     assert_eq!(p["hardware_models"], "off");
-    assert_eq!(p["slide_type"], "over");
+    // an old Slide type is read as Slides and that slide (#496)
+    assert_eq!(p["slide_type"], "slides");
+    assert_eq!(p["slide"], "Drawer slide, over-travel");
+    assert_eq!(p["hinge"], "Hinge, 35 mm cup");
     assert_eq!(p["hinge_angle"], "110");
     assert_eq!(p["biscuit"], "20");
     assert_eq!(p["fastener_models"], "off");
@@ -647,9 +662,39 @@ fn a_refusal_names_the_field_it_is_about() {
         "corner_doors"
     );
     assert_eq!(field("too low for that many drawers", false), "height");
+    // a pull longer than its fronts (#500)
     assert_eq!(
         field(
-            "doors with hinge cups need panels of 15 mm or more (the 13 mm cup and a 2 mm skin)",
+            "a 320 mm pull (Bar pull) doesn't fit the 300 mm drawer fronts: pick a shorter pull or knobs",
+            false
+        ),
+        "pull"
+    );
+    assert_eq!(
+        field(
+            "a 448 mm pull doesn't fit the 400 mm doors: pick a shorter pull or knobs, or Handle position Middle",
+            false
+        ),
+        "pull"
+    );
+    // a box too shallow for any slide length (#498)
+    assert_eq!(
+        field(
+            "the drawer boxes are 280 mm deep: no length of `My range` fits (the shortest is 300 mm, with 3 mm behind it)",
+            false
+        ),
+        "depth"
+    );
+    assert_eq!(
+        field(
+            "the drawer boxes are 180 mm deep: no standard slide fits (the shortest is `200 mm`, with 3 mm behind it)",
+            false
+        ),
+        "depth"
+    );
+    assert_eq!(
+        field(
+            "a 13 mm deep hinge cup (`Hinge, 35 mm cup`) needs doors 15 mm or thicker: make Panel thickness 15 mm or more, or pick a hinge with a shallower cup",
             false
         ),
         "thickness"
@@ -898,6 +943,10 @@ fn a_torsion_box_starts_at_birch_plywood() {
     let stored = json!({"document": {"settings": {"worktop_material": "MDF"}}});
     let mdf = worktop_fields(&json!({"construction": "torsion"}), &stored);
     assert_eq!(mdf["material"]["default"], "MDF");
+    // and one of the user's own boards (#416)
+    let stored = json!({"document": {"settings": {"worktop_material": "Walnut"}}});
+    let walnut = worktop_fields(&json!({"construction": "torsion"}), &stored);
+    assert_eq!(walnut["material"]["default"], "Walnut");
     // solid: oak
     assert_eq!(
         worktop_fields(&json!({"construction": "solid"}), &json!({}))["material"]["default"],
@@ -978,4 +1027,36 @@ fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
         );
         assert_eq!(params["hole_length"], json!(127.0));
     }
+}
+
+/// #496: a cabinet made before the hardware items names none and has no default for them: it
+/// counts as Woodwork's, so Apply settings leaves it as it is, and takes the settings' item
+/// when one is stored, also once an Edit gave it Woodwork's item by name.
+#[test]
+fn a_cabinet_made_before_the_items_follows_the_settings_item() {
+    let mut old = json!({"doors": 2});
+    design("cabinet", &mut old, &json!({}));
+    old["_defaults"] = defaults("cabinet", &json!({}));
+    // (its slide is the one `edit::migrate_3` gave it, before Apply settings reads it)
+    for (key, ..) in crate::own::items::FIELDS.iter().filter(|f| f.0 != "slide") {
+        old.as_object_mut().unwrap().remove(*key);
+        if let Some(d) = old["_defaults"].as_object_mut() {
+            d.remove(*key);
+        }
+    }
+    assert_eq!(apply("cabinet", &old, &json!({}), false), None);
+    let stored = json!({"document": {"settings": {"hinge": "Soft hinge"}}});
+    let (p, changed) = apply("cabinet", &old, &stored, false).unwrap();
+    assert_eq!(
+        (p["hinge"].as_str(), changed),
+        (Some("Soft hinge"), vec!["hinge".to_string()])
+    );
+    let mut edited = old.clone();
+    edited["hinge"] = json!("Hinge, 35 mm cup");
+    let (p, _) = apply("cabinet", &edited, &stored, false).unwrap();
+    assert_eq!(p["hinge"], "Soft hinge");
+    // one that chose its own keeps it
+    edited["hinge"] = json!("Mine");
+    let kept = apply("cabinet", &edited, &stored, false);
+    assert!(kept.is_none_or(|(p, _)| p["hinge"] == "Mine"));
 }

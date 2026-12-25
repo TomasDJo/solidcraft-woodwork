@@ -1,4 +1,5 @@
 """Saving the cut list as a file, in a folder approved at install."""
+import json
 import zipfile
 
 from helpers import *
@@ -293,7 +294,78 @@ def test_a_cost_estimate_from_the_prices_in_the_settings(approval):
     assert any(m.startswith("Knob") for m in cost["missing"]), cost["missing"]
     priced = sum(l.get("total", 0) for l in cost["lines"])
     assert abs(cost["total"] - priced) < 0.01 and cost["total"] > 0, cost
-    assert "\nCost,Qty,Unit,Price,Total\n" in list_["csv"], list_["csv"][-400:]
+    assert "\nCost,Qty,Unit,Price,Total,Maker,Article,Store,Link\n" in list_["csv"], list_["csv"][-400:]
+
+
+def test_own_boards_and_hardware_price_the_cut_list_and_stay_with_the_design(approval):
+    # #416: Walnut 19 saved for the user with its own sheet and price, and a hinge by Blum. A
+    # cabinet in Walnut is laid out on 2500 x 1250 sheets, priced at 180 a sheet and 3.2 a
+    # hinge with Blum's number; the design keeps what priced it, so after Walnut is removed
+    # from the user's list the cut list still prices it.
+    walnut = {"name": "Walnut", "thickness": 19, "sheet_length": 2500, "sheet_width": 1250,
+              "price": 180, "grain": True, "color": "#5a3a22", "store": "Timber Co"}
+    hinge = {"type": "Hinge", "maker": "Blum", "article": "71B3550", "price": 3.2}
+    with own_settings() as folder:
+        results = designed(approval, NONE, [
+            plugin(approval, "material-item", walnut),
+            plugin(approval, "hardware-item", hinge),
+            plugin(approval, "cabinet", {"doors": 2, "material": "Walnut", "thickness": 19}),
+            plugin(approval, "cutlist", {}),
+            plugin(approval, "materials", {"item": "Walnut 19", "action": "remove"}),
+            plugin(approval, "cutlist", {}),
+        ])
+        # a script editing an item gets no window: SolidCraft says to call the item's entry
+        error = refused([plugin(approval, "hardware", {"item": "Hinge", "action": "edit"})])
+        assert "interactive_required" in str(error) and "hardware-item" in str(error), error
+        saved = json.loads((folder / "plugin-user-data" / "woodwork.json").read_text(encoding="utf-8"))
+    list_ = results[3]["result"]
+    walnut_sheets = [s for s in list_["sheets"] if s["material"] == "Walnut" and s["thickness_mm"] == 19]
+    assert walnut_sheets and walnut_sheets[0].get("sheet_mm") == [2500, 1250], list_["sheets"]
+    lines = {l["item"]: l for l in list_["cost"]["lines"]}
+    assert lines["Walnut 19"]["price"] == 180 and lines["Walnut 19"]["store"] == "Timber Co", lines
+    hinges = [l for name, l in lines.items() if name.startswith("Hinge")]
+    assert hinges and all(l["price"] == 3.2 and l["article"] == "71B3550" for l in hinges), hinges
+    assert ",\"Blum\",\"71B3550\"," in list_["csv"], list_["csv"][-600:]
+    # removed for the user, priced from the design's snapshot
+    again = {l["item"]: l for l in results[5]["result"]["cost"]["lines"]}
+    assert again["Walnut 19"]["price"] == 180, again
+    assert saved["materials"] == [] and saved["hardware"][0]["maker"] == "Blum", saved
+
+
+def test_an_edited_builtin_hinge_prices_the_cut_list_and_builds_the_same_cabinet(approval):
+    # #496: Woodwork's "Hinge, 35 mm cup" edited to 3.2 a piece: the cut list prices its hinges at
+    # 3.2, and a cabinet with doors and drawers built after it has the same boards, the same size
+    # and the same body names as one built before.
+    cabinet = plugin(approval, "cabinet", {"doors": 2, "drawers": 2})
+    before = boxes(designed(approval, NONE, [cabinet, MEASURE])[1], models=True)
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", {"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2}),
+            cabinet, MEASURE, plugin(approval, "cutlist", {}),
+        ])
+    assert boxes(results[2], models=True) == before
+    lines = {l["item"]: l for l in results[3]["result"]["cost"]["lines"]}
+    hinges = [l for name, l in lines.items() if name.startswith("Hinge, cup")]
+    assert hinges and all(l["price"] == 3.2 for l in hinges), lines
+
+
+def test_two_cabinets_on_two_hinges_give_two_priced_lines(approval):
+    # #496: A on the user's Soft hinge, B on Woodwork's: two hinge lines, each priced by its own
+    # item; B's keeps its words. The dowels have no item field: priced by type, as before.
+    soft = {"type": "Hinge", "name": "Soft hinge", "price": 4.5, "cup_d": 35}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", soft),
+            plugin(approval, "hardware-item", {"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2}),
+            plugin(approval, "cabinet", {"name": "A", "doors": 1, "hinge": "Soft hinge"}),
+            select("A Top"), plugin(approval, "cabinet", {"name": "B", "doors": 1, "place": "right"}),
+            plugin(approval, "cutlist", {}),
+        ])
+    listed = results[-1]["result"]
+    hinges = {l["item"]: l["qty"] for l in listed["hardware"] if "inge" in l["item"]}
+    assert hinges == {"Soft hinge": 2, "Hinge, cup": 2}, listed["hardware"]
+    lines = {l["item"]: l for l in listed["cost"]["lines"]}
+    assert lines["Soft hinge"]["price"] == 4.5 and lines["Hinge, cup"]["price"] == 3.2, lines
 
 
 def test_a_door_beside_a_drawer_clashes(approval):

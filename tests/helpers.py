@@ -38,6 +38,19 @@ def own_profile(*folders):
             del LOCAL.env
 
 
+@contextlib.contextmanager
+def own_settings():
+    """An empty user-settings folder of this test's own (`SOLIDCRAFT_SETTINGS_DIR`), so the boards
+    and hardware it saves (user-storage@0.1, #416) are seen by no other test. Only this thread's
+    solidcraft-cli runs through `cli` see it."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "dist") as folder:
+        LOCAL.env = os.environ | {"SOLIDCRAFT_SETTINGS_DIR": folder}
+        try:
+            yield Path(folder)
+        finally:
+            del LOCAL.env
+
+
 def designed(approval, settings, script, *extra):
     """`cli` with Woodwork settings run first (the joinery and hardware of new cabinets are design
     wide, no Cabinet field). The results of Settings, this one and any `setting` in the script,
