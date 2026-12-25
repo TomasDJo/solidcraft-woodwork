@@ -293,7 +293,7 @@ inset door swings out of the opening clear of the side.
   all the same, and the run says where (`hinge_motion`): "real: on `Hinge, 20 mm cup` the door
   hits the side at 98 degrees: ...". Pick a smaller Hinge opening or another hinge. Woodwork's
   hinge opens to 110 degrees without hitting. Only a hinge whose linkage locks before Hinge
-  opening (a cup of 15 mm locks at 127 degrees) is refused: "... its linkage locks at 127
+  opening (a cup of 15 mm locks at 112 degrees) is refused: "... its linkage locks at 112
   degrees; ...".
 - A cabinet with too many parts for one run with Real hinge is made with Simple instead, and
   the run says so (`hinge_motion: "simple: too many parts for one run"`).

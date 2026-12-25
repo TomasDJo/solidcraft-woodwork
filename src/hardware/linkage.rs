@@ -78,11 +78,14 @@ impl Linkage {
         let (mut s, mut out) = ([0.0, 0.0], vec![[0.0, 0.0]]);
         for deg in 1..=top {
             let turn = (deg as f64).to_radians().sin_cos();
+            // a degree it does not settle in is past where it locks (no closed linkage there)
+            let mut settled = false;
             for _ in 0..30 {
                 let p = [0, 1].map(|i| self.at(self.d[i], turn, s));
                 let r = [0, 1].map(|i| dist(p[i], self.g[i]));
                 let f = [r[0] - l[0], r[1] - l[1]];
                 if f[0].abs().max(f[1].abs()) < 1e-10 {
+                    settled = true;
                     break;
                 }
                 let j = [0, 1].map(|i| [0, 1].map(|k| (p[i][k] - self.g[i][k]) / r[i]));
@@ -92,6 +95,9 @@ impl Linkage {
                 }
                 s[0] -= (j[1][1] * f[0] - j[0][1] * f[1]) / det;
                 s[1] -= (-j[1][0] * f[0] + j[0][0] * f[1]) / det;
+            }
+            if !settled {
+                return Err(deg);
             }
             out.push(s);
         }
