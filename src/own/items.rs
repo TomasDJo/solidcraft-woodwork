@@ -78,17 +78,32 @@ pub fn resolve(params: &mut Value, user: &[Value]) -> Result<(), String> {
         }
         items[key] = item;
     }
-    // The Shelf clip (#499) has no field: as the joinery fasteners (#496), the first in the
-    // list that you saved (your edit of Woodwork's, else yours by name); else none here, and
-    // Woodwork's sizes (`fittings::Pins`).
-    let id = super::hardware_id;
-    let saved = |i: &Value| user.iter().any(|u| id(u) == id(i));
-    if let Some(clip) = of_types(user, &["Shelf clip"]).into_iter().find(saved) {
-        let clip = user.iter().find(|u| id(u) == id(&clip)).cloned();
-        items["clip"] = clip.unwrap_or_default();
+    // The Shelf clip (#499) and the joinery fasteners (#502) have no field: the first of the
+    // type you saved; else none here, and Woodwork's sizes (`fittings::Pins`, `joint`).
+    for (key, kind) in UNPICKED {
+        if let Some(item) = first_saved(user, kind) {
+            items[key] = item;
+        }
     }
     params["_items"] = items;
     Ok(())
+}
+
+/// The items no field picks, by their `_items` key and type.
+const UNPICKED: [(&str, &str); 4] = [
+    ("clip", "Shelf clip"),
+    ("confirmat", "Confirmat screw"),
+    ("screw", "Screw"),
+    ("pocket_screw", "Pocket screw"),
+];
+
+/// The first item of type `kind` in the list that you saved (your edit of Woodwork's, else
+/// yours by name), as saved; none when you saved none.
+pub fn first_saved(user: &[Value], kind: &str) -> Option<Value> {
+    let id = super::hardware_id;
+    let saved = |i: &Value| user.iter().any(|u| id(u) == id(i));
+    let first = of_types(user, &[kind]).into_iter().find(saved)?;
+    user.iter().find(|u| id(u) == id(&first)).cloned()
 }
 
 /// The Drawer slide a cabinet's `params` take: what `resolve` found for its name, else Woodwork's

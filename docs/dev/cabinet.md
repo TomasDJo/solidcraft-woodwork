@@ -483,6 +483,13 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   fronts' width (a box face's when it is the face) or the doors' height less `pull_end`
   (`HANDLE_END` at the top or bottom): the cabinet's `input` and the corner's, after the hinge
   height check so Woodwork's 128 never trips.
+- **Joinery fastener items** (#502): `own::items::resolve` puts the first Confirmat screw,
+  Screw and Pocket screw you saved (`first_saved`, as the clip) in `_items.confirmat`, `.screw`
+  and `.pocket_screw`; `Joinery::new` reads them (`joint::sizes_of`, else `CONFIRMAT`, `SCREW`,
+  `POCKET_SCREW`) for the holes, `reach` and the model, and refuses boards not 10 mm thinner than
+  the screw. Connector bolts: `base::BoltSize::of` (the first Connector bolt you saved, else
+  `BOLT_D`, `COUNTERBORE_*`) from `lib.rs` `bolt_size`, into `base::bolts`, `bolt_cuts` and
+  `meets_their_holes`. The cut list's lines keep Woodwork's names.
 - **Leg and Caster items** (#501, `fittings::Feet` in `src/fittings/feet.rs`, `Kit::feet`,
   from `_items.leg` and `_items.caster`): a leg's diameter and `inset("legs")`; a caster's plate,
   post (plate / 4), wheel (min(Wheel diameter, plinth - 2), a third of it wide), pilot holes and

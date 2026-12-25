@@ -92,8 +92,20 @@ pub const COUNTS: [&str; 9] = [
 ];
 
 // A screw from the face board's outside into the other's end: clearance, pilot, length.
+// Woodwork's; your Confirmat screw or Screw item's instead when you saved one (#502).
 const CONFIRMAT: [f64; 3] = [7.0, 5.0, 50.0];
 const SCREW: [f64; 3] = [4.5, 3.0, 50.0]; // a 4 x 50 mm chipboard screw
+const SCREW_FIELDS: [&str; 3] = ["clearance", "pilot", "length"];
+
+/// Your fastener item's sizes (`_items.<key>`, #502), each one it lacks Woodwork's.
+fn sizes_of<const N: usize>(
+    p: &Value,
+    key: &str,
+    fields: [&str; N],
+    standard: [f64; N],
+) -> [f64; N] {
+    std::array::from_fn(|i| p["_items"][key][fields[i]].as_f64().unwrap_or(standard[i]))
+}
 
 /// The `biscuit` field's slots: the slot's length along the joint, depth into each board and
 /// thickness (a rectangle for the biscuit's half moon), the count's parameter and the item.
@@ -118,7 +130,7 @@ pub fn range(key: &str) -> (f64, f64) {
     }
 }
 
-/// A pocket screw's length, in mm.
+/// A pocket screw's length, in mm: Woodwork's, else your Pocket screw item's (#502).
 const POCKET_SCREW: f64 = 32.0;
 
 /// Where the end of one board meets the face of another. Positions are counted from the
@@ -175,6 +187,11 @@ pub struct Joinery<'a> {
     fasteners: bool,
     slot: usize,         // in SLOTS
     pocket_inside: bool, // the pockets in the end board's inside face
+    /// The confirmat's and the screw's clearance, pilot and length, and the pocket screw's
+    /// length, in mm (`sizes_of`).
+    confirmat: [f64; 3],
+    screw: [f64; 3],
+    pocket: f64,
     /// Which of the cabinet's sides are hidden, to be screwed through (Screws on hidden sides,
     /// #305): the left and the right. Both false when the setting is off.
     hidden: (bool, bool),
@@ -295,10 +312,20 @@ impl<'a> Joinery<'a> {
             !uses("pocket") || t.0 >= 15.0,
             "pocket screws need boards of 15 mm or more, for the screw's head to sit below the face",
         )?;
-        check(
-            !(uses("confirmat") || uses("screws")) || t.0 < 40.0,
-            "boards of 40 mm or more are too thick for 50 mm screws",
-        )?;
+        let confirmat = sizes_of(p, "confirmat", SCREW_FIELDS, CONFIRMAT);
+        let screw = sizes_of(p, "screw", SCREW_FIELDS, SCREW);
+        let [pocket] = sizes_of(p, "pocket_screw", ["length"], [POCKET_SCREW]);
+        // a screw goes 10 mm or more into the end board
+        for (method, [.., length]) in [("confirmat", confirmat), ("screws", screw)] {
+            check(
+                !uses(method) || t.0 < length - 10.0,
+                &format!(
+                    "boards of {} mm or more are too thick for {} mm screws",
+                    length - 10.0,
+                    length
+                ),
+            )?;
+        }
         let comment = |key: &str| match key {
             "joint_spacing" => "most between two joint fasteners",
             "joint_edge" => "first joint fastener from the board's edge",
@@ -357,6 +384,9 @@ impl<'a> Joinery<'a> {
             fasteners: kit.models != "off" && p["fastener_models"] == "on",
             slot,
             pocket_inside,
+            confirmat,
+            screw,
+            pocket,
             hidden: (side("left"), side("right")),
         })
     }
@@ -507,14 +537,14 @@ impl<'a> Joinery<'a> {
                 let (d, l) = (self.mm_size("dowel_d"), self.mm_size("dowel_length"));
                 (l + 2.0 - (t - 5.0).min((l + 2.0) / 2.0), d)
             }
-            "confirmat" => (CONFIRMAT[2] - t + 2.0, CONFIRMAT[0]),
-            "screws" => (SCREW[2] - t + 2.0, SCREW[0]),
+            "confirmat" => (self.confirmat[2] - t + 2.0, self.confirmat[0]),
+            "screws" => (self.screw[2] - t + 2.0, self.screw[0]),
             "cam" => (
                 self.mm_size("cam_bolt") + self.mm_size("cam_d") / 2.0,
                 self.mm_size("cam_d"),
             ),
             "biscuit" => (SLOTS[self.slot].1[1], SLOTS[self.slot].1[0]),
-            "pocket" => (POCKET_SCREW, 9.5),
+            "pocket" => (self.pocket, 9.5),
             _ => (0.0, 0.0),
         }
     }
@@ -644,8 +674,8 @@ impl<'a> Joinery<'a> {
             "confirmat" | "screws" => {
                 // Through the face board from its outside, then the pilot in the end.
                 let [clear, pilot, length] = match method.as_str() {
-                    "confirmat" => CONFIRMAT,
-                    _ => SCREW,
+                    "confirmat" => self.confirmat,
+                    _ => self.screw,
                 };
                 let base = shift(&start, neg(j.into), t);
                 cut("", base, j.into, mm(clear), t.clone());
@@ -683,16 +713,16 @@ impl<'a> Joinery<'a> {
                     }
                     p
                 };
-                // The pocket's seat as far back as lets the 32 mm screw end where its pilot
+                // The pocket's seat as far back as lets the screw (32 mm) end where its pilot
                 // does, up to 15 mm into the face board and 3 mm short of its far face (#367).
                 let entry = format!("{t} / 2 / {sin} + 5 mm"); // 5 mm outside the face
-                let seat = format!("{POCKET_SCREW} mm - min({t} - 3 mm, 15 mm) / {cos}");
+                let seat = format!("{} - min({t} - 3 mm, 15 mm) / {cos}", mm(self.pocket));
                 let feature = format!("{name} {method}");
                 let base = at(&entry);
                 let height = format!("{entry} - ({seat})");
                 self.cylinder(&feature, base, json!(axis), "9.5 mm", &height, ends.clone());
                 let pilot = format!("{feature} pilot");
-                let height = format!("{POCKET_SCREW} mm");
+                let height = mm(self.pocket);
                 let targets = [ends.clone(), vec![face.clone()]].concat();
                 self.cylinder(&pilot, at(&seat), json!(axis), "3.5 mm", &height, targets);
                 self.fastener(|_| {});

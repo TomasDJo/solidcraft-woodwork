@@ -213,3 +213,18 @@ fn the_clip_is_the_first_one_you_saved_in_the_list() {
     // none saved: no clip here, Woodwork's sizes
     assert_eq!(resolved(&[]), Value::Null);
 }
+
+#[test]
+fn the_joinery_fasteners_are_the_first_of_each_type_you_saved() {
+    // #502: as the clip, one each for the confirmat, the screw and the pocket screw
+    let user = [
+        json!({"type": "Screw", "name": "Zed", "clearance": 4.0}),
+        json!({"type": "Screw", "name": "Alpha", "clearance": 4.2}),
+        json!({"type": "Confirmat screw", "name": "Short", "length": 40.0}),
+    ];
+    let mut p = json!({});
+    items::resolve(&mut p, &user).unwrap();
+    assert_eq!(p["_items"]["screw"]["name"], "Alpha");
+    assert_eq!(p["_items"]["confirmat"]["length"], 40.0);
+    assert!(p["_items"]["pocket_screw"].is_null());
+}

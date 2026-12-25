@@ -2029,7 +2029,7 @@ fn connector_bolt_cuts_keep_their_names_skip_what_is_there_and_bore_across_the_s
         hole,
         bores,
     );
-    let wanted = bolt_cuts(&[bolt]);
+    let wanted = bolt_cuts(&[bolt], crate::base::BoltSize::WOODWORK);
     let names: Vec<&str> = wanted.iter().map(|w| w.0.as_str()).collect();
     assert_eq!(
         names,
@@ -2154,7 +2154,8 @@ fn beside_another<'a>(
                 if c {
                     cabinets.push("C".to_string());
                 }
-                let holes = crate::base::bolts(&boards, &cabinets).unwrap_or_default();
+                let holes = crate::base::bolts(&boards, &cabinets, crate::base::BoltSize::WOODWORK)
+                    .unwrap_or_default();
                 let faces: Vec<Value> = (holes.iter())
                     .map(|(_, _, hole, _)| {
                         let centre =

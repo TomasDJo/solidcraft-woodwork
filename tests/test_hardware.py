@@ -686,3 +686,16 @@ def test_leg_and_caster_items_size_the_feet(approval):
     assert radii == {15}, radii
     b = box["B Caster 1"]
     assert [round(b[3] - b[0], 3), round(b[4] - b[1], 3), b[5] - b[2]] == [60, 60, 100], b
+
+
+def test_a_confirmat_item_sizes_the_joint_holes(approval):
+    # #502: a 6 / 4 / 40 Confirmat screw: 6 mm holes through the sides, 4 mm pilots in the bottom
+    confirmat = {"type": "Confirmat screw", "name": "Short confirmat", "clearance": 6, "pilot": 4, "length": 40}
+    with own_settings():
+        results = designed(approval, {"joints": "confirmat", "joints_inner": "none"}, [
+            plugin(approval, "hardware-item", confirmat),
+            plugin(approval, "cabinet", {"width": 600, "height": 720, "place": "origin"}),
+            faces("Cabinet Side L"), faces("Cabinet Bottom")])
+    radii = lambda r: {round(f["cylinder"]["radius"], 3) for f in r["faces"] if f.get("cylinder")}
+    assert radii(results[2]) == {3}, radii(results[2])
+    assert radii(results[3]) == {2}, radii(results[3])

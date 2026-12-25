@@ -688,6 +688,36 @@ pub const COUNTERBORE_DEPTH: f64 = 6.0;
 /// The wood left under a counterbore for the washer to bear on, in mm.
 pub const SHOULDER: f64 = 6.0;
 
+/// A connector bolt's hole, its counterbore and the counterbore's depth, in mm: your Connector
+/// bolt item's, the first you saved (#502), else Woodwork's (`BOLT_D`, `COUNTERBORE_*`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoltSize {
+    pub d: f64,
+    pub counterbore: f64,
+    pub depth: f64,
+}
+
+impl BoltSize {
+    pub const WOODWORK: BoltSize = BoltSize {
+        d: BOLT_D,
+        counterbore: COUNTERBORE_D,
+        depth: COUNTERBORE_DEPTH,
+    };
+
+    /// From the user's hardware list (`own::list`).
+    pub fn of(user: &[Value]) -> BoltSize {
+        let Some(item) = crate::own::items::first_saved(user, "Connector bolt") else {
+            return BoltSize::WOODWORK;
+        };
+        let v = |key: &str, standard: f64| item[key].as_f64().unwrap_or(standard);
+        BoltSize {
+            d: v("bolt_hole", BOLT_D),
+            counterbore: v("counterbore", COUNTERBORE_D),
+            depth: v("counterbore_depth", COUNTERBORE_DEPTH),
+        }
+    }
+}
+
 /// A connector bolt: its two sides in name order, its number in that pair (1 to 4), the hole's box
 /// in the world through both, and each side's counterbore box (in the pair's order).
 pub type Bolt = ([String; 2], usize, [[f64; 3]; 2], [[[f64; 3]; 2]; 2]);
@@ -700,7 +730,7 @@ pub type Bolt = ([String; 2], usize, [[f64; 3]; 2], [[[f64; 3]; 2]; 2]);
 /// across and up. `measure` is `inspect.measure`'s reply, the cabinets where they stand.
 /// A side thinner than the counterbore and `SHOULDER` behind it is refused: the washer needs
 /// wood under it round the hole.
-pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> {
+pub fn bolts(measure: &Value, cabinets: &[String], size: BoltSize) -> Result<Vec<Bolt>, String> {
     let all = measure["bodies"].as_array().cloned().unwrap_or_default();
     let sides: Vec<(usize, String, [[f64; 3]; 2])> = (cabinets.iter().enumerate())
         .flat_map(|(i, c)| ["Side L", "Side R"].map(|s| (i, format!("{c} {s}"))))
@@ -720,16 +750,16 @@ pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> 
                 let touch = (a[1][k] - b[0][k]).abs() < 0.5 || (b[1][k] - a[0][k]).abs() < 0.5;
                 let span = |axis: usize| (a[0][axis].max(b[0][axis]), a[1][axis].min(b[1][axis]));
                 let ((o0, o1), (z0, z1)) = (span(1 - k), span(2));
-                if !touch || o1 - o0 < 4.0 * COUNTERBORE_D || z1 - z0 < 4.0 * COUNTERBORE_D {
+                if !touch || o1 - o0 < 4.0 * size.counterbore || z1 - z0 < 4.0 * size.counterbore {
                     continue;
                 }
                 let thin = [(sa, a), (sb, b)]
                     .into_iter()
-                    .find(|(_, s)| s[1][k] - s[0][k] < COUNTERBORE_DEPTH + SHOULDER - 0.01);
+                    .find(|(_, s)| s[1][k] - s[0][k] < size.depth + SHOULDER - 0.01);
                 if let Some((side, _)) = thin {
                     return Err(format!(
                         "`{side}` is too thin for a counterbored connector bolt: sides need {} mm or more",
-                        COUNTERBORE_DEPTH + SHOULDER
+                        size.depth + SHOULDER
                     ));
                 }
                 let (pair, boxes) = match sa < sb {
@@ -743,22 +773,22 @@ pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> 
                         hole[0][k] = a[0][k].min(b[0][k]);
                         hole[1][k] = a[1][k].max(b[1][k]);
                         for (axis, at) in [(1 - k, o), (2, z)] {
-                            hole[0][axis] = at - BOLT_D / 2.0;
-                            hole[1][axis] = at + BOLT_D / 2.0;
+                            hole[0][axis] = at - size.d / 2.0;
+                            hole[1][axis] = at + size.d / 2.0;
                         }
-                        // from the side's face away from the other, COUNTERBORE_DEPTH in
+                        // from the side's face away from the other, size.depth in
                         let counterbore = boxes.map(|s| {
                             let mut c = hole;
                             let low = s[0][k] <= hole[0][k] + 0.5;
                             c[0][k] = if low {
                                 hole[0][k]
                             } else {
-                                hole[1][k] - COUNTERBORE_DEPTH
+                                hole[1][k] - size.depth
                             };
-                            c[1][k] = c[0][k] + COUNTERBORE_DEPTH;
+                            c[1][k] = c[0][k] + size.depth;
                             for (axis, at) in [(1 - k, o), (2, z)] {
-                                c[0][axis] = at - COUNTERBORE_D / 2.0;
-                                c[1][axis] = at + COUNTERBORE_D / 2.0;
+                                c[0][axis] = at - size.counterbore / 2.0;
+                                c[1][axis] = at + size.counterbore / 2.0;
                             }
                             c
                         });

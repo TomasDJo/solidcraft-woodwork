@@ -606,10 +606,15 @@ are drilled as the cabinet is made:
   **Dowel diameter** 8 mm and **Dowel length** 35 mm by default; the dowel must be 4 mm
   thinner than the boards and more than twice as long as it is thick.
 - **Confirmat screws**: 7 x 50 mm furniture screws from outside, heads showing: a 7 mm hole
-  through the side and a 5 mm pilot hole into the end, 50 mm less the side deep. Boards
-  under 40 mm only.
+  through the side and a 5 mm pilot hole into the end, 50 mm less the side deep (and 2 mm to
+  spare). Boards 10 mm or more thinner than the screw is long only (under 40 mm).
 - **Screws**: plain 4 x 50 mm wood or chipboard screws from outside, as confirmat: a 4.5 mm
   hole through the side and a 3 mm pilot into the end. Counted as "Screw, 4 x 50 mm".
+- Your **Confirmat screw**, **Screw** and **Pocket screw** (Hardware), if you saved one (the
+  first of the type in Hardware's list, as the Shelf clip), size these holes instead:
+  **Clearance hole**, **Pilot hole** and **Length**, a pocket screw's **Length**. A 6 / 4 / 40
+  confirmat gives 6 mm holes through the sides and 4 mm pilots 40 mm less the side deep. Dowels,
+  cam locks and biscuits keep their sizes here; their items carry the price and maker only.
 - **Cam locks** (minifix): a 5 mm hole in the side's inner face for the bolt's thread (11 mm
   deep, less in a thin side), an 8 mm hole along the middle of the bottom's, top's or plinth
   board's end for its shank, and the cam's housing (**Cam size**, 15 mm) from the end board's
@@ -1567,7 +1572,9 @@ Bolts cabinets that stand side by side together, without a base. Pick a board of
 cabinet (two or more) and press Run: where a side of one touches a side of another, four 9 mm
 holes go through both, at a quarter and three quarters of where they touch, across and up, each
 with a 20 mm counterbore 6 mm deep on the outer face of both sides, so an M6 bolt's head and its
-nut, each on a washer, sit below the surface. These are the same holes as a
+nut, each on a washer, sit below the surface. Your **Connector bolt** (Hardware), the first you
+saved, sizes them instead: **Bolt hole**, **Counterbore** and **Counterbore depth** (and a Base's
+bolts too). These are the same holes as a
 [Base](#base) drills, so a base made later cuts none of them twice, and a run
 again cuts nothing new. Cabinets that touch nowhere are refused, and so are sides thinner than
 12 mm, which would leave no wood under the washer. The cut list counts

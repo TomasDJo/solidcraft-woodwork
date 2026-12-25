@@ -183,6 +183,12 @@ fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
     own::items::resolve(params, &own::list(&user))
 }
 
+/// The connector bolts' sizes (#502): your Connector bolt item's, else Woodwork's.
+fn bolt_size(run: Run) -> base::BoltSize {
+    let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+    base::BoltSize::of(&own::list(&user))
+}
+
 /// The commands and summary of the builder of a box (`cabinet`) or corner cabinet.
 fn build(entry: &str, params: &Value) -> Result<(Commands, Value), String> {
     match entry {
@@ -770,7 +776,8 @@ fn replay(
             let now = measured(body_names(run)?, &live, run)?;
             // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
             // list with that reason, so the Edit or Apply settings still builds (#299).
-            let holes = match base::bolts(&now, &live) {
+            let size = bolt_size(run);
+            let holes = match base::bolts(&now, &live, size) {
                 Ok(holes) => holes,
                 Err(why) => return Ok(Replayed::Dropped(why)),
             };
@@ -778,7 +785,7 @@ fn replay(
                 return Ok(Replayed::Dropped(why));
             }
             let had = timeline_names(run)?;
-            let cuts = bolt_cuts(&holes);
+            let cuts = bolt_cuts(&holes, size);
             // The cabinets that were bolted still have their holes where they were drilled: a
             // hole here that no longer meets one of theirs is not cut, and the entry leaves the
             // list (#382). Where none of them is left, both sides get this pattern, which lines
@@ -787,12 +794,12 @@ fn replay(
             let mut mine = false;
             for other in live.iter().filter(|c| *c != name) {
                 let pair = [name.to_string(), other.clone()];
-                let new = base::bolts(&now, &pair).unwrap_or_default();
+                let new = base::bolts(&now, &pair, size).unwrap_or_default();
                 if new.is_empty() {
                     continue;
                 }
                 mine = true;
-                let there = bolt_cuts(&new);
+                let there = bolt_cuts(&new, size);
                 if !there.iter().any(|(feature, ..)| had.contains(feature)) {
                     continue;
                 }
@@ -807,7 +814,7 @@ fn replay(
                 // not meet them is not cut. A cabinet whose size was changed before the Edit
                 // (in Parameters) leaves them where they were drilled, and a pattern of the
                 // overlap now would miss them (#382).
-                if !meets_their_holes(&new, other, run)? {
+                if !meets_their_holes(&new, other, size, run)? {
                     let why = format!(
                         "bolts with {other}: the overlap changed, the holes would not line up"
                     );
@@ -1686,15 +1693,15 @@ fn timeline_names(run: Run) -> Result<Vec<String>, String> {
 
 /// Each connector bolt's hole through both sides, named on each, and each side's counterbore
 /// (#198, #260). The names do not depend on the pick order, so a run again finds them.
-fn bolt_cuts(holes: &[base::Bolt]) -> Vec<WorldCut> {
+fn bolt_cuts(holes: &[base::Bolt], size: base::BoltSize) -> Vec<WorldCut> {
     let mut wanted = Vec::new();
     for (sides, n, world, counterbores) in holes {
         for (k, (side, what)) in sides.iter().zip(["bolt", "hole"]).enumerate() {
             let other = &sides[1 - k];
             let bolt = format!("{side} connector {what} {n} to {other}");
-            wanted.push((bolt, side.clone(), *world, base::BOLT_D));
+            wanted.push((bolt, side.clone(), *world, size.d));
             let bore = format!("{side} connector counterbore {n} to {other}");
-            wanted.push((bore, side.clone(), counterbores[k], base::COUNTERBORE_D));
+            wanted.push((bore, side.clone(), counterbores[k], size.counterbore));
         }
     }
     wanted
@@ -1756,7 +1763,12 @@ fn turned(other: &str, was_tree: &Value, tree: &Value) -> bool {
 /// Whether every hole of the pattern `new` meets a connector hole the cabinet `other` still
 /// has: they are read from its board (`model.faces`). The pair is drilled on both sides when it
 /// has none left, which lines up by itself.
-fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, String> {
+fn meets_their_holes(
+    new: &[base::Bolt],
+    other: &str,
+    size: base::BoltSize,
+    run: Run,
+) -> Result<bool, String> {
     let Some((sides, _, hole, _)) = new.first() else {
         return Ok(true);
     };
@@ -1776,9 +1788,7 @@ fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, 
     };
     let faces = run("model.faces", json!({"body": board}))?;
     let theirs: Vec<(f64, f64)> = (faces["faces"].as_array().into_iter().flatten())
-        .filter(|f| {
-            (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - base::BOLT_D / 2.0).abs() < 0.01
-        })
+        .filter(|f| (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - size.d / 2.0).abs() < 0.01)
         .filter_map(|f| {
             let c: Vec<f64> = (f["centroid"].as_array().into_iter().flatten())
                 .filter_map(|v| v.as_f64())
@@ -2943,14 +2953,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "pick a board of each cabinet to bolt together: two or more, side by side",
             )?;
             let now = measured(names, &cabinets, run)?;
-            let holes = base::bolts(&now, &cabinets)?;
+            let size = bolt_size(run);
+            let holes = base::bolts(&now, &cabinets, size)?;
             check(
                 !holes.is_empty(),
                 "no two of the picked cabinets stand side to side, touching",
             )?;
             cut_world(
                 &now,
-                &bolt_cuts(&holes),
+                &bolt_cuts(&holes, size),
                 &timeline_names(run)?,
                 Vec::new(),
                 run,
@@ -3209,7 +3220,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Connector bolts through the sides that touch (#198), and screws into the frame.
             let had = timeline_names(run)?;
-            let holes = base::bolts(&now, &cabinets)?;
+            let size = bolt_size(run);
+            let holes = base::bolts(&now, &cabinets, size)?;
             // the frame's boards beside the cabinets, for the screws into it
             let mut both = now.clone();
             let frame = run("inspect.measure", json!({"bodies": summary["bodies"]}))?;
@@ -3219,7 +3231,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 all.extend(boards.iter().cloned());
             }
             let screws = base::screws(&both, &cabinets, &name);
-            let mut wanted = bolt_cuts(&holes);
+            let mut wanted = bolt_cuts(&holes, size);
             // A screw's name holds where it is, so a frame made again with other sizes finds its
             // old holes stale: they are deleted, and the new ones cut.
             for screw in &screws {
