@@ -42,6 +42,9 @@ pub struct Input<'a> {
     /// Real hinge (#497) on the L's first door, hung on the back leg's end
     /// (`hardware::linkage::travel`); `None` otherwise.
     pub travel: Option<[Vec<f64>; 2]>,
+    /// Where a Real hinge door hits the side or the next door on the way, said by the run
+    /// (`hardware::linkage::hits`).
+    pub hits: Option<String>,
     /// How it hangs on the wall, and the mount board's thickness and height
     /// (`fittings::wall_mount`).
     pub wall_mount: &'a str,
@@ -236,8 +239,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         )?),
         false => None,
     };
+    let hits =
+        (travel.as_ref()).and_then(|tr| crate::hardware::linkage::hits(&kit.hw, t, reveal, tr));
     Ok(Input {
         travel,
+        hits,
         a,
         b,
         d,

@@ -736,8 +736,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `Kit::real`; absent is `simple`, no migration, `settings::apply` reads an absent one as
   Simple): Real hinge (`hardware::linkage`) on a full overlay door that is not on a blind panel
   (crank 0; others keep `Kit::hinge`): `input::Input::travel` (`linkage::travel`, refused when the
-  four-bar locks before Hinge opening or brings the door within 0.5 mm of the side or the next
-  door) is the hinge line's shift a degree, computed once a cabinet. `linkage::hinge` makes two
+  four-bar locks before Hinge opening; `Input::hits`, `linkage::hits`, the summary's
+  `hinge_motion` when it brings the door within 0.5 mm of the side or the next door: built all the
+  same, the user's to fix; the corner the same) is the hinge line's shift a degree, computed once a cabinet. `linkage::hinge` makes two
   bodiless carriers, `<Door> hinge X` (cabinet to carrier X, along the door from its hinge edge,
   `-turn` X) and `<Door> hinge Y` (carrier X to carrier, +Y) sliders at the origin (only their
   direction counts), the door's revolute from the carrier (`Kit::hinge` with `on`), two

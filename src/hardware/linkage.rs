@@ -26,7 +26,7 @@ fn dist(a: P, b: P) -> f64 {
     (x * x + y * y).sqrt()
 }
 
-/// The least gap the door keeps to the side and to the next cabinet's door, in mm.
+/// The least gap the door keeps to the side and to the next cabinet's door, in mm, or it is said.
 const CLEAR: f64 = 0.5;
 /// The cam profile's points: one every 5 degrees.
 const STEP: usize = 5;
@@ -43,17 +43,20 @@ pub struct Linkage {
 
 impl Linkage {
     /// The linkage of `hinge` on a door `t` thick that overlays the side `overlay` mm: pins in
-    /// the cup scaled from a 35 x 13 mm cup's, the arm's from the plate's thickness and holes.
+    /// the cup and the arm's knuckle, by it, scaled from a 35 x 13 mm cup's (the arm's length and plate
+    /// only reach the side: they do not move the door).
     pub fn new(hinge: &Hinge, t: f64, overlay: f64) -> Linkage {
         let cup = -overlay + hinge.boring + hinge.cup_d / 2.0;
         let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
-        let g1 = [hinge.plate_t + 8.5, hinge.plate_setback - hinge.arm_l + 3.0];
         Linkage {
             d: [
                 [cup - 7.5 * across, -11.0 * into],
                 [cup - 9.5 * across, -2.5 * into],
             ],
-            g: [g1, [hinge.plate_t + 5.0, g1[1] + 10.0]],
+            g: [
+                [cup + 11.5 * across, -12.0 * into],
+                [cup + 8.0 * across, -2.0 * into],
+            ],
             f: [-overlay, -t],
         }
     }
@@ -120,28 +123,32 @@ impl Linkage {
 /// `top`: a door `t` thick with a `reveal`, on `hinge`. The linkage is sized for a door that
 /// overlays the side by `t - reveal / 2` (17 mm for 18 mm boards and a 2 mm reveal); the real
 /// door's edge is a reveal from the side's outside, half a reveal further out, and moves the
-/// same. Refused when the linkage locks before `top` or brings the real door within `CLEAR` of
-/// the side or the next door.
+/// same. Refused only when the linkage locks before `top`: a door that hits the side or the next
+/// door on the way is the user's to fix, as with Simple.
 pub fn travel(hinge: &Hinge, t: f64, reveal: f64, top: f64) -> Result<[Vec<f64>; 2], String> {
     let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
     let top = top.round() as usize;
     let name = &hinge.name;
-    let fix = "change its Arm length, Plate thickness or Plate holes behind front, pick a smaller Hinge opening, or pick Simple hinge motion";
+    let fix = "change its Cup diameter or Boring distance, pick a smaller Hinge opening, or pick Simple hinge motion";
     let shifts = linkage.shifts(top).map_err(|deg| {
         format!("`{name}` cannot open this door {top} degrees with Real hinge motion: its linkage locks at {deg} degrees; {fix}")
     })?;
-    for (deg, s) in shifts.iter().enumerate().skip(1) {
-        let [side, other] = linkage.gaps(deg as f64, *s, t, reveal / 2.0);
-        let what = if side < other {
-            "the side"
-        } else {
-            "the next door"
-        };
-        if side.min(other) < CLEAR {
-            return Err(format!("`{name}` cannot open this door {top} degrees with Real hinge motion: at {deg} degrees the door comes within {CLEAR} mm of {what}; {fix}"));
-        }
-    }
     Ok([0, 1].map(|i| shifts.iter().map(|s| s[i]).collect()))
+}
+
+/// Where the door `travel` opens hits the side or the next cabinet's door on the way (within
+/// `CLEAR`), said, not refused: it is built all the same, and the user moves the hinge or
+/// opens it less.
+pub fn hits(hinge: &Hinge, t: f64, reveal: f64, travel: &[Vec<f64>; 2]) -> Option<String> {
+    let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
+    let top = travel[0].len() - 1;
+    (1..=top).find_map(|deg| {
+        let [side, other] = linkage.gaps(deg as f64, [travel[0][deg], travel[1][deg]], t, reveal / 2.0);
+        let what = if side < other { "the side" } else { "the next door" };
+        (side.min(other) < CLEAR).then(|| {
+            format!("real: on `{}` the door hits {what} at {deg} degrees: pick a smaller Hinge opening or another hinge", hinge.name)
+        })
+    })
 }
 
 /// A follower's travel at each degree of a whole turn from its travel up to the door's

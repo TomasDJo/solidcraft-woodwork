@@ -5896,13 +5896,13 @@ fn real_hinge_doors_move_on_cams_and_simple_ones_as_before() {
         cams(&json!({"doors": 2, "fronts": "inset", "hinge_motion": "real"})).2,
         0
     );
-    // a hinge whose linkage can't open the doors so far is refused, naming it
+    // a door that hits on the way is built, and the run says where
     let p = json!({"doors": 1, "hinge_motion": "real", "hinge_angle": "165"});
-    let refused = build(&p).unwrap_err();
-    assert!(
-        refused.contains("cannot open this door 165 degrees with Real hinge motion"),
-        "{refused}"
-    );
+    let (_, summary) = build(&p).unwrap();
+    let said = summary["hinge_motion"].as_str().unwrap_or_default();
+    assert!(said.contains("the door hits"), "{summary}");
+    let p = json!({"doors": 1, "hinge_motion": "real"});
+    assert!(build(&p).unwrap().1.get("hinge_motion").is_none());
 }
 
 #[test]

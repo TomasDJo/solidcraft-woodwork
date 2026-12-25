@@ -116,6 +116,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         mount_t,
         mount_h,
         travel,
+        hits,
     } = input::read(&kit, p)?;
 
     let ea = kit.parameter("width", a, "along the back wall");
@@ -237,6 +238,9 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         let (commands, mut summary) = build(&p)?;
         summary["hinge_motion"] = json!("simple: too many parts for one run");
         return Ok((commands, summary));
+    }
+    if let Some(hits) = hits {
+        summary["hinge_motion"] = json!(hits);
     }
     if plinth > 0.0 && p["plinth_type"] == "box" {
         summary["message"] =

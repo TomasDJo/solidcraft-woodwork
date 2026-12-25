@@ -648,6 +648,9 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         cost <= 230,
         "too many parts for one run: fewer doors, drawers or shelves, or no labels",
     )?;
+    if let Some(hits) = &input.hits {
+        summary["hinge_motion"] = json!(hits);
+    }
     if screwed {
         summary["message"] =
             json!("The recessed box plinth is screwed, with pocket screws up into the sides.");

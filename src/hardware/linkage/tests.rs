@@ -49,22 +49,52 @@ fn the_door_keeps_clear_of_the_side_and_the_next_door() {
 }
 
 #[test]
-fn a_hinge_that_cannot_open_the_door_is_refused() {
-    // 165 degrees is past what a 110 degree hinge's linkage clears
-    let wide = travel(&woodworks(), 18.0, 2.0, 165.0).unwrap_err();
-    assert!(
-        wide.starts_with("`Hinge, 35 mm cup` cannot open this door 165 degrees"),
-        "{wide}"
-    );
-    assert!(wide.contains("pick Simple hinge motion"), "{wide}");
-    // a short arm's links lock up
-    let short = Hinge {
-        arm_l: 30.0,
-        plate_t: 0.0,
+fn a_door_that_hits_is_said_and_a_linkage_that_locks_refused() {
+    // a 20 mm mini cup's door meets the next one before 110 degrees: said, not refused
+    let mini = Hinge {
+        cup_d: 20.0,
         ..woodworks()
     };
-    let refused = travel(&short, 18.0, 2.0, 110.0).unwrap_err();
-    assert!(refused.contains("Arm length"), "{refused}");
+    let opened = travel(&mini, 18.0, 2.0, 110.0).unwrap();
+    let said = hits(&mini, 18.0, 2.0, &opened).unwrap();
+    assert!(
+        said.contains("the door hits the side at 98 degrees"),
+        "{said}"
+    );
+    let less = travel(&mini, 18.0, 2.0, 95.0).unwrap();
+    assert_eq!(hits(&mini, 18.0, 2.0, &less), None);
+    assert_eq!(
+        hits(
+            &woodworks(),
+            18.0,
+            2.0,
+            &travel(&woodworks(), 18.0, 2.0, 110.0).unwrap()
+        ),
+        None
+    );
+    // a 15 mm cup's linkage locks at 127 degrees: it can't be moved past it at all
+    let tiny = Hinge {
+        cup_d: 15.0,
+        ..woodworks()
+    };
+    let refused = travel(&tiny, 18.0, 2.0, 170.0).unwrap_err();
+    assert!(
+        refused.contains("its linkage locks at 127 degrees"),
+        "{refused}"
+    );
+    assert!(refused.contains("pick Simple hinge motion"), "{refused}");
+    // the arm and plate do not move the door: they only reach the side (the arm's pins are
+    // in its knuckle, by the cup)
+    let long = Hinge {
+        arm_l: 70.0,
+        plate_t: 3.0,
+        plate_setback: 45.0,
+        ..woodworks()
+    };
+    assert_eq!(
+        travel(&long, 18.0, 2.0, 110.0),
+        travel(&woodworks(), 18.0, 2.0, 110.0)
+    );
 }
 
 #[test]

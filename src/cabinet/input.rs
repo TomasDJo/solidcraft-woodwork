@@ -71,6 +71,9 @@ pub struct Input<'a> {
     /// Real hinge (#497): the doors' hinge line's shift across and front to back at each
     /// degree (`hardware::linkage::travel`); `None` with Simple, or no overlay doors.
     pub travel: Option<[Vec<f64>; 2]>,
+    /// Where a Real hinge door hits the side or the next door on the way, said by the run
+    /// (`hardware::linkage::hits`).
+    pub hits: Option<String>,
     /// The gap around and between the fronts.
     pub reveal: f64,
     /// A blind corner cabinet (#461): whether its left and its right end are blind, covered by
@@ -1296,8 +1299,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         )?),
         false => None,
     };
+    let hits = (travel.as_ref()).and_then(|tr| crate::hardware::linkage::hits(&kit.hw, t, g, tr));
     Ok(Input {
         travel,
+        hits,
         rails,
         bottom_rails,
         w,
