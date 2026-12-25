@@ -34,8 +34,12 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   **Pictures beside options (#451).** An option's `x-solidcraft-icon` is drawn beside its title, only
   when every option of the field has a valid one; so Keep and Auto share `keep.svg` and None has
   `none.svg`. Only choices that are a shape have them (`PICTURED` in `tests/test_manifest.py`). A
-  package may name 64 distinct images: 11 functions and 46 options use 57, so reuse a file for
-  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base).
+  package may name 64 distinct images (still so in 0.71: past it `plugin check` warns on every
+  image and the app draws none): 11 functions and 53 options use all 64 since #496
+  (a slide's Extension), so a new picture must replace one; reuse a file for
+  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). The
+  hardware item's Type (21 types, about 8 without a picture to reuse), Fitting and the lists'
+  Edit / Copy / Remove have none for that reason.
   **Hook-listed choices for old values (#496).** Slide type is `x-solidcraft-choices: hook`, not a
   `oneOf`: a run checks a value against the hook's choices, which list an old kind (`under_full`)
   only when a script sends it, so old scripts still pass and the dialog shows Slides and the

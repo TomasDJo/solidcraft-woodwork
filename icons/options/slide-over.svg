@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Over-travel</title>
+  <path d="M38 12L62 12L62 54L38 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M8 28L30 28L30 38L8 38Z" fill="currentColor"/>
+  <path d="M4 20L8 20L8 46L4 46Z" fill="currentColor"/>
+</svg>

@@ -152,9 +152,9 @@
           "eq": "Drawer slide"
         },
         "oneOf": [
-          {"const": "partial", "title": "Partial"},
-          {"const": "full", "title": "Full"},
-          {"const": "over", "title": "Over-travel"}
+          {"const": "partial", "title": "Partial", "x-solidcraft-icon": "icons/options/slide-partial.svg"},
+          {"const": "full", "title": "Full", "x-solidcraft-icon": "icons/options/slide-full.svg"},
+          {"const": "over", "title": "Over-travel", "x-solidcraft-icon": "icons/options/slide-over.svg"}
         ]
       },
       "lengths": {

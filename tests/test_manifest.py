@@ -22,6 +22,7 @@ PICTURED = {
     "settings-drawers": ("handles", "drawer_front"),
     "settings-plinth": ("plinth_type",),
     "settings-joinery": ("joints", "joints_inner"),
+    "hardware-item": ("extension",),
 }
 # The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
 # call the tool without it. Every other entry's selection may be left out too, except Apply
