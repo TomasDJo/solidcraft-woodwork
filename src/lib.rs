@@ -187,12 +187,14 @@ fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
 /// The run remembers it, so a replay drills the same and the cut list names it.
 fn bolt_item(run: Run) -> Value {
     let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
-    let woodworks = || {
-        let all = own::catalogue::builtins().into_iter();
-        all.into_iter().find(|b| b["type"] == "Connector bolt")
-    };
-    (own::items::first_saved(&own::list(&user), "Connector bolt"))
-        .or_else(woodworks)
+    (own::items::first_saved(&own::list(&user), "Connector bolt")).unwrap_or_else(woodworks_bolt)
+}
+
+/// Woodwork's Connector bolt (`Connector bolt, M6`), which bolts of before #502 were drilled with.
+fn woodworks_bolt() -> Value {
+    let all = own::catalogue::builtins().into_iter();
+    all.into_iter()
+        .find(|b| b["type"] == "Connector bolt")
         .unwrap_or_default()
 }
 
@@ -3062,12 +3064,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     "name: `{name}` would share its parameters with `{other}`; choose another"
                 ));
             }
-            // the bolt it drilled before, run again: its holes are kept, so it drills that one
+            // the bolt it drilled before, run again: its holes are kept, so it drills that one (a
+            // base of before #502 remembers none: Woodwork's)
             let mut drilled = Value::Null;
             if again {
                 let about = run("component.metadata", json!({"component": name}))?;
                 let ours = &about["metadata"][edit::KEY];
-                drilled = ours["bolt"].clone();
+                drilled = match ours["bolt"].is_object() {
+                    true => ours["bolt"].clone(),
+                    false => woodworks_bolt(),
+                };
                 check(
                     ours["entry"] == "base",
                     &format!("name: `{name}` is taken; choose another"),

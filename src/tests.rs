@@ -3909,3 +3909,91 @@ fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
         json!({"type": "Connector bolt", "name": "My M6"})
     );
 }
+
+/// Base `Bench` under A and B side by side (`on_bench`'s, B 600 mm right of A), run again by
+/// name with an 8 mm Connector bolt saved and `bolt` remembered in Bench's metadata: every
+/// command and the run's result.
+fn bench_bolted(bolt: Value) -> (Vec<(String, Value)>, Result<Value, String>) {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 170], "max": [x + 18.0, 280, 890]}});
+    let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 170, 1]]);
+    let occurrence = |id: i64, name: &str, oid: i64, grounded: bool| {
+        json!({"id": id, "name": name,
+            "occurrences": [{"id": oid, "parent": 0, "transform": square, "grounded": grounded}]})
+    };
+    let components = json!([
+        occurrence(1, "A", 7, false),
+        occurrence(4, "B", 8, false),
+        occurrence(2, "Bench", 3, true)
+    ]);
+    let mut called = Vec::new();
+    let result;
+    {
+        let mut inner = on_bench(true, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "_user_get" if args["key"] == "hardware" => Ok(json!([
+                {"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0, "counterbore": 16.0}])),
+            "document.inspect" => Ok(json!({"selection": [], "params": [], "sketches": [],
+                "bodies": [{"name": "A Side L"}, {"name": "A Side R"}, {"name": "B Side L"},
+                    {"name": "B Side R"}]})),
+            "inspect.measure" => Ok(json!({"bodies": [side("A Side L", 0.0),
+                side("A Side R", 582.0), side("B Side L", 600.0), side("B Side R", 1182.0)]})),
+            "component.metadata" if args["component"] == "Bench" => Ok(
+                json!({"metadata": {edit::KEY: {"entry": "base", "params": {"name": "Bench"},
+                    "cabinets": ["A", "B"], "bolt": bolt}}}),
+            ),
+            "component.metadata" => {
+                let name = args["component"].clone();
+                Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": name, "doors": 1},
+                    "link": {"to": "Bench", "place": "base"}}}}))
+            }
+            "component.list" => Ok(json!({"components": components})),
+            "joint.list" => Ok(json!({"joints": []})),
+            _ => inner(command, args),
+        };
+        result = execute("base", &json!({"name": "Bench"}), &mut run);
+    }
+    (called, result)
+}
+
+#[test]
+fn a_base_run_again_drills_the_bolt_it_remembers() {
+    // #502 R2-F1: Bench bolted with Woodwork's 9 mm bolt, an 8 mm one saved since: run again by
+    // name it drills 9 mm holes and 20 mm counterbores, and remembers Woodwork's bolt again
+    let woodworks = json!({"type": "Connector bolt", "name": "Connector bolt, M6",
+        "bolt_hole": 9.0, "counterbore": 20.0, "counterbore_depth": 6.0});
+    let (called, result) = bench_bolted(woodworks.clone());
+    let cut = |what: &str| -> Vec<Value> {
+        (called.iter())
+            .filter(|(c, a)| {
+                c == "solid.cylinder" && a["name"].as_str().unwrap_or("").contains(what)
+            })
+            .map(|(_, a)| a["diameter"].clone())
+            .collect()
+    };
+    let (bolts, bores) = (cut(" connector bolt "), cut(" connector counterbore "));
+    assert!(!bolts.is_empty(), "{result:?} {called:?}");
+    assert!(bolts.iter().all(|d| d == "9 mm"), "{bolts:?}");
+    assert!(bores.iter().all(|d| d == "20 mm"), "{bores:?}");
+    let remembered = called
+        .iter()
+        .rfind(|(c, a)| c == "component.metadata.set" && a["values"][edit::KEY]["entry"] == "base");
+    let remembered = remembered.map(|(_, a)| a["values"][edit::KEY]["bolt"].clone());
+    assert_eq!(remembered, Some(woodworks));
+    // a base of before #502 remembers none: it was drilled with Woodwork's, as it is again
+    let (called, _) = bench_bolted(Value::Null);
+    let bolts: Vec<&Value> = (called.iter())
+        .filter(|(c, a)| {
+            c == "solid.cylinder"
+                && a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(" connector bolt ")
+        })
+        .map(|(_, a)| &a["diameter"])
+        .collect();
+    assert!(
+        !bolts.is_empty() && bolts.iter().all(|d| *d == "9 mm"),
+        "{bolts:?}"
+    );
+}

@@ -490,7 +490,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the screw. Connector bolts: `lib.rs` `bolt_item` (the first Connector bolt you saved, else Woodwork's)
   and `base::BoltSize::from_item` into `base::bolts`, `bolt_cuts` and `meets_their_holes`. A
   Bolts entry remembers the item it drilled (`params.bolt`) and a Base its own (`bolt` in its
-  metadata; run again it drills that one, as its holes are kept), and both note it in each
+  metadata; run again it drills that one, as its holes are kept, and a base of before
+  #502, which remembers none, Woodwork's), and both note it in each
   cabinet's Edit file (`record_bolt`, `items.bolt`; a replay notes it again after the build
   wrote the file), so a replay drills and matches those sizes (none, an entry of before, is
   Woodwork's) and the cut list's bolt line is named after it through `cutlist::items`' `whole`
