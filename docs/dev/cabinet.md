@@ -737,10 +737,14 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   Simple): Real hinge (`hardware::linkage`) on a full overlay door that is not on a blind panel
   (crank 0; others keep `Kit::hinge`): `input::Input::travel` (`linkage::travel`, refused when the
   four-bar locks before Hinge opening; its pins `linkage::pins`: the cup's scale with Cup
-  diameter and depth, the arm's knuckle (G1, G2) also across with Arm length / 52, #505, only
-  across so the turning point stays at the door's edge as it starts to open (scaled in depth a
-  70 mm arm hits the side at 1 degree); Arm length 40 to 80 locks only with a 20 mm cup and a
-  40 mm arm, at 157 degrees; `Input::hits`, `linkage::hits`, the summary's
+  diameter and depth, the arm's knuckle (G1, G2) also its offset across with Arm length / 52
+  (#505: further from the side, into the opening, for a longer arm), only across so the turning
+  point stays at the door's edge as it starts to open (scaled in depth a 70 mm arm hits the side
+  at 1 degree). Over the item's Arm length range, 30 to 80, with 35 and 20 mm cups: only a 20 mm
+  cup locks, with a 30 mm arm at 122 degrees and a 40 mm one at 157 (both past 110, so refused
+  for a 165 Hinge opening only); with the 35 mm cup a 30 mm arm hits the side at 100 degrees,
+  40 at 106, 45 at 108, 52 to 80 open 110 clear; with the 20 mm cup every arm hits (30 at 61
+  degrees, 40 to 80 at 94 to 107); `Input::hits`, `linkage::hits`, the summary's
   `hinge_motion` when it brings the door within 0.5 mm of the side or the next door: built all the
   same, the user's to fix; the corner the same) is the hinge line's shift a degree, computed once a cabinet. `linkage::hinge` makes two
   bodiless carriers, `<Door> hinge X` (cabinet to carrier X, along the door from its hinge edge,

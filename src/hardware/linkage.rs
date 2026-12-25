@@ -43,9 +43,9 @@ pub struct Linkage {
 
 /// The pins D1, D2 and G1, G2 of `hinge` from its cup's centre on the door's back face, in mm
 /// (the frame above), scaled from a 35 x 13 mm cup's with a 52 mm arm. The arm's knuckle (G1,
-/// G2) stands further across, towards the side, in proportion to the arm's length (#505): a
-/// longer arm reaches further, so the knuckle's pins sit further from the cup's centre. Only
-/// across: that keeps the linkage's turning point at the door's edge when it starts to open
+/// G2) stands further across, away from the side into the opening, in proportion to the arm's
+/// length (#505): a longer arm reaches further, so the knuckle's pins sit further from the
+/// cup's centre (G1 at x 11.5 with 52 mm, 15.48 with 70). Only across: that keeps the linkage's turning point at the door's edge when it starts to open
 /// (scaled in depth too, a 70 mm arm swings the door into the side at once).
 pub fn pins(hinge: &Hinge) -> [[P; 2]; 2] {
     let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
