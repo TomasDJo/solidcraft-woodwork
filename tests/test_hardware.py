@@ -645,3 +645,18 @@ def test_shelf_pin_strip_and_clip_items_size_the_holes_strips_and_clips(approval
     assert size(strip)[:2] == [4, 12], size(strip)
     clip = box["S Shelf 1 clip"]
     assert size(clip) == [8, 12, 5], size(clip)
+
+
+def test_a_pull_item_spaces_its_holes(approval):
+    # #500: a 160 mm pull on a 600 wide drawer front: its two holes 160 apart about the middle
+    # (220 and 380 from the front's left edge), and the cut list buys the 160 mm pull
+    pull = {"type": "Pull", "name": "Pull, 128 mm", "spacing": 160}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", pull),
+            plugin(approval, "cabinet", {"drawers": 1, "width": 600, "handles": "pull", "place": "origin"}),
+            faces("Cabinet Drawer 1 Front"), select("Cabinet Side L"), plugin(approval, "cutlist")])
+    xs = sorted(x for x, _, _ in holes(results[2], 2.5))
+    assert xs == [-80, 80], xs
+    pulls = [h for h in results[4]["result"]["hardware"] if h["item"].startswith("Pull")]
+    assert [h["item"] for h in pulls] == ["Pull, 160 mm"], results[4]["result"]["hardware"]

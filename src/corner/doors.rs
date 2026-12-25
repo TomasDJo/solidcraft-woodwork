@@ -1,7 +1,7 @@
 //! The corner cabinet's doors: a bi-fold pair, the second hung on the first.
 
 use super::Corner;
-use crate::fittings::{self, HANDLE_D};
+use crate::fittings;
 use crate::hardware;
 use crate::kit::mm;
 
@@ -60,7 +60,7 @@ pub fn build(corner: &Corner, on_return: bool) {
     // The second door, the one that folds, carries the handle: upright at its free end, away
     // from the fold, at the height the box cabinet would put it.
     let floor = fittings::floor_unit(plinth, d);
-    let handle_z = fittings::handle_height(handles, handle_at, &z0, &z1, h - plinth, floor);
+    let handle_z = fittings::handle_height(kit, handles, handle_at, &z0, &z1, h - plinth, floor);
     // Grooves in both doors' faces; a grip edge or groove instead of a handle along the second
     // door's top or bottom.
     let profile = |part: &str, lo: [&str; 3], size: [&str; 3], along: usize, back: i32, second| {
@@ -87,7 +87,7 @@ pub fn build(corner: &Corner, on_return: bool) {
         ),
         false => (z0.clone(), door_h.clone()),
     };
-    let screws = fittings::screw_heights(handles, &handle_z);
+    let screws = fittings::screw_heights(kit, handles, &handle_z);
     // Holes from a door's back face: hinge cups at `cup`, and on the second door the handle
     // screws at `pull`. Both are x and y; `into` is the way into the door, and from the cups
     // towards its hinge edge.
@@ -115,7 +115,13 @@ pub fn build(corner: &Corner, on_return: bool) {
         };
         hardware::cup_holes(kit, part, |z| kit.at(&cup_x, cup[1], z), into, crank, cups);
         for (j, z) in screws.iter().enumerate().filter(|_| second) {
-            hole(pull, z, HANDLE_D, et, format!("handle {}", j + 1));
+            hole(
+                pull,
+                z,
+                kit.handle.d(handles),
+                et,
+                format!("handle {}", j + 1),
+            );
         }
     };
     let (cup_c, edge) = (

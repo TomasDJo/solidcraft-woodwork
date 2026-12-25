@@ -1190,7 +1190,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let box_faces = no_front && drawers > 0.0 && box_low_f < f64::MAX;
     // a pull's two holes, clear of the box's finger-jointed corners when the face runs through
     let pull_room = match (no_front, box_fingers) {
-        (true, true) => 150.0_f64.max(crate::fittings::PULL + 5.0 + 2.0 * box_t[0]),
+        (true, true) => 150.0_f64.max(kit.handle.spacing + 5.0 + 2.0 * box_t[0]),
         _ => 150.0,
     };
     check(
@@ -1206,7 +1206,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
                 box_t[1],
                 strips.then_some((strip, play)),
                 grooved,
-            ) >= super::drawers::HANDLE_EDGE + crate::fittings::HANDLE_D / 2.0 + 2.5,
+            ) >= super::drawers::HANDLE_EDGE + kit.handle.d(handles) / 2.0 + 2.5,
         "the box's front is too low for a handle at the top or bottom (Handle position): use the middle or taller drawers",
     )?;
     // a box front is a plain board: no grip edge, groove or tab to cut into it (#433)

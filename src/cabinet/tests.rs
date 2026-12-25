@@ -5988,3 +5988,42 @@ fn the_strip_and_clip_items_size_the_dados_strips_and_clips() {
         dado["corner"]
     );
 }
+
+#[test]
+fn the_pull_item_spaces_its_holes() {
+    // #500: a 160 mm pull's holes 80 either side of the handle's middle, its 4 mm screws
+    let p = json!({"drawers": 1, "width": 600, "handles": "pull", "_items": {
+        "pull": {"type": "Pull", "name": "Long", "spacing": 160.0, "screw_d": 4.0},
+        "knob": {"type": "Knob", "name": "Small", "screw_d": 3.0}}});
+    let (commands, _) = build(&p).unwrap();
+    let hole = |n: usize| named(&commands, &format!("Cabinet Drawer 1 Front handle {n}"));
+    assert!(
+        hole(1)["base"][0]
+            .as_str()
+            .unwrap()
+            .contains("/2 + -80 mm -"),
+        "{}",
+        hole(1)["base"]
+    );
+    assert!(
+        hole(2)["base"][0]
+            .as_str()
+            .unwrap()
+            .contains("/2 + 80 mm -"),
+        "{}",
+        hole(2)["base"]
+    );
+    assert_eq!(hole(1)["diameter"], "4 mm");
+    // a knob takes its own screw
+    let mut knob = p.clone();
+    knob["handles"] = json!("knob");
+    let (commands, _) = build(&knob).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Drawer 1 Front handle 1")["diameter"],
+        "3 mm"
+    );
+    // Woodwork's pull as before
+    let (before, _) = build(&json!({"drawers": 1, "width": 600, "handles": "pull"})).unwrap();
+    let base = named(&before, "Cabinet Drawer 1 Front handle 2")["base"][0].clone();
+    assert!(base.as_str().unwrap().contains("/2 + 64 mm -"), "{base}");
+}

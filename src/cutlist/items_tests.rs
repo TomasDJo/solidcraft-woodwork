@@ -66,3 +66,14 @@ fn two_cabinets_on_two_hinges_give_two_lines() {
     let all = hardware(&measure, &BTreeMap::new(), &design);
     assert_eq!(all, json!([{"item": "Hinge, cup", "qty": 6}]));
 }
+
+#[test]
+fn a_pull_line_names_its_spacing() {
+    // #500: Woodwork's pull edited to 160 mm, and one of yours named as you named it
+    let lines = json!([{"item": "Pull, 128 mm", "qty": 2}]);
+    let edited = json!({"pull": {"type": "Pull", "name": "Pull, 128 mm", "spacing": 160.0}});
+    assert_eq!(by_item(&lines, &edited)[0]["item"], "Pull, 160 mm");
+    let bar = json!({"pull": {"type": "Pull", "name": "Bar pull", "spacing": 192.0}});
+    assert_eq!(by_item(&lines, &bar)[0]["item"], "Bar pull");
+    assert_eq!(by_item(&lines, &Value::Null)[0]["item"], "Pull, 128 mm");
+}

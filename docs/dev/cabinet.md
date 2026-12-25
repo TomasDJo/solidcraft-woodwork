@@ -473,6 +473,12 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   ending ` glass`): `lib.rs` gives those bodies `material::GLASS` (always `GLASS_OPACITY`, not
   in `BOARDS`, so See-through boards leaves it) and the Material entry skips them; the cut
   list leaves them out of the boards and buys them as `Glass, 4 mm, L x W mm` by size.
+- **Knob and Pull items** (#500, `fittings::Handles`, `Kit::handle`, from `_items.knob` and
+  `_items.pull`): `d(handles)` the screw hole, `offsets` (a pull's `-spacing/2`, `+spacing/2`;
+  `screw_offsets` before), `half` for `handle_height`'s end distance, and `spacing` in `input`'s
+  pull room check; Woodwork's are `HANDLE_D` and `PULL`. Both builders. The Edit file's `items`
+  keeps a pull's `spacing` when it is not 128 (`edit::copy`), and `cutlist::items::by_item`
+  names Woodwork's pull's line by it (`Pull, 160 mm`); one of yours keeps its name.
 - **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
   and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's

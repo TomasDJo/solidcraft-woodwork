@@ -10,7 +10,7 @@ mod doors;
 mod drawers;
 mod input;
 
-use crate::fittings::{self, PinRows, HANDLE_D, LEG_INSET};
+use crate::fittings::{self, PinRows, LEG_INSET};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
 use crate::kit::{check, length, mm, Kit};
 use crate::Commands;
@@ -2633,7 +2633,8 @@ impl Cabinet<'_> {
 
     /// `handle` for a board whose back face is `back_y`, `depth` thick (a box's front, #433).
     fn handle_in(&self, body: &str, x: &str, z: &str, along: usize, back_y: &str, depth: &str) {
-        let offsets = fittings::screw_offsets(self.handles(body));
+        let handles = self.handles(body);
+        let offsets = self.kit.handle.offsets(handles);
         for (j, offset) in offsets.iter().enumerate() {
             let mut at = [x.to_string(), back_y.to_string(), z.to_string()];
             at[along] = format!("{} + {}", at[along], mm(*offset));
@@ -2644,7 +2645,7 @@ impl Cabinet<'_> {
                 body,
                 position,
                 [0, -1, 0],
-                &mm(HANDLE_D),
+                &mm(self.kit.handle.d(handles)),
                 depth,
                 &what,
             );

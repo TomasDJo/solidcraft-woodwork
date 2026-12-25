@@ -297,8 +297,17 @@ pub fn copy<'a>(
     let mut items = Map::new();
     for (key, item) in params["_items"].as_object().into_iter().flatten() {
         let id = crate::own::hardware_id(item);
-        if crate::own::items::default_of(key) != Some(id.as_str()) {
-            items.insert(key.clone(), json!({"type": item["type"], "name": id}));
+        let mut kept = json!({"type": item["type"], "name": id});
+        // a pull's spacing names its cut list line (#500): `Pull, 160 mm`
+        let spacing = item["spacing"]
+            .as_f64()
+            .filter(|&s| s != crate::fittings::PULL);
+        if let Some(spacing) = spacing.filter(|_| key == "pull") {
+            kept["spacing"] = json!(spacing);
+        }
+        if crate::own::items::default_of(key) != Some(id.as_str()) || kept.get("spacing").is_some()
+        {
+            items.insert(key.clone(), kept);
         }
     }
     if !items.is_empty() {

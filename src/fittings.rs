@@ -220,18 +220,58 @@ pub fn cup_heights(z0: &str, z1: &str, door_h: f64, end: &str) -> Vec<String> {
 /// 18 to 19 mm doors).
 const HINGES: [f64; 3] = [900.0, 1600.0, 2000.0];
 
-/// Where the screws of a knob (one) or a pull (two) sit, from the handle's middle.
-pub fn screw_offsets(handles: &str) -> &'static [f64] {
-    match handles {
-        "none" | "grip" | "groove" | "tab" | "hand" => &[],
-        "knob" => &[0.0],
-        _ => &[-PULL / 2.0, PULL / 2.0],
+/// The cabinet's Knob and Pull items' sizes (#500), in mm: each one's screw hole and the
+/// pull's hole spacing. Woodwork's are `HANDLE_D` and `PULL`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handles {
+    pub knob_d: f64,
+    pub pull_d: f64,
+    pub spacing: f64,
+}
+
+impl Handles {
+    /// From a cabinet's `_items` (`knob`, `pull`); what an item lacks, or none, is Woodwork's.
+    pub fn of(p: &Value) -> Handles {
+        let v = |item: &str, key: &str, standard: f64| {
+            p["_items"][item][key].as_f64().unwrap_or(standard)
+        };
+        Handles {
+            knob_d: v("knob", "screw_d", HANDLE_D),
+            pull_d: v("pull", "screw_d", HANDLE_D),
+            spacing: v("pull", "spacing", PULL),
+        }
+    }
+
+    /// The screw hole of `handles`' kind.
+    pub fn d(&self, handles: &str) -> f64 {
+        match handles {
+            "pull" => self.pull_d,
+            _ => self.knob_d,
+        }
+    }
+
+    /// Where the screws of a knob (one) or a pull (two, `spacing` apart) sit, from the
+    /// handle's middle.
+    pub fn offsets(&self, handles: &str) -> Vec<f64> {
+        match handles {
+            "none" | "grip" | "groove" | "tab" | "hand" => vec![],
+            "knob" => vec![0.0],
+            _ => vec![-self.spacing / 2.0, self.spacing / 2.0],
+        }
+    }
+
+    /// Half the handle along a door: a pull's half spacing, for `handle_height`.
+    pub fn half(&self, handles: &str) -> f64 {
+        match handles {
+            "pull" => self.spacing / 2.0,
+            _ => 0.0,
+        }
     }
 }
 
 /// The height of each screw of a handle whose middle is at `handle_z`.
-pub fn screw_heights(handles: &str, handle_z: &str) -> Vec<String> {
-    let screws = screw_offsets(handles).iter().map(|&offset| {
+pub fn screw_heights(kit: &Kit, handles: &str, handle_z: &str) -> Vec<String> {
+    let screws = kit.handle.offsets(handles).into_iter().map(|offset| {
         if offset < 0.0 {
             format!("{handle_z} - {}", mm(-offset))
         } else if offset > 0.0 {
@@ -1263,6 +1303,7 @@ pub fn grip(
 /// The middle of the handle on a door from `z0` up to `z1`, at `at`: top, middle, bottom or
 /// auto. `front_h` is the cabinet's height above its plinth, in mm.
 pub fn handle_height(
+    kit: &Kit,
     handles: &str,
     at: &str,
     z0: &str,
@@ -1270,8 +1311,7 @@ pub fn handle_height(
     front_h: f64,
     floor: bool,
 ) -> String {
-    let half = if handles == "pull" { PULL / 2.0 } else { 0.0 };
-    let end = mm(HANDLE_END + half);
+    let end = mm(HANDLE_END + kit.handle.half(handles));
     match place(at, front_h, floor) {
         "middle" => format!("({z0} + {z1}) / 2"),
         "top" => format!("{z1} - {end}"),

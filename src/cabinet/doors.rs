@@ -69,7 +69,7 @@ pub fn build(cabinet: &Cabinet) {
     let (base, _) = cabinet.shelf_zone();
     let cups = hardware::cups(kit, z0, z1, door_h_mm, &base);
     let floor = fittings::floor_unit(plinth, d);
-    let handle_z = fittings::handle_height(handles, handle_at, z0, z1, door_h_mm, floor);
+    let handle_z = fittings::handle_height(kit, handles, handle_at, z0, z1, door_h_mm, floor);
     let grip_top = fittings::grip_on_top(handle_at, floor);
     for i in 0..count {
         let part = match count {

@@ -64,6 +64,10 @@ pub fn by_item(lines: &Value, items: &Value) -> Vec<Value> {
                 let id = own::hardware_id(&item);
                 if catalogue::builtin(own::HARDWARE, &id).is_none() {
                     line["item"] = json!(format!("{id}{rest}"));
+                } else if field == "pull" {
+                    // Woodwork's pull, or your edit of it, by its spacing (#500): `Pull, 160 mm`
+                    let spacing = item["spacing"].as_f64().unwrap_or(crate::fittings::PULL);
+                    line["item"] = json!(format!("Pull, {} mm", crate::kit::round(spacing)));
                 }
                 line["of"] = json!(id);
             }
