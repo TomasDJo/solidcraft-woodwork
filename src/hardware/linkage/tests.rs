@@ -82,16 +82,16 @@ fn a_door_that_hits_is_said_and_a_linkage_that_locks_refused() {
     let refused = travel(&tiny, 18.0, 2.0, 170.0).unwrap_err();
     assert!(refused.contains("its linkage locks at 1"), "{refused}");
     assert!(refused.contains("pick Simple hinge motion"), "{refused}");
-    // the arm and plate do not move the door: they only reach the side (the arm's pins are
-    // in its knuckle, by the cup)
-    let long = Hinge {
-        arm_l: 70.0,
+    assert!(refused.contains("Arm length"), "{refused}");
+    // the plate does not move the door: it only holds the arm on the side (#505: the arm's
+    // length does, `a_longer_arm_moves_the_knuckle_and_the_door`)
+    let plate = Hinge {
         plate_t: 3.0,
         plate_setback: 45.0,
         ..woodworks()
     };
     assert_eq!(
-        travel(&long, 18.0, 2.0, 110.0),
+        travel(&plate, 18.0, 2.0, 110.0),
         travel(&woodworks(), 18.0, 2.0, 110.0)
     );
 }
@@ -235,4 +235,25 @@ fn each_hinge_s_two_links_turn_on_the_side_and_follow_the_door() {
         (&pin["at"]["sketch"], &pin["at"]["point"]),
         (&json!("A Door hinge cam Y"), &json!("D1"))
     );
+}
+
+#[test]
+fn a_longer_arm_moves_the_knuckle_and_the_door() {
+    // #505: the arm's length scales the knuckle's pins across, so a 70 mm arm opens the door
+    // on another path than the 52 mm one, and still opens 110 degrees without hitting
+    let mut long = woodworks();
+    long.arm_l = 70.0;
+    let [short, long_travel] =
+        [woodworks(), long.clone()].map(|h| travel(&h, 18.0, 2.0, 110.0).unwrap());
+    // into the carcass at 110 degrees: 17.10 mm with the 52 mm arm, 15.06 with the 70 mm one
+    let into = [&short, &long_travel].map(|t| (t[1][110] * 100.0).round() / 100.0);
+    assert_eq!(into, [17.10, 15.06]);
+    assert_eq!(hits(&long, 18.0, 2.0, &long_travel), None);
+    let [d, g] = pins(&long);
+    let round = |p: P| p.map(|v| (v * 100.0).round() / 100.0);
+    assert_eq!(g.map(round), [[15.48, -12.0], [10.77, -2.0]]);
+    assert_eq!(d, pins(&woodworks())[0]);
+    // its links follow the knuckle: 23 and 20.28 mm between their pins
+    let lengths = [0, 1].map(|k| (dist(d[k], g[k]) * 100.0).round() / 100.0);
+    assert_eq!(lengths, [23.0, 20.28]);
 }

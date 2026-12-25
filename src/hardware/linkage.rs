@@ -42,19 +42,27 @@ pub struct Linkage {
 }
 
 /// The pins D1, D2 and G1, G2 of `hinge` from its cup's centre on the door's back face, in mm
-/// (the frame above), scaled from a 35 x 13 mm cup's.
+/// (the frame above), scaled from a 35 x 13 mm cup's with a 52 mm arm. The arm's knuckle (G1,
+/// G2) stands further across, towards the side, in proportion to the arm's length (#505): a
+/// longer arm reaches further, so the knuckle's pins sit further from the cup's centre. Only
+/// across: that keeps the linkage's turning point at the door's edge when it starts to open
+/// (scaled in depth too, a 70 mm arm swings the door into the side at once).
 pub fn pins(hinge: &Hinge) -> [[P; 2]; 2] {
     let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
+    let arm = hinge.arm_l / 52.0;
     [
         [[-7.5 * across, -11.0 * into], [-9.5 * across, -2.5 * into]],
-        [[11.5 * across, -12.0 * into], [8.0 * across, -2.0 * into]],
+        [
+            [11.5 * across * arm, -12.0 * into],
+            [8.0 * across * arm, -2.0 * into],
+        ],
     ]
 }
 
 impl Linkage {
     /// The linkage of `hinge` on a door `t` thick that overlays the side `overlay` mm: pins in
-    /// the cup and the arm's knuckle, by it, scaled from a 35 x 13 mm cup's (the arm's length and plate
-    /// only reach the side: they do not move the door).
+    /// the cup and the arm's knuckle, by it (`pins`: the cup's size and the arm's length; the
+    /// plate only holds the arm on the side, it does not move the door).
     pub fn new(hinge: &Hinge, t: f64, overlay: f64) -> Linkage {
         let cup = -overlay + hinge.boring + hinge.cup_d / 2.0;
         let [d, g] = pins(hinge).map(|p| p.map(|[x, y]| [cup + x, y]));
@@ -139,7 +147,7 @@ pub fn travel(hinge: &Hinge, t: f64, reveal: f64, top: f64) -> Result<[Vec<f64>;
     let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
     let top = top.round() as usize;
     let name = &hinge.name;
-    let fix = "change its Cup diameter or Boring distance, pick a smaller Hinge opening, or pick Simple hinge motion";
+    let fix = "change its Cup diameter, Boring distance or Arm length, pick a smaller Hinge opening, or pick Simple hinge motion";
     let shifts = linkage.shifts(top).map_err(|deg| {
         format!("`{name}` cannot open this door {top} degrees with Real hinge motion: its linkage locks at {deg} degrees; {fix}")
     })?;

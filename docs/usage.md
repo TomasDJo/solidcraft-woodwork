@@ -280,7 +280,7 @@ inset door swings out of the opening clear of the side.
 
 - **Simple**: each door turns about that fixed line.
 - **Real hinge**: the door moves as its hinge's linkage would move it: it comes out from the
-  side and round as it opens, sized from the cabinet's **Hinge** (its Cup diameter, Cup depth and Boring distance; the arm and plate only reach the side). A small cup opens less: a 20 mm cup up to about 97 degrees.
+  side and round as it opens, sized from the cabinet's **Hinge** (its Cup diameter, Cup depth, Boring distance and Arm length; the plate only holds the arm on the side). A small cup opens less: a 20 mm cup up to about 97 degrees. A longer arm moves its knuckle further towards the side, so the door comes out a little less far: a 70 mm arm still opens 110 degrees clear, a 40 or 45 mm one meets the side near the end (106, 108 degrees).
   You still drive `<Cabinet> <Door> hinge`, 0 to the opening angle, and drag the door as
   before; two hidden carriers on sliders (`<Door> hinge X` and `<Door> hinge Y`) follow it on
   cams. With **Hardware models** on, each hinge folds as the door opens: its cup turns with
