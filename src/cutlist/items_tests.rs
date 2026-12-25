@@ -1,0 +1,68 @@
+use super::*;
+
+fn soft() -> Value {
+    json!({"type": "Hinge", "name": "Soft hinge", "price": 4.5})
+}
+
+#[test]
+fn a_line_is_its_cabinets_item_and_woodworks_keeps_its_words() {
+    let lines = json!([{"item": "Hinge, cup", "qty": 4}, {"item": "Hinge, cup, half overlay", "qty": 2},
+        {"item": "Drawer slide, full extension, 450 mm, pair", "qty": 2},
+        {"item": "Shelf pilaster strip, 652 mm", "qty": 2}, {"item": "Dowel, 8 x 35 mm", "qty": 8}]);
+    let items = json!({"hinge": soft(),
+        "slide": {"type": "Drawer slide", "name": "Quiet slide", "fitting": "side"}});
+    let out = by_item(&lines, &items);
+    let pair = |i: usize| (out[i]["item"].as_str(), out[i]["of"].as_str());
+    assert_eq!(pair(0), (Some("Soft hinge"), Some("Soft hinge")));
+    assert_eq!(
+        pair(1),
+        (Some("Soft hinge, half overlay"), Some("Soft hinge"))
+    );
+    assert_eq!(
+        pair(2),
+        (Some("Quiet slide, 450 mm, pair"), Some("Quiet slide"))
+    );
+    // a strip of a cabinet whose Shelf pin is a pin: Woodwork's strip, its words kept
+    assert_eq!(
+        pair(3),
+        (
+            Some("Shelf pilaster strip, 652 mm"),
+            Some("Shelf pilaster strip")
+        )
+    );
+    // no item field: as before, by type
+    assert_eq!(out[4], json!({"item": "Dowel, 8 x 35 mm", "qty": 8}));
+    // a cabinet made before the items: Woodwork's, the same words
+    let old = by_item(&lines, &Value::Null);
+    assert_eq!(
+        old[0],
+        json!({"item": "Hinge, cup", "qty": 4, "of": "Hinge, 35 mm cup"})
+    );
+    assert_eq!(old[2]["of"], "Drawer slide, full extension");
+}
+
+#[test]
+fn two_cabinets_on_two_hinges_give_two_lines() {
+    let measure = json!({"bodies": [{"name": "A Side L"}, {"name": "A 2 Side L"},
+        {"name": "B Side L"}, {"name": "B Knob"}]});
+    let design = json!({"params": [], "timeline": [
+        {"name": "A Door hinge cup 1"}, {"name": "A Door hinge cup 2"},
+        {"name": "A 2 Door hinge cup 1"}, {"name": "A 2 Door hinge cup 2"},
+        {"name": "B Door hinge cup 1"}, {"name": "B Door hinge cup 2"}]});
+    let mut items = BTreeMap::new();
+    items.insert("A".to_string(), json!({"hinge": soft()}));
+    let list = by_cabinet(&measure, &BTreeMap::new(), &design, &items);
+    let lines: Vec<(&str, u64)> = (list.as_array().into_iter().flatten())
+        .map(|l| {
+            (
+                l["item"].as_str().unwrap_or(""),
+                l["qty"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    // A on Soft hinge; A 2 (not A's, the longer name owns it) and B on Woodwork's, one line
+    assert_eq!(lines, [("Hinge, cup", 4), ("Soft hinge", 2)], "{list}");
+    // and the whole design's count is what one list gave before
+    let all = hardware(&measure, &BTreeMap::new(), &design);
+    assert_eq!(all, json!([{"item": "Hinge, cup", "qty": 6}]));
+}

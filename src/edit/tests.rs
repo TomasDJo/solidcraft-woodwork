@@ -1498,3 +1498,19 @@ fn a_0_9_0_cabinet_on_undermount_slides_gets_that_slide() {
     kept.insert("slide".into(), json!("Mine"));
     assert_eq!(migrate(&kept, 3), kept);
 }
+
+/// #496: the Edit file names the hardware items that are not Woodwork's default, for the cut
+/// list, by type and name only (every hook parses the file).
+#[test]
+fn the_edit_file_names_the_items_not_woodworks_default() {
+    let mut params = json!({"hinge": "Soft hinge", "knob": "Knob"});
+    let soft = json!({"type": "Hinge", "name": "Soft hinge", "cup_d": 26.0});
+    crate::own::items::resolve(&mut params, &[soft]).unwrap();
+    let file = copy("cabinet", &params, "A", std::iter::empty());
+    assert_eq!(
+        file["items"],
+        json!({"hinge": {"type": "Hinge", "name": "Soft hinge"}})
+    );
+    let file = copy("cabinet", &json!({}), "A", std::iter::empty());
+    assert!(file.get("items").is_none());
+}

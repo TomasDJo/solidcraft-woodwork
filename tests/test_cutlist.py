@@ -349,6 +349,25 @@ def test_an_edited_builtin_hinge_prices_the_cut_list_and_builds_the_same_cabinet
     assert hinges and all(l["price"] == 3.2 for l in hinges), lines
 
 
+def test_two_cabinets_on_two_hinges_give_two_priced_lines(approval):
+    # #496: A on the user's Soft hinge, B on Woodwork's: two hinge lines, each priced by its own
+    # item; B's keeps its words. The dowels have no item field: priced by type, as before.
+    soft = {"type": "Hinge", "name": "Soft hinge", "price": 4.5, "cup_d": 35}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", soft),
+            plugin(approval, "hardware-item", {"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2}),
+            plugin(approval, "cabinet", {"name": "A", "doors": 1, "hinge": "Soft hinge"}),
+            select("A Top"), plugin(approval, "cabinet", {"name": "B", "doors": 1, "place": "right"}),
+            plugin(approval, "cutlist", {}),
+        ])
+    listed = results[-1]["result"]
+    hinges = {l["item"]: l["qty"] for l in listed["hardware"] if "inge" in l["item"]}
+    assert hinges == {"Soft hinge": 2, "Hinge, cup": 2}, listed["hardware"]
+    lines = {l["item"]: l for l in listed["cost"]["lines"]}
+    assert lines["Soft hinge"]["price"] == 4.5 and lines["Hinge, cup"]["price"] == 3.2, lines
+
+
 def test_a_door_beside_a_drawer_clashes(approval):
     # #140: A's door hinged on its right, with B's drawers placed right of it: opened past 90
     # degrees the door swings in front of B's drawer fronts. Hinged left, away from B: nothing.

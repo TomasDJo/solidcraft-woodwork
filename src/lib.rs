@@ -3849,7 +3849,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_own_materials"] = json!(boards);
             let params = &params;
             let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
-            list["hardware"] = cutlist::hardware(&ours, &local, &design);
+            // each cabinet's hardware by the items it was built with (#496), in its Edit file
+            let mut picked = std::collections::BTreeMap::new();
+            for cabinet in select::cabinet_names(&ours) {
+                if blobs.contains(&edit::blob(cabinet).as_str()) {
+                    let file = run("_get_blob", json!({"name": edit::blob(cabinet)}));
+                    let file = file.unwrap_or_default();
+                    picked.insert(cabinet.to_string(), file["items"].clone());
+                }
+            }
+            list["hardware"] = cutlist::items::by_cabinet(&ours, &local, &design, &picked);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
             // Every body counts here, ours or not (#334): the front beside a cabinet is often the
             // user's own panel, and that is what the door swings into.
@@ -3861,6 +3870,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // Prices from Woodwork settings: the estimate, and what has no price yet (#56).
             let prices = params["prices"].as_str().unwrap_or_default();
             list["cost"] = cost::estimate(&list, prices, &boards, &items)?;
+            // which item priced a line is the cost's: the reply's lines are as before (#496)
+            for line in list["hardware"].as_array_mut().into_iter().flatten() {
+                if let Some(line) = line.as_object_mut() {
+                    line.remove("of");
+                }
+            }
             // what priced it, kept with the design when it changed (#416)
             let used = list["cost"].as_object_mut().and_then(|c| c.remove("used"));
             if let Some(used) = used.filter(|u| u != priced && !own::is_empty(u)) {

@@ -107,7 +107,14 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   the material), a name among them that is not a built-in board is a sheet material (a worktop in
   it is laid out, not bought as stock; Oak saved for its price stays stock), and its grain comes
   from the item of that name and thickness (`material::grained`). `cost::estimate` takes both lists after Prices: the design's Prices
-  text always wins, so old designs price as before; then the user's item, then the snapshot. A
+  text always wins, so old designs price as before; then the user's item, then the snapshot.
+  A line of a cabinet's item (#496, `cutlist::items`: hinges, slides, shelf pins and strips,
+  knobs, pulls, legs, casters) says which item it is (`of`): `hardware` is counted for each
+  cabinet on its own (`by_cabinet`: its bodies and the features under its name, then the rest),
+  and each line gets the cabinet's item from its Edit file's `items` (those not Woodwork's
+  default, by type and name; none, Woodwork's of the line's type, a slide's by the kind the line
+  names). A user's item renames the line (`Soft hinge, half overlay`); the same line of two
+  cabinets is one. `estimate` prices it by the item of that id, else as below. A
   hardware item fits a line that starts with its type and, with a size, names it as words of
   its own (`5 mm` is not in `35 mm`); with a size beats without. The items that priced a line
   (`used`) are written with `storage.patch {priced}` when they differ from what is stored, so a

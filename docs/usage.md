@@ -1241,9 +1241,14 @@ to make one of yours". None of them changes the design or adds an undo step.
   full or over-travel; undermount is partial or full: "an undermount slide is partial or full
   extension") and **Lengths**, the lengths it comes in, in mm separated by commas (`300, 350,
   400`; `18 in` for inches). A hinge's **Overlay** is shown, not used yet: the cabinet sizes
-  its doors as before. It prices every hardware line that starts with its type and, with a
-  size, names it: `Drawer slide` with `500 mm` prices the 500 mm slides, and a `Drawer slide`
-  with no size the others. One item per name; at most 128.
+  its doors as before. The cut list lists a cabinet's hinges, slides, shelf pins or strips,
+  knobs, pulls, legs and casters by the item it was built with, and that item prices them: two
+  cabinets on two hinges give two lines. Woodwork's items keep the line's words (`Hinge,
+  cup`); yours are named after them (`Soft hinge`, `Quiet slide, 450 mm, pair`). A line
+  whose item has no entry of yours (Woodwork's, unedited), and the other hardware (dowels,
+  screws, bolts, ...), is priced by type, as before: an item prices every line that starts with
+  its type and, with a size, names it: `Drawer slide` with `500 mm` prices the 500 mm slides,
+  and a `Drawer slide` with no size the others. One item per name; at most 128.
 - **Hinge, Drawer slide, Shelf pin, Knob, Pull, Leg and Caster** in Woodwork settings and in
   the Cabinet dialog pick an item of that type (Hinge: Doors settings, Drawer slide: Drawer
   settings with Slide type Slides, Shelf pin: General, Knob and Pull: Fronts, Leg and Caster:

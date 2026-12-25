@@ -177,9 +177,18 @@ pub fn estimate(
         // what to ask for: the item up to its first comma (`Hinge`, `Drawer slide`)
         let ask = format!("{} = ?", item.split(',').next().unwrap_or(&item));
         let mut r = row(&item, qty, "pcs");
+        // the item the cabinet picked (#496: `of`), else the item of its type (#481)
+        let picked = h["of"].as_str().and_then(|of| {
+            let all = hardware.iter().filter(|i| crate::own::hardware_id(i) == of);
+            all.max_by_key(|i| i["snapshot"] != true)
+        });
         let price = match starting(&item) {
             Some(p) => Some(p),
-            None => from(hardware_item(hardware, &item), &mut used_hardware, &mut r),
+            None => from(
+                picked.or_else(|| hardware_item(hardware, &item)),
+                &mut used_hardware,
+                &mut r,
+            ),
         };
         line(r, price, ask);
     }

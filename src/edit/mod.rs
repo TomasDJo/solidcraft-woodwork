@@ -291,7 +291,20 @@ pub fn copy<'a>(
         }
     }
     let shown = shown(entry, params);
-    json!({"entry": entry, "spec": SPEC, "unit": params["unit"], "shown": shown, "parts": parts})
+    let mut copy = json!({"entry": entry, "spec": SPEC, "unit": params["unit"], "shown": shown, "parts": parts});
+    // the hardware items it was built with (#496), for the cut list to name and price: those not
+    // Woodwork's default, by type and name only, as every hook parses this file
+    let mut items = Map::new();
+    for (key, item) in params["_items"].as_object().into_iter().flatten() {
+        let id = crate::own::hardware_id(item);
+        if crate::own::items::default_of(key) != Some(id.as_str()) {
+            items.insert(key.clone(), json!({"type": item["type"], "name": id}));
+        }
+    }
+    if !items.is_empty() {
+        copy["items"] = Value::Object(items);
+    }
+    copy
 }
 
 /// Whether a cabinet made by `entry` (`cabinet` or `corner`) takes the Edit field `key`.

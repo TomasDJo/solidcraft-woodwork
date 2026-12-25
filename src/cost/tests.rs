@@ -249,3 +249,29 @@ fn a_purchase_cell_that_looks_like_a_formula_is_written_as_text() {
     let csv = csv(&estimate(&list, "", &[], &[hinge]).unwrap());
     assert!(csv.contains(",\"'@me\",\"'=1+1\","), "{csv}");
 }
+
+/// #496: a line says which item the cabinet picked (`of`): that item prices it, before an item
+/// of its type (#481), which still prices a line whose item has no entry.
+#[test]
+fn a_line_is_priced_by_the_item_its_cabinet_picked() {
+    let list = json!({"sheets": [], "banding": [], "hardware": [
+        {"item": "Soft hinge", "qty": 2, "of": "Soft hinge"},
+        {"item": "Hinge, cup", "qty": 4, "of": "Hinge, 35 mm cup"},
+        {"item": "Dowel, 8 x 35 mm", "qty": 8}]});
+    let items = [
+        json!({"type": "Hinge", "name": "Soft hinge", "price": 4.5}),
+        json!({"type": "Hinge", "name": "Hinge", "price": 3.0}),
+        json!({"type": "Dowel", "name": "Dowel", "price": 0.1}),
+    ];
+    let cost = estimate(&list, "", &[], &items).unwrap();
+    let price = |i: usize| cost["lines"][i]["price"].as_f64();
+    assert_eq!(
+        (price(0), price(1), price(2)),
+        (Some(4.5), Some(3.0), Some(0.1)),
+        "{cost}"
+    );
+    // Woodwork's hinge edited: that one, not the type's
+    let edited = json!({"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2});
+    let cost = estimate(&list, "", &[], &[items[1].clone(), edited]).unwrap();
+    assert_eq!(cost["lines"][1]["price"], 3.2);
+}
