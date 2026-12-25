@@ -259,8 +259,14 @@ impl Handles {
             .as_ref()
             .map(|n| format!(" ({n})"))
             .unwrap_or_default();
+        // At Top or Bottom the pull keeps `end` from the door's end; in the middle it doesn't.
+        let middle = if end > 0.0 {
+            ", or Handle position Middle"
+        } else {
+            ""
+        };
         Err(format!(
-            "a {} mm pull{name} doesn't fit the {} mm {fronts}: pick a shorter pull or knobs",
+            "a {} mm pull{name} doesn't fit the {} mm {fronts}: pick a shorter pull or knobs{middle}",
             self.spacing.round(),
             size.round()
         ))

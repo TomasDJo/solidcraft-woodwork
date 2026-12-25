@@ -667,6 +667,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let words = why.to_lowercase();
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
+        // a pull longer than its fronts (#500), before "drawer" and "door"
+        ("mm pull", "pull"),
         ("drawer front height", "drawer_height"),
         ("blind width", "blind_width"),
         ("blind side", "blind"),

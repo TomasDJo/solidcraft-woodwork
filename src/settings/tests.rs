@@ -662,6 +662,21 @@ fn a_refusal_names_the_field_it_is_about() {
         "corner_doors"
     );
     assert_eq!(field("too low for that many drawers", false), "height");
+    // a pull longer than its fronts (#500)
+    assert_eq!(
+        field(
+            "a 320 mm pull (Bar pull) doesn't fit the 300 mm drawer fronts: pick a shorter pull or knobs",
+            false
+        ),
+        "pull"
+    );
+    assert_eq!(
+        field(
+            "a 448 mm pull doesn't fit the 400 mm doors: pick a shorter pull or knobs, or Handle position Middle",
+            false
+        ),
+        "pull"
+    );
     // a box too shallow for any slide length (#498)
     assert_eq!(
         field(

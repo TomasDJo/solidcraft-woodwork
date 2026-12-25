@@ -6060,7 +6060,7 @@ fn a_pull_longer_than_its_front_is_refused() {
         "{err}"
     );
     assert!(
-        err.ends_with(" mm doors: pick a shorter pull or knobs"),
+        err.ends_with(" mm doors: pick a shorter pull or knobs, or Handle position Middle"),
         "{err}"
     );
     assert!(door("bottom").is_err());
