@@ -662,6 +662,21 @@ fn a_refusal_names_the_field_it_is_about() {
         "corner_doors"
     );
     assert_eq!(field("too low for that many drawers", false), "height");
+    // a box too shallow for any slide length (#498)
+    assert_eq!(
+        field(
+            "the drawer boxes are 280 mm deep: no length of `My range` fits (the shortest is 300 mm, with 3 mm behind it)",
+            false
+        ),
+        "depth"
+    );
+    assert_eq!(
+        field(
+            "the drawer boxes are 180 mm deep: no standard slide fits (the shortest is `200 mm`, with 3 mm behind it)",
+            false
+        ),
+        "depth"
+    );
     assert_eq!(
         field(
             "a 13 mm deep hinge cup (`Hinge, 35 mm cup`) needs doors 15 mm or thicker: make Panel thickness 15 mm or more, or pick a hinge with a shallower cup",

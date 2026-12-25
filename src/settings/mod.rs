@@ -675,6 +675,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("sled bottom", "sled_bottom"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
+        // a box too shallow for any slide length (#498), before "drawer box"
+        ("mm deep: no", "depth"),
         ("drawer box", "drawer_thickness"),
         ("front grooves", "groove_depth"),
         ("grip gap", "grip_gap"),
