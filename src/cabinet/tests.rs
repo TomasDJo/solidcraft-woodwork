@@ -6027,3 +6027,59 @@ fn the_pull_item_spaces_its_holes() {
     let base = named(&before, "Cabinet Drawer 1 Front handle 2")["base"][0].clone();
     assert!(base.as_str().unwrap().contains("/2 + 64 mm -"), "{base}");
 }
+
+#[test]
+fn a_pull_longer_than_its_front_is_refused() {
+    // #500 R1-F1: a pull that doesn't fit its front would silently lose its holes
+    let pull =
+        |spacing: f64| json!({"pull": {"type": "Pull", "name": "Bar pull", "spacing": spacing}});
+    let drawer = |w: f64| {
+        let p = json!({"drawers": 1, "width": w, "handles": "pull", "_items": pull(320.0)});
+        build(&p).map(|_| ())
+    };
+    let err = drawer(320.0).unwrap_err();
+    assert!(
+        err.starts_with("a 320 mm pull (Bar pull) doesn't fit the "),
+        "{err}"
+    );
+    assert!(
+        err.ends_with(" mm drawer fronts: pick a shorter pull or knobs"),
+        "{err}"
+    );
+    assert!(drawer(600.0).is_ok());
+    // a door keeps 100 mm above a pull at the top: a 300 mm pull fits a 396 mm door (a 400
+    // high cabinet's) only in the middle
+    let door = |at: &str| {
+        let p = json!({"doors": 1, "height": 400, "door_handles": "pull", "handle_position": at,
+                       "_items": pull(300.0)});
+        build(&p).map(|_| ())
+    };
+    let err = door("top").unwrap_err();
+    assert!(
+        err.contains("a 300 mm pull (Bar pull) doesn't fit the "),
+        "{err}"
+    );
+    assert!(
+        err.ends_with(" mm doors: pick a shorter pull or knobs"),
+        "{err}"
+    );
+    assert!(door("bottom").is_err());
+    assert!(door("middle").is_ok(), "{:?}", door("middle"));
+}
+
+#[test]
+fn woodwork_s_pull_fits_every_front_it_is_allowed_on() {
+    let refused = |p: Value| build(&p).is_err_and(|e| e.contains("mm pull"));
+    for w in (100..=400).step_by(5) {
+        for front in ["separate", "integrated", "none"] {
+            let p = json!({"width": w, "drawers": 1, "drawer_front": front, "handles": "pull"});
+            assert!(!refused(p), "{w} {front}");
+        }
+    }
+    for h in (200..=800).step_by(5) {
+        for at in ["auto", "top", "middle", "bottom"] {
+            let p = json!({"height": h, "doors": 1, "door_handles": "pull", "handle_position": at});
+            assert!(!refused(p), "{h} {at}");
+        }
+    }
+}

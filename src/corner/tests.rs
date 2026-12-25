@@ -1091,3 +1091,27 @@ fn a_corner_s_pins_and_strips_take_the_cabinet_s_items() {
         .unwrap();
     assert_eq!(clip.1["height"], "5 mm");
 }
+
+#[test]
+fn a_corner_door_refuses_a_pull_longer_than_the_door() {
+    // #500 R1-F1: both shapes' doors, at the top a pull keeps 100 mm from the door's end
+    let bar = json!({"pull": {"type": "Pull", "name": "Bar pull", "spacing": 448.0}});
+    for shape in ["L-shaped", "diagonal"] {
+        let door = |h: f64, items: &Value| {
+            let p = json!({"shape": shape, "height": h, "doors": "hinged right",
+                           "door_handles": "pull", "handle_position": "top", "_items": items});
+            build(&p).map(|_| ())
+        };
+        let err = door(420.0, &bar).unwrap_err();
+        assert!(
+            err.contains("a 448 mm pull (Bar pull) doesn't fit the "),
+            "{err}"
+        );
+        assert!(door(720.0, &bar).is_ok(), "{shape}");
+        // Woodwork's 128 mm pull fits every height
+        for h in (200..=800).step_by(10) {
+            let e = door(h as f64, &json!({}));
+            assert!(!e.is_err_and(|e| e.contains("mm pull")), "{shape} {h}");
+        }
+    }
+}

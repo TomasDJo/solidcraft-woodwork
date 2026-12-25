@@ -227,7 +227,12 @@ pub struct Handles {
     pub knob_d: f64,
     pub pull_d: f64,
     pub spacing: f64,
+    /// Your Pull item's name, for a refusal; none for Woodwork's.
+    pub pull_name: Option<String>,
 }
+
+/// Room a pull's holes keep from the end of the front they're on, past the screw hole.
+const PULL_MARGIN: f64 = 5.0;
 
 impl Handles {
     /// From a cabinet's `_items` (`knob`, `pull`); what an item lacks, or none, is Woodwork's.
@@ -239,7 +244,26 @@ impl Handles {
             knob_d: v("knob", "screw_d", HANDLE_D),
             pull_d: v("pull", "screw_d", HANDLE_D),
             spacing: v("pull", "spacing", PULL),
+            pull_name: p["_items"]["pull"]["name"].as_str().map(str::to_string),
         }
+    }
+
+    /// Refuses a pull whose two holes, with a margin at each end, don't fit `size` mm of
+    /// `fronts` (as "drawer fronts") less the `end` its place keeps; any other handle fits.
+    pub fn fits(&self, handles: &str, size: f64, end: f64, fronts: &str) -> Result<(), String> {
+        if handles != "pull" || self.spacing + self.pull_d + 2.0 * PULL_MARGIN + end <= size {
+            return Ok(());
+        }
+        let name = self
+            .pull_name
+            .as_ref()
+            .map(|n| format!(" ({n})"))
+            .unwrap_or_default();
+        Err(format!(
+            "a {} mm pull{name} doesn't fit the {} mm {fronts}: pick a shorter pull or knobs",
+            self.spacing.round(),
+            size.round()
+        ))
     }
 
     /// The screw hole of `handles`' kind.
@@ -801,6 +825,15 @@ fn numbered(body: &str, part: &str) -> bool {
 /// A floor unit has a plinth or is deep; a wall unit is shallow and has none.
 pub fn floor_unit(plinth: f64, depth: f64) -> bool {
     plinth > 0.0 || depth >= 450.0
+}
+
+/// What a door's pull keeps from the door's end at `at` (`handle_height`): `HANDLE_END` at
+/// the top or bottom, nothing in the middle.
+pub fn pull_end(at: &str, front_h: f64, floor: bool) -> f64 {
+    match place(at, front_h, floor) {
+        "middle" => 0.0,
+        _ => HANDLE_END,
+    }
 }
 
 /// `handle_position` with auto settled: top, middle or bottom.

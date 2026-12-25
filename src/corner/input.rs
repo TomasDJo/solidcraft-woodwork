@@ -205,6 +205,16 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !doors || h - plinth >= 300.0,
         "too low for a door with two hinges",
     )?;
+    if doors {
+        let edge = if inset { t + reveal } else { reveal };
+        let end = crate::fittings::pull_end(
+            handle_at,
+            h - plinth,
+            crate::fittings::floor_unit(plinth, d),
+        );
+        kit.handle
+            .fits(handles, h - plinth - 2.0 * edge, end, "doors")?;
+    }
     check(
         !split || t >= 16.0,
         "8 mm dowels need panels of 16 mm or more",

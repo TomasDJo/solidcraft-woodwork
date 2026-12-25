@@ -863,6 +863,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         doors == 0.0 || door_h + 2.0 * g >= 300.0,
         "too low for a door with two hinges",
     )?;
+    if doors > 0.0 {
+        let end =
+            crate::fittings::pull_end(handle_at, door_h, crate::fittings::floor_unit(plinth, d));
+        kit.handle.fits(door_handles, door_h, end, "doors")?;
+    }
     check(
         !pins || t >= 12.0,
         "shelf pin holes need panels of 12 mm or more",
@@ -1197,6 +1202,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !((integrated || box_faces) && drawers > 0.0 && handles == "pull") || face_w >= pull_room,
         "integrated drawer fronts and boxes without a front are too narrow for pulls",
     )?;
+    if drawers > 0.0 {
+        let width = if integrated || box_faces {
+            face_w
+        } else {
+            wide
+        };
+        kit.handle.fits(handles, width, 0.0, "drawer fronts")?;
+    }
     // and a handle 40 mm from the box front's top or bottom edge needs the board to hold it
     check(
         !(box_faces && matches!(handles, "knob" | "pull") && matches!(handle_at, "top" | "bottom"))

@@ -478,7 +478,11 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `screw_offsets` before), `half` for `handle_height`'s end distance, and `spacing` in `input`'s
   pull room check; Woodwork's are `HANDLE_D` and `PULL`. Both builders. The Edit file's `items`
   keeps a pull's `spacing` when it is not 128 (`edit::copy`), and `cutlist::items::by_item`
-  names Woodwork's pull's line by it (`Pull, 160 mm`); one of yours keeps its name.
+  names Woodwork's pull's line by it (`Pull, 160 mm`); one of yours keeps its name. `Handles::fits`
+  refuses a pull whose spacing, screw hole and a 5 mm margin at each end don't fit the drawer
+  fronts' width (a box face's when it is the face) or the doors' height less `pull_end`
+  (`HANDLE_END` at the top or bottom): the cabinet's `input` and the corner's, after the hinge
+  height check so Woodwork's 128 never trips.
 - **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
   and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's
