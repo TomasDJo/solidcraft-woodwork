@@ -1575,7 +1575,7 @@ holes go through both, at a quarter and three quarters of where they touch, acro
 with a 20 mm counterbore 6 mm deep on the outer face of both sides, so an M6 bolt's head and its
 nut, each on a washer, sit below the surface. Your **Connector bolt** (Hardware), the first you
 saved, sizes them instead: **Bolt hole**, **Counterbore** and **Counterbore depth** (and a Base's
-bolts too), and names and prices the cut list's bolt line (the one saved first when the list is
+bolts too; an Edit drills a cabinet's bolts again at the size they were drilled with), and names and prices the cut list's bolt line (the one saved first when the list is
 made). These are the same holes as a
 [Base](#base) drills, so a base made later cuts none of them twice, and a run
 again cuts nothing new. Cabinets that touch nowhere are refused, and so are sides thinner than

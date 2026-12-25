@@ -776,7 +776,8 @@ fn replay(
             let now = measured(body_names(run)?, &live, run)?;
             // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
             // list with that reason, so the Edit or Apply settings still builds (#299).
-            let size = bolt_size(run);
+            // the size they were drilled with; an entry made before #502 drilled Woodwork's
+            let size = base::BoltSize::from_item(&extra["params"]["bolt"]);
             let holes = match base::bolts(&now, &live, size) {
                 Ok(holes) => holes,
                 Err(why) => return Ok(Replayed::Dropped(why)),
@@ -2970,7 +2971,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // again: the cabinets it bolted in name order, one entry for that set.
             let mut sorted = cabinets.clone();
             sorted.sort();
-            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted}});
+            // and the bolt's sizes they were drilled with, for a replay to find them (#502)
+            let extra = json!({"entry": "bolts",
+                               "params": {"cabinets": sorted, "bolt": size.item_fields()}});
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
                 let ours = &about["metadata"][edit::KEY];

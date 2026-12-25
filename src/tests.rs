@@ -3828,3 +3828,64 @@ fn the_material_lists_name_the_users_own_boards() {
         ]
     );
 }
+
+#[test]
+fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
+    // #502 R1-F1: bolted with Woodwork's 9 mm bolt (an entry with no `bolt`), then an 8 mm
+    // Connector bolt saved: a rebuild finds the 9 mm holes B has, keeps the entry and cuts 9 mm
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let mut called = Vec::new();
+    let reply;
+    {
+        let mut app = beside_another(
+            &mut called,
+            extras.clone(),
+            vec![had],
+            true,
+            false,
+            bolted_boards(),
+            bolted_boards(),
+            [0.0; 3],
+            false,
+            None,
+        );
+        let mut run = |command: &str, args: Value| match command {
+            "_user_get" if args["key"] == "hardware" => Ok(json!([
+                {"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0}])),
+            _ => app(command, args),
+        };
+        let about = json!({"metadata": {edit::KEY: {"entry": "cabinet",
+            "params": {"name": "A", "shelves": 0, "doors": 0}, "extras": extras}}});
+        let design = json!({"params": [{"name": "A_thickness", "value": 18.0}], "sketches": []});
+        let measure = json!({"bodies": bolted_boards()});
+        let params = json!({"name": "A", "shelves": 0, "doors": 0});
+        reply = rebuild(
+            "A", &about, "cabinet", &params, None, &design, &measure, false, &mut run,
+        )
+        .unwrap();
+    }
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let bolts: Vec<&Value> = (called.iter())
+        .filter(|(c, a)| {
+            c == "solid.cylinder"
+                && a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(" connector bolt ")
+        })
+        .map(|(_, a)| &a["diameter"])
+        .collect();
+    assert!(
+        !bolts.is_empty() && bolts.iter().all(|d| *d == "9 mm"),
+        "{bolts:?}"
+    );
+    // a bolts run remembers the size it drilled
+    let entry = json!({"entry": "bolts", "params": {"cabinets": ["A", "B"],
+        "bolt": crate::base::BoltSize::of(&[json!({"type": "Connector bolt", "name": "M5",
+            "bolt_hole": 8.0})]).item_fields()}});
+    assert_eq!(
+        crate::base::BoltSize::from_item(&entry["params"]["bolt"]).d,
+        8.0
+    );
+}

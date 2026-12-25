@@ -706,15 +706,26 @@ impl BoltSize {
 
     /// From the user's hardware list (`own::list`).
     pub fn of(user: &[Value]) -> BoltSize {
-        let Some(item) = crate::own::items::first_saved(user, "Connector bolt") else {
-            return BoltSize::WOODWORK;
-        };
+        let item = crate::own::items::first_saved(user, "Connector bolt");
+        BoltSize::from_item(&item.unwrap_or_default())
+    }
+
+    /// From a Connector bolt item's fields, or `item_fields`' (a Bolts entry's `bolt`); what
+    /// it lacks, or none, is Woodwork's.
+    pub fn from_item(item: &Value) -> BoltSize {
         let v = |key: &str, standard: f64| item[key].as_f64().unwrap_or(standard);
+        let w = BoltSize::WOODWORK;
         BoltSize {
-            d: v("bolt_hole", BOLT_D),
-            counterbore: v("counterbore", COUNTERBORE_D),
-            depth: v("counterbore_depth", COUNTERBORE_DEPTH),
+            d: v("bolt_hole", w.d),
+            counterbore: v("counterbore", w.counterbore),
+            depth: v("counterbore_depth", w.depth),
         }
+    }
+
+    /// The sizes as a Connector bolt item's fields, for a Bolts entry to remember (#502).
+    pub fn item_fields(self) -> Value {
+        json!({"bolt_hole": self.d, "counterbore": self.counterbore,
+               "counterbore_depth": self.depth})
     }
 }
 

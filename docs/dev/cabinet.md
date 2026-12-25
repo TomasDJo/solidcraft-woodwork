@@ -489,7 +489,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `POCKET_SCREW`) for the holes, `reach` and the model, and refuses boards not 10 mm thinner than
   the screw. Connector bolts: `base::BoltSize::of` (the first Connector bolt you saved, else
   `BOLT_D`, `COUNTERBORE_*`) from `lib.rs` `bolt_size`, into `base::bolts`, `bolt_cuts` and
-  `meets_their_holes`. The cut list's lines go by them through `cutlist::items`' `whole` table
+  `meets_their_holes`; a Bolts entry remembers the sizes it drilled (`params.bolt`,
+  `BoltSize::item_fields`) and its replay drills and matches those (`from_item`; none, an entry
+  of before, is Woodwork's), so a changed item does not drop it. The cut list's lines go by them through `cutlist::items`' `whole` table
   (`lib.rs` adds the first saved Connector bolt to each cabinet's items as `bolt`).
 - **Leg and Caster items** (#501, `fittings::Feet` in `src/fittings/feet.rs`, `Kit::feet`,
   from `_items.leg` and `_items.caster`): a leg's diameter and `inset("legs")`; a caster's plate,
