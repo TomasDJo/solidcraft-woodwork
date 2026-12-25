@@ -484,8 +484,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's
   middle: setback + the Hinge item's plate depth / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
   all mm, Woodwork's the constants (`PIN_D`, `PIN_SETBACK`, `PITCH`, `STRIP`, `CLIP`). The clip
-  has no field: `own::items::resolve` puts the user's first Shelf clip in `_items.clip`, else
-  none (Woodwork's sizes). Both builders, and the 4-pitch and strip-depth checks in `input`.
+  has no field: `own::items::resolve` puts the first Shelf clip of `catalogue::of_types` that the
+  user saved in `_items.clip`, else none (Woodwork's sizes); the cut list's `Shelf clip` line maps
+  to it (`cutlist::items` `whole`). Both builders, and the 4-pitch and strip-depth checks in `input`.
 - **Pilaster strips** (`shelf_support` pins / strips, #264; a Cabinet and Edit field shown with
   Shelf pin holes, `edit::CABINETS`, `Input::pilasters` in both builders): `Cabinet::strips` instead of
   the pin rows, made with the carcass: each face carrying shelves (both of a single divider,

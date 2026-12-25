@@ -78,10 +78,14 @@ pub fn resolve(params: &mut Value, user: &[Value]) -> Result<(), String> {
         }
         items[key] = item;
     }
-    // The Shelf clip (#499) has no field: yours if you saved one, as the joinery fasteners;
-    // else none here, and Woodwork's sizes (`fittings::Pins`).
-    if let Some(clip) = user.iter().find(|u| u["type"] == "Shelf clip") {
-        items["clip"] = clip.clone();
+    // The Shelf clip (#499) has no field: as the joinery fasteners (#496), the first in the
+    // list that you saved (your edit of Woodwork's, else yours by name); else none here, and
+    // Woodwork's sizes (`fittings::Pins`).
+    let id = super::hardware_id;
+    let saved = |i: &Value| user.iter().any(|u| id(u) == id(i));
+    if let Some(clip) = of_types(user, &["Shelf clip"]).into_iter().find(saved) {
+        let clip = user.iter().find(|u| id(u) == id(&clip)).cloned();
+        items["clip"] = clip.unwrap_or_default();
     }
     params["_items"] = items;
     Ok(())

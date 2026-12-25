@@ -37,6 +37,8 @@ fn kind(line: &str) -> Option<Kind> {
         ("Caster, locking", "caster", "Caster"),
         ("Knob", "knob", "Knob"),
         ("Pull, 128 mm", "pull", "Pull"),
+        // the clip has no field: `own::items::resolve` puts yours in `_items.clip` (#499)
+        ("Shelf clip", "clip", "Shelf clip"),
     ];
     if let Some((_, field, kind)) = whole.iter().find(|w| w.0 == line) {
         return Some((field, kind, String::new(), None));

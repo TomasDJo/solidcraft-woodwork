@@ -195,3 +195,21 @@ fn an_item_under_one_of_woodworks_names_keeps_its_type() {
     let hinge = json!({"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2});
     assert_eq!(hardware(&hinge).unwrap()["name"], "Hinge, 35 mm cup");
 }
+
+#[test]
+fn the_clip_is_the_first_one_you_saved_in_the_list() {
+    // #499: as the joinery fasteners (#496): list order, your edit of Woodwork's first, then
+    // yours by name, whatever order storage has them in
+    let clip = |name: &str, out: f64| json!({"type": "Shelf clip", "name": name, "clip_out": out});
+    let resolved = |user: &[Value]| {
+        let mut p = json!({});
+        items::resolve(&mut p, user).unwrap();
+        p["_items"]["clip"]["name"].clone()
+    };
+    let (zed, alpha) = (clip("Zed clip", 8.0), clip("Alpha clip", 9.0));
+    assert_eq!(resolved(&[zed.clone(), alpha.clone()]), "Alpha clip");
+    let edited = clip("Shelf clip", 7.0);
+    assert_eq!(resolved(&[zed, alpha, edited]), "Shelf clip");
+    // none saved: no clip here, Woodwork's sizes
+    assert_eq!(resolved(&[]), Value::Null);
+}

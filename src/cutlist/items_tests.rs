@@ -77,3 +77,20 @@ fn a_pull_line_names_its_spacing() {
     assert_eq!(by_item(&lines, &bar)[0]["item"], "Bar pull");
     assert_eq!(by_item(&lines, &Value::Null)[0]["item"], "Pull, 128 mm");
 }
+
+#[test]
+fn your_clip_names_and_prices_the_clip_line() {
+    // #499: the clip has no field; `_items.clip` is the one you saved
+    let lines = json!([{"item": "Shelf clip", "qty": 8}]);
+    let items = json!({"clip": {"type": "Shelf clip", "name": "Small clip"}});
+    let out = by_item(&lines, &items);
+    assert_eq!(
+        out[0],
+        json!({"item": "Small clip", "qty": 8, "of": "Small clip"})
+    );
+    let user = [json!({"type": "Shelf clip", "name": "Small clip", "price": 0.25})];
+    let cost = crate::cost::estimate(&json!({"hardware": out}), "", &[], &user).unwrap();
+    assert_eq!(cost["lines"][0]["price"], 0.25, "{cost}");
+    // none of yours: Woodwork's words
+    assert_eq!(by_item(&lines, &Value::Null)[0]["item"], "Shelf clip");
+}
