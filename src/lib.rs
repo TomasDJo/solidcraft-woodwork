@@ -183,10 +183,36 @@ fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
     own::items::resolve(params, &own::list(&user))
 }
 
-/// The connector bolts' sizes (#502): your Connector bolt item's, else Woodwork's.
-fn bolt_size(run: Run) -> base::BoltSize {
+/// The Connector bolt a Bolts or Base run drills (#502): the first you saved, else Woodwork's.
+/// The run remembers it, so a replay drills the same and the cut list names it.
+fn bolt_item(run: Run) -> Value {
     let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
-    base::BoltSize::of(&own::list(&user))
+    let woodworks = || {
+        let all = own::catalogue::builtins().into_iter();
+        all.into_iter().find(|b| b["type"] == "Connector bolt")
+    };
+    (own::items::first_saved(&own::list(&user), "Connector bolt"))
+        .or_else(woodworks)
+        .unwrap_or_default()
+}
+
+/// Notes the Connector bolt `bolt` drilled into `cabinet` in its Edit file's items (`bolt`), for
+/// the cut list to name and price its bolt line by (#502). A cabinet without the file (made
+/// before) or a bolt of before (none) keeps the line's own words.
+fn record_bolt(cabinet: &str, bolt: &Value, run: Run) -> Result<(), String> {
+    if !bolt.is_object() {
+        return Ok(());
+    }
+    let name = edit::blob(cabinet);
+    let Ok(mut file) = run("_get_blob", json!({ "name": name })) else {
+        return Ok(());
+    };
+    if !file.is_object() {
+        return Ok(());
+    }
+    file["items"]["bolt"] = json!({"type": bolt["type"], "name": own::hardware_id(bolt)});
+    run("_put_blob", json!({"name": name, "data": file}))?;
+    Ok(())
 }
 
 /// The commands and summary of the builder of a box (`cabinet`) or corner cabinet.
@@ -777,7 +803,8 @@ fn replay(
             // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
             // list with that reason, so the Edit or Apply settings still builds (#299).
             // the size they were drilled with; an entry made before #502 drilled Woodwork's
-            let size = base::BoltSize::from_item(&extra["params"]["bolt"]);
+            let bolt = &extra["params"]["bolt"];
+            let size = base::BoltSize::from_item(bolt);
             let holes = match base::bolts(&now, &live, size) {
                 Ok(holes) => holes,
                 Err(why) => return Ok(Replayed::Dropped(why)),
@@ -826,6 +853,8 @@ fn replay(
                 return Ok(Replayed::Dropped(why));
             }
             cut_world(&now, &cuts, &had, Vec::new(), run)?;
+            // its Edit file was written again by the build: the bolt it has goes in again
+            record_bolt(name, bolt, run)?;
             Ok(Replayed::Kept(Vec::new()))
         }
         _ => Ok(Replayed::Later),
@@ -2954,7 +2983,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "pick a board of each cabinet to bolt together: two or more, side by side",
             )?;
             let now = measured(names, &cabinets, run)?;
-            let size = bolt_size(run);
+            let bolt = bolt_item(run);
+            let size = base::BoltSize::from_item(&bolt);
             let holes = base::bolts(&now, &cabinets, size)?;
             check(
                 !holes.is_empty(),
@@ -2971,10 +3001,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // again: the cabinets it bolted in name order, one entry for that set.
             let mut sorted = cabinets.clone();
             sorted.sort();
-            // and the bolt's sizes they were drilled with, for a replay to find them (#502)
-            let extra = json!({"entry": "bolts",
-                               "params": {"cabinets": sorted, "bolt": size.item_fields()}});
+            // and the bolt they were drilled with, for a replay to find them and the cut list to
+            // name it (#502)
+            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted, "bolt": bolt}});
             for cabinet in &cabinets {
+                record_bolt(cabinet, &bolt, run)?;
                 let about = run("component.metadata", json!({"component": cabinet}))?;
                 let ours = &about["metadata"][edit::KEY];
                 if !ours.is_object() {
@@ -3031,9 +3062,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     "name: `{name}` would share its parameters with `{other}`; choose another"
                 ));
             }
+            // the bolt it drilled before, run again: its holes are kept, so it drills that one
+            let mut drilled = Value::Null;
             if again {
                 let about = run("component.metadata", json!({"component": name}))?;
                 let ours = &about["metadata"][edit::KEY];
+                drilled = ours["bolt"].clone();
                 check(
                     ours["entry"] == "base",
                     &format!("name: `{name}` is taken; choose another"),
@@ -3223,7 +3257,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Connector bolts through the sides that touch (#198), and screws into the frame.
             let had = timeline_names(run)?;
-            let size = bolt_size(run);
+            let bolt = match drilled.is_object() {
+                true => drilled,
+                false => bolt_item(run),
+            };
+            let size = base::BoltSize::from_item(&bolt);
             let holes = base::bolts(&now, &cabinets, size)?;
             // the frame's boards beside the cabinets, for the screws into it
             let mut both = now.clone();
@@ -3272,6 +3310,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut values = edit::remember("base", &params, &name);
             values[edit::KEY]["cabinets"] = json!(cabinets);
+            // the bolt it drilled (#502), as a Bolts entry remembers it
+            values[edit::KEY]["bolt"] = bolt.clone();
+            for cabinet in &cabinets {
+                record_bolt(cabinet, &bolt, run)?;
+            }
             run(
                 "component.metadata.set",
                 json!({"component": name, "values": values}),
@@ -3866,19 +3909,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
             // each cabinet's hardware by the items it was built with (#496), in its Edit file
             let mut picked = std::collections::BTreeMap::new();
-            // ponytail: the connector bolts are named by the Connector bolt you saved first now,
-            // as a Bolts or Base run drills them (`base::BoltSize`), not one remembered by the run
-            let bolt = own::items::first_saved(&items, "Connector bolt");
+            // (and the Connector bolt a Bolts or Base run drilled into it, `record_bolt`)
             for cabinet in select::cabinet_names(&ours) {
-                let mut file = Value::Null;
                 if blobs.contains(&edit::blob(cabinet).as_str()) {
-                    let got = run("_get_blob", json!({"name": edit::blob(cabinet)}));
-                    file = got.unwrap_or_default()["items"].clone();
+                    let file = run("_get_blob", json!({"name": edit::blob(cabinet)}));
+                    let file = file.unwrap_or_default();
+                    picked.insert(cabinet.to_string(), file["items"].clone());
                 }
-                if let Some(bolt) = &bolt {
-                    file["bolt"] = bolt.clone();
-                }
-                picked.insert(cabinet.to_string(), file);
             }
             list["hardware"] = cutlist::items::by_cabinet(&ours, &local, &design, &picked);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.

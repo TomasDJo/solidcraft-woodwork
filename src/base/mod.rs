@@ -689,7 +689,7 @@ pub const COUNTERBORE_DEPTH: f64 = 6.0;
 pub const SHOULDER: f64 = 6.0;
 
 /// A connector bolt's hole, its counterbore and the counterbore's depth, in mm: your Connector
-/// bolt item's, the first you saved (#502), else Woodwork's (`BOLT_D`, `COUNTERBORE_*`).
+/// bolt item's (#502), else Woodwork's (`BOLT_D`, `COUNTERBORE_*`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoltSize {
     pub d: f64,
@@ -704,14 +704,8 @@ impl BoltSize {
         depth: COUNTERBORE_DEPTH,
     };
 
-    /// From the user's hardware list (`own::list`).
-    pub fn of(user: &[Value]) -> BoltSize {
-        let item = crate::own::items::first_saved(user, "Connector bolt");
-        BoltSize::from_item(&item.unwrap_or_default())
-    }
-
-    /// From a Connector bolt item's fields, or `item_fields`' (a Bolts entry's `bolt`); what
-    /// it lacks, or none, is Woodwork's.
+    /// From a Connector bolt item (the first you saved, or one a Bolts or Base run remembers);
+    /// what it lacks, or none, is Woodwork's.
     pub fn from_item(item: &Value) -> BoltSize {
         let v = |key: &str, standard: f64| item[key].as_f64().unwrap_or(standard);
         let w = BoltSize::WOODWORK;
@@ -720,12 +714,6 @@ impl BoltSize {
             counterbore: v("counterbore", w.counterbore),
             depth: v("counterbore_depth", w.depth),
         }
-    }
-
-    /// The sizes as a Connector bolt item's fields, for a Bolts entry to remember (#502).
-    pub fn item_fields(self) -> Value {
-        json!({"bolt_hole": self.d, "counterbore": self.counterbore,
-               "counterbore_depth": self.depth})
     }
 }
 

@@ -925,14 +925,12 @@ fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
 
 #[test]
 fn your_connector_bolt_sizes_its_holes_and_counterbores() {
-    // #502: the first Connector bolt you saved: an 8 mm hole, a 16 mm counterbore 4 deep
-    let user = [
-        json!({"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0, "counterbore": 16.0,
-                       "counterbore_depth": 4.0}),
-    ];
-    let size = BoltSize::of(&user);
+    // #502: a Connector bolt with an 8 mm hole, a 16 mm counterbore 4 deep
+    let item = json!({"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0, "counterbore": 16.0,
+                      "counterbore_depth": 4.0});
+    let size = BoltSize::from_item(&item);
     assert_eq!((size.d, size.counterbore, size.depth), (8.0, 16.0, 4.0));
-    assert_eq!(BoltSize::of(&[]), W);
+    assert_eq!(BoltSize::from_item(&Value::Null), W);
     let side = |name: &str, x0: f64| json!({"name": name, "bbox": {"min": [x0, 0, 170], "max": [x0 + 18.0, 560, 890]}});
     let m = json!({"bodies": [side("A Side R", 582.0), side("B Side L", 600.0)]});
     let holes = bolts(&m, &["A", "B"].map(String::from), size).unwrap();

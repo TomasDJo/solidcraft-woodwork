@@ -3829,11 +3829,9 @@ fn the_material_lists_name_the_users_own_boards() {
     );
 }
 
-#[test]
-fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
-    // #502 R1-F1: bolted with Woodwork's 9 mm bolt (an entry with no `bolt`), then an 8 mm
-    // Connector bolt saved: a rebuild finds the 9 mm holes B has, keeps the entry and cuts 9 mm
-    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+/// A rebuild of A beside B, bolted by the entry `extras`, with an 8 mm Connector bolt saved
+/// since: the reply and every command.
+fn rebuilt_with_a_new_bolt_item(extras: Value) -> (Value, Vec<(String, Value)>) {
     let had = "B Side L connector hole 1 to A Side R".to_string();
     let mut called = Vec::new();
     let reply;
@@ -3865,8 +3863,12 @@ fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
         )
         .unwrap();
     }
-    assert!(reply["extras_dropped"].is_null(), "{reply}");
-    let bolts: Vec<&Value> = (called.iter())
+    (reply, called)
+}
+
+/// The bolt holes' diameters a rebuild cut.
+fn bolt_diameters(called: &[(String, Value)]) -> Vec<Value> {
+    (called.iter())
         .filter(|(c, a)| {
             c == "solid.cylinder"
                 && a["name"]
@@ -3874,18 +3876,36 @@ fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
                     .unwrap_or("")
                     .contains(" connector bolt ")
         })
-        .map(|(_, a)| &a["diameter"])
-        .collect();
-    assert!(
-        !bolts.is_empty() && bolts.iter().all(|d| *d == "9 mm"),
-        "{bolts:?}"
-    );
-    // a bolts run remembers the size it drilled
-    let entry = json!({"entry": "bolts", "params": {"cabinets": ["A", "B"],
-        "bolt": crate::base::BoltSize::of(&[json!({"type": "Connector bolt", "name": "M5",
-            "bolt_hole": 8.0})]).item_fields()}});
+        .map(|(_, a)| a["diameter"].clone())
+        .collect()
+}
+
+/// The Connector bolt the last `_put_blob` noted in the Edit file's items.
+fn noted_bolt(called: &[(String, Value)]) -> Value {
+    (called.iter().rfind(|(c, _)| c == "_put_blob"))
+        .map(|(_, a)| a["data"]["items"]["bolt"].clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
+    // #502 R1-F1: bolted with Woodwork's 9 mm bolt (an entry of before, with no `bolt`), then
+    // an 8 mm one saved: the rebuild finds B's 9 mm holes, keeps the entry and cuts 9 mm; the
+    // Edit file notes no bolt, so the cut list keeps Woodwork's words
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let (reply, called) = rebuilt_with_a_new_bolt_item(extras);
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let d = bolt_diameters(&called);
+    assert!(!d.is_empty() && d.iter().all(|d| d == "9 mm"), "{d:?}");
+    assert!(noted_bolt(&called).is_null());
+    // bolted with a 9 mm bolt of yours: its sizes and name, not the 8 mm saved since
+    let mine = json!({"type": "Connector bolt", "name": "My M6", "bolt_hole": 9.0});
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"], "bolt": mine}}]);
+    let (reply, called) = rebuilt_with_a_new_bolt_item(extras);
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    assert!(bolt_diameters(&called).iter().all(|d| d == "9 mm"));
     assert_eq!(
-        crate::base::BoltSize::from_item(&entry["params"]["bolt"]).d,
-        8.0
+        noted_bolt(&called),
+        json!({"type": "Connector bolt", "name": "My M6"})
     );
 }
