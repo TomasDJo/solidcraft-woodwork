@@ -613,7 +613,8 @@ are drilled as the cabinet is made:
 - Your **Confirmat screw**, **Screw** and **Pocket screw** (Hardware), if you saved one (the
   first of the type in Hardware's list, as the Shelf clip), size these holes instead:
   **Clearance hole**, **Pilot hole** and **Length**, a pocket screw's **Length**. A 6 / 4 / 40
-  confirmat gives 6 mm holes through the sides and 4 mm pilots 40 mm less the side deep. Dowels,
+  confirmat gives 6 mm holes through the sides and 4 mm pilots 40 mm less the side deep; the cut
+  list names and prices the line after it (Woodwork's keep their words). Dowels,
   cam locks and biscuits keep their sizes here; their items carry the price and maker only.
 - **Cam locks** (minifix): a 5 mm hole in the side's inner face for the bolt's thread (11 mm
   deep, less in a thin side), an 8 mm hole along the middle of the bottom's, top's or plinth
@@ -1574,7 +1575,8 @@ holes go through both, at a quarter and three quarters of where they touch, acro
 with a 20 mm counterbore 6 mm deep on the outer face of both sides, so an M6 bolt's head and its
 nut, each on a washer, sit below the surface. Your **Connector bolt** (Hardware), the first you
 saved, sizes them instead: **Bolt hole**, **Counterbore** and **Counterbore depth** (and a Base's
-bolts too). These are the same holes as a
+bolts too), and names and prices the cut list's bolt line (the one saved first when the list is
+made). These are the same holes as a
 [Base](#base) drills, so a base made later cuts none of them twice, and a run
 again cuts nothing new. Cabinets that touch nowhere are refused, and so are sides thinner than
 12 mm, which would leave no wood under the washer. The cut list counts

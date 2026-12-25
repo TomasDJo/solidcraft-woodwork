@@ -94,3 +94,40 @@ fn your_clip_names_and_prices_the_clip_line() {
     // none of yours: Woodwork's words
     assert_eq!(by_item(&lines, &Value::Null)[0]["item"], "Shelf clip");
 }
+
+#[test]
+fn your_joinery_fasteners_name_and_price_their_lines() {
+    // the follow-up of #502: the confirmat, screw, pocket screw and bolt you saved
+    let lines = json!([
+        {"item": "Confirmat screw, 7 x 50 mm", "qty": 12}, {"item": "Screw, 4 x 50 mm", "qty": 4},
+        {"item": "Pocket screw, 32 mm", "qty": 2}, {"item": "Connector bolt, M6", "qty": 4},
+        {"item": "Washer, M6", "qty": 8}
+    ]);
+    let items = json!({
+        "confirmat": {"type": "Confirmat screw", "name": "Short confirmat"},
+        "screw": {"type": "Screw", "name": "Thin screw"},
+        "pocket_screw": {"type": "Pocket screw", "name": "Long pocket"},
+        "bolt": {"type": "Connector bolt", "name": "M5 bolt"}
+    });
+    let out = by_item(&lines, &items);
+    let names: Vec<&str> = out.iter().map(|l| l["item"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "Short confirmat",
+            "Thin screw",
+            "Long pocket",
+            "M5 bolt",
+            "Washer, M6"
+        ]
+    );
+    assert_eq!(out[0]["of"], "Short confirmat");
+    let user = [json!({"type": "Connector bolt", "name": "M5 bolt", "price": 1.5})];
+    let cost =
+        crate::cost::estimate(&json!({"hardware": [out[3].clone()]}), "", &[], &user).unwrap();
+    assert_eq!(cost["lines"][0]["price"], 1.5, "{cost}");
+    // none of yours: Woodwork's words, priced as Woodwork's
+    let woodworks = by_item(&lines, &Value::Null);
+    assert_eq!(woodworks[0]["item"], "Confirmat screw, 7 x 50 mm");
+    assert_eq!(woodworks[3]["of"], "Connector bolt, M6");
+}

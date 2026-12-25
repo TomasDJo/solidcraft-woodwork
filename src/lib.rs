@@ -3863,12 +3863,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
             // each cabinet's hardware by the items it was built with (#496), in its Edit file
             let mut picked = std::collections::BTreeMap::new();
+            // ponytail: the connector bolts are named by the Connector bolt you saved first now,
+            // as a Bolts or Base run drills them (`base::BoltSize`), not one remembered by the run
+            let bolt = own::items::first_saved(&items, "Connector bolt");
             for cabinet in select::cabinet_names(&ours) {
+                let mut file = Value::Null;
                 if blobs.contains(&edit::blob(cabinet).as_str()) {
-                    let file = run("_get_blob", json!({"name": edit::blob(cabinet)}));
-                    let file = file.unwrap_or_default();
-                    picked.insert(cabinet.to_string(), file["items"].clone());
+                    let got = run("_get_blob", json!({"name": edit::blob(cabinet)}));
+                    file = got.unwrap_or_default()["items"].clone();
                 }
+                if let Some(bolt) = &bolt {
+                    file["bolt"] = bolt.clone();
+                }
+                picked.insert(cabinet.to_string(), file);
             }
             list["hardware"] = cutlist::items::by_cabinet(&ours, &local, &design, &picked);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.

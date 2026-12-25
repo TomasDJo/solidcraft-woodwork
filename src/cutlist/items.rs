@@ -39,6 +39,11 @@ fn kind(line: &str) -> Option<Kind> {
         ("Pull, 128 mm", "pull", "Pull"),
         // the clip has no field: `own::items::resolve` puts yours in `_items.clip` (#499)
         ("Shelf clip", "clip", "Shelf clip"),
+        // the joinery fasteners have none either (#502); the bolt is the Bolts or Base run's
+        ("Confirmat screw, 7 x 50 mm", "confirmat", "Confirmat screw"),
+        ("Screw, 4 x 50 mm", "screw", "Screw"),
+        ("Pocket screw, 32 mm", "pocket_screw", "Pocket screw"),
+        ("Connector bolt, M6", "bolt", "Connector bolt"),
     ];
     if let Some((_, field, kind)) = whole.iter().find(|w| w.0 == line) {
         return Some((field, kind, String::new(), None));
