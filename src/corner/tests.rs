@@ -1048,13 +1048,21 @@ fn real_hinge_moves_the_first_door_on_the_back_leg_only() {
 }
 
 #[test]
-fn a_real_hinge_l_corner_stays_within_one_run() {
-    // #497: Real hinge's carriers and cams on the first door; the corner has no fallback, so
-    // its fullest L must fit (2400 mm high: five cups a door, shelves, labels, models)
-    let p = json!({"width": 1200, "return": 1200, "height": 2400, "shelves": 6, "labels": true,
+fn a_real_hinge_l_corner_too_big_for_one_run_falls_back_to_simple() {
+    // #497: the fullest L (2400 mm high, 20 shelves, labels) fits one run with Simple, not with
+    // Real hinge's carriers and cams: it is made with Simple, never refused
+    let p = json!({"width": 1200, "return": 1200, "height": 2400, "shelves": 20, "labels": true,
         "doors": "hinged right", "hinge_motion": "real"});
-    let (commands, _) = build(&p).unwrap();
-    let cost = crate::hardware::cost(&commands);
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hinge_motion"],
+        "simple: too many parts for one run"
+    );
+    assert!(!commands.iter().any(|c| c.0 == "joint.cam"));
+    assert!(crate::hardware::cost(&commands) <= 230);
+    // a smaller one keeps Real hinge
+    let p = json!({"width": 1000, "return": 900, "doors": "hinged right", "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
     assert!(commands.iter().any(|c| c.0 == "joint.cam"));
-    assert!(cost <= 230, "{cost}");
+    assert_eq!(summary["hinge_motion"], Value::Null);
 }

@@ -7,7 +7,7 @@ fn woodworks() -> Hinge {
 
 #[test]
 fn the_built_in_hinge_s_linkage_is_the_worked_example() {
-    // #497: 18 mm doors, 2 mm reveal: the door overlays the side 16 mm
+    // #497: 18 mm doors, 2 mm reveal: the door overlays the side 17 mm
     let l = Linkage::new(&woodworks(), 18.0, 17.0);
     assert_eq!(l.d, [[-2.0, -11.0], [-4.0, -2.5]]);
     assert_eq!(l.g, [[17.0, -12.0], [13.5, -2.0]]);

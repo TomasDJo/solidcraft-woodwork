@@ -229,6 +229,15 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     }
     // The bounding box: `return` is its depth.
     let (commands, mut summary) = kit.finish(drill, [a, h, b]);
+    // Too many commands for one run with Real hinge's carriers and cams (#497): the first door
+    // turns about a fixed line instead, as on the box cabinet (`cabinet::build`).
+    if kit.real && crate::hardware::cost(&commands) > 230 {
+        let mut p = p.clone();
+        p["hinge_motion"] = json!("simple");
+        let (commands, mut summary) = build(&p)?;
+        summary["hinge_motion"] = json!("simple: too many parts for one run");
+        return Ok((commands, summary));
+    }
     if plinth > 0.0 && p["plinth_type"] == "box" {
         summary["message"] =
             json!("Corner cabinets get a plain plinth board; Recessed box is for box cabinets.");

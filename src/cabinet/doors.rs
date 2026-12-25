@@ -144,7 +144,7 @@ pub fn build(cabinet: &Cabinet) {
         // hinge's linkage would; a half overlay, inset or blind corner hinge's door keeps the
         // fixed line.
         // ponytail: the linkage is a full overlay hinge's, so other cranks keep Simple.
-        match (&cabinet.input.travel, crank == 0.0 && !on_panel) {
+        match (&cabinet.input.travel, crank == 0.0) {
             (Some(travel), true) => {
                 let z = format!("{gz} + {gh}/2");
                 hardware::linkage::hinge(kit, &part, line, &z, turn, limit, travel)

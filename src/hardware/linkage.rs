@@ -126,7 +126,7 @@ pub fn travel(hinge: &Hinge, t: f64, reveal: f64, top: f64) -> Result<[Vec<f64>;
     let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
     let top = top.round() as usize;
     let name = &hinge.name;
-    let fix = "change its Arm length, Plate thickness or Plate holes behind front, or pick Simple hinge motion";
+    let fix = "change its Arm length, Plate thickness or Plate holes behind front, pick a smaller Hinge opening, or pick Simple hinge motion";
     let shifts = linkage.shifts(top).map_err(|deg| {
         format!("`{name}` cannot open this door {top} degrees with Real hinge motion: its linkage locks at {deg} degrees; {fix}")
     })?;
