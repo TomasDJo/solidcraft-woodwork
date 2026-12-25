@@ -15,7 +15,7 @@ mod diagonal;
 mod doors;
 mod input;
 
-use crate::fittings::{self, PinRows, LEG_INSET};
+use crate::fittings::{self, PinRows};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS};
 use crate::kit::{mm, Kit};
 use crate::Commands;
@@ -578,7 +578,7 @@ impl Corner<'_> {
         } else if matches!(self.plinth_type, "legs" | "casters") {
             // Under each corner of the footprint, and the L's inner corner. A caster's plate
             // stays under the bottom panel, clear of the ends and backs (as on the box cabinet).
-            let inset = mm(LEG_INSET);
+            let inset = mm(self.kit.feet.inset(self.plinth_type));
             let near = match self.plinth_type {
                 "legs" => inset.clone(),
                 _ => format!("({et} + {inset})"),

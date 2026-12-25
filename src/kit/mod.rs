@@ -250,6 +250,8 @@ pub struct Kit {
     pub pins: crate::fittings::Pins,
     /// The Knob and Pull items (#500): their screw holes and the pull's hole spacing.
     pub handle: crate::fittings::Handles,
+    /// The cabinet's Leg and Caster items (#501).
+    pub feet: crate::fittings::Feet,
     /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
     /// (`hardware::linkage`); else, and when absent, about a fixed line.
     pub real: bool,
@@ -318,6 +320,7 @@ impl Kit {
             slide: crate::hardware::slide::Slide::of(&crate::own::items::slide_of(p)),
             pins: crate::fittings::Pins::of(p, plate_d),
             handle: crate::fittings::Handles::of(p),
+            feet: crate::fittings::Feet::of(p),
             real,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),

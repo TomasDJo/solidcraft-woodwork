@@ -499,7 +499,7 @@ fn plinth_types() {
     let p = json!({"plinth": 40, "plinth_type": "casters"});
     assert_eq!(
         build(&p).unwrap_err(),
-        "casters need a plinth of at least 50 mm"
+        "a `Caster, locking` needs a plinth of 50 mm or more: make Plinth / toe kick 50 mm or more"
     );
 }
 
@@ -1114,4 +1114,24 @@ fn a_corner_door_refuses_a_pull_longer_than_the_door() {
             assert!(!e.is_err_and(|e| e.contains("mm pull")), "{shape} {h}");
         }
     }
+}
+
+#[test]
+fn a_corner_s_feet_take_the_leg_and_caster_items() {
+    // #501: as on the box cabinet
+    let legs = json!({"type": "Adjustable leg", "name": "Slim", "leg_d": 30.0, "leg_inset": 60.0});
+    let p = json!({"plinth": 100, "plinth_type": "legs", "_items": {"leg": legs}});
+    let (commands, _) = build(&p).unwrap();
+    let leg = named(&commands, "Cabinet Leg 4");
+    assert_eq!(leg["diameter"], "30 mm");
+    assert!(
+        leg["base"][0].as_str().unwrap().starts_with("60 mm"),
+        "{}",
+        leg["base"]
+    );
+    let caster = json!({"type": "Caster", "name": "Small", "plate": 60.0, "least_plinth": 65.0});
+    let p = json!({"plinth": 60, "plinth_type": "casters", "_items": {"caster": caster}});
+    assert!(build(&p)
+        .unwrap_err()
+        .starts_with("a `Small` needs a plinth of 65 mm"));
 }

@@ -197,7 +197,10 @@ fn plinth_types() {
     );
     let low = json!({"plinth": 40, "plinth_type": "casters"});
     let err = build(&low).unwrap_err();
-    assert_eq!(err, "casters need a plinth of at least 50 mm");
+    assert_eq!(
+        err,
+        "a `Caster, locking` needs a plinth of 50 mm or more: make Plinth / toe kick 50 mm or more"
+    );
     assert!(build(&json!({"plinth": 50, "plinth_type": "casters"})).is_ok());
     let none = json!({"plinth_type": "casters"}); // no plinth: nothing to refuse
     assert_eq!(
@@ -6082,4 +6085,74 @@ fn woodwork_s_pull_fits_every_front_it_is_allowed_on() {
             assert!(!refused(p), "{h} {at}");
         }
     }
+}
+
+#[test]
+fn the_leg_and_caster_items_size_and_place_the_feet() {
+    // #501: a 600 x 560 cabinet on 30 mm legs, 60 in: centred 60 from each outside edge
+    let legs =
+        json!({"type": "Adjustable leg", "name": "Slim leg", "leg_d": 30.0, "leg_inset": 60.0});
+    let p = json!({"plinth": 100, "plinth_type": "legs", "_items": {"leg": legs}});
+    let (commands, _) = build(&p).unwrap();
+    let leg = |n: usize| named(&commands, &format!("Cabinet Leg {n}")).clone();
+    assert_eq!(leg(1)["diameter"], "30 mm");
+    assert_eq!(
+        leg(1)["base"],
+        json!(["60 mm - Cabinet_width/2", "60 mm - Cabinet_depth/2", "0 mm"])
+    );
+    assert_eq!(
+        [&leg(4)["base"][0], &leg(4)["base"][1]],
+        [
+            "Cabinet_width - 60 mm - Cabinet_width/2",
+            "Cabinet_depth - 60 mm - Cabinet_depth/2"
+        ]
+    );
+    // the caster example: a `Caster, 50 mm` under a 100 mm plinth
+    let caster = json!({"type": "Caster", "name": "Caster, 50 mm", "plate": 60.0, "plate_screws": 44.0,
+                        "screw_d": 3.0, "wheel_d": 50.0, "least_plinth": 65.0});
+    let on = |plinth: f64| {
+        let p = json!({"plinth": plinth, "plinth_type": "casters", "_items": {"caster": caster}});
+        build(&p)
+    };
+    let (commands, _) = on(100.0).unwrap();
+    let plate = named(&commands, "Cabinet Caster 1");
+    assert_eq!(
+        [&plate["length"], &plate["width"], &plate["height"]],
+        ["60 mm", "60 mm", "5 mm"]
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Caster 1 post")["diameter"],
+        "15 mm"
+    );
+    let wheel = named(&commands, "Cabinet Caster 1 wheel");
+    assert_eq!(wheel["diameter"], "min(50 mm, Cabinet_plinth - 2 mm)");
+    assert!(
+        wheel["height"].as_str().unwrap().starts_with("16.66"),
+        "{}",
+        wheel["height"]
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Bottom caster 1")["diameter"],
+        "3 mm"
+    );
+    let screws = named(&commands, "Cabinet Bottom caster 1 screws");
+    assert_eq!(
+        [&screws["spacing1"], &screws["spacing2"]],
+        ["44 mm", "44 mm"]
+    );
+    // under its Least plinth it is refused, naming it
+    assert_eq!(
+        on(60.0).unwrap_err(),
+        "a `Caster, 50 mm` needs a plinth of 65 mm or more: make Plinth / toe kick 65 mm or more"
+    );
+    assert!(on(65.0).is_ok());
+    // a 150 mm plate stays under the bottom panel: its middle half of it in from the side
+    let big = json!({"type": "Caster", "name": "Big", "plate": 150.0, "plate_screws": 120.0});
+    let p = json!({"plinth": 100, "plinth_type": "casters", "_items": {"caster": big}});
+    let (commands, _) = build(&p).unwrap();
+    let plate = named(&commands, "Cabinet Caster 1");
+    assert_eq!(
+        plate["corner"][0],
+        "(Cabinet_thickness + 75 mm) - 75 mm - Cabinet_width/2"
+    );
 }

@@ -1342,7 +1342,7 @@ fn the_cabinet_dialog_says_at_once_what_the_build_would_refuse() {
     let reply = dialog("settings", &values, &mut run).unwrap();
     let hint = reply["plinth"]["hint"].as_str().unwrap_or_default();
     assert!(
-        hint.contains("Casters need a plinth") && hint.contains("new cabinets"),
+        hint.contains("needs a plinth of 50 mm") && hint.contains("new cabinets"),
         "{reply}"
     );
 }

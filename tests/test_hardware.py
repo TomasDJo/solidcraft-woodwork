@@ -660,3 +660,29 @@ def test_a_pull_item_spaces_its_holes(approval):
     assert xs == [-80, 80], xs
     pulls = [h for h in results[4]["result"]["hardware"] if h["item"].startswith("Pull")]
     assert [h["item"] for h in pulls] == ["Pull, 160 mm"], results[4]["result"]["hardware"]
+
+
+def test_leg_and_caster_items_size_the_feet(approval):
+    # #501: 30 mm legs 60 in from the carcass's edges; a `Caster, 50 mm` under a 100 mm plinth
+    # is one body 60 x 60 (its plate) by 100 high
+    leg = {"type": "Adjustable leg", "name": "Slim leg", "leg_d": 30, "leg_inset": 60}
+    caster = {"type": "Caster", "name": "Caster, 50 mm", "plate": 60, "plate_screws": 44,
+              "wheel_d": 50, "least_plinth": 65}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", leg),
+            plugin(approval, "hardware-item", caster),
+            # the plinth type is Woodwork settings', so the item fields it shows are set there too
+            plugin(approval, "settings", {"plinth_type": "legs", "leg": "Slim leg"}),
+            plugin(approval, "cabinet", {"name": "A", "plinth": 100, "place": "origin"}),
+            plugin(approval, "settings", {"plinth_type": "casters", "caster": "Caster, 50 mm"}),
+            select("A Side L"),
+            plugin(approval, "cabinet", {"name": "B", "plinth": 100, "place": "right"}),
+            MEASURE, faces("A Leg 1")])
+    box = boxes(results[5], models=True)
+    x0, y0 = box["A Side L"][0], box["A Side L"][1]
+    assert box["A Leg 1"] == [x0 + 45, y0 + 45, 0, x0 + 75, y0 + 75, 100], box["A Leg 1"]
+    radii = {round(f["cylinder"]["radius"], 3) for f in results[6]["faces"] if f.get("cylinder")}
+    assert radii == {15}, radii
+    b = box["B Caster 1"]
+    assert [round(b[3] - b[0], 3), round(b[4] - b[1], 3), b[5] - b[2]] == [60, 60, 100], b

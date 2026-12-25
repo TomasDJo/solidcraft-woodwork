@@ -483,6 +483,12 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   fronts' width (a box face's when it is the face) or the doors' height less `pull_end`
   (`HANDLE_END` at the top or bottom): the cabinet's `input` and the corner's, after the hinge
   height check so Woodwork's 128 never trips.
+- **Leg and Caster items** (#501, `fittings::Feet` in `src/fittings/feet.rs`, `Kit::feet`,
+  from `_items.leg` and `_items.caster`): a leg's diameter and `inset("legs")`; a caster's plate,
+  post (plate / 4), wheel (min(Wheel diameter, plinth - 2), a third of it wide), pilot holes and
+  `inset("casters")` (`LEG_INSET` from the sides' inside, or half the plate if more, so the plate
+  and its screws stay under the bottom). `plinth_type` takes the kit and refuses a plinth under
+  the caster's `least_plinth`, naming it. Both builders; Base's feet keep Woodwork's sizes.
 - **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
   and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's

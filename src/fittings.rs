@@ -5,6 +5,9 @@ use crate::kit::{mm, Kit};
 use crate::Commands;
 use serde_json::{json, Value};
 
+mod feet;
+pub use feet::*;
+
 pub const PITCH: f64 = 32.0; // 32 mm system: shelf pin holes
 pub const PIN_SETBACK: f64 = 37.0; // pin rows, from the front and from the back of the shelf
 pub const PIN_D: f64 = 5.0;
@@ -572,127 +575,6 @@ fn rounded_rectangle(kit: &Kit, a: &str, b: &str, r: &str) {
 }
 
 pub const KICK_RECESS: f64 = 50.0; // `plinth_setback`'s default: the board or notch, back from the front
-pub const LEG_D: f64 = 40.0; // an adjustable leg
-pub const LEG_INSET: f64 = 50.0; // a leg's middle, in from the carcass's outside edges
-pub const CASTER_MIN: f64 = 50.0; // the lowest plinth a caster fits under
-pub const CASTER_PLATE: f64 = 80.0; // a caster's square mounting plate
-pub const CASTER_SCREWS: f64 = 60.0; // between the plate's screw holes, both ways
-pub const CASTER_SCREW_D: f64 = 4.0; // a pilot hole for one of them
-
-/// The `plinth_type` field: `board` (one set back, the default), `box` (a recessed box of four
-/// mitred boards, a box cabinet's only), `notch` (the sides notched
-/// at the front, no board: for one long board across a run), `legs` (the carcass on legs) or
-/// `casters` (on casters, under a `plinth` of `CASTER_MIN` or more; 0 is no plinth).
-pub fn plinth_type(p: &Value, plinth: f64) -> Result<&str, String> {
-    let kind = match p
-        .get("plinth_type")
-        .and_then(Value::as_str)
-        .unwrap_or("board")
-    {
-        kind @ ("board" | "box" | "notch" | "legs" | "casters") => kind,
-        _ => return Err("plinth_type must be board, box, notch, legs or casters".into()),
-    };
-    crate::kit::check(
-        plinth == 0.0 || kind != "casters" || plinth >= CASTER_MIN,
-        "casters need a plinth of at least 50 mm",
-    )?;
-    Ok(kind)
-}
-
-/// A leg or (`kind` casters) a caster, number `n`, under `(x, y)` from the carcass's front
-/// left corner at the floor, `height` high; a caster's screws go into the board `bottom`.
-pub fn foot(
-    kit: &Kit,
-    kind: &str,
-    n: usize,
-    [x, y]: [&str; 2],
-    height: &str,
-    [t, bottom]: [&str; 2],
-) {
-    match kind {
-        "legs" => leg(kit, n, kit.at(x, y, &mm(0.0)), height),
-        _ => caster(kit, n, x, y, height, t, bottom),
-    }
-}
-
-/// An adjustable leg, `<Name> Leg <n>`: a cylinder from the floor up to the bottom panel,
-/// `height` high, under `at` (`Kit::at`, at the floor). A body of its own, not a board: the
-/// cut list counts it as hardware.
-pub fn leg(kit: &Kit, n: usize, at: Value, height: &str) {
-    let body = format!("{} Leg {n}", kit.name);
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": at, "axis": [0, 0, 1], "diameter": mm(LEG_D), "height": height,
-            "name": body, "body_name": body,
-        }),
-    ));
-}
-
-/// A locking caster, `<Name> Caster <n>`, one body `height` high under `(x, y)` (from the
-/// carcass's front left corner, at the floor): a square plate under the bottom panel, a post
-/// and a wheel on the floor. The plate's four screws get pilot holes in the bottom panel, from
-/// its underside: one cut and a 2 x 2 pattern, at most half the panel deep so they stay clear
-/// of a back groove in its top. `bottom` is that panel's part name.
-pub fn caster(kit: &Kit, n: usize, x: &str, y: &str, height: &str, thickness: &str, bottom: &str) {
-    let name = &kit.name;
-    let body = format!("{name} Caster {n}");
-    let (plate, plate_t, wheel_w) = (mm(CASTER_PLATE), mm(5.0), mm(25.0));
-    let half = |v: f64| mm(v / 2.0);
-    let plate_at = kit.at(
-        &format!("{x} - {}", half(CASTER_PLATE)),
-        &format!("{y} - {}", half(CASTER_PLATE)),
-        &format!("{height} - {plate_t}"),
-    );
-    // A wheel of at most 75 mm on the floor, so it stays under the carcass on a high plinth,
-    // and a post from its middle 2 mm into the 5 mm plate: one solid.
-    let wheel_d = format!("min({}, {height} - {})", mm(75.0), mm(2.0));
-    let wheel_at = kit.at(&format!("{x} - {wheel_w}/2"), y, &format!("{wheel_d}/2"));
-    let post_h = format!("{height} - {} - {wheel_d}/2", mm(3.0));
-    let screw = |v: &str| format!("{v} - {}", half(CASTER_SCREWS));
-    let feature = format!("{name} {bottom} caster {n}");
-    kit.push((
-        "solid.box",
-        json!({
-            "length": plate, "width": plate, "height": plate_t, "corner": plate_at,
-            "name": body, "body_name": body,
-        }),
-    ));
-    // The post first: joined before it, the wheel would not touch the plate yet.
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": kit.at(x, y, &format!("{wheel_d}/2")), "axis": [0, 0, 1],
-            "diameter": mm(20.0), "height": post_h,
-            "operation": "join", "targets": [body], "name": format!("{body} post"),
-        }),
-    ));
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": wheel_at, "axis": [1, 0, 0], "diameter": wheel_d, "height": wheel_w,
-            "operation": "join", "targets": [body], "name": format!("{body} wheel"),
-        }),
-    ));
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": kit.at(&screw(x), &screw(y), height), "axis": [0, 0, 1],
-            "diameter": mm(CASTER_SCREW_D),
-            "height": format!("min({}, {thickness}/2 - {})", mm(10.0), mm(1.0)),
-            "operation": "cut", "targets": [format!("{name} {bottom}")], "name": feature,
-        }),
-    ));
-    kit.push((
-        "solid.pattern.rectangular",
-        json!({
-            "features": [feature], "name": format!("{feature} screws"),
-            "dir1": [1, 0, 0], "count1": 2, "spacing1": mm(CASTER_SCREWS),
-            "dir2": [0, 1, 0], "count2": 2, "spacing2": mm(CASTER_SCREWS),
-        }),
-    ));
-}
-
 pub const NAILER_H: f64 = 90.0; // ponytail: a hanging rail is always this high, no field for it
 
 /// The `wall_mount` field and its board's thickness and height in mm (0 without one): none,

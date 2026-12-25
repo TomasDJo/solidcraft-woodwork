@@ -10,7 +10,7 @@ mod doors;
 mod drawers;
 mod input;
 
-use crate::fittings::{self, PinRows, LEG_INSET};
+use crate::fittings::{self, PinRows};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
 use crate::kit::{check, length, mm, Kit};
 use crate::Commands;
@@ -1063,17 +1063,17 @@ impl Cabinet<'_> {
             }
             "legs" | "casters" => {
                 // A caster's plate stays under the bottom panel, clear of the sides.
+                let c = mm(kit.feet.inset(plinth));
                 let inset = match plinth {
-                    "legs" => mm(LEG_INSET),
-                    _ => format!("({et} + {})", mm(LEG_INSET)),
+                    "legs" => c.clone(),
+                    _ => format!("({et} + {c})"),
                 };
                 let mut xs = vec![inset.clone(), format!("{ew} - {inset}")];
                 // ponytail: the count is fixed when it is built, as the shelves' is.
                 if input.w > 900.0 {
                     xs.push(format!("{ew}/2"));
                 }
-                let inset = mm(LEG_INSET);
-                let ys = [inset.clone(), format!("{eside_d} - {inset}")];
+                let ys = [c.clone(), format!("{eside_d} - {c}")];
                 let at = xs.iter().flat_map(|x| ys.iter().map(move |y| (x, y)));
                 for (n, (x, y)) in at.enumerate() {
                     fittings::foot(kit, plinth, n + 1, [x, y], epl, [et, "Bottom"]);
