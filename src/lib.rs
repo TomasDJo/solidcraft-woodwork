@@ -143,9 +143,10 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// `component.create`'s reply.
 /// `design` is `document.inspect`'s reply.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
-    let built = build(entry, params)?;
-    // A drawer stack fitted to the room (#393): remembered as built.
     let mut params = params.clone();
+    hardware_items(&mut params, run)?;
+    let built = build(entry, &params)?;
+    // A drawer stack fitted to the room (#393): remembered as built.
     if let Some(stack) = built.1.get("drawer_stack") {
         params["drawers"] = json!(stack.as_array().map_or(0, Vec::len));
         params["drawer_stack"] = stack.clone();
@@ -172,6 +173,14 @@ fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value,
     )?;
     run("_put_blob", json!({"name": edit::blob(name), "data": copy}))?;
     Ok((summary, made))
+}
+
+/// The hardware items a cabinet's `params` name (#496), from the user's list, Woodwork's, or as
+/// it was built, in `_items`, which it remembers; before anything is sized from them (a drawer
+/// cabinet's outside from its slide). No user settings folder: Woodwork's.
+fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
+    let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+    own::items::resolve(params, &own::list(&user))
 }
 
 /// The commands and summary of the builder of a box (`cabinet`) or corner cabinet.
@@ -833,6 +842,7 @@ fn sized(entry: &str, params: &mut Value) -> Result<(), String> {
 /// the cabinet where it stands for that.
 fn settle(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Found), String> {
     let mut params = params.clone();
+    hardware_items(&mut params, run)?;
     sized(entry, &mut params)?;
     // Along a line: read it again (Apply settings follows an edge or an undimensioned line so).
     // A line that can no longer be read leaves the cabinet where it stands, and says why.
@@ -2419,6 +2429,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             };
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
+            hardware_items(&mut params, run)?;
             // The settings' defaults for its per-cabinet fields now, which it remembers: Apply
             // settings later changes only those it still has (`settings::apply`).
             params["_defaults"] = settings::defaults(entry, stored);
@@ -2780,8 +2791,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             Ok(summary)
         }
         // The user's own boards and hardware (#416): kept for the user (`user-storage`), not in
-        // the design. The list's dialog picks an item, Edit opens its own dialog filled in, Remove
-        // takes it away; the item's dialog saves it.
+        // the design. The list's dialog picks an item, Edit opens its own dialog filled in, Copy
+        // the same as a new item (#496), Remove takes it away; the item's dialog saves it.
+        // Woodwork's own items are listed too (`own::catalogue`): editing one saves the user's.
         "materials" | "hardware" => {
             let (key, form) = match entry {
                 "materials" => (own::MATERIALS, "material-item"),
@@ -2795,7 +2807,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 return Ok(json!({"message": format!("removed {picked}"), "removed": picked}));
             }
             let id = own::id_of(key);
-            let values = match items.iter().find(|i| id(i) == picked) {
+            let listed = own::catalogue::listed(key, &items);
+            let mut values = match listed.iter().find(|i| id(i) == picked) {
                 Some(item) => own::values(key, item),
                 None if picked == "new" => json!({}),
                 None => {
@@ -2804,6 +2817,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     ))
                 }
             };
+            // Copy: the same values under a new name, `<name> copy`
+            if params["action"] == "copy" && picked != "new" {
+                let name = match key {
+                    own::MATERIALS => values["name"].as_str().unwrap_or("").to_string(),
+                    _ => picked.to_string(),
+                };
+                values["name"] = json!(format!("{name} copy"));
+            }
             // A script or an agent gets no window: SolidCraft refuses the run with
             // `interactive_required`, saying to call the item's entry with its values instead.
             run("_form", json!({"entry": form, "params": values}))?;
@@ -2817,6 +2838,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let id = own::id_of(key)(&item);
             let items = own::list(&run("_user_get", json!({ "key": key }))?);
             let items = own::saved(key, items, item)?;
+            let other = match key {
+                own::MATERIALS => own::HARDWARE,
+                _ => own::MATERIALS,
+            };
+            own::fits(&items, &run("_user_get", json!({ "key": other }))?)?;
             run("_user_set", json!({"key": key, "value": items}))?;
             Ok(json!({"message": format!("saved {id}"), "saved": id}))
         }
@@ -4079,6 +4105,45 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
     Some((settings::on_cabinet(field), why))
 }
 
+/// The choices of the hardware item fields `entry`'s dialog has (`own::items::FIELDS`), in
+/// the hook's `reply`: the items of their types in `user`'s list and Woodwork's, and the value
+/// the field has; Keep in Woodwork settings. Cabinet's Shelf pin lists the type Shelf support
+/// asks for, and its Drawer slide hides when the settings' Slide type is a runner.
+fn items(entry: &str, values: &Value, user: &[Value], reply: &mut Value) {
+    let keep = entry != "cabinet";
+    let keys = match entry.strip_prefix("settings-") {
+        Some(section) => settings::SECTIONS
+            .iter()
+            .find(|s| s.0 == section)
+            .map_or(&[][..], |s| s.1),
+        None => &[][..],
+    };
+    for (key, types, ..) in own::items::FIELDS {
+        if entry != "cabinet" && entry != "settings" && !keys.contains(&key) {
+            continue;
+        }
+        let field = &reply[key];
+        let now = [&values[key], &field["default"], &field["value"]];
+        let now: Vec<&str> = now.iter().filter_map(|v| v.as_str()).collect();
+        let mut choices = own::items::field_choices(key, user, &now, keep);
+        // Cabinet's Shelf pin: the pins or the strips, as Shelf support says
+        if key == "shelf_pin" && !keep {
+            let strips = values["shelf_support"] == "strips";
+            choices.retain(|c| {
+                let id = c["const"].as_str().unwrap_or("");
+                let item = own::catalogue::find(user, id, &Value::Null);
+                let strip = item.is_some_and(|i| i["type"] == types[1]);
+                strip == strips || now.contains(&id)
+            });
+        }
+        reply[key]["choices"] = json!(choices);
+    }
+    if keys.contains(&"slide_type") || entry == "settings" {
+        let now = values["slide_type"].as_str().unwrap_or("");
+        reply["slide_type"]["choices"] = json!(own::items::slide_type_choices(now));
+    }
+}
+
 /// The dialog hook (`dialog@0.1`): the Cabinet and Corner dialogs' defaults from Woodwork
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
@@ -4111,6 +4176,12 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             let field = all.entry("material").or_insert(json!({}));
             field["choices"] = json!(listed);
         }
+    }
+    // The hardware item fields (#496): the user's and Woodwork's items of their types, and what
+    // the field has now; Slide type's old kinds still listed when a script sends one.
+    if entry == "cabinet" || entry.starts_with("settings") {
+        let saved = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+        items(entry, values, &own::list(&saved), &mut reply);
     }
     // the app drops the whole reply for one default outside its field
     units::within(entry, &mut reply);

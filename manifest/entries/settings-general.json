@@ -9,7 +9,7 @@
   "input_schema": {
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
-    "required": ["thickness", "back", "back_thickness", "labels", "about"],
+    "required": ["thickness", "back", "back_thickness", "labels", "shelf_pin", "about"],
     "properties": {
       "thickness": {
         "type": "number",
@@ -57,6 +57,13 @@
           {"const": "no", "title": "No"},
           {"const": "yes", "title": "Yes"}
         ]
+      },
+      "shelf_pin": {
+        "type": "string",
+        "title": "Shelf pin",
+        "description": "New cabinets' shelves' pin or pilaster strip, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-choices": "hook"
       },
       "about": {
         "type": "string",

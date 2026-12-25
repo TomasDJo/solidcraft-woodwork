@@ -253,10 +253,15 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // What the drawers run on (`slide_type`): the runners' grid (#259) puts the fronts on it,
     // so it is read here, before them.
-    let kind_of = p
+    // Slides are the Drawer slide item's kind (#496); an old kind is read as itself
+    let kind_of = match p
         .get("slide_type")
         .and_then(Value::as_str)
-        .unwrap_or("full");
+        .unwrap_or("full")
+    {
+        "slides" => crate::own::catalogue::slide_kind(&crate::own::items::slide_of(p)),
+        kind => kind,
+    };
     // The bottom rails (#304): only on a cabinet with drawers and no doors. A stale `rails`
     // on a cabinet with doors or no drawers is taken as `full`, as for the other hidden
     // fields.
@@ -1123,7 +1128,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
     let named = named
-        .ok_or("slide_type must be partial, full, over, wood, strips, friction, under_partial or under_full")?
+        .ok_or("slide_type must be slides, wood, strips or friction")?
         .1;
     // A wooden runner has no stop: the drawer comes out two thirds of its box's depth. On dado
     // runners the groove's end stops it there (#261).

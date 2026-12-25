@@ -49,7 +49,18 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
   the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
   `slide_position` (#279: where the slide sits on the drawer box's side)
-  are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
+  are no Cabinet or Corner field. **Hardware items (#496):** `hinge`, `slide`, `shelf_pin`,
+  `knob`, `pull`, `leg`, `caster` are settings (`slide` `Box`, the rest `Cabinets`; default
+  Woodwork's item, `own::items::FIELDS`) and Cabinet fields (`edit::CABINETS`, `slide` in
+  `BOX_ONLY`), in `PER_CABINET`: a cabinet without one (made before) counts as Woodwork's, so
+  Apply settings does not rebuild it. Their choices come from the hook (`lib.rs`'s `items`:
+  Woodwork's and the user's of the field's types, the current value, Keep in settings); the
+  Cabinet hook gives the stored item as the default (`settings::FIELDS`) and hides Drawer slide
+  on runners. `make` resolves them (`own::items::resolve`: the user's item, Woodwork's, the
+  remembered one) into `_items`, which the cabinet remembers. `slide_type` is `slides`, `wood`,
+  `strips` or `friction`; an old kind is `slides` plus Woodwork's slide of it
+  (`items::normal_slide`) in `design`, `patch` and `fields` (stored settings and scripts; a
+  `slide` given wins), and in a remembered cabinet by `edit::migrate_3`. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default; only keys absent, as
   the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
   and takes dowels for a stored dado, and no `screw_hidden`, #305), so

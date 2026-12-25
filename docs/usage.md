@@ -333,7 +333,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   height), or a little higher on a short side, so the hole stays clear of the groove too; the
   holes in the box side, the ones in the carcass side beside them and the slide's models move
   with it. Side-mount slides only: undermount slides and runners keep their place.
-- **Undermount slides** (Slide type Undermount partial or full, after Blum TANDEM and the
+- **Undermount slides** (Slide type Slides with an undermount Drawer slide, after Blum TANDEM and the
   like): the box is made to fit them. Inside it is 42 mm narrower than the opening (Blum's
   rule), so its sides may be 16 mm at most (thicker is refused). It is as long as the slide:
   250, 270, 300 to 600 mm or 9, 12, 15, 18 or 21 in, the longest that fits the inside depth
@@ -1160,7 +1160,7 @@ saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimat
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
-**Hinge opening**: 95, 110 or 165 degrees, **Slide type**: partial, full, over-travel, dado runners, strip runners or undermount partial or full,
+**Hinge opening**: 95, 110 or 165 degrees, **Hinge**, **Slide type**: slides (the **Drawer slide** below it), dado runners, strip runners or friction,
 **Slide position**: bottom, middle or top of the drawer box's side,
 **Fastener models**; see [Hinges and slides](#hinges-and-slides)), **Drawer box joints** (none or finger joints) and **Drawer front** (separate, integrated with the box, or none), and with strip runners **Strip thickness** and **Strip height**. The dialog starts at what is stored, or at the
 defaults (dowels inside and out, 250 mm apart, 50 from the edges, 8 x 35 mm dowels, models
@@ -1198,10 +1198,18 @@ user settings, `user-storage@0.1`): every design you open or start has them. The
 [cut list](#cost-estimate), and your boards are in every Material list.
 
 **Own materials** and **Hardware** (in the Woodwork settings button's menu, after Cut list
-settings) each have an **Item**: **New**, or one of your saved items, shown with its price
-and store (a board's thickness in the design's units). With **New**, Run opens the item's own
-dialog, empty; its Run saves it. A saved item adds **Action**: **Edit** opens that dialog
-filled in with what is saved, **Remove** deletes the item. Neither changes the design or adds an undo step.
+settings) each have an **Item**: **New**, Woodwork's own items, then yours by type and name,
+each shown with its price and store (a board's thickness in the design's units). Woodwork's
+own are the four boards and 17 hardware items with the numbers every cabinet uses (Hinge, 35 mm
+cup; Drawer slide, partial, full extension, over-travel and undermount partial and full
+extension; Shelf pin, 5 mm; Shelf pilaster strip; Shelf clip; Knob; Pull, 128 mm; Adjustable
+leg; Caster, locking; Confirmat screw, 7 x 50 mm; Screw, 4 x 50 mm; Pocket screw, 32 mm;
+Connector bolt, M6). One you edited is marked " (edited)". With **New**, Run opens the item's own
+dialog, empty; its Run saves it. Any other item adds **Action**: **Edit** opens that dialog
+filled in with the item, **Copy** opens it as a new item named "<Name> copy", **Remove**
+deletes your item, or takes your edit of one of Woodwork's away. One of Woodwork's own you have
+not edited is not removed: "`Knob` is one of Woodwork's own: Edit it to change it, or Copy it
+to make one of yours". None of them changes the design or adds an undo step.
 
 - **Own material**: **Name** (1 to 40 characters, no `;` or `=`; not None, Glass or Softwood
   timber, which Woodwork keeps for itself), **Thickness**, the **Sheet
@@ -1224,13 +1232,32 @@ filled in with what is saved, **Remove** deletes the item. Neither changes the d
   four built-in boards only: Material with All of it on a base refuses your own board, so give
   its boards yours with Selected parts.
 - **Hardware item**: **Type** (Hinge, Drawer slide, Shelf pin, Knob, Pull, Dowel, ... the first
-  words of the cut list's hardware lines), **Size** (optional, such as `500 mm`), **Maker**,
-  **Article**, **Price** a piece, **Store** and **Link**. It prices every hardware line that
-  starts with its type and, with a size, names it: `Drawer slide` with `500 mm` prices the
-  500 mm slides, and a `Drawer slide` with no size the others. One item per type and size;
-  at most 128.
+  words of the cut list's hardware lines), **Name** (what the lists show; empty is Type and
+  Size, as items saved before had), **Size** (optional, such as `500 mm`), **Maker**,
+  **Article**, **Price** a piece, **Store** and **Link**, then the measurements of its type,
+  in the design's units (a hinge's **Cup diameter**, **Cup depth**, **Boring distance**, ...;
+  each starts at Woodwork's and is refused outside its range: "Cup diameter must be 20 to 40
+  mm"). A Drawer slide adds **Fitting** (side-mount or undermount), **Extension** (partial,
+  full or over-travel; undermount is partial or full: "an undermount slide is partial or full
+  extension") and **Lengths**, the lengths it comes in, in mm separated by commas (`300, 350,
+  400`; `18 in` for inches). A hinge's **Overlay** is shown, not used yet: the cabinet sizes
+  its doors as before. It prices every hardware line that starts with its type and, with a
+  size, names it: `Drawer slide` with `500 mm` prices the 500 mm slides, and a `Drawer slide`
+  with no size the others. One item per name; at most 128.
+- **Hinge, Drawer slide, Shelf pin, Knob, Pull, Leg and Caster** in Woodwork settings and in
+  the Cabinet dialog pick an item of that type (Hinge: Doors settings, Drawer slide: Drawer
+  settings with Slide type Slides, Shelf pin: General, Knob and Pull: Fronts, Leg and Caster:
+  Plinth; in Cabinet beside the field they belong to, Shelf pin listing pins or strips as
+  Shelf support says). A cabinet remembers the items' names and the measurements it was built
+  with: Edit and Apply settings use your item by that name, else the remembered one, so
+  removing an item never changes a cabinet. An item's measurements are kept for the coming
+  issues: every cabinet is still built with Woodwork's numbers. A name nobody saved is refused
+  from a script: "unknown hinge `Spoon`: save it in Woodwork settings, Hardware, first".
+  Slide type's old values (`partial`, `full`, `over`, `under_partial`, `under_full`) still
+  work in scripts and stored settings: Slides and Woodwork's slide of that kind.
 - All your items together are at most 64 KiB (SolidCraft's limit for a plugin's user
-  settings); past it the save is refused with SolidCraft's message. Two saves at the same
+  settings); past it the save is refused: "your saved boards and hardware are full (64 KiB):
+  remove some first". Two saves at the same
   moment (two windows): SolidCraft refuses the second with `user_storage_conflict`; run it again.
 - A script or an AI agent saves an item by calling `woodwork.material-item` or
   `woodwork.hardware-item` with its fields, such as `{"name": "Walnut", "thickness": 19,

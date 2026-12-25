@@ -489,7 +489,13 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
     assert_eq!(asked[2][0], "document.inspect");
     // and the user's own boards for the Material list (#416)
     assert_eq!(asked[3], json!(["_user_get", {"key": "materials"}]));
-    assert_eq!(asked.len(), 4);
+    // and the hardware for the item fields (#496)
+    assert_eq!(asked[4], json!(["_user_get", {"key": "hardware"}]));
+    assert_eq!(asked.len(), 5);
+    assert_eq!(
+        reply["hinge"]["choices"][0],
+        json!({"const": "Hinge, 35 mm cup", "title": "Hinge, 35 mm cup"})
+    );
     assert_eq!(reply["material"]["default"], "MDF");
     assert_eq!(
         reply["material"]["choices"][1],
@@ -3742,9 +3748,29 @@ fn own_materials_and_hardware_are_saved_edited_and_removed_for_the_user() {
     .unwrap();
     // New: the dialog hides Action, so Run has none and opens the empty item dialog
     execute("hardware", &json!({"item": "new"}), &mut run).unwrap();
-    // the hook lists New and the saved items
+    // the hook lists New, Woodwork's boards (#496) and the saved items
     let listed = dialog("materials", &json!({}), &mut run).unwrap();
-    assert_eq!(listed["item"]["choices"][1]["const"], "Walnut 19");
+    assert_eq!(listed["item"]["choices"][1]["const"], "Birch plywood 18");
+    assert_eq!(listed["item"]["choices"][5]["const"], "Walnut 19");
+    // Copy: the same values, as a new item named `<name> copy`; Woodwork's own opens too
+    execute(
+        "hardware",
+        &json!({"item": "Hinge", "action": "copy"}),
+        &mut run,
+    )
+    .unwrap();
+    execute(
+        "hardware",
+        &json!({"item": "Knob", "action": "edit"}),
+        &mut run,
+    )
+    .unwrap();
+    execute(
+        "materials",
+        &json!({"item": "MDF 18", "action": "copy"}),
+        &mut run,
+    )
+    .unwrap();
     // Remove takes it away; an unknown one is refused
     execute(
         "materials",
@@ -3766,6 +3792,11 @@ fn own_materials_and_hardware_are_saved_edited_and_removed_for_the_user() {
             "color": "#c9b08a", "store": "", "link": ""}})
     );
     assert_eq!(forms[1], json!({"entry": "hardware-item", "params": {}}));
+    assert_eq!(forms[2]["params"]["name"], "Hinge copy");
+    assert_eq!(forms[2]["params"]["article"], "71B3550");
+    assert_eq!(forms[3]["params"]["name"], "Knob");
+    assert_eq!(forms[3]["params"]["screw_d"], 5.0);
+    assert_eq!(forms[4]["params"]["name"], "MDF copy");
     assert_eq!(saved["materials"], json!([]));
     assert_eq!(saved["hardware"][0]["article"], "71B3550");
 }

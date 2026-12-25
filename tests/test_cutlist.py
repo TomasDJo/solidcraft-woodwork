@@ -332,6 +332,23 @@ def test_own_boards_and_hardware_price_the_cut_list_and_stay_with_the_design(app
     assert saved["materials"] == [] and saved["hardware"][0]["maker"] == "Blum", saved
 
 
+def test_an_edited_builtin_hinge_prices_the_cut_list_and_builds_the_same_cabinet(approval):
+    # #496: Woodwork's "Hinge, 35 mm cup" edited to 3.2 a piece: the cut list prices its hinges at
+    # 3.2, and a cabinet with doors and drawers built after it has the same boards, the same size
+    # and the same body names as one built before.
+    cabinet = plugin(approval, "cabinet", {"doors": 2, "drawers": 2})
+    before = boxes(designed(approval, NONE, [cabinet, MEASURE])[1], models=True)
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", {"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2}),
+            cabinet, MEASURE, plugin(approval, "cutlist", {}),
+        ])
+    assert boxes(results[2], models=True) == before
+    lines = {l["item"]: l for l in results[3]["result"]["cost"]["lines"]}
+    hinges = [l for name, l in lines.items() if name.startswith("Hinge, cup")]
+    assert hinges and all(l["price"] == 3.2 for l in hinges), lines
+
+
 def test_a_door_beside_a_drawer_clashes(approval):
     # #140: A's door hinged on its right, with B's drawers placed right of it: opened past 90
     # degrees the door swings in front of B's drawer fronts. Hinged left, away from B: nothing.

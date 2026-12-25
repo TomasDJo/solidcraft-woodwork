@@ -641,8 +641,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   HW_pitch`); the box side holes are named `<Drawer n Left> slide k (450 mm, full extension)`, and the
   cut list counts `Drawer slide, full extension, 450 mm, pair` from ` Left slide 1 (` (the
   rest of the drawer fronts, older drawers, as `Drawer slide, pair`). **Slide type**
-  (`slide_type`, Woodwork settings and Edit, `BOX_ONLY`: `partial`, `full` by default, `over`;
-  `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
+  (`slide_type`, Woodwork settings, `BOX_ONLY`: `slides` by default, then the **Drawer slide**
+  item's kind, `own::catalogue::slide_kind`: `partial`, `full`, `over`, `under_partial`,
+  `under_full`, an old value read as itself; `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
   (`Input::slide_type`), and 2-section slides have no middle member. **Slide position**
   (`slide_position`, #279: where the slide sits on the drawer box's side): a design-wide
   setting, in the Drawers group (`Box`, so no corner cabinet takes it), `middle` by default.

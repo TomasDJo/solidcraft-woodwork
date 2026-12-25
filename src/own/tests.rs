@@ -90,13 +90,21 @@ fn the_item_field_lists_new_then_the_saved_items() {
     .unwrap();
     let listed = choices(HARDWARE, &[hinge], false);
     assert_eq!(listed[0]["const"], "new");
-    assert_eq!(listed[1]["const"], "Hinge");
-    assert_eq!(listed[1]["title"], "Hinge, Blum 71B3550, 3.2");
+    // Woodwork's own first (#496), then the user's
+    assert_eq!(listed[1]["const"], "Hinge, 35 mm cup");
+    let mine = catalogue::builtins().len() + 1;
+    assert_eq!(listed[mine]["const"], "Hinge");
+    assert_eq!(listed[mine]["title"], "Hinge, Blum 71B3550, 3.2");
+    let mut edit = catalogue::builtin(HARDWARE, "Knob").unwrap();
+    edit["price"] = json!(1.5);
+    let edited = choices(HARDWARE, &[edit], false);
+    assert!(edited.iter().any(|c| c["title"] == "Knob (edited), 1.5"));
     let boards = choices(MATERIALS, &[walnut()], false);
-    assert_eq!(boards[1]["title"], "Walnut 19 mm, 180, Timber Co");
+    assert_eq!(boards[1]["title"], "Birch plywood 18 mm, 0");
+    assert_eq!(boards[5]["title"], "Walnut 19 mm, 180, Timber Co");
     // in an inch design the thickness is in inches
     let inches = choices(MATERIALS, &[walnut()], true);
-    assert!(!inches[1]["title"].as_str().unwrap().contains("mm"));
+    assert!(!inches[5]["title"].as_str().unwrap().contains("mm"));
 }
 
 #[test]

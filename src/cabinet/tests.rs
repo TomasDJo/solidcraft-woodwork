@@ -5762,3 +5762,19 @@ fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
     }
     assert!(build(&json!({"thickness": 12, "doors": 0})).is_ok());
 }
+
+/// #496: a cabinet that names no items (made before) builds as one with Woodwork's, found as a
+/// run finds them; every number stays today's.
+#[test]
+fn a_cabinet_without_items_builds_as_one_with_woodworks() {
+    let old = json!({"doors": 2, "drawers": 2, "shelf_pins": true, "plinth": 100,
+        "plinth_type": "legs", "handles": "knob", "door_handles": "pull"});
+    let mut named = old.clone();
+    for (key, _, item, _) in crate::own::items::FIELDS {
+        named[key] = json!(item);
+    }
+    named["slide_type"] = json!("slides");
+    crate::own::items::resolve(&mut named, &[]).unwrap();
+    assert_eq!(named["_items"]["hinge"]["cup_d"], 35.0);
+    assert_eq!(build(&old).unwrap().0, build(&named).unwrap().0);
+}

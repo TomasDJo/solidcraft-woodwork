@@ -102,7 +102,7 @@ def test_choices_have_titles(approval):
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("shape", "blind", "under", "construction", "doors", "drawers") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("shape", "blind", "under", "construction", "doors", "drawers", "type", "fitting", "shelf_support") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # A length is a number in mm that the app draws in the design's units (0.60, #408): so
             # no unit in its title, and every `number` is one (a count is an `integer`), but an
@@ -141,7 +141,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 80, choices
+    assert choices == 81, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -231,10 +231,10 @@ def test_shape_choices_have_pictures(approval):
 # fields up to the next heading). `None` is the start of the dialog, without a heading; "" is a divider.
 SECTIONS = {
     "cabinet": [
-        (None, False, "mode", "mode shape corner boards width return depth height thickness material doors door_hinge blind blind_width blind_hinge corner_doors drawers "
-         "drawer_height drawers_at sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support"),
-        ("Fronts and handles", True, "fronts", "fronts front_style reveal handles door_handles handle_position"),
-        ("Plinth, top and back", True, "plinth", "plinth plinth_type top bottom back wall_mount labels"),
+        (None, False, "mode", "mode shape corner boards width return depth height thickness material doors door_hinge hinge blind blind_width blind_hinge corner_doors drawers "
+         "drawer_height drawers_at slide sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support shelf_pin"),
+        ("Fronts and handles", True, "fronts", "fronts front_style reveal handles door_handles knob pull handle_position"),
+        ("Plinth, top and back", True, "plinth", "plinth plinth_type leg caster top bottom back wall_mount labels"),
         ("Place", False, "selection", "selection place line start_at offset faces width_from_line height_line depth_line match"),
         ("", False, "name", "name rebuild_anyway"),
     ],
@@ -254,7 +254,7 @@ SECTIONS = {
         ("Stiffeners", True, "stiffener_spacing", "stiffener_spacing"),
     ],
     "settings-drawers": [
-        (None, False, "handles", "handles tab_width drawer_front drawer_joints slide_type slide_position strip_thickness strip_height "
+        (None, False, "handles", "handles tab_width drawer_front drawer_joints slide_type slide slide_position strip_thickness strip_height "
          "runner_pitch false_back sled_bottom"),
         ("Box sizes", True, "drawer_thickness", "drawer_thickness drawer_bottom drawer_side_height drawer_back_height"),
     ],
@@ -445,3 +445,42 @@ def test_every_entry_file_is_listed_once(approval):
     assert sorted(listed) == files, set(listed) ^ set(files)
     names = [e["name"] for e in parts.load()["runtime"]["entries"]]
     assert len(set(names)) == len(names) and [n + ".json" for n in names] == listed, names
+
+
+def test_hardware_items_are_picked_in_cabinet_and_settings(approval):
+    """#496: Hinge, Drawer slide, Shelf pin, Knob, Pull, Leg and Caster are hook-listed fields of
+    Cabinet (beside the field they belong to, shown with it) and of their settings section (with
+    Keep); the item dialog shows each measurement for its types only; Slide type is slides or a
+    runner, its old kinds still taken from scripts."""
+    entries = {e["name"]: e["input_schema"]["properties"] for e in parts.load()["runtime"]["entries"]}
+    cabinet = entries["cabinet"]
+    doors = {"field": "doors", "in": list(range(1, 12))}
+    when = {
+        "hinge": {"any": [doors, {"field": "corner_doors", "in": ["hinged left", "hinged right"]}]},
+        "slide": {"field": "drawers", "in": list(range(1, 9))},
+        "shelf_pin": {"field": "shelf_pins", "eq": True},
+        "knob": {"any": [{"field": "door_handles", "eq": "knob"}, {"field": "handles", "eq": "knob"}]},
+        "pull": {"any": [{"field": "door_handles", "eq": "pull"}, {"field": "handles", "eq": "pull"}]},
+        "leg": {"field": "plinth_type", "eq": "legs"},
+        "caster": {"field": "plinth_type", "eq": "casters"},
+    }
+    sections = {"hinge": "doors", "slide": "drawers", "shelf_pin": "general", "knob": "fronts", "pull": "fronts",
+                "leg": "plinth", "caster": "plinth"}
+    for key, condition in when.items():
+        field = cabinet[key]
+        assert field["x-solidcraft-choices"] == "hook" and field[WHEN] == condition, key
+        setting = entries[f"settings-{sections[key]}"][key]
+        assert setting["x-solidcraft-choices"] == "hook" and setting["default"] == "keep", key
+    assert cabinet["shelf_pin"]["x-solidcraft-defaults"] == [
+        {"when": {"field": "shelf_support", "eq": "strips"}, "value": "Shelf pilaster strip"}]
+    drawers = entries["settings-drawers"]
+    assert "oneOf" not in drawers["slide_type"] and drawers["slide_type"]["x-solidcraft-choices"] == "hook"
+    assert drawers["slide"][WHEN] == {"field": "slide_type", "in": ["keep", "slides"]}
+    item = entries["hardware-item"]
+    assert list(item)[:2] == ["type", "name"]
+    assert item["cup_d"][WHEN] == {"field": "type", "eq": "Hinge"}, item["cup_d"][WHEN]
+    assert item["extension"][WHEN] == {"field": "type", "eq": "Drawer slide"}
+    # a script still sends an old Slide type: Slides and that slide, as before
+    results = cli([plugin(approval, "settings", {"slide_type": "under_full"}), plugin(approval, "cabinet", {"drawers": 2}),
+                   MEASURE])
+    assert "Cabinet Drawer 1 Front" in boxes(results[2]), boxes(results[2])

@@ -7,6 +7,9 @@
 
 use serde_json::{json, Value};
 
+pub mod catalogue;
+pub mod items;
+
 pub const MATERIALS: &str = "materials";
 pub const HARDWARE: &str = "hardware";
 
@@ -50,8 +53,12 @@ pub fn material_id(item: &Value) -> String {
     format!("{} {}", item["name"].as_str().unwrap_or(""), number(t))
 }
 
-/// A hardware item's id: its type, and its size when it has one (`Drawer slide, 500 mm`).
+/// A hardware item's id: its Name (#496), else its type and its size when it has one
+/// (`Drawer slide, 500 mm`), as #481 saved it.
 pub fn hardware_id(item: &Value) -> String {
+    if let Some(name) = item["name"].as_str().filter(|n| !n.trim().is_empty()) {
+        return name.trim().to_string();
+    }
     let kind = item["type"].as_str().unwrap_or("");
     match item["size"].as_str().unwrap_or("") {
         "" => kind.to_string(),
@@ -112,17 +119,35 @@ pub fn material(params: &Value) -> Result<Value, String> {
     }))
 }
 
-/// A hardware item from the Hardware item dialog's values, checked.
+/// A hardware item from the Hardware item dialog's values, checked, with its type's
+/// measurements (`catalogue::checked`).
 pub fn hardware(params: &Value) -> Result<Value, String> {
     let kind = params["type"].as_str().unwrap_or("");
     if !TYPES.contains(&kind) {
         return Err(format!("type must be one of {}", TYPES.join(", ")));
     }
-    Ok(json!({
+    let name = text(params, "name", 1000)?;
+    if name.chars().count() > 60 || name.contains([';', '=']) {
+        return Err(format!(
+            "a hardware item's name is at most 60 characters, without ; or =: `{name}`"
+        ));
+    }
+    let mut item = json!({
         "type": kind, "size": text(params, "size", 40)?, "maker": text(params, "maker", 60)?,
         "article": text(params, "article", 60)?, "price": price(params)?,
         "store": text(params, "store", 200)?, "link": text(params, "link", 500)?,
-    }))
+    });
+    if !name.is_empty() {
+        item["name"] = json!(name);
+    }
+    for (key, value) in catalogue::checked(kind, params)?
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        item[key.as_str()] = value.clone();
+    }
+    Ok(item)
 }
 
 /// The id function of a list's items.
@@ -157,22 +182,50 @@ pub fn saved(key: &str, mut items: Vec<Value>, item: Value) -> Result<Vec<Value>
     Ok(items)
 }
 
-/// `items` without the one with `wanted` as its id.
+/// `items` without the one with `wanted` as its id. Woodwork's own item can't be removed, only
+/// the user's edit of it (it is then Woodwork's again).
 pub fn removed(key: &str, mut items: Vec<Value>, wanted: &str) -> Result<Vec<Value>, String> {
     let id = id_of(key);
     let before = items.len();
     items.retain(|i| id(i) != wanted);
-    match items.len() < before {
-        true => Ok(items),
-        false => Err(format!(
+    match (items.len() < before, catalogue::builtin(key, wanted).is_some()) {
+        (true, _) => Ok(items),
+        (false, true) => Err(format!(
+            "`{wanted}` is one of Woodwork's own: Edit it to change it, or Copy it to make one of yours"
+        )),
+        (false, false) => Err(format!(
             "nothing saved as `{wanted}`: pick an item to remove"
         )),
+    }
+}
+
+/// The most user storage keeps for the plugin, all its keys together.
+const STORAGE: usize = 64 * 1024;
+
+/// Refused when `items` saved under `key`, beside the `other` list, would pass user storage's
+/// 64 KiB.
+pub fn fits(items: &[Value], other: &Value) -> Result<(), String> {
+    let size = |v: &Value| serde_json::to_string(v).map_or(0, |s| s.len());
+    // the keys and the JSON round them: a little room
+    match size(&json!(items)) + size(other) + 64 > STORAGE {
+        true => Err("your saved boards and hardware are full (64 KiB): remove some first".into()),
+        false => Ok(()),
     }
 }
 
 /// A saved item as its dialog's values (`forms.open`'s params).
 pub fn values(key: &str, item: &Value) -> Value {
     let mut values = item.clone();
+    if let Some(all) = values.as_object_mut() {
+        all.remove("edited");
+        all.remove("snapshot");
+    }
+    if item.get("lengths").is_some() {
+        values["lengths"] = json!(catalogue::joined(&item["lengths"]));
+    }
+    if key == HARDWARE {
+        values["name"] = json!(hardware_id(item));
+    }
     if key == MATERIALS {
         values["sheet_length"] = item["sheet"][0].clone();
         values["sheet_width"] = item["sheet"][1].clone();
@@ -183,8 +236,10 @@ pub fn values(key: &str, item: &Value) -> Value {
     values
 }
 
-/// The Item field's choices: New, then each saved item, titled with its price and store.
-pub fn choices(key: &str, items: &[Value], inches: bool) -> Vec<Value> {
+/// The Item field's choices: New, then Woodwork's items and the user's (`catalogue::listed`),
+/// each titled with its price and store, an edit of Woodwork's marked `(edited)`.
+pub fn choices(key: &str, user: &[Value], inches: bool) -> Vec<Value> {
+    let items = &catalogue::listed(key, user);
     let new = match key {
         MATERIALS => "New board",
         _ => "New hardware item",
@@ -211,7 +266,15 @@ pub fn choices(key: &str, items: &[Value], inches: bool) -> Vec<Value> {
                 }
             }
         };
-        let mut title = format!("{title}, {}", number(item["price"].as_f64().unwrap_or(0.0)));
+        let edited = if item["edited"] == true {
+            " (edited)"
+        } else {
+            ""
+        };
+        let mut title = format!(
+            "{title}{edited}, {}",
+            number(item["price"].as_f64().unwrap_or(0.0))
+        );
         if let Some(store) = item["store"].as_str().filter(|s| !s.is_empty()) {
             title += &format!(", {store}");
         }

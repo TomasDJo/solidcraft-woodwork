@@ -69,7 +69,19 @@ fn settings_dialog_starts_at_stored_values_or_cabinet_defaults() {
     assert_eq!(mm["dowel_d"], json!({"default": 10.0}));
     assert_eq!(mm["joint_spacing"], json!({"default": 250.0}));
     assert_eq!(mm["hinge_angle"], json!({"default": "165"}));
-    assert_eq!(mm["slide_type"], json!({"default": "full"}));
+    assert_eq!(mm["slide_type"], json!({"default": "slides"}));
+    assert_eq!(
+        mm["slide"],
+        json!({"default": "Drawer slide, full extension"})
+    );
+    // stored before #496: Slides and that slide
+    let old = json!({"document": {"settings": {"slide_type": "under_partial"}}});
+    let old = fields("settings-drawers", &old, false);
+    assert_eq!(old["slide_type"], json!({"default": "slides"}));
+    assert_eq!(
+        old["slide"],
+        json!({"default": "Drawer slide, undermount partial extension"})
+    );
     // the stored material, the Cabinet dialog's handles and the camera's Fit: never Keep
     assert_eq!(mm["material"], json!({"default": "MDF"}));
     assert_eq!(mm["handles"], json!({"default": "none"}));
@@ -213,7 +225,10 @@ fn design_fills_new_cabinets_from_the_settings() {
     assert_eq!(p["joint_spacing"], 254.0);
     assert_eq!(p["dowel_d"], 10.0);
     assert_eq!(p["hardware_models"], "off");
-    assert_eq!(p["slide_type"], "over");
+    // an old Slide type is read as Slides and that slide (#496)
+    assert_eq!(p["slide_type"], "slides");
+    assert_eq!(p["slide"], "Drawer slide, over-travel");
+    assert_eq!(p["hinge"], "Hinge, 35 mm cup");
     assert_eq!(p["hinge_angle"], "110");
     assert_eq!(p["biscuit"], "20");
     assert_eq!(p["fastener_models"], "off");
@@ -982,4 +997,36 @@ fn apply_settings_leaves_a_cabinet_without_a_hand_hole_alone() {
         );
         assert_eq!(params["hole_length"], json!(127.0));
     }
+}
+
+/// #496: a cabinet made before the hardware items names none and has no default for them: it
+/// counts as Woodwork's, so Apply settings leaves it as it is, and takes the settings' item
+/// when one is stored, also once an Edit gave it Woodwork's item by name.
+#[test]
+fn a_cabinet_made_before_the_items_follows_the_settings_item() {
+    let mut old = json!({"doors": 2});
+    design("cabinet", &mut old, &json!({}));
+    old["_defaults"] = defaults("cabinet", &json!({}));
+    // (its slide is the one `edit::migrate_3` gave it, before Apply settings reads it)
+    for (key, ..) in crate::own::items::FIELDS.iter().filter(|f| f.0 != "slide") {
+        old.as_object_mut().unwrap().remove(*key);
+        if let Some(d) = old["_defaults"].as_object_mut() {
+            d.remove(*key);
+        }
+    }
+    assert_eq!(apply("cabinet", &old, &json!({}), false), None);
+    let stored = json!({"document": {"settings": {"hinge": "Soft hinge"}}});
+    let (p, changed) = apply("cabinet", &old, &stored, false).unwrap();
+    assert_eq!(
+        (p["hinge"].as_str(), changed),
+        (Some("Soft hinge"), vec!["hinge".to_string()])
+    );
+    let mut edited = old.clone();
+    edited["hinge"] = json!("Hinge, 35 mm cup");
+    let (p, _) = apply("cabinet", &edited, &stored, false).unwrap();
+    assert_eq!(p["hinge"], "Soft hinge");
+    // one that chose its own keeps it
+    edited["hinge"] = json!("Mine");
+    let kept = apply("cabinet", &edited, &stored, false);
+    assert!(kept.is_none_or(|(p, _)| p["hinge"] == "Mine"));
 }

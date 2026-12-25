@@ -238,8 +238,13 @@ def entry_step(approval, entry, params=None):
         # The tests were written for a box with a top: Top Auto (rails on a floor cabinet) only
         # where they give it.
         defaults["top"] = "full"
+        # The hardware items (#496) are the hook's, from Woodwork settings, as a dialog starts
+        # them: only where the test gives them.
+        for key in ("hinge", "slide", "shelf_pin", "knob", "pull", "leg", "caster"):
+            defaults.pop(key, None)
     # The tests name their parts after the plugin's own fallback name, not the dialog's.
-    if "name" in defaults and entry != "worktop":
+    # (a hardware item's empty Name is its type and size, #496)
+    if "name" in defaults and entry not in ("worktop", "hardware-item"):
         defaults["name"] = "Cabinet"
     return {"command": "plugin.run", "params": {
         "path": str(PKG), "approval": approval, "entry": entry, "params": defaults | (params or {})}}

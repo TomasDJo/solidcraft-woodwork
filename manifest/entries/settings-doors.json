@@ -9,7 +9,7 @@
   "input_schema": {
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
-    "required": ["door_handles", "hinge_angle", "double_dividers"],
+    "required": ["door_handles", "hinge_angle", "hinge", "double_dividers"],
     "properties": {
       "door_handles": {
         "type": "string",
@@ -38,6 +38,14 @@
           {"const": "110", "title": "110 degrees"},
           {"const": "165", "title": "165 degrees"}
         ]
+      },
+      "hinge": {
+        "type": "string",
+        "title": "Hinge",
+        "description": "New cabinets' doors' hinge, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-choices": "hook",
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#own-materials-and-hardware"
       },
       "double_dividers": {
         "type": "string",

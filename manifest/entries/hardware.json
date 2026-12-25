@@ -27,7 +27,8 @@
         "x-solidcraft-visible-when": {"not": {"field": "item", "eq": "new"}},
         "oneOf": [
           {"const": "edit", "title": "Edit", "description": "Opens its dialog filled in; its Run saves it."},
-          {"const": "remove", "title": "Remove"}
+          {"const": "copy", "title": "Copy", "description": "Opens its dialog filled in as a new item; its Run saves the copy."},
+          {"const": "remove", "title": "Remove", "description": "Takes it away; one of Woodwork's own goes back to Woodwork's values."}
         ]
       }
     }

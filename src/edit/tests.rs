@@ -1469,3 +1469,32 @@ fn doors_taken_away_leave_drawers_full_height_unless_shelves_are_given() {
     let (_, params) = merge(&open[KEY], &json!({"drawers_at": "bottom"}), &design).unwrap();
     assert_eq!(params["shelves"], 2);
 }
+
+/// Slide type named the slide's kind until #496: a 0.9.0 cabinet on undermount full extension
+/// slides (the 0.9.0 fixture, its Slide type set so) gets Slides and Woodwork's undermount full
+/// slide, and builds the same commands as it did on the old kind.
+#[test]
+fn a_0_9_0_cabinet_on_undermount_slides_gets_that_slide() {
+    let (mut metadata, design) = fixture(2);
+    metadata[KEY]["params"]["slide_type"] = json!("under_full");
+    metadata[KEY]["params"]["_defaults"]["slide_type"] = json!("under_full");
+    let (_, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["slide_type"], "slides");
+    assert_eq!(params["slide"], "Drawer slide, undermount full extension");
+    assert_eq!(
+        params["_defaults"]["slide"],
+        "Drawer slide, undermount full extension"
+    );
+    let (new, _) = crate::cabinet::build(&params).unwrap();
+    // as the old kind built it
+    let mut old = params.clone();
+    old["slide_type"] = json!("under_full");
+    old["slide"] = Value::Null;
+    let (was, _) = crate::cabinet::build(&old).unwrap();
+    assert_eq!(new, was);
+    // a cabinet that has a slide already is left alone
+    let mut kept = Map::new();
+    kept.insert("slide_type".into(), json!("wood"));
+    kept.insert("slide".into(), json!("Mine"));
+    assert_eq!(migrate(&kept, 3), kept);
+}

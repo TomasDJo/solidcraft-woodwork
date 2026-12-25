@@ -6,7 +6,49 @@
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
     "x-solidcraft-field-order": "declared",
-    "required": ["type", "price"],
+    "required": [
+      "type",
+      "price",
+      "fitting",
+      "extension",
+      "lengths",
+      "cup_d",
+      "cup_depth",
+      "boring",
+      "cup_from_end",
+      "plate_setback",
+      "plate_t",
+      "plate_d",
+      "plate_h",
+      "arm_l",
+      "overlay",
+      "side_clear",
+      "behind",
+      "recess",
+      "first_hole",
+      "hole_pitch",
+      "pin_d",
+      "pin_setback",
+      "pin_pitch",
+      "strip_w",
+      "strip_t",
+      "clip_out",
+      "clip_h",
+      "screw_d",
+      "spacing",
+      "leg_d",
+      "leg_inset",
+      "plate",
+      "plate_screws",
+      "wheel_d",
+      "least_plinth",
+      "clearance",
+      "pilot",
+      "length",
+      "bolt_hole",
+      "counterbore",
+      "counterbore_depth"
+    ],
     "properties": {
       "type": {
         "type": "string",
@@ -36,6 +78,13 @@
           {"const": "Cabinet hanger"},
           {"const": "Glass"}
         ]
+      },
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "How Hardware and the cabinet dialogs list it; empty: its type and size.",
+        "default": "",
+        "maxLength": 60
       },
       "size": {
         "type": "string",
@@ -78,6 +127,537 @@
         "description": "Its page at the store.",
         "default": "",
         "maxLength": 500
+      },
+      "fitting": {
+        "type": "string",
+        "title": "Fitting",
+        "description": "Where the slide goes: on the box's sides, or under its bottom.",
+        "default": "side",
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Drawer slide"
+        },
+        "oneOf": [
+          {"const": "side", "title": "Side-mount"},
+          {"const": "under", "title": "Undermount"}
+        ]
+      },
+      "extension": {
+        "type": "string",
+        "title": "Extension",
+        "description": "How far the drawer comes out: three quarters of the slide, all of it, or past it.",
+        "default": "full",
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Drawer slide"
+        },
+        "oneOf": [
+          {"const": "partial", "title": "Partial"},
+          {"const": "full", "title": "Full"},
+          {"const": "over", "title": "Over-travel"}
+        ]
+      },
+      "lengths": {
+        "type": "string",
+        "title": "Lengths",
+        "description": "The lengths it comes in, separated by commas, in mm unless written in in, such as 18 in.",
+        "default": "200, 250, 270, 300, 350, 400, 450, 500, 550, 600, 650",
+        "maxLength": 300,
+        "x-solidcraft-defaults": [
+          {"when": {"field": "fitting", "eq": "under"}, "value": "250, 270, 300, 350, 400, 450, 500, 550, 600"}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Drawer slide"
+        }
+      },
+      "cup_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Cup diameter",
+        "description": "The hinge cup's hole in the door.",
+        "default": 35,
+        "minimum": 20,
+        "maximum": 40,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "cup_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Cup depth",
+        "description": "How deep the cup is drilled; a door must be 2 more.",
+        "default": 13,
+        "minimum": 8,
+        "maximum": 16,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "boring": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Boring distance",
+        "description": "From the door's edge to the cup's edge.",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 10,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "cup_from_end": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Cups from door end",
+        "description": "The top and bottom cups' centres, in from the door's ends.",
+        "default": 100,
+        "minimum": 50,
+        "maximum": 300,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "plate_setback": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate holes behind front",
+        "description": "The mounting plate's screw holes, behind the front of the side.",
+        "default": 37,
+        "minimum": 20,
+        "maximum": 60,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "plate_t": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate thickness",
+        "description": "How far the mounting plate stands off the side.",
+        "default": 8.5,
+        "minimum": 0,
+        "maximum": 20,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "plate_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate depth",
+        "description": "The mounting plate, along the side.",
+        "default": 40,
+        "minimum": 20,
+        "maximum": 60,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "plate_h": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate height",
+        "description": "The mounting plate, up the side.",
+        "default": 48,
+        "minimum": 20,
+        "maximum": 80,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "arm_l": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Arm length",
+        "description": "The hinge arm, back from the door's back face.",
+        "default": 52,
+        "minimum": 30,
+        "maximum": 80,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "overlay": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Overlay",
+        "description": "Kept for you only, 0 for not given: Woodwork sizes doors from Fronts and Reveal.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 25,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Hinge"
+        }
+      },
+      "side_clear": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Side clearance",
+        "description": "Room for the slide each side, between drawer box and cabinet side.",
+        "default": 12.7,
+        "minimum": 5,
+        "maximum": 20,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "type", "eq": "Drawer slide"},
+            {"field": "fitting", "eq": "side"}
+          ]
+        }
+      },
+      "behind": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Room behind",
+        "description": "Room the slide leaves behind it.",
+        "default": 3,
+        "minimum": 0,
+        "maximum": 50,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Drawer slide"
+        }
+      },
+      "recess": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Recess",
+        "description": "How far the box's bottom sits above the runner's underside.",
+        "default": 13,
+        "minimum": 5,
+        "maximum": 25,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "type", "eq": "Drawer slide"},
+            {"field": "fitting", "eq": "under"}
+          ]
+        }
+      },
+      "first_hole": {
+        "type": "number",
+        "unit": "mm",
+        "title": "First hole",
+        "description": "The slide's front screw hole, behind the front of the side.",
+        "default": 37,
+        "minimum": 20,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "type", "eq": "Drawer slide"},
+            {"field": "fitting", "eq": "side"}
+          ]
+        }
+      },
+      "hole_pitch": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hole spacing",
+        "description": "Between the slide's screw holes.",
+        "default": 32,
+        "minimum": 16,
+        "maximum": 64,
+        "x-solidcraft-visible-when": {
+          "all": [
+            {"field": "type", "eq": "Drawer slide"},
+            {"field": "fitting", "eq": "side"}
+          ]
+        }
+      },
+      "pin_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Pin diameter",
+        "description": "The pin and its holes.",
+        "default": 5,
+        "minimum": 3,
+        "maximum": 8,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf pin"
+        }
+      },
+      "pin_setback": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Row setback",
+        "description": "The pin rows, from the front and the back.",
+        "default": 37,
+        "minimum": 20,
+        "maximum": 100,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf pin"
+        }
+      },
+      "pin_pitch": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hole spacing",
+        "description": "Between the holes of a row.",
+        "default": 32,
+        "minimum": 16,
+        "maximum": 64,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf pin"
+        }
+      },
+      "strip_w": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Strip width",
+        "description": "The strip and its dado, across.",
+        "default": 16,
+        "minimum": 10,
+        "maximum": 30,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf pilaster strip"
+        }
+      },
+      "strip_t": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Strip thickness",
+        "description": "The strip and its dado's depth.",
+        "default": 5,
+        "minimum": 3,
+        "maximum": 10,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf pilaster strip"
+        }
+      },
+      "clip_out": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Clip reach",
+        "description": "How far the clip stands out of the strip.",
+        "default": 10,
+        "minimum": 4,
+        "maximum": 20,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf clip"
+        }
+      },
+      "clip_h": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Clip height",
+        "description": "The clip, up the strip.",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 15,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Shelf clip"
+        }
+      },
+      "screw_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Screw hole",
+        "description": "The screw holes it is fixed with.",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 8,
+        "x-solidcraft-defaults": [
+          {"when": {"field": "type", "eq": "Caster"}, "value": 4}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "in": ["Knob", "Pull", "Caster"]
+        }
+      },
+      "spacing": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Hole spacing",
+        "description": "Between the pull's two screws.",
+        "default": 128,
+        "minimum": 32,
+        "maximum": 1200,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Pull"
+        }
+      },
+      "leg_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Leg diameter",
+        "description": "The leg, across.",
+        "default": 40,
+        "minimum": 20,
+        "maximum": 80,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Adjustable leg"
+        }
+      },
+      "leg_inset": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Leg inset",
+        "description": "The leg's middle, in from the carcass's outside edges.",
+        "default": 50,
+        "minimum": 20,
+        "maximum": 150,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Adjustable leg"
+        }
+      },
+      "plate": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate",
+        "description": "The caster's square mounting plate.",
+        "default": 80,
+        "minimum": 40,
+        "maximum": 150,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Caster"
+        }
+      },
+      "plate_screws": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Plate screws apart",
+        "description": "Between the plate's screw holes, both ways.",
+        "default": 60,
+        "minimum": 20,
+        "maximum": 140,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Caster"
+        }
+      },
+      "wheel_d": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Wheel diameter",
+        "description": "The wheel, across.",
+        "default": 75,
+        "minimum": 25,
+        "maximum": 150,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Caster"
+        }
+      },
+      "least_plinth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Least plinth",
+        "description": "The caster's height: the lowest plinth it fits under.",
+        "default": 50,
+        "minimum": 30,
+        "maximum": 200,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Caster"
+        }
+      },
+      "clearance": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Clearance hole",
+        "description": "Through the board the screw passes.",
+        "default": 7,
+        "minimum": 3,
+        "maximum": 10,
+        "x-solidcraft-defaults": [
+          {"when": {"field": "type", "eq": "Screw"}, "value": 4.5}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "in": ["Confirmat screw", "Screw"]
+        }
+      },
+      "pilot": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Pilot hole",
+        "description": "Into the board the screw holds.",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 7,
+        "x-solidcraft-defaults": [
+          {"when": {"field": "type", "eq": "Screw"}, "value": 3}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "in": ["Confirmat screw", "Screw"]
+        }
+      },
+      "length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Length",
+        "description": "The screw's length.",
+        "default": 50,
+        "minimum": 20,
+        "maximum": 80,
+        "x-solidcraft-defaults": [
+          {"when": {"field": "type", "eq": "Pocket screw"}, "value": 32}
+        ],
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "in": ["Confirmat screw", "Screw", "Pocket screw"]
+        }
+      },
+      "bolt_hole": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Bolt hole",
+        "description": "Through both boards.",
+        "default": 9,
+        "minimum": 6,
+        "maximum": 12,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Connector bolt"
+        }
+      },
+      "counterbore": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Counterbore",
+        "description": "For the bolt's head.",
+        "default": 20,
+        "minimum": 12,
+        "maximum": 30,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Connector bolt"
+        }
+      },
+      "counterbore_depth": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Counterbore depth",
+        "description": "How deep the head sits.",
+        "default": 6,
+        "minimum": 2,
+        "maximum": 15,
+        "x-solidcraft-visible-when": {
+          "field": "type",
+          "eq": "Connector bolt"
+        }
       }
     }
   }
