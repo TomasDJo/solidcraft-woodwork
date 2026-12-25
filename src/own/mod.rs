@@ -140,6 +140,15 @@ pub fn hardware(params: &Value) -> Result<Value, String> {
     if !name.is_empty() {
         item["name"] = json!(name);
     }
+    // under one of Woodwork's names it is an edit of that item: a Hinge stays a Hinge, or every
+    // cabinet on it would be refused (`items::resolve` finds it, of another type)
+    let id = hardware_id(&item);
+    if let Some(own) = catalogue::builtin(HARDWARE, &id).filter(|b| b["type"] != kind) {
+        let theirs = own["type"].as_str().unwrap_or("");
+        return Err(format!(
+            "`{id}` is one of Woodwork's own {theirs}s: keep its Type, or give it another Name"
+        ));
+    }
     for (key, value) in catalogue::checked(kind, params)?
         .as_object()
         .into_iter()

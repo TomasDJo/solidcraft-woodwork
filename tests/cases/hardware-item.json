@@ -1,16 +1,27 @@
 {
   "entry": "hardware-item",
-  "description": "A hinge saved for the user (#416), with its maker and number.",
+  "description": "A hinge saved for the user (#416, #496), with its name, maker, number and measurements.",
   "params": {
     "type": "Hinge",
+    "name": "Soft hinge",
     "maker": "Blum",
     "article": "71B3550",
-    "price": 3.2
+    "price": 3.2,
+    "cup_d": 35,
+    "cup_depth": 13,
+    "boring": 5,
+    "cup_from_end": 100,
+    "plate_setback": 37,
+    "plate_t": 8.5,
+    "plate_d": 40,
+    "plate_h": 48,
+    "arm_l": 52,
+    "overlay": 0
   },
   "expect": {
     "reply": {
       "result": {
-        "saved": "Hinge"
+        "saved": "Soft hinge"
       }
     }
   }

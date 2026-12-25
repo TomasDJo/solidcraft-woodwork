@@ -183,3 +183,15 @@ fn a_name_woodwork_keeps_is_refused_and_never_listed() {
     let listed = material_choices(&old, true, &[]);
     assert_eq!(listed.iter().filter(|c| c["const"] == "none").count(), 1);
 }
+
+#[test]
+fn an_item_under_one_of_woodworks_names_keeps_its_type() {
+    let knob = json!({"type": "Knob", "name": "Hinge, 35 mm cup", "screw_d": 5});
+    assert_eq!(
+        hardware(&knob).unwrap_err(),
+        "`Hinge, 35 mm cup` is one of Woodwork's own Hinges: keep its Type, or give it another Name"
+    );
+    // its own type: an edit of it
+    let hinge = json!({"type": "Hinge", "name": "Hinge, 35 mm cup", "price": 3.2});
+    assert_eq!(hardware(&hinge).unwrap()["name"], "Hinge, 35 mm cup");
+}

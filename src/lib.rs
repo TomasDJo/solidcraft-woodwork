@@ -142,9 +142,9 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// leaves on the component how it was made, for Edit. Returns the summary and
 /// `component.create`'s reply.
 /// `design` is `document.inspect`'s reply.
+/// `params` have their hardware items resolved (`hardware_items`), as its callers size from them.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
     let mut params = params.clone();
-    hardware_items(&mut params, run)?;
     let built = build(entry, &params)?;
     // A drawer stack fitted to the room (#393): remembered as built.
     if let Some(stack) = built.1.get("drawer_stack") {

@@ -307,6 +307,8 @@ def build():
             z.write(PKG / name, f"woodwork/{name}")
     # What Install would refuse: an error stops the build, a warning is only printed.
     sh(CLI, "plugin", "check", str(archive))
+    # SolidCraft's own test of every entry with its case (tests/cases), as CI runs it
+    sh(CLI, "plugin", "test", str(PKG), "--require-cases")
     return archive
 
 
