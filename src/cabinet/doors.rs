@@ -151,7 +151,16 @@ pub fn build(cabinet: &Cabinet) {
         match travel {
             Some(travel) => {
                 let z = format!("{gz} + {gh}/2");
-                hardware::linkage::hinge(kit, &part, line, &z, turn, limit, travel);
+                hardware::linkage::hinge(
+                    kit,
+                    &part,
+                    line,
+                    &z,
+                    turn,
+                    limit,
+                    travel,
+                    linked.then_some(et),
+                );
                 if linked {
                     hardware::linkage::links(kit, &part, line, turn, &cups, et);
                 }

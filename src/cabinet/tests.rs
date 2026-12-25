@@ -6159,7 +6159,7 @@ fn the_leg_and_caster_items_size_and_place_the_feet() {
 
 #[test]
 fn real_hinge_doors_show_their_hinges_links() {
-    // #504: each hinge's cup in the door, its arm on the side, and two links with three joints
+    // #504: each hinge's cup in the door, its arm on the side, and two links with two joints
     // each; the cups are drilled as before
     let links = |p: &Value| {
         let (commands, summary) = build(p).unwrap();
@@ -6169,8 +6169,18 @@ fn real_hinge_doors_show_their_hinges_links() {
         (commands, summary, joints)
     };
     let (commands, summary, joints) = links(&json!({"doors": 1, "hinge_motion": "real"}));
-    assert_eq!(joints, 12);
+    assert_eq!(joints, 8);
     assert!(summary.get("hinge_motion").is_none(), "{summary}");
+    // a default two-door cabinet with dowels keeps them, with room to spare
+    let p =
+        json!({"doors": 2, "joints": "dowels", "joints_inner": "dowels", "hinge_motion": "real"});
+    let (commands_2, _, joints) = links(&p);
+    assert_eq!(joints, 16);
+    assert!(
+        crate::hardware::cost(&commands_2) <= 200,
+        "{}",
+        crate::hardware::cost(&commands_2)
+    );
     let models = crate::hardware::wanted(&commands);
     for model in ["HW hinge cup", "HW hinge arm", "HW hinge link 19.03 h16"] {
         assert!(models.contains(&model.to_string()), "{models:?}");
@@ -6186,7 +6196,8 @@ fn real_hinge_doors_show_their_hinges_links() {
         assert_eq!(links(&p).2, 0, "{p}");
     }
     // too many parts with them: Real hinge without them, said
-    let p = json!({"doors": 2, "shelves": 4, "labels": true, "hinge_motion": "real"});
+    let p =
+        json!({"doors": 2, "height": 1200, "shelves": 4, "labels": true, "hinge_motion": "real"});
     let (commands, summary, joints) = links(&p);
     assert_eq!(joints, 0);
     assert_eq!(

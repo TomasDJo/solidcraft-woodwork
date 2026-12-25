@@ -648,21 +648,22 @@ def test_real_hinge_links_fold_as_the_door_opens(approval):
     # the door's front hinge-side edge (-298, -300); pins D and G off it (worked example)
     pins = [((-283, -293), (-264, -294)), ((-285, -284.5), (-267.5, -284))]
     z = 98  # the bottom hinge's height
-    # each link's copy, `HW hinge link ... (Cabinet:1/Cabinet Door hinge 1 link 1:1/...)`, by its link
-    links = lambda m: {b["name"].split("/")[1].split(":")[0]: b["bbox"]  # noqa: E731
-                       for b in m["bodies"] if b["name"].startswith("HW hinge link") and " (" in b["name"]}
+    # the bottom hinge's links: their copies, `HW hinge link 19.03 h16 (Cabinet:1/HW hinge link ...)`
+    links = lambda m: sorted((b["name"].split(" (")[0], b["bbox"]) for b in m["bodies"]  # noqa: E731
+                             if b["name"].startswith("HW hinge link") and " (" in b["name"]
+                             and b["bbox"]["max"][2] < 200)
     arms = lambda m: sorted(str(b["bbox"]) for b in m["bodies"] if " arm (" in b["name"])  # noqa: E731
     results = designed(approval, {**NONE, "hinge_motion": "real"}, [
         plugin(approval, "cabinet", {"doors": 1, "width": 600, "height": 720, "place": "origin"}), MEASURE,
         *[door_at([*d, z]) for d, _ in pins], drive("Cabinet Door hinge", 110), MEASURE,
         setting(approval, {"hinge_motion": "simple"}), plugin(approval, "rebuild", {}), MEASURE])
     shut, opened = results[1], results[5]
-    assert sorted(links(shut)) == [f"Cabinet Door hinge {n} link {k}" for n in (1, 2) for k in (1, 2)], links(shut)
+    assert [n for n, _ in links(shut)] == ["HW hinge link 17.51 h16", "HW hinge link 19.03 h16"], links(shut)
     for k, (d, g) in enumerate(pins):
         traced = results[2 + k]
         assert traced.get("stopped_at") is None, traced
         want = traced["points"][-1]
-        box = links(opened)[f"Cabinet Door hinge 2 link {k + 1}"]
+        box = links(opened)[1 - k][1]
         lo, hi = box["min"], box["max"]
         # G stays at a corner of the box; D is at the other
         assert abs(hi[0] - 2 - g[0]) < 0.01 and abs(hi[1] - 2 - g[1]) < 0.01, (box, g)

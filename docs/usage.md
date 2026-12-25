@@ -284,10 +284,11 @@ inset door swings out of the opening clear of the side.
   You still drive `<Cabinet> <Door> hinge`, 0 to the opening angle, and drag the door as
   before; two hidden carriers on sliders (`<Door> hinge X` and `<Door> hinge Y`) follow it on
   cams. With **Hardware models** on, each hinge folds as the door opens: its cup turns with
-  the door, its arm and plate stay on the side, and its two links (`<Cabinet> <Door> hinge 1
-  link 1` and `link 2` for the top hinge, `hinge 2` for the bottom one) swing between them,
-  so you see where the arm would meet a shelf or the next door. It is slower: each Real hinge
-  door in the design adds about 3 ms to every drive and drag step, about 5 ms with its links
+  the door, its arm and plate stay on the side, and its two links swing between them (their
+  joints are `<Cabinet> <Door> hinge 1 link 1 G` and `... D`, `link 2` the other, `hinge 2`
+  the bottom hinge), so you see where the arm would meet a shelf or the next door. It is
+  slower: each Real hinge door in the design adds about 3 ms to every drive and drag step,
+  about 4.5 ms with its links
   (0.5 ms for the whole design with Simple), so a kitchen of many doors drags less smoothly.
 - Real hinge is for full overlay doors on a side (or a double divider's board) and an L corner
   cabinet's first door on its back leg. Half overlay, inset, blind corner and diagonal corner

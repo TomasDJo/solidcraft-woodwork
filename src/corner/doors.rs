@@ -220,7 +220,8 @@ pub fn build(corner: &Corner, on_return: bool) {
         match (&corner.travel, on) {
             (Some(travel), None) => {
                 let z = format!("{z0} + ({door_h})/2");
-                hardware::linkage::hinge(kit, part, line, &z, turn, limit, travel);
+                let links = kit.links.then_some(et.as_str());
+                hardware::linkage::hinge(kit, part, line, &z, turn, limit, travel, links);
                 if kit.links {
                     hardware::linkage::links(kit, part, line, turn, &cups, et);
                 }
