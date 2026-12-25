@@ -15,7 +15,7 @@ mod diagonal;
 mod doors;
 mod input;
 
-use crate::fittings::{self, PinRows, CLIP, LEG_INSET, PIN_SETBACK, PITCH, STRIP, STRIP_SETBACK};
+use crate::fittings::{self, PinRows, LEG_INSET};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS};
 use crate::kit::{mm, Kit};
 use crate::Commands;
@@ -392,14 +392,14 @@ impl Corner<'_> {
             ("Bottom".to_string(), epl.clone(), self.plinth),
             ("Top".to_string(), format!("{eh} - {et}"), self.h - t),
         ];
-        let elast = fittings::top_pin_row(&ech);
+        let elast = self.kit.pins.top_row(&ech);
         for i in 0..s {
             // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
             let mut over = format!("{egap}*{} + {et}*{i}", i + 1);
             let mut over_mm = gap * (i + 1) as f64 + t * i as f64;
             if pins {
-                over = fittings::on_pin_row(&over, &elast);
-                over_mm = fittings::on_pin_row_mm(over_mm, clear_h);
+                over = self.kit.pins.on_row(&over, &elast);
+                over_mm = self.kit.pins.on_row_mm(over_mm, clear_h);
             }
             boards.push((
                 format!("Shelf {}", i + 1),
@@ -931,8 +931,8 @@ impl Corner<'_> {
             None => (o, et.clone(), format!("{eb} - {et}")),
         };
         let (near, far) = (
-            format!("{back_x} + {}", mm(PIN_SETBACK)),
-            format!("{front} + {}", mm(PIN_SETBACK)),
+            format!("{back_x} + {}", mm(self.kit.pins.setback)),
+            format!("{front} + {}", mm(self.kit.pins.setback)),
         );
         let wall_x = format!("{ea} - {et}");
         let (run, return_run) = (format!("{ed} - {et}{o}"), format!("{} - {et}{o}", self.edr));
@@ -973,7 +973,7 @@ impl Corner<'_> {
     fn pins(&self, top_row: &str) -> Commands {
         let Corner { kit, et, epl, .. } = self;
         let blind = fittings::blind_pin(et);
-        let z = format!("{epl} + {et} + {}", mm(2.0 * PITCH));
+        let z = format!("{epl} + {et} + {}", mm(2.0 * kit.pins.pitch));
         let mut drill = Vec::new();
         for (part, [x, y], into, across, run) in self.shelf_faces() {
             let rows = PinRows {
@@ -990,26 +990,28 @@ impl Corner<'_> {
     }
 
     /// Pilaster strips (#264), as the box cabinet's: on each face that carries shelves a dado
-    /// `STRIP` wide and deep on each pin row's line (the one by the opening `STRIP_SETBACK` in)
+    /// the item's strip wide and deep on each pin row's line (the one by the opening `Pins::front` in)
     /// over the shelves' height, a strip model in
     /// it, and under each shelf (`shelves`, their lower faces) a clip at the first strip and a
     /// pattern of it to the second. `length` is the strips' in mm, for their names.
     fn strips(&self, zone: &str, length: f64, shelves: &[(String, String)]) {
         let Corner { kit, et, epl, .. } = self;
-        let [w, deep, out, high] = [STRIP[0], STRIP[1], CLIP[0], CLIP[1]].map(mm);
+        let pins = &kit.pins;
+        let [w, deep, out, high] =
+            [pins.strip[0], pins.strip[1], pins.clip[0], pins.clip[1]].map(mm);
         let base = format!("{epl} + {et}");
         for (part, [x, y], into, across, run) in self.shelf_faces() {
             let first = [self.point(&x), y];
             let a = usize::from(into[0] == 0); // the axis into the board; `1 - a` is along the face
-                                               // The row by the opening stands `STRIP_SETBACK` in, clear of the hinge plates: a
+                                               // The row by the opening stands `Pins::front` in, clear of the hinge plates: a
                                                // face along y starts at the front (first row), one along x at the wall (second).
-            let back = mm(STRIP_SETBACK - PIN_SETBACK);
+            let back = mm(pins.front - pins.setback);
             let shift = if across[1] != 0 {
                 back.clone()
             } else {
                 mm(0.0)
             };
-            let spacing = format!("{run} - {} - {back}", mm(2.0 * PIN_SETBACK));
+            let spacing = format!("{run} - {} - {back}", mm(2.0 * pins.setback));
             let target = [format!("{} {part}", kit.name)];
             // one axis's low end and size: into the board, out of it (a clip), or across a row
             let span = |at: &str, axis: usize, row: usize, way: i32, size: &str| match axis == a {

@@ -2,7 +2,7 @@
 
 use super::drawers::{BOX_BEHIND, BOX_CLEAR};
 use super::{BACK_RAIL_H, BLIND_ARM, BLIND_GAP, BLIND_SHELF, BLIND_STILE, GROOVE_INSET, RAIL_D};
-use crate::fittings::{DOOR_GAP, PITCH};
+use crate::fittings::DOOR_GAP;
 use crate::kit::{check, length, num, Kit};
 use serde_json::Value;
 
@@ -869,7 +869,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // Pin holes sit on a 32 mm grid above the bottom panel, two pitches clear of both ends.
     check(
-        !pins || clear_h >= 4.0 * PITCH,
+        !pins || clear_h >= 4.0 * kit.pins.pitch,
         "too low for shelf pin holes",
     )?;
     // The shelves clear a blind panel, and the stile behind it that a door hinges on.
@@ -930,10 +930,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (!rails && !bottom_rails) || shelf_d + front_in >= 2.0 * RAIL_D,
         "too shallow for rails: the two 100 mm rails would overlap",
     )?;
-    // The front strip stands `STRIP_SETBACK` in and the back one `PIN_SETBACK` from the back:
-    // a strip's width apart at the least.
-    use crate::fittings::{PIN_SETBACK, STRIP, STRIP_SETBACK};
-    let strips_d = PIN_SETBACK + STRIP_SETBACK + STRIP[0];
+    // The front strip stands `Pins::front` in and the back one the pin setback from the back:
+    // a strip's width apart at the least (the Shelf pin item's, #499).
+    let strips_d = kit.pins.setback + kit.pins.front + kit.pins.strip[0];
     check(
         !pilasters || shelf_d >= strips_d,
         &format!(

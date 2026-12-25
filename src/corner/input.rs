@@ -1,6 +1,5 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
-use crate::fittings::PITCH;
 use crate::kit::{check, num, Kit};
 use serde_json::Value;
 
@@ -215,7 +214,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "shelf pin holes need panels of 12 mm or more",
     )?;
     check(
-        !pins || clear_h >= 4.0 * PITCH,
+        !pins || clear_h >= 4.0 * kit.pins.pitch,
         "too low for shelf pin holes",
     )?;
     let travel = match kit.real && on_return == Some(false) && !diagonal && !inset {

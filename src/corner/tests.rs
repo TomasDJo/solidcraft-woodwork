@@ -1066,3 +1066,28 @@ fn a_real_hinge_l_corner_too_big_for_one_run_falls_back_to_simple() {
     assert!(commands.iter().any(|c| c.0 == "joint.cam"));
     assert_eq!(summary["hinge_motion"], Value::Null);
 }
+
+#[test]
+fn a_corner_s_pins_and_strips_take_the_cabinet_s_items() {
+    // #499: as the box cabinet's
+    let pin = json!({"type": "Shelf pin", "name": "Pin", "pin_d": 6.35});
+    let p = json!({"shelves": 2, "shelf_pins": true, "_items": {"shelf_pin": pin}});
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(named(&commands, "Cabinet Back pins")["diameter"], "6.35 mm");
+    let strip =
+        json!({"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4});
+    let p = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips",
+        "_items": {"shelf_pin": strip, "clip": {"type": "Shelf clip", "clip_out": 8, "clip_h": 5}}});
+    let (commands, _) = build(&p).unwrap();
+    let dado = named(&commands, "Cabinet Back pilaster dado front");
+    let sizes = [&dado["length"], &dado["width"]];
+    assert!(
+        sizes.contains(&&json!("4 mm")) && sizes.contains(&&json!("12 mm")),
+        "{dado}"
+    );
+    let clip = commands
+        .iter()
+        .find(|c| c.1["name"].as_str().is_some_and(|n| n.ends_with(" clip")))
+        .unwrap();
+    assert_eq!(clip.1["height"], "5 mm");
+}

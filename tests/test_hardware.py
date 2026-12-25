@@ -623,3 +623,25 @@ def test_a_cabinet_made_before_keeps_its_fixed_axis_until_built_again(approval):
     assert names[0] == ["Cabinet Door L hinge", "Cabinet Door R hinge"], names[0]
     assert results[2]["result"]["applied"] == ["Cabinet"], results[2]
     assert {"Cabinet Door L hinge", "Cabinet Door L hinge X", "Cabinet Door R hinge Y"} <= set(names[1]), names[1]
+
+
+def test_shelf_pin_strip_and_clip_items_size_the_holes_strips_and_clips(approval):
+    # #499: a 1/4 in pin drills 6.35 mm holes; a 12 x 4 strip with your 8 x 5 clip gives strips
+    # 4 thick off the face and 12 wide, and clips 8 out, 12 wide, 5 high
+    items = [{"type": "Shelf pin", "name": "Quarter pin", "pin_d": 6.35},
+             {"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4},
+             {"type": "Shelf clip", "name": "Small clip", "clip_out": 8, "clip_h": 5}]
+    shelves = {"shelves": 1, "shelf_pins": True, "place": "origin"}
+    with own_settings():
+        results = designed(approval, NONE, [
+            *[plugin(approval, "hardware-item", i) for i in items],
+            plugin(approval, "cabinet", {"name": "P", **shelves, "shelf_pin": "Quarter pin"}),
+            plugin(approval, "cabinet", {"name": "S", **shelves, "shelf_support": "strips", "shelf_pin": "Thin"}),
+            faces("P Side L"), MEASURE])
+    assert holes(results[5], 6.35 / 2) and not holes(results[5], 2.5), "no 6.35 mm pin holes"
+    box = boxes(results[6])
+    size = lambda b: [round(b[i + 3] - b[i], 2) for i in range(3)]  # noqa: E731
+    strip = next(b for n, b in box.items() if n.startswith("S Side L pilaster front ("))
+    assert size(strip)[:2] == [4, 12], size(strip)
+    clip = box["S Shelf 1 clip"]
+    assert size(clip) == [8, 12, 5], size(clip)

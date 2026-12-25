@@ -10,9 +10,7 @@ mod doors;
 mod drawers;
 mod input;
 
-use crate::fittings::{
-    self, PinRows, CLIP, HANDLE_D, LEG_INSET, PIN_SETBACK, PITCH, STRIP, STRIP_SETBACK,
-};
+use crate::fittings::{self, PinRows, HANDLE_D, LEG_INSET};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
 use crate::kit::{check, length, mm, Kit};
 use crate::Commands;
@@ -721,7 +719,7 @@ impl Cabinet<'_> {
         let bottom_top = format!("{epl} + {et}");
         let (ebase, ezone) = self.shelf_zone();
         let egap = format!("(({ezone} - {s}*{et}) / {})", s + 1); // between shelves
-        let elast = fittings::top_pin_row(&ezone);
+        let elast = kit.pins.top_row(&ezone);
 
         // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
         let rails = input.rails;
@@ -955,7 +953,7 @@ impl Cabinet<'_> {
                 // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
                 let mut over = format!("{egap}*{} + {et}*{i}", i + 1);
                 if input.pins {
-                    over = fittings::on_pin_row(&over, &elast);
+                    over = kit.pins.on_row(&over, &elast);
                 }
                 let part = match n {
                     0 => format!("Shelf {}", i + 1),
@@ -1544,7 +1542,7 @@ impl Cabinet<'_> {
     }
 
     /// Pilaster strips (#264) instead of pin rows: in each face that carries shelves, a dado
-    /// `STRIP` wide and deep on the pin rows' back line and `STRIP_SETBACK` behind the front (clear
+    /// the Shelf pin item's strip (`Pins::strip`) wide and deep on the pin rows' back line and `Pins::front` behind the front (clear
     /// of the hinge plates), over the shelves' height,
     /// and a strip in it, flush with the face: `<board> pilaster dado <row>` and the model
     /// `<board> pilaster <row> (<length> mm)` (a name with ` pilaster ` is a hardware model,
@@ -1575,11 +1573,14 @@ impl Cabinet<'_> {
                 _ => faces.push((part.clone(), format!("{x} + {et}"), -1, "")),
             }
         }
-        let [w, deep] = [mm(STRIP[0]), mm(STRIP[1])];
+        let [w, deep] = kit.pins.strip.map(mm);
         let length = (input.clear_h).round();
         let rows = [
-            ("front", format!("{ein} + {}", mm(STRIP_SETBACK))),
-            ("back", format!("{ein} + {eshelf_d} - {}", mm(PIN_SETBACK))),
+            ("front", format!("{ein} + {}", mm(kit.pins.front))),
+            (
+                "back",
+                format!("{ein} + {eshelf_d} - {}", mm(kit.pins.setback)),
+            ),
         ];
         for (board, fx, into, which) in faces {
             let x0 = match into {
@@ -1614,16 +1615,17 @@ impl Cabinet<'_> {
             eshelf_d,
             ..
         } = self;
-        let [w, out, high] = [mm(STRIP[0]), mm(CLIP[0]), mm(CLIP[1])];
+        let pins = &kit.pins;
+        let [w, out, high] = [pins.strip[0], pins.clip[0], pins.clip[1]].map(mm);
         let clip = format!("{shelf} clip");
-        let y = format!("{ein} + {} - {w}/2", mm(STRIP_SETBACK));
+        let y = format!("{ein} + {} - {w}/2", mm(pins.front));
         kit.model(&clip, [x, &y, &format!("{z} - {high}")], [&out, &w, &high]);
         kit.push((
             "solid.pattern.rectangular",
             json!({
                 "bodies": [format!("{} {clip}", kit.name)], "name": format!("{} {clip}s", kit.name),
                 "dir1": [1, 0, 0], "count1": 2, "spacing1": format!("{ecell} - {out}"),
-                "dir2": [0, 1, 0], "count2": 2, "spacing2": format!("{eshelf_d} - {}", mm(PIN_SETBACK + STRIP_SETBACK)),
+                "dir2": [0, 1, 0], "count2": 2, "spacing2": format!("{eshelf_d} - {}", mm(pins.setback + pins.front)),
             }),
         ));
     }
@@ -1652,12 +1654,12 @@ impl Cabinet<'_> {
                 _ => (part.clone(), format!("{x} + {et}"), blind.clone(), -1),
             });
         }
-        let z = format!("{base} + {}", mm(2.0 * PITCH));
+        let z = format!("{base} + {}", mm(2.0 * kit.pins.pitch));
         let mut drill = Vec::new();
         for (part, x, depth, direction) in rows {
             let rows = PinRows {
                 part: &part,
-                position: kit.at(&x, &format!("{ein} + {}", mm(PIN_SETBACK)), &z),
+                position: kit.at(&x, &format!("{ein} + {}", mm(kit.pins.setback)), &z),
                 into: [direction, 0, 0],
                 depth: &depth,
                 across: [0, 1, 0],

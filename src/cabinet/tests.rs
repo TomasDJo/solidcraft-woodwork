@@ -3683,8 +3683,9 @@ fn the_front_strip_clears_the_hinge_plates() {
     // A plate is `PLATE_SIZE` 40 deep, centred on its screw holes `HW_setback` (37) behind the
     // opening's front; the front strip's dado starts 3 mm behind it, on every board a door
     // hangs on: sides, a double divider's boards, overlay and inset.
-    let plate_back = PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0;
-    assert_eq!(STRIP_SETBACK - STRIP[0] / 2.0, plate_back + 3.0);
+    let plate_back = fittings::PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0;
+    let pins = fittings::Pins::of(&json!(null), crate::hardware::PLATE_SIZE[1]);
+    assert_eq!(pins.front - fittings::STRIP[0] / 2.0, plate_back + 3.0);
     let strips = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips"});
     let cases = [
         json!({"doors": 2}),
@@ -5913,4 +5914,77 @@ fn too_many_parts_for_real_hinge_fall_back_to_simple() {
     );
     assert!(!commands.iter().any(|c| c.0 == "joint.cam"));
     assert_eq!(summary["hardware_models"], Value::Null);
+}
+
+#[test]
+fn the_shelf_pin_item_sizes_the_holes() {
+    // #499: a 1/4 in pin (6.35 mm), and one with other rows: the holes and the shelves follow
+    let pin = |d: f64, setback: f64, pitch: f64| {
+        json!({"shelves": 2, "shelf_pins": true, "_items": {"shelf_pin": {"type": "Shelf pin",
+            "name": "Pin", "pin_d": d, "pin_setback": setback, "pin_pitch": pitch}}})
+    };
+    let (commands, _) = build(&pin(6.35, 37.0, 32.0)).unwrap();
+    let hole = named(&commands, "Cabinet Side L pins");
+    assert_eq!(hole["diameter"], "6.35 mm");
+    assert!(
+        hole["base"][1].as_str().unwrap().contains("+ 37 mm"),
+        "{}",
+        hole["base"]
+    );
+    let rows = commands
+        .iter()
+        .find(|c| {
+            c.0 == "solid.pattern.rectangular" && c.1["name"].as_str().unwrap().contains("pin rows")
+        })
+        .unwrap();
+    assert_eq!(rows.1["spacing1"], "32 mm");
+    // Woodwork's pin is as before
+    let (before, _) = build(&json!({"shelves": 2, "shelf_pins": true})).unwrap();
+    assert_eq!(named(&before, "Cabinet Side L pins")["diameter"], "5 mm");
+    assert_eq!(build(&pin(5.0, 37.0, 32.0)).unwrap().0, before);
+    // rows 40 in, every 25 mm: the holes, their pattern and the shelves on them
+    let (commands, _) = build(&pin(5.0, 40.0, 25.0)).unwrap();
+    let hole = named(&commands, "Cabinet Side L pins");
+    assert!(
+        hole["base"][1].as_str().unwrap().contains("+ 40 mm"),
+        "{}",
+        hole["base"]
+    );
+    assert!(serde_json::to_string(&commands)
+        .unwrap_or_default()
+        .contains("* 25 mm + 2.5 mm"));
+}
+
+#[test]
+fn the_strip_and_clip_items_size_the_dados_strips_and_clips() {
+    // #499's worked example: a 12 x 4 strip with 8 x 5 clips
+    let p = json!({"shelves": 2, "shelf_pins": true, "shelf_support": "strips", "_items": {
+        "shelf_pin": {"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4},
+        "clip": {"type": "Shelf clip", "name": "Small", "clip_out": 8, "clip_h": 5}}});
+    let (commands, _) = build(&p).unwrap();
+    let size =
+        |v: &Value| [&v["length"], &v["width"]].map(|s| s.as_str().unwrap_or("").to_string());
+    let dado = named(&commands, "Cabinet Side L pilaster dado front");
+    assert_eq!(size(dado), ["4 mm", "12 mm"]);
+    let strip = commands
+        .iter()
+        .find(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("Cabinet Side L pilaster front ("))
+        })
+        .unwrap();
+    assert_eq!(size(&strip.1), ["4 mm", "12 mm"]);
+    let clip = named(&commands, "Cabinet Shelf 1 clip");
+    assert_eq!(size(clip), ["8 mm", "12 mm"]);
+    assert_eq!(clip["height"], "5 mm");
+    // the front strip 3 mm behind the hinge plate: 37 + 20 + 3 + 6 in
+    assert!(
+        dado["corner"][1]
+            .as_str()
+            .unwrap()
+            .contains("+ 66 mm - 12 mm/2"),
+        "{}",
+        dado["corner"]
+    );
 }

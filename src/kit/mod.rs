@@ -246,6 +246,8 @@ pub struct Kit {
     pub hw: crate::hardware::hinge::Hinge,
     /// The Drawer slide item its drawers run on (`_items.slide`, #498): lengths, clearance, holes.
     pub slide: crate::hardware::slide::Slide,
+    /// The Shelf pin (or strip) and Shelf clip items (#499): the pin rows, dados and clips.
+    pub pins: crate::fittings::Pins,
     /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
     /// (`hardware::linkage`); else, and when absent, about a fixed line.
     pub real: bool,
@@ -295,6 +297,8 @@ impl Kit {
             Some("real") => true,
             _ => return Err("hinge_motion must be simple or real".into()),
         };
+        let hw = crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]);
+        let plate_d = hw.plate_d;
         Ok(Kit {
             name: name.into(),
             prefix: prefix(name),
@@ -308,8 +312,9 @@ impl Kit {
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
             hinge_angle,
-            hw: crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]),
+            hw,
             slide: crate::hardware::slide::Slide::of(&crate::own::items::slide_of(p)),
+            pins: crate::fittings::Pins::of(p, plate_d),
             real,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),

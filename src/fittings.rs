@@ -10,11 +10,6 @@ pub const PIN_SETBACK: f64 = 37.0; // pin rows, from the front and from the back
 pub const PIN_D: f64 = 5.0;
 /// A shelf pilaster strip's width and thickness, and so its dado's (#264).
 pub const STRIP: [f64; 2] = [16.0, 5.0];
-/// The front strip's middle, from the front of the shelf: behind a hinge plate on the pin
-/// rows' line (`PLATE_SIZE` 40 deep, centred on it) with 3 mm to spare, so a door's plates
-/// and their screw holes stay clear of it. On every face, doors or not: one shelf for all.
-pub const STRIP_SETBACK: f64 =
-    PIN_SETBACK + crate::hardware::PLATE_SIZE[1] / 2.0 + 3.0 + STRIP[0] / 2.0;
 /// A pilaster clip: how far it stands out of the strip's face, and its height (#264).
 pub const CLIP: [f64; 2] = [10.0, 6.0];
 pub const DOOR_GAP: f64 = 2.0; // the default reveal: around and between the fronts
@@ -33,22 +28,62 @@ pub const TAB_R: f64 = 10.0; // and the radius of its two front corners
 pub const COVE_R: f64 = 6.0; // a cove under the tab's part past the front (#256): its radius,
 pub const COVE_DEPTH: f64 = 3.0; // and how deep it goes, at most half the bottom's thickness
 
-/// The top row of pins, counted in pitches above the bottom panel. Pin holes sit on a 32 mm
-/// grid there, two pitches clear of both ends of the clear height.
-pub fn top_pin_row(clear_h: &str) -> String {
-    format!("floor(({clear_h} - {}) / {})", mm(2.0 * PITCH), mm(PITCH))
+/// The cabinet's Shelf pin (or Shelf pilaster strip) and Shelf clip items' sizes (#499), in mm:
+/// Woodwork's are the constants above. The pin rows stand `setback` in from the front and the
+/// back, `pitch` apart; a strip's dado is `strip` wide and deep, the front one `front` in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pins {
+    pub d: f64,
+    pub setback: f64,
+    pub pitch: f64,
+    pub strip: [f64; 2],
+    pub clip: [f64; 2],
+    /// The front strip's middle behind the front: behind the hinge plate (`plate_d` deep,
+    /// centred on the pin rows' line) with 3 mm to spare, as `STRIP_SETBACK`.
+    pub front: f64,
 }
 
-/// A shelf's height `over` the bottom panel, moved to the nearest row of pins.
-pub fn on_pin_row(over: &str, top_row: &str) -> String {
-    let (pitch, r) = (mm(PITCH), mm(PIN_D / 2.0));
-    format!("min(max(round(({over} - {r}) / {pitch}), 2), {top_row}) * {pitch} + {r}")
-}
+impl Pins {
+    /// From a cabinet's `_items` (`shelf_pin`, `clip`); what an item lacks, or no item (a
+    /// cabinet made before #496), is Woodwork's. `plate_d` is the hinge plate's depth.
+    pub fn of(p: &Value, plate_d: f64) -> Pins {
+        let v = |item: &str, key: &str, standard: f64| {
+            p["_items"][item][key].as_f64().unwrap_or(standard)
+        };
+        let setback = v("shelf_pin", "pin_setback", PIN_SETBACK);
+        let strip = [
+            v("shelf_pin", "strip_w", STRIP[0]),
+            v("shelf_pin", "strip_t", STRIP[1]),
+        ];
+        Pins {
+            d: v("shelf_pin", "pin_d", PIN_D),
+            setback,
+            pitch: v("shelf_pin", "pin_pitch", PITCH),
+            strip,
+            clip: [v("clip", "clip_out", CLIP[0]), v("clip", "clip_h", CLIP[1])],
+            front: setback + plate_d / 2.0 + 3.0 + strip[0] / 2.0,
+        }
+    }
 
-/// `on_pin_row` in mm, for where a point on the shelf is. `clear_h` is the clear height.
-pub fn on_pin_row_mm(over: f64, clear_h: f64) -> f64 {
-    let top = ((clear_h - 2.0 * PITCH) / PITCH).floor();
-    ((over - PIN_D / 2.0) / PITCH).round().max(2.0).min(top) * PITCH + PIN_D / 2.0
+    /// The top row of pins, counted in pitches above the bottom panel. Pin holes sit on the
+    /// grid there, two pitches clear of both ends of the clear height.
+    pub fn top_row(&self, clear_h: &str) -> String {
+        let pitch = self.pitch;
+        format!("floor(({clear_h} - {}) / {})", mm(2.0 * pitch), mm(pitch))
+    }
+
+    /// A shelf's height `over` the bottom panel, moved to the nearest row of pins.
+    pub fn on_row(&self, over: &str, top_row: &str) -> String {
+        let (pitch, r) = (mm(self.pitch), mm(self.d / 2.0));
+        format!("min(max(round(({over} - {r}) / {pitch}), 2), {top_row}) * {pitch} + {r}")
+    }
+
+    /// `on_row` in mm, for where a point on the shelf is. `clear_h` is the clear height.
+    pub fn on_row_mm(&self, over: f64, clear_h: f64) -> f64 {
+        let (pitch, r) = (self.pitch, self.d / 2.0);
+        let top = ((clear_h - 2.0 * pitch) / pitch).floor();
+        ((over - r) / pitch).round().max(2.0).min(top) * pitch + r
+    }
 }
 
 /// How deep a pin hole goes into a panel it must not come through.
@@ -64,21 +99,21 @@ pub struct PinRows<'a> {
     /// The way into the panel, and its depth.
     pub into: [i32; 3],
     pub depth: &'a str,
-    /// The way to the second row, and what the two rows are `PIN_SETBACK` in from.
+    /// The way to the second row, and what the two rows are `Pins::setback` in from.
     pub across: [i32; 3],
     pub run: &'a str,
 }
 
 /// One hole, repeated up the panel to `top_row` and across to the second row.
 pub fn pin_rows(kit: &Kit, top_row: &str, rows: PinRows) -> [(&'static str, Value); 2] {
-    let (name, part) = (&kit.name, rows.part);
+    let (name, part, pins) = (&kit.name, rows.part, &kit.pins);
     let feature = format!("{name} {part} pins");
     [
         (
             "solid.cylinder",
             json!({
                 "base": rows.position, "axis": rows.into,
-                "diameter": mm(PIN_D), "height": rows.depth, "operation": "cut",
+                "diameter": mm(pins.d), "height": rows.depth, "operation": "cut",
                 "targets": [format!("{name} {part}")], "name": feature,
             }),
         ),
@@ -86,9 +121,9 @@ pub fn pin_rows(kit: &Kit, top_row: &str, rows: PinRows) -> [(&'static str, Valu
             "solid.pattern.rectangular",
             json!({
                 "features": [feature], "name": format!("{name} {part} pin rows"),
-                "dir1": [0, 0, 1], "count1": format!("{top_row} - 1"), "spacing1": mm(PITCH),
+                "dir1": [0, 0, 1], "count1": format!("{top_row} - 1"), "spacing1": mm(pins.pitch),
                 "dir2": rows.across, "count2": 2,
-                "spacing2": format!("{} - {}", rows.run, mm(2.0 * PIN_SETBACK)),
+                "spacing2": format!("{} - {}", rows.run, mm(2.0 * pins.setback)),
             }),
         ),
     ]

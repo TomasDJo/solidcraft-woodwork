@@ -78,6 +78,11 @@ pub fn resolve(params: &mut Value, user: &[Value]) -> Result<(), String> {
         }
         items[key] = item;
     }
+    // The Shelf clip (#499) has no field: yours if you saved one, as the joinery fasteners;
+    // else none here, and Woodwork's sizes (`fittings::Pins`).
+    if let Some(clip) = user.iter().find(|u| u["type"] == "Shelf clip") {
+        items["clip"] = clip.clone();
+    }
     params["_items"] = items;
     Ok(())
 }
