@@ -107,10 +107,12 @@ pub fn build(corner: &Corner, on_return: bool) {
             fittings::hole(kit, part, position, into[0], &mm(d), depth, &what);
         };
         let cup_x = corner.point(cup[0]);
-        // The second door folds on the first: its cups get no model (`cup_holes`).
+        // The second door folds on the first: its cups get no model (`cup_holes`); Real
+        // hinge's links (#504) bring their own.
         let crank = match (second, corner.inset) {
             (true, _) => None,
             (false, true) => Some(18.0),
+            _ if corner.travel.is_some() && kit.links => None,
             (false, false) => Some(0.0),
         };
         hardware::cup_holes(kit, part, |z| kit.at(&cup_x, cup[1], z), into, crank, cups);
@@ -218,7 +220,10 @@ pub fn build(corner: &Corner, on_return: bool) {
         match (&corner.travel, on) {
             (Some(travel), None) => {
                 let z = format!("{z0} + ({door_h})/2");
-                hardware::linkage::hinge(kit, part, line, &z, turn, limit, travel)
+                hardware::linkage::hinge(kit, part, line, &z, turn, limit, travel);
+                if kit.links {
+                    hardware::linkage::links(kit, part, line, turn, &cups, et);
+                }
             }
             _ => kit.hinge(part, on, joint, line, None, turn, limit),
         }

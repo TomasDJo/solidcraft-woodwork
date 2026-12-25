@@ -152,3 +152,62 @@ fn a_real_hinge_door_hangs_on_two_cammed_sliders() {
         .unwrap()
         .starts_with("X0 + "));
 }
+
+#[test]
+fn each_hinge_s_two_links_turn_on_the_side_and_follow_the_door() {
+    // #504: the worked example's links, 19.03 and 17.51 mm between their pins
+    let [d, g] = pins(&woodworks());
+    let lengths = [0, 1].map(|k| (dist(d[k], g[k]) * 100.0).round() / 100.0);
+    assert_eq!(lengths, [19.03, 17.51]);
+    let kit = Kit::new(&json!({"name": "A", "hinge_motion": "real"})).unwrap();
+    let cups = ["Z1".to_string(), "Z2".to_string()];
+    links(&kit, "Door", ["X0", "Y0"], -1, &cups, "T");
+    let (commands, _) = kit.finish(vec![], [1.0, 1.0, 1.0]);
+    let copies: Vec<(&str, &str)> = (commands.iter())
+        .filter(|c| c.0 == "occurrence.copy")
+        .map(|c| {
+            (
+                c.1["component"].as_str().unwrap(),
+                c.1["parent"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        &copies[..4],
+        [
+            ("HW hinge cup", "A Door"),
+            ("HW hinge arm", "A"),
+            ("HW hinge link 19.03 h16", "A Door hinge 2 link 1"),
+            ("HW hinge link 17.51 h16", "A Door hinge 2 link 2"),
+        ]
+    );
+    // the top hinge's (Z2) link 1 at G1, its pin at D1: off the cup, by the door's hinge edge
+    let moved = |o: &str| {
+        let c = commands
+            .iter()
+            .find(|c| c.0 == "occurrence.move" && c.1["occurrence"] == o);
+        c.unwrap().1["matrix"].clone()
+    };
+    let at = |m: Value| [0, 1, 2].map(|r| m[r][3].as_str().unwrap().to_string());
+    assert_eq!(
+        at(moved("A Door hinge 1 link 1:1")),
+        ["X0 + HW_cup_inset + 11.5 mm", "Y0 + T - 12 mm", "Z2"]
+    );
+    assert_eq!(
+        at(moved("A Door hinge 1 link 1 pin:1")),
+        ["X0 + HW_cup_inset - 7.5 mm", "Y0 + T - 11 mm", "Z2"]
+    );
+    let joints: Vec<(&str, &str)> = (commands.iter())
+        .filter(|c| c.0 == "joint.as_built")
+        .map(|c| (c.1["name"].as_str().unwrap(), c.1["type"].as_str().unwrap()))
+        .collect();
+    assert_eq!(joints.len(), 12);
+    assert_eq!(
+        &joints[6..9],
+        [
+            ("A Door hinge 1 link 1 G", "revolute"),
+            ("A Door hinge 1 link 1 slide", "pin_slot"),
+            ("A Door hinge 1 link 1 D", "rigid"),
+        ]
+    );
+}

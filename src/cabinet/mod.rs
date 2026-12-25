@@ -380,6 +380,24 @@ pub fn stack_message(p: &Value) -> Result<String, String> {
     ))
 }
 
+/// A cabinet `build` made with too many parts for one run with Real hinge's links (#504): made
+/// again without them, and the run says so, unless it fell back further, to Simple.
+pub fn without_links(
+    p: &Value,
+    build: fn(&Value) -> Result<(Commands, Value), String>,
+) -> Result<(Commands, Value), String> {
+    let mut p = p.clone();
+    p["_links"] = json!(false);
+    let (commands, mut summary) = build(&p)?;
+    if !summary["hinge_motion"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("simple"))
+    {
+        summary["hinge_motion"] = json!("real: hinge links left out, too many parts for one run");
+    }
+    Ok((commands, summary))
+}
+
 pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let kit = Kit::new(p)?;
     let input = input::read(&kit, p)?;
@@ -629,7 +647,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // shared hardware parameters and the models' definitions, the first time, and the moves
     // of the models' copies. Too many: the cabinet is made without the models.
     let cost = crate::hardware::cost(&commands);
-    // Real hinge's carriers and cams (#497) go first: its doors turn about a fixed line.
+    // Real hinge's links (#504) go first, then its carriers and cams (#497): its doors turn
+    // about a fixed line.
+    if cost > 230 && kit.links {
+        return without_links(p, build);
+    }
     if cost > 230 && kit.real {
         let mut p = p.clone();
         p["hinge_motion"] = json!("simple");

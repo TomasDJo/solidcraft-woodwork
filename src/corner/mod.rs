@@ -230,8 +230,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     }
     // The bounding box: `return` is its depth.
     let (commands, mut summary) = kit.finish(drill, [a, h, b]);
-    // Too many commands for one run with Real hinge's carriers and cams (#497): the first door
-    // turns about a fixed line instead, as on the box cabinet (`cabinet::build`).
+    // Too many commands for one run with Real hinge's links (#504), then its carriers and cams
+    // (#497): the first door turns about a fixed line instead, as on the box cabinet
+    // (`cabinet::build`).
+    if kit.links && crate::hardware::cost(&commands) > 230 {
+        return crate::cabinet::without_links(p, build);
+    }
     if kit.real && crate::hardware::cost(&commands) > 230 {
         let mut p = p.clone();
         p["hinge_motion"] = json!("simple");
