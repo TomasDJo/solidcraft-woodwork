@@ -29,5 +29,7 @@ Corner cabinets (L-shaped and diagonal): fronts, boards, corner hand, end panel 
   leg's end (`input::Input::travel`, `Corner::travel`, its front faces -Y as a box cabinet's
   door does). A pair hung on the return, the folding door and the diagonal door keep the fixed
   line (`Kit::hinge`). The cups and plate holes take the cabinet's Hinge item's sizes
-  (`Kit::hw`), as on the box cabinet. Past 230 commands (`hardware::cost`) `build` makes the
-  corner again with Simple (summary `hinge_motion`); the corner has no other command check.
+  (`Kit::hw`), as on the box cabinet; with the models on it gets the hinges' links
+  (`linkage::links`, #504, docs/dev/cabinet.md). Past 230 commands (`hardware::cost`) `build`
+  makes the corner again without the links (`cabinet::without_links`), then with Simple
+  (summary `hinge_motion`); the corner has no other command check.

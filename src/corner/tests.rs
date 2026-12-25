@@ -1135,3 +1135,32 @@ fn a_corner_s_feet_take_the_leg_and_caster_items() {
         .unwrap_err()
         .starts_with("a `Small` needs a plinth of 65 mm"));
 }
+
+#[test]
+fn a_real_hinge_l_corner_s_first_door_shows_its_hinges_links() {
+    // #504: on the back leg's door, as on the box cabinet: two hinges, two links each
+    let p = json!({"name": "C", "width": 1000, "return": 900, "doors": "hinged right",
+        "hinge_motion": "real"});
+    let (commands, _) = build(&p).unwrap();
+    let links = (commands.iter())
+        .filter(|c| c.0 == "joint.as_built" && c.1["name"].as_str().unwrap().contains(" link "))
+        .count();
+    assert_eq!(links, 8);
+    let copied = |model: &str, parent: &str| {
+        (commands.iter()).any(|c| {
+            c.0 == "occurrence.copy" && c.1["component"] == model && c.1["parent"] == parent
+        })
+    };
+    assert!(copied("HW hinge cup", "C Door"));
+    assert!(copied("HW hinge arm", "C"));
+    assert!(!copied("HW hinge", "C Door"));
+    // too many parts with them: the links are left out, and the run says so
+    let p = json!({"width": 1000, "return": 900, "height": 2000, "shelves": 10, "labels": true,
+        "doors": "hinged right", "hinge_motion": "real"});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        summary["hinge_motion"],
+        "real: hinge links left out, too many parts for one run"
+    );
+    assert!(commands.iter().any(|c| c.0 == "joint.cam"));
+}

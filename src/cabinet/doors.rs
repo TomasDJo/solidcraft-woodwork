@@ -112,9 +112,13 @@ pub fn build(cabinet: &Cabinet) {
         };
         // at a blind end, on a blind corner hinge: its plate is on the back of the blind panel
         let on_panel = at_blind && blind_on_panel;
+        // Real hinge's links (#504) bring their own cup and arm models
+        let travel = cabinet.input.travel.as_ref().filter(|_| crank == 0.0);
+        let linked = travel.is_some() && kit.links;
+        let model = (!linked).then_some(crank);
         match on_panel {
             true => hardware::blind_cups(kit, &part, at, &cups),
-            false => hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], Some(crank), &cups),
+            false => hardware::cup_holes(kit, &part, at, [[0, -1, 0], toward], model, &cups),
         }
         // The handle is on the side away from the hinges.
         let edge = fittings::handle_edge(cabinet.eframe.as_ref());
@@ -144,10 +148,22 @@ pub fn build(cabinet: &Cabinet) {
         // hinge's linkage would; a half overlay, inset or blind corner hinge's door keeps the
         // fixed line.
         // ponytail: the linkage is a full overlay hinge's, so other cranks keep Simple.
-        match (&cabinet.input.travel, crank == 0.0) {
-            (Some(travel), true) => {
+        match travel {
+            Some(travel) => {
                 let z = format!("{gz} + {gh}/2");
-                hardware::linkage::hinge(kit, &part, line, &z, turn, limit, travel)
+                hardware::linkage::hinge(
+                    kit,
+                    &part,
+                    line,
+                    &z,
+                    turn,
+                    limit,
+                    travel,
+                    linked.then_some(et),
+                );
+                if linked {
+                    hardware::linkage::links(kit, &part, line, turn, &cups, et);
+                }
             }
             _ => kit.hinge(&part, None, "hinge", line, None, turn, limit),
         }

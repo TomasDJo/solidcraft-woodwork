@@ -280,12 +280,16 @@ inset door swings out of the opening clear of the side.
 
 - **Simple**: each door turns about that fixed line.
 - **Real hinge**: the door moves as its hinge's linkage would move it: it comes out from the
-  side and round as it opens, sized from the cabinet's **Hinge** (its Cup diameter, Cup depth and Boring distance; the arm and plate only reach the side). A small cup opens less: a 20 mm cup up to about 97 degrees.
+  side and round as it opens, sized from the cabinet's **Hinge** (its Cup diameter, Cup depth, Boring distance and Arm length; the plate only holds the arm on the side). A small cup opens less: a 20 mm cup up to about 97 degrees. A longer arm moves its knuckle further from the side, into the opening, so the door's hinge line moves a little less as it opens (out 13.2 mm and in 15.1 mm at 110 degrees with a 70 mm arm, 14.3 and 17.1 with 52): a 70 mm arm still opens 110 degrees clear; a shorter one meets the side near the end (40 mm at 106 degrees, 45 mm at 108, 30 mm at 100).
   You still drive `<Cabinet> <Door> hinge`, 0 to the opening angle, and drag the door as
   before; two hidden carriers on sliders (`<Door> hinge X` and `<Door> hinge Y`) follow it on
-  cams. It is slower: each Real hinge door in the design adds about 3 ms to every drive and drag
-  step (0.5 ms for the whole design with Simple), so a kitchen of many doors drags less
-  smoothly.
+  cams. With **Hardware models** on, each hinge folds as the door opens: its cup turns with
+  the door, its arm and plate stay on the side, and its two links swing between them (their
+  joints are `<Cabinet> <Door> hinge 1 link 1 G` and `... D`, `link 2` the other, `hinge 2`
+  the bottom hinge), so you see where the arm would meet a shelf or the next door. It is
+  slower: each Real hinge door in the design adds about 3 ms to every drive and drag step,
+  about 4.5 ms with its links
+  (0.5 ms for the whole design with Simple), so a kitchen of many doors drags less smoothly.
 - Real hinge is for full overlay doors on a side (or a double divider's board) and an L corner
   cabinet's first door on its back leg. Half overlay, inset, blind corner and diagonal corner
   doors, and the door that folds, keep the fixed line.
@@ -295,8 +299,10 @@ inset door swings out of the opening clear of the side.
   hinge opens to 110 degrees without hitting. Only a hinge whose linkage locks before Hinge
   opening (a cup of 15 mm locks at 112 degrees) is refused: "... its linkage locks at 112
   degrees; ...".
-- A cabinet with too many parts for one run with Real hinge is made with Simple instead, and
-  the run says so (`hinge_motion: "simple: too many parts for one run"`).
+- A cabinet with too many parts for one run with the hinges' links is made with Real hinge
+  without them (one-piece hinges), and the run says so (`hinge_motion: "real: hinge links
+  left out, too many parts for one run"`); still too many, it is made with Simple instead
+  (`hinge_motion: "simple: too many parts for one run"`).
 - Cabinets made before keep their doors' motion until they are built again (Edit, Apply
   settings).
 
