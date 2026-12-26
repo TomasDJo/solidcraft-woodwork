@@ -890,3 +890,53 @@ fn a_recessed_box_plinth_follows_the_resolved_height() {
     assert!(plinth_pocketed(&p, 100.0) && plinth_screwed(&p, 100.0));
     assert!(!plinth_pocketed(&p, 0.0) && !plinth_screwed(&p, 0.0));
 }
+
+#[test]
+fn your_fastener_items_size_the_holes() {
+    // #502: a 720 x 600 cabinet with a 6 / 4 / 40 Confirmat screw: 6 mm through the side, a
+    // 4 mm pilot 40 - side thickness (+ 2 mm to spare) into the bottom's end
+    let confirmat = json!({"type": "Confirmat screw", "name": "Short", "clearance": 6.0, "pilot": 4.0,
+                           "length": 40.0});
+    let p = json!({"name": "K", "joints": "confirmat", "width": 600, "height": 720,
+                   "_items": {"confirmat": confirmat}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    assert_eq!(
+        find(&commands, "K joint Side R Bottom confirmat")["diameter"],
+        "6 mm"
+    );
+    let pilot = find(&commands, "K joint Side R Bottom confirmat pilot");
+    assert_eq!(pilot["diameter"], "4 mm");
+    assert_eq!(pilot["height"], "40 mm - K_thickness + 2 mm");
+    // a 40 mm screw needs boards under 30 mm
+    let mut thick = p.clone();
+    thick["thickness"] = json!(30);
+    let err = crate::cabinet::build(&thick).unwrap_err();
+    assert!(
+        err.contains("30 mm or more are too thick for 40 mm screws"),
+        "{err}"
+    );
+    // a screw and a pocket screw of yours too
+    let screw =
+        json!({"type": "Screw", "name": "Thin", "clearance": 4.0, "pilot": 2.5, "length": 45.0});
+    let p = json!({"name": "K", "joints": "screws", "_items": {"screw": screw}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    assert_eq!(
+        find(&commands, "K joint Side L Top screws")["diameter"],
+        "4 mm"
+    );
+    let pilot = find(&commands, "K joint Side L Top screws pilot");
+    assert_eq!(pilot["diameter"], "2.5 mm");
+    assert_eq!(pilot["height"], "45 mm - K_thickness + 2 mm");
+    let pocket = json!({"type": "Pocket screw", "name": "Long", "length": 38.0});
+    let p = json!({"name": "K", "joints": "pocket", "_items": {"pocket_screw": pocket}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    let pilot = commands
+        .iter()
+        .find(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.ends_with(" pocket pilot"))
+        })
+        .unwrap();
+    assert_eq!(pilot.1["height"], "38 mm");
+}

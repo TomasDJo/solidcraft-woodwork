@@ -356,8 +356,14 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let stock: Vec<Vec<String>> = (sheets.iter())
         .map(|s| {
             let area = s["area_m2"].as_f64().unwrap_or(0.0) * per_m2;
+            // a saved board's own sheet size (#416)
+            let material = s["material"].as_str().unwrap_or("");
+            let material = match s.get("sheet_mm") {
+                Some(own) => format!("{material} (sheets {})", self::sheet_size(own, imperial)),
+                None => material.to_string(),
+            };
             vec![
-                s["material"].as_str().unwrap_or("").into(),
+                material,
                 format!("{} {units}", shown(&s["thickness"])),
                 format!("{area:.2}"),
                 format!("{} %", shown(&s["yield_pct"])),
@@ -482,19 +488,30 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         doc.table(&hw_cols, &rows, true);
     }
 
-    // Cost (#56): with prices given, even if none matches: the lines priced and those without.
+    // To buy (#56, #416): with prices given or own items saved, even if none matches: the lines
+    // priced, who makes them and where to buy them, and those without a price.
     let lines = list["cost"]["lines"].as_array().unwrap_or(&none);
     if list["cost"]["given"] == true {
         let total = shown(&list["cost"]["total"]);
         doc.heading(
-            "Cost",
-            &format!("estimate {total}, from the prices in Woodwork settings"),
+            "To buy",
+            &format!("estimate {total}, from your prices and own items"),
         );
         let rows: Vec<Vec<String>> = (lines.iter())
             .map(|l| {
                 let price = |k: &str| l.get(k).map_or("no price".to_string(), shown);
                 let qty = format!("{} {}", shown(&l["qty"]), shown(&l["unit"]));
-                vec![qty, price("price"), price("total"), shown(&l["item"])]
+                let made = ["maker", "article"].map(|k| l[k].as_str().unwrap_or(""));
+                let made = made.iter().filter(|s| !s.is_empty()).copied();
+                let mut item = shown(&l["item"]);
+                let from = made.collect::<Vec<_>>().join(" ");
+                if !from.is_empty() {
+                    item += &format!(": {from}");
+                }
+                if let Some(store) = l["store"].as_str().filter(|s| !s.is_empty()) {
+                    item += &format!(", at {store}");
+                }
+                vec![qty, price("price"), price("total"), item]
             })
             .collect();
         // the item last: the one column that wraps

@@ -9,7 +9,7 @@
   "input_schema": {
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
-    "required": ["door_handles", "hinge_angle", "double_dividers"],
+    "required": ["door_handles", "hinge_angle", "hinge_motion", "hinge", "double_dividers"],
     "properties": {
       "door_handles": {
         "type": "string",
@@ -38,6 +38,26 @@
           {"const": "110", "title": "110 degrees"},
           {"const": "165", "title": "165 degrees"}
         ]
+      },
+      "hinge_motion": {
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#doors-and-drawers-move",
+        "type": "string",
+        "title": "Hinge motion",
+        "description": "How new cabinets' doors move. Real hinge is slower to drive and drag.",
+        "default": "keep",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "simple", "title": "Simple"},
+          {"const": "real", "title": "Real hinge"}
+        ]
+      },
+      "hinge": {
+        "type": "string",
+        "title": "Hinge",
+        "description": "New cabinets' doors' hinge, from Woodwork settings, Hardware.",
+        "default": "keep",
+        "x-solidcraft-choices": "hook",
+        "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#own-materials-and-hardware"
       },
       "double_dividers": {
         "type": "string",

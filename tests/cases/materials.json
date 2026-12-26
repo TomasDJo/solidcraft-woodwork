@@ -1,0 +1,12 @@
+{
+  "entry": "materials",
+  "description": "Remove with nothing saved (#416): the Item the hook lists has only New, so it is refused.",
+  "params": {
+    "item": "Walnut 19",
+    "action": "remove"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "outside the dialog hook's available choices"
+  }
+}

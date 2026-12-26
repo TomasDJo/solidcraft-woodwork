@@ -64,7 +64,7 @@ def test_a_run_shares_its_sizes_and_survives_a_deleted_cabinet(approval):
 
 def test_a_matched_cabinet_keeps_following_the_line_over_a_base(approval):
     # #332: A along a 910 mm line with Height from line, B matched to it, a worktop over both
-    # and a base under them with Keep overall height: B's height keeps the run's expression (the
+    # (keeping the overall height too, #421) and a base under them with Keep overall height: B's height keeps the run's expression (the
     # run's parameter less what the base took off), so the line moved to 950 grows both, and the
     # worktop is made again on their equal tops.
     along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
@@ -81,7 +81,7 @@ def test_a_matched_cabinet_keeps_following_the_line_over_a_base(approval):
         select("A Top"),
         plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
                                      "shelves": 0, "doors": 0}),
-        pick("A Side L", "B Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+        pick("A Side L", "B Side L"), plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"}),
         pick("A Side L", "B Side L"),
         plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
         MEASURE,

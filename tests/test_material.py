@@ -30,3 +30,23 @@ def test_inches(approval):
     assert cutlist["units"] == "in", cutlist
     assert '2,30,22,3/4,"Birch plywood",yes,L1,"Cabinet Side L, Cabinet Side R"' in cutlist["csv"], cutlist["csv"]
 
+
+
+def test_own_board_in_the_material_lists(approval):
+    # #416: a board saved for the user is in Material's list: the doors become Walnut with its
+    # color, and a board nobody saved is refused (the hook's list, or Woodwork's own message).
+    with own_settings():
+        results = cli([plugin(approval, "material-item", {"name": "Walnut", "thickness": 19,
+                                                          "color": "#5a3a22"}),
+                       plugin(approval, "cabinet", {"name": "A", "doors": 2}),
+                       pick("A Door L", "A Door R"),
+                       plugin(approval, "material", {"material": "Walnut", "scope": "parts"}),
+                       {"command": "inspect.measure", "params": {}},
+                       {"command": "material.list", "params": {}}])
+        material = {b["name"]: b["material"] for b in results[4]["bodies"]}
+        assert material["A Door L"] == material["A Door R"] == "Walnut", material
+        made = results[5].get("materials", results[5])
+        walnut = [m for m in made if m["name"] == "Walnut"]
+        assert walnut and walnut[0]["appearance"]["color"].lower() == "#5a3a22", walnut
+        error = refused([plugin(approval, "cabinet", {"name": "B", "material": "Cherry"})])
+        assert "unknown material `Cherry`" in str(error), error

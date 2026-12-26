@@ -113,6 +113,27 @@ Worktop over selected cabinets, and boards bought to length.
   measures it by mesh, so at any angle (`cutlist::turned` always takes a worktop name ending ` Wing`). That cut is not remembered: Edit cabinet drops it, and a tool moved on a run again
   leaves the old one. `piece_of` counts the three tool parts as the worktop's, so a run again
   replaces them and picking one makes the worktop again.
+- Keep overall height (#421, `keep_height`, No by default): with Yes each box or corner cabinet
+  under the worktop is built again lower by `worktop::kept_height` (its `thickness`, a torsion
+  box's `box_height`), before the worktop is built on the new tops (measured again). The record
+  is the Base's (`base::fitted`, `docs/dev/base.md`): `base_lift` the sum taken off, the base's
+  part read from the base the cabinet reaches (`reached_base`: its `lift` when it keeps the
+  overall height) plus the worktop's, `worktop_lift` the worktop's part, so a base made before or
+  after takes off only the difference, a run with No gives the worktop's part back, and a deleted
+  base leaves the worktop's part (Edit and Apply settings, `lib.rs` `worktop_part`: only while a
+  worktop in the design, one with a file, still lists the cabinet; a deleted worktop gives its
+  part back too). No rebuild when the sum is the same
+  (a base making the worktop again with `_remake`). A worktop with no `keep_height` (made before)
+  does not touch its cabinets; run again with No (the dialog's default), the run takes Yes
+  instead when a cabinet it lists stands on a base that keeps the overall height (`lib.rs`
+  `kept_before`, by the old worktop's metadata), so a run from the dialog changes no height
+  unasked, and the reply's `message` says so (the hook, a read entry, may not read metadata); a base counts such a worktop with
+  its own Keep overall height, as before #421. The cabinets are checked with `lost` first
+  (`lib.rs` `refit`, shared with Base): what Woodwork did not make stops the run, naming it
+  ("Worktop would lose ..."), unless `rebuild_anyway` is in the parameters; the reply has `lost`.
+  The sizes are checked (`worktop::build`) before any cabinet is built again. Worktop is a job
+  (`"job": true`, so no Preview), as rebuilding cabinets takes more than an ordinary run's 256
+  commands and 30 s.
 - Torsion box (#380, `construction: torsion`, `worktop::Torsion`): each piece is a regular cabinet,
   `<piece> box`, built by `cabinet::build` (no boards of the worktop's own): `_cabinet` (Woodwork
   settings as a new cabinet takes them, in mm, set by `lib.rs`) under the size (the piece's length

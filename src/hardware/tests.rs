@@ -1,8 +1,20 @@
 use super::*;
 
+fn slide_length(field: &str, unit: &str, box_mm: f64) -> Result<(f64, String), String> {
+    slide::Slide::of(&json!({})).length(field, unit, box_mm)
+}
+
+fn under_length(field: &str, unit: &str, room_mm: f64) -> Result<(f64, String), String> {
+    slide::Slide::of(&json!({"fitting": "under"})).length(field, unit, room_mm)
+}
+
 #[test]
 fn only_the_missing_parameters_are_made() {
-    let all = parameters(&json!({}));
+    // the pocket doors' (#473) are made only for what uses them
+    let none = Commands::new();
+    assert_eq!(parameters(&json!({}), &none).len(), PARAMETERS.len() - 4);
+    let pocket: Commands = vec![("solid.cylinder", json!({"diameter": "HW_pocket_cup_d"}))];
+    let all = parameters(&json!({}), &pocket);
     assert_eq!(all.len(), PARAMETERS.len());
     // every length carries its unit
     let slide = all.iter().find(|c| c.1["name"] == "HW_slide_t").unwrap();
@@ -14,7 +26,7 @@ fn only_the_missing_parameters_are_made() {
         .unwrap();
     assert_eq!(end.1["expression"], "100 mm");
     let design = json!({"params": [{"name": "HW_cup_d"}, {"name": "Cabinet_width"}]});
-    let some = parameters(&design);
+    let some = parameters(&design, &pocket);
     assert_eq!(some.len(), PARAMETERS.len() - 1);
     assert!(some.iter().all(|c| c.1["name"] != "HW_cup_d"));
 }
@@ -133,7 +145,11 @@ fn a_slide_model_on_each_side_as_long_as_the_slide() {
     let middle = copies(&commands, "HW slide middle 500 mm");
     assert_eq!((drawer.len(), cabinet.len(), middle.len()), (4, 4, 4));
     let in_drawer = |c: &&Value| c["parent"] == "Cabinet Drawer 1";
-    assert!(drawer[..2].iter().all(in_drawer) && middle[..2].iter().all(in_drawer));
+    assert!(drawer[..2].iter().all(in_drawer));
+    // the middle members on a slider of their own, at half the drawer's travel (#498)
+    assert!(middle[..2]
+        .iter()
+        .all(|c| c["parent"] == "Cabinet Drawer 1 Slide"));
     assert!(cabinet.iter().all(|c| c["parent"] == "Cabinet"));
     // against the box side's outer face (4 mm thick), the carcass side's inner face (6 mm),
     // and the middle member between them
@@ -190,17 +206,44 @@ fn a_slide_model_on_each_side_as_long_as_the_slide() {
 #[test]
 fn the_slide_length_is_a_standard_one_that_fits() {
     // auto: the longest that fits with 3 mm behind it, in the cabinet's unit
-    assert_eq!(slide_length("auto", "mm", 532.0), Ok((500.0, "500 mm")));
-    assert_eq!(slide_length("auto", "mm", 553.0), Ok((550.0, "550 mm")));
-    assert_eq!(slide_length("auto", "mm", 275.0), Ok((270.0, "270 mm")));
-    assert_eq!(slide_length("auto", "in", 532.0), Ok((508.0, "20 in")));
-    assert!(slide_length("auto", "mm", 252.0)
+    assert_eq!(
+        slide_length("auto", "mm", 532.0),
+        Ok((500.0, "500 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 553.0),
+        Ok((550.0, "550 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 275.0),
+        Ok((270.0, "270 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "in", 532.0),
+        Ok((508.0, "20 in".to_string()))
+    );
+    // #460: 200 mm (8 in) slides for shallow cabinets
+    assert_eq!(
+        slide_length("auto", "mm", 252.0),
+        Ok((200.0, "200 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "in", 256.0),
+        Ok((203.2, "8 in".to_string()))
+    );
+    assert!(slide_length("auto", "mm", 202.0)
         .unwrap_err()
         .contains("no standard slide fits"));
-    assert!(slide_length("auto", "in", 256.0).is_err());
+    assert!(slide_length("auto", "in", 206.0).is_err());
     // one chosen: any standard length that fits, either unit
-    assert_eq!(slide_length("450 mm", "in", 532.0), Ok((450.0, "450 mm")));
-    assert_eq!(slide_length("18 in", "mm", 532.0), Ok((457.2, "18 in")));
+    assert_eq!(
+        slide_length("450 mm", "in", 532.0),
+        Ok((450.0, "450 mm".to_string()))
+    );
+    assert_eq!(
+        slide_length("18 in", "mm", 532.0),
+        Ok((457.2, "18 in".to_string()))
+    );
     let e = slide_length("550 mm", "mm", 532.0).unwrap_err();
     assert!(e.contains("does not fit drawer boxes 532 mm deep"), "{e}");
     assert!(slide_length("460 mm", "mm", 532.0).is_err());
@@ -208,8 +251,14 @@ fn the_slide_length_is_a_standard_one_that_fits() {
     let p = json!({"drawers": 1, "slide_length": "400 mm"});
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     assert_eq!(copies(&commands, "HW slide drawer 400 mm").len(), 2);
-    assert_eq!(slide_length("auto", "in", 720.0), Ok((711.2, "28 in")));
-    assert_eq!(slide_length("auto", "mm", 700.0), Ok((650.0, "650 mm")));
+    assert_eq!(
+        slide_length("auto", "in", 720.0),
+        Ok((711.2, "28 in".to_string()))
+    );
+    assert_eq!(
+        slide_length("auto", "mm", 700.0),
+        Ok((650.0, "650 mm".to_string()))
+    );
     let p = json!({"drawers": 1, "depth": 400, "slide_length": "500 mm"});
     assert!(crate::cabinet::build(&p).is_err());
 }
@@ -255,7 +304,7 @@ fn a_half_overlay_hinge_cuts_cups_named_so() {
         .any(|c| c.1["name"] == "Cabinet Door 2 hinge cup 1 (half overlay)"));
     let p = json!({"width": 900, "dividers": 2, "doors": 3, "hardware_models": "cut"});
     let (cut, _) = crate::cabinet::build(&p).unwrap();
-    let hinges = copies(&cut, &hinge(HALF_OVERLAY));
+    let hinges = copies(&cut, &hinge::Hinge::of(&json!(null)).model(HALF_OVERLAY));
     assert_eq!(
         hinges[0]["_cut"],
         "Cabinet Door 2 hinge cup 1 (half overlay)"
@@ -268,11 +317,12 @@ fn the_models_are_counted_against_the_command_limit() {
     let n = commands.len();
     // two hinges and their plates, moved after they are copied; the definitions and back
     let made = definitions(&json!({}), &[HINGE.into(), PLATE.into()]).len() + 2;
-    assert_eq!(cost(&commands), n + 4 + PARAMETERS.len() + made);
+    let shared = PARAMETERS.len() - 4; // without the pocket doors'
+    assert_eq!(cost(&commands), n + 4 + shared + made);
     let (cut, _) = crate::cabinet::build(&json!({"doors": 1, "hardware_models": "cut"})).unwrap();
     // no cups drilled, and so no combine of the door's holes
     assert_eq!(cut.len(), n - 3);
-    assert_eq!(cost(&cut), n - 3 + 4 + 4 + 1 + PARAMETERS.len() + made);
+    assert_eq!(cost(&cut), n - 3 + 4 + 4 + 1 + shared + made);
     // a cabinet the models would take over the limit is made without them
     let big = json!({"width": 2400, "height": 2400, "dividers": 7, "doors": 8, "shelves": 3,
                      "handles": "pull", "door_handles": "pull"});
@@ -398,7 +448,7 @@ fn a_copys_name_in_the_world() {
 
 #[test]
 fn a_door_takes_hinges_by_its_height() {
-    let n = |h: f64| crate::fittings::cup_heights("A", "B", h).len();
+    let n = |h: f64| crate::fittings::cup_heights("A", "B", h, "HW_cup_from_end").len();
     assert_eq!(
         [
             n(700.0),
@@ -412,7 +462,7 @@ fn a_door_takes_hinges_by_its_height() {
         [2, 2, 3, 3, 4, 4, 5]
     );
     // the ends first, as before, then evenly between them
-    let cups = crate::fittings::cup_heights("A", "B", 1700.0);
+    let cups = crate::fittings::cup_heights("A", "B", 1700.0, "HW_cup_from_end");
     assert_eq!(cups[..2], ["A + HW_cup_from_end", "B - HW_cup_from_end"]);
     assert_eq!(
         cups[2],
@@ -456,7 +506,10 @@ fn the_arm_is_cranked_for_inset_doors_and_dividers() {
     );
     // three doors: the middle one hangs on a divider, half overlay
     let three = json!({"width": 900, "dividers": 2, "doors": 3});
-    assert_eq!(models(three), [HINGE.to_string(), hinge(9.5)]);
+    assert_eq!(
+        models(three),
+        [HINGE.to_string(), hinge::Hinge::of(&json!(null)).model(9.5)]
+    );
     // the arm lies on the plate's outer face: a straight one 2 to 13 mm away from the hinge
     // edge, a cranked one 18 mm further towards it; the plate 8.5 off the side, 40 deep
     let arm = |model: &str| {
@@ -538,9 +591,18 @@ fn a_corners_fold_has_cups_but_no_hinge_models() {
 #[test]
 fn undermount_lengths_fit_the_inside_depth() {
     // 560 deep, a groove back: 542 inside; 3 mm behind the slide
-    assert_eq!(under_length("auto", "mm", 542.0), Ok((500.0, "500 mm")));
-    assert_eq!(under_length("auto", "in", 542.0), Ok((533.4, "21 in")));
-    assert_eq!(under_length("15 in", "mm", 542.0), Ok((381.0, "15 in")));
+    assert_eq!(
+        under_length("auto", "mm", 542.0),
+        Ok((500.0, "500 mm".to_string()))
+    );
+    assert_eq!(
+        under_length("auto", "in", 542.0),
+        Ok((533.4, "21 in".to_string()))
+    );
+    assert_eq!(
+        under_length("15 in", "mm", 542.0),
+        Ok((381.0, "15 in".to_string()))
+    );
     assert!(under_length("650 mm", "mm", 700.0).is_err()); // side-mount only
     assert!(slide_length("21 in", "in", 700.0).is_err()); // undermount only
     assert!(under_length("auto", "mm", 240.0)
@@ -624,4 +686,66 @@ fn pocket_door_models_have_their_own_shapes() {
     assert_eq!(hinge[0].1["diameter"], "HW_pocket_cup_d");
     assert_eq!(hinge[0].1["height"], "HW_pocket_cup_depth");
     assert_eq!(hinge[1].1["length"], "14 mm");
+}
+
+#[test]
+fn a_hinge_item_s_model_is_sized_by_it() {
+    // #497's worked example
+    let item = json!({"name": "Small", "cup_d": 26.0, "cup_depth": 11.0, "plate_t": 6.0,
+        "plate_d": 40.0, "plate_h": 44.0, "arm_l": 48.0});
+    let small = hinge::Hinge::of(&item);
+    assert_eq!(small.model(0.0), "HW hinge 26x11 p6x40x44 a48");
+    assert_eq!(small.model(18.0), "HW hinge 26x11 p6x40x44 a48 crank 18");
+    assert_eq!(small.plate(), "HW hinge plate 6x40x44");
+    let parts = shape(&small.model(0.0));
+    let [cup, arm, rim, _boss] = [0, 1, 2, 3].map(|i| &parts[i].1);
+    assert_eq!(
+        (&cup["diameter"], &cup["height"]),
+        (&json!("26 mm"), &json!("11 mm"))
+    );
+    assert_eq!(rim["diameter"], "31 mm");
+    // the arm 48 long (and 1 into the cup), a third of the plate high, 2.5 thicker than it
+    assert_eq!(arm["width"], "49 mm");
+    assert!(
+        arm["height"].as_str().unwrap().starts_with("14.66"),
+        "{}",
+        arm["height"]
+    );
+    assert_eq!(arm["length"], "8.5 mm");
+    let plate = shape(&small.plate());
+    assert_eq!(
+        [&plate[0].1["length"], &plate[0].1["width"]],
+        [&json!("40 mm"), &json!("6 mm")]
+    );
+    assert_eq!(plate[1].1["height"], "44 mm");
+}
+
+#[test]
+fn woodworks_hinge_models_are_as_before() {
+    let ours = hinge::Hinge::of(&json!({"name": "Hinge, 35 mm cup", "cup_d": 35.0}));
+    assert!(ours.standard());
+    assert_eq!(
+        (ours.model(0.0), ours.model(9.5)),
+        (HINGE.to_string(), "HW hinge crank 9.5".to_string())
+    );
+    let parts = shape(HINGE);
+    let sizes: Vec<Value> = parts
+        .iter()
+        .map(|p| {
+            let a = &p.1;
+            json!([a["diameter"], a["height"], a["length"], a["width"]])
+        })
+        .collect();
+    assert_eq!(
+        sizes,
+        [
+            json!(["HW_cup_d", "HW_cup_depth", null, null]),
+            json!([null, "16 mm", "11 mm", "53 mm"]),
+            json!(["40 mm", "1.5 mm", null, null]),
+            json!([null, "26 mm", "11 mm", "14 mm"]),
+        ]
+    );
+    let plate = shape(PLATE);
+    assert_eq!(plate[0].1["height"], "16 mm");
+    assert_eq!(plate[1].1["length"], "12 mm");
 }

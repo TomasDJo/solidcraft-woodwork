@@ -1,0 +1,36 @@
+{
+  "name": "materials",
+  "effect": "edit",
+  "dialog_hook": true,
+  "slots": [
+    {"kind": "menu", "name": "Own materials"}
+  ],
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["item", "action"],
+    "properties": {
+      "item": {
+        "type": "string",
+        "title": "Item",
+        "description": "New, or one of your saved boards.",
+        "x-solidcraft-choices": "hook",
+        "default": "new",
+        "maxLength": 200
+      },
+      "action": {
+        "type": "string",
+        "title": "Action",
+        "description": "Kept for you, in every design.",
+        "default": "edit",
+        "x-solidcraft-visible-when": {"not": {"field": "item", "eq": "new"}},
+        "oneOf": [
+          {"const": "edit", "title": "Edit", "description": "Opens its dialog filled in; its Run saves it."},
+          {"const": "copy", "title": "Copy", "description": "Opens its dialog filled in as a new item; its Run saves the copy."},
+          {"const": "remove", "title": "Remove", "description": "Takes it away; one of Woodwork's own goes back to Woodwork's values."}
+        ]
+      }
+    }
+  }
+}

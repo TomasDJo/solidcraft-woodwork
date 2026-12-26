@@ -322,9 +322,26 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
             *slides.entry(length).or_default() += 1;
         }
     }
-    // a drawer on wooden runners (`<Name> Side L runner <n>`) or strips (`<Name> Side L strip
-    // <n>`, a body) has no slides; with a Runner pitch (#259) one pattern up each side cuts
-    // every groove (`<Name> Side L runners`)
+    // a drawer on wooden runners (`<Name> Side L runner <n>`), strips (`<Name> Side L strip
+    // <n>`, a body) or a friction drawer's board (`<Name> Runner board <n>`, #460) has no
+    // slides; with a Runner pitch (#259) one pattern up each side cuts every groove
+    // (`<Name> Side L runners`)
+    // A box with no hole in its left side and no named slide (#460: a single friction drawer,
+    // on the carcass bottom with no board): no slides. A drawer of before the slides' names
+    // has its holes.
+    let holeless = |cabinet: &str, n: &str| {
+        let left = format!("{cabinet} Drawer {n} Left");
+        let drawer = format!("{cabinet} Drawer {n} ");
+        let all = measure["bodies"].as_array().into_iter().flatten();
+        let bare = all
+            .filter(|b| b["name"] == left.as_str())
+            // no `face_types` is unknown; face types with no cylinder are none
+            .any(|b| {
+                let faces = b["face_types"].as_object();
+                faces.map(|f| f.get("cylinder").and_then(Value::as_u64).unwrap_or(0)) == Some(0)
+            });
+        bare && !(features.iter()).any(|f| f.starts_with(&drawer) && f.contains(" slide 1 ("))
+    };
     // (split at the last ` Drawer `, as a cabinet's own name may hold one)
     let runners = |b: &String| {
         let Some((cabinet, n)) = b.trim_end_matches(" Front").rsplit_once(" Drawer ") else {
@@ -332,7 +349,11 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
         };
         features.contains(&format!("{cabinet} Side L runner {n}"))
             || bodies.contains(&format!("{cabinet} Side L strip {n}"))
+            || bodies.contains(&format!("{cabinet} Runner board {n}"))
+            // the lowest friction drawer has none: it runs on the carcass bottom
+            || bodies.contains(&format!("{cabinet} Runner board 2"))
             || features.contains(&format!("{cabinet} Side L runners"))
+            || holeless(cabinet, n)
     };
     let drawers = |b: &&String| b.contains(" Drawer ") && b.ends_with(" Front") && !runners(b);
     let counts = [
@@ -923,6 +944,8 @@ pub fn cutlist(
         v => (v.as_f64().filter(|n| (0.0..=max).contains(n)))
             .ok_or(format!("{key} must be a number of mm from 0 to {max}")),
     };
+    // the user's own boards and the design's snapshot of them (#416): grain and sheet size
+    let own = crate::own::list(&params["_own_materials"]);
     let kerf = millimetres("kerf", 4.0, 10.0)?;
     let trim = millimetres("trim", 10.0, 50.0)?;
     if !matches!(params["diagrams"].as_str().unwrap_or("yes"), "yes" | "no") {
@@ -1014,7 +1037,7 @@ pub fn cutlist(
         let mut axes = [0, 1, 2];
         axes.sort_by_key(|&i| tenths[i]);
         let (t, mut l, mut w) = (axes[0], axes[2], axes[1]);
-        let grained = crate::material::GRAINED.contains(&material.as_str());
+        let grained = crate::material::grained(&material, tenths[t] as f64 / 10.0, &own);
         if grained && grain == Some(w) {
             (l, w) = (w, l);
         }
@@ -1086,12 +1109,16 @@ pub fn cutlist(
             true => (l - *we as i64 * band, w - *le as i64 * band),
             false => (*l, *w),
         };
-        let grain = crate::material::GRAINED.contains(&material.as_str());
+        let grain = crate::material::grained(material, mm(*t), &own);
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
             // material is laid out on the sheets like a board (#295).
-            let sheet = crate::material::SHEETS.contains(&material.as_str());
+            // a saved board is a sheet material (#416); a material Woodwork does not know is not
+            // (a built-in name saved only for its price keeps its own kind: an oak top is stock)
+            let saved = own.iter().any(|m| m["name"] == material.as_str());
+            let saved = saved && !crate::material::builtin(material);
+            let sheet = crate::material::SHEETS.contains(&material.as_str()) || saved;
             let bought = match worktop(name) {
                 _ if material == crate::material::TIMBER.0 => Some(&mut timber),
                 true if !sheet => Some(&mut worktops),
@@ -1152,20 +1179,30 @@ pub fn cutlist(
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
     // The sheets to buy are those of the cutting layouts, in mm whatever the design's units.
     let tenth = |v: f64| (v * 10.0).round() / 10.0;
-    let percent =
-        |used: f64, sheets: usize| tenth(used / (sheets as f64 * sheet[0] * sheet[1]) * 100.0);
+    let percent = |used: f64, sheets: usize, sheet: [f64; 2]| {
+        tenth(used / (sheets as f64 * sheet[0] * sheet[1]) * 100.0)
+    };
     let (mut sheets, mut layouts, mut oversize) = (Vec::new(), Vec::new(), Vec::new());
     for ((material, t), m2) in &stock {
+        // a saved board comes in sheets of its own size (#416), any other in Sheet size
+        let saved = crate::own::board(&own, material, mm(*t));
+        let own_sheet =
+            saved.and_then(|b| Some([b["sheet"][0].as_f64()?, b["sheet"][1].as_f64()?]));
+        let sheet = own_sheet.unwrap_or(sheet);
         let group = &pieces[&(material.clone(), *t)];
         let parts: Vec<crate::nesting::Part> = (group.iter()).map(|(p, ..)| *p).collect();
         let (laid, big) = crate::nesting::nest(&parts, sheet, kerf, trim);
         let area =
             |placed: &[crate::nesting::Placed]| placed.iter().map(|p| p.w * p.h).sum::<f64>();
         let used: f64 = laid.iter().map(|placed| area(placed)).sum();
-        sheets.push(json!({
+        let mut row = json!({
             "material": material, "thickness": shown(*t), "thickness_mm": mm(*t), "area_m2": round(*m2),
-            "sheets": laid.len(), "yield_pct": if laid.is_empty() { 0.0 } else { percent(used, laid.len()) },
-        }));
+            "sheets": laid.len(), "yield_pct": if laid.is_empty() { 0.0 } else { percent(used, laid.len(), sheet) },
+        });
+        if own_sheet.is_some() {
+            row["sheet_mm"] = json!(sheet);
+        }
+        sheets.push(row);
         for placed in &laid {
             let parts: Vec<Value> = (placed.iter())
                 .map(|p| {
@@ -1183,7 +1220,7 @@ pub fn cutlist(
                 .collect();
             layouts.push(json!({
                 "material": material, "thickness": mm(*t), "size": sheet,
-                "yield_pct": percent(area(placed), 1), "parts": parts,
+                "yield_pct": percent(area(placed), 1, sheet), "parts": parts,
             }));
         }
         let room = [sheet[0] - 2.0 * trim, sheet[1] - 2.0 * trim];
@@ -1319,6 +1356,8 @@ pub fn cutlist(
     }
     Ok(list)
 }
+
+pub mod items;
 
 #[cfg(test)]
 mod tests;

@@ -636,13 +636,13 @@ def test_height_from_a_line_on_a_base_is_floor_to_top(approval):
 
 
 def test_keeping_the_height_counts_the_worktop(approval):
-    # #303: A, 900 tall, under a 38 mm worktop, then a 100 mm riser keeping the overall height:
-    # the box is lower by the lift and the worktop's thickness (762), and the worktop is made
-    # again on it, its top at 900, as typed for the finished height. Run again with No, both go
-    # back up.
+    # #303: A, 900 tall, under a 38 mm worktop that keeps the overall height (#421), then a
+    # 100 mm riser keeping it too: the box is lower by the lift and the worktop's thickness
+    # (762), and the worktop is made again on it, its top at 900, as typed for the finished
+    # height. Run again with No, the base's part goes back; the worktop's stays (#421).
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
-        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0, "keep_height": "yes"}),
         pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
         MEASURE,
         pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100, "keep_height": "no"}),
@@ -651,9 +651,9 @@ def test_keeping_the_height_counts_the_worktop(approval):
     top = box["Worktop"]
     assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
     assert top[2] == 862 and top[5] == 900, top
-    # run again with No: A gets its 900 back, its top at 1000, and the worktop goes up onto it
+    # run again with No: A gets the base's 100 back, its top at 962, and the worktop goes up onto it
     box = boxes(results[8])
-    assert box["A Side L"][5] == 1000 and box["Worktop"][2] == 1000, (box["A Side L"], box["Worktop"])
+    assert box["A Side L"][5] == 962 and box["Worktop"][2] == 962, (box["A Side L"], box["Worktop"])
 
 
 def test_a_turned_end_cabinet_along_a_side_stays_on_apply_settings(approval):
@@ -796,3 +796,27 @@ def test_a_base_keeps_the_hidden_side_of_a_cabinet_beside_its_own(approval):
                     for f in results[6]["faces"] if f.get("cylinder")})
     # a 4.5 mm hole through it: C's board still covers the side
     assert radii == [2.25], radii
+
+
+def test_a_base_run_again_keeps_the_bolt_it_drilled(approval):
+    # #502 R2-F1: a base bolted with an 8 mm `Bolt, M5` of yours, then a 10 mm `Bolt, A` saved
+    # (first by name now) and A edited (its holes go): Base run again drills A's 8 mm holes and
+    # 16 mm counterbores again, to meet B's, and the cut list names the bolt drilled
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    m5 = {"type": "Connector bolt", "name": "Bolt, M5", "bolt_hole": 8, "counterbore": 16, "counterbore_depth": 4}
+    other = {"type": "Connector bolt", "name": "Bolt, A", "bolt_hole": 10, "counterbore": 24}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", m5),
+            plugin(approval, "cabinet", {"name": "A", **bare}), select("A Side R"),
+            plugin(approval, "cabinet", {"name": "B", "place": "right", **bare}),
+            pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}),
+            plugin(approval, "hardware-item", other),
+            select("A Top"), plugin(approval, "edit", {"shelves": 2}),
+            pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}),
+            plugin(approval, "cutlist", {}), faces("A Side R"), faces("B Side L")])
+    hardware = {h["item"]: h["qty"] for h in results[11]["result"]["hardware"]}
+    assert hardware.get("Bolt, M5") == 4 and "Bolt, A" not in hardware, hardware
+    for side in (results[12], results[13]):
+        radii = {round(f["cylinder"]["radius"], 3) for f in side["faces"] if f.get("cylinder")}
+        assert {4, 8} <= radii and not radii & {4.5, 5, 10, 12}, radii

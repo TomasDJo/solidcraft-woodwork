@@ -41,7 +41,9 @@ def test_agent_tools(approval):
         tools, (few, measured) = mcp(("woodwork.cabinet", TYPICAL), measure)
         listed = {t["name"]: t for t in tools if t["name"].startswith("woodwork.")}
         # (no `woodwork.corner` any more: a corner cabinet is `woodwork.cabinet` with a shape)
-        names = ("cabinet", "drawers", "material", "panel", "base", "bolts", "worktop", "cutlist", "drawing", "rebuild", *(f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")))
+        names = ("cabinet", "drawers", "material", "panel", "base", "bolts", "worktop", "cutlist", "drawing", "rebuild", *(f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")),
+                 # the user's own lists and their items (#416): an agent saves an item directly
+                 "materials", "material-item", "hardware", "hardware-item")
         assert sorted(listed) == sorted(f"woodwork.{n}" for n in names), sorted(listed)
         # With the dialog hook (0.46) the tool's schema leaves `required` out, for the hook to
         # fill in what is missing; the fields are checked after it, and the selection is not one

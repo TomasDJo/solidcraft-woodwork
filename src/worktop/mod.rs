@@ -759,6 +759,19 @@ pub fn piece_of(body: &str, name: &str) -> bool {
     })
 }
 
+/// What a worktop of values `p` takes off the height of each cabinet under it, in mm (#421):
+/// with Keep overall height its thickness, a torsion box's box height; without, none. One made
+/// before the field (no `keep_height`) goes with the base the cabinet is on (`base_keeps`), as
+/// the base took it off then (#303).
+pub fn kept_height(p: &Value, base_keeps: bool) -> f64 {
+    let keeps = p["keep_height"].as_str().map_or(base_keeps, |k| k == "yes");
+    match (keeps, p["construction"] == "torsion") {
+        (false, _) => 0.0,
+        (true, true) => p["box_height"].as_f64().unwrap_or(120.0),
+        (true, false) => p["thickness"].as_f64().unwrap_or(38.0),
+    }
+}
+
 /// The file (`worktop/<prefix>.json`) holding the values a worktop was made with, for the
 /// dialog hook to fill the dialog when a piece of it is picked.
 pub fn file(name: &str) -> String {
@@ -807,9 +820,15 @@ pub fn kept(params: &Value) -> Value {
 
 /// The boards of a worktop with a material of their own (#397): `measure` (`inspect.measure` of
 /// its bodies) grouped by material, but the worktop's own (`made_of`, what it remembers), and
-/// one not ours.
-pub fn own_materials(measure: &Value, made_of: &str) -> Vec<(String, Vec<String>)> {
-    let ours = |look: &str| crate::material::BOARDS.iter().any(|m| m.0 == look);
+/// one not ours: neither a built-in board nor one of the user's own boards (`saved`, #416).
+pub fn own_materials(
+    measure: &Value,
+    made_of: &str,
+    saved: &[String],
+) -> Vec<(String, Vec<String>)> {
+    let ours = |look: &str| {
+        crate::material::BOARDS.iter().any(|m| m.0 == look) || saved.iter().any(|s| s == look)
+    };
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
     for b in measure["bodies"].as_array().into_iter().flatten() {
         let (Some(name), Some(look)) = (b["name"].as_str(), b["material"].as_str()) else {
@@ -969,7 +988,7 @@ impl Torsion {
     fn read(kit: &Kit, p: &Value) -> Result<Torsion, String> {
         let material = p["material"].as_str().unwrap_or("Oak");
         check(
-            crate::material::SHEETS.contains(&material),
+            crate::material::sheet(material),
             "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
         )?;
         let cabinet = p["_cabinet"].clone();
@@ -1402,9 +1421,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             let found = island(measure, cabinets, overhangs)?;
             (lower, uncovered) = (found.lower, found.uncovered);
             // Worktop stock is bought so deep and so long; a sheet material comes in sheets.
-            let max = match crate::material::SHEETS
-                .contains(&p["material"].as_str().unwrap_or("Oak"))
-            {
+            let max = match crate::material::sheet(p["material"].as_str().unwrap_or("Oak")) {
                 true => {
                     let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
                     [sheet(0), sheet(1)]

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Separate drawer front</title>
+  <path d="M10 18L54 18L54 50L10 50Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4 22L60 22L60 46L4 46Z" fill="currentColor"/>
+</svg>

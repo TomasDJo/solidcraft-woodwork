@@ -1,6 +1,7 @@
 {
   "name": "worktop",
   "effect": "edit",
+  "job": true,
   "dialog_hook": true,
   "slots": [
     {"kind": "menu", "name": "Worktop"},
@@ -25,6 +26,7 @@
       "stock_depth",
       "stock_length",
       "name",
+      "keep_height",
       "front_overhang",
       "back_overhang",
       "left_overhang",
@@ -95,7 +97,7 @@
         "description": "Or skins over ribs.",
         "default": "solid",
         "oneOf": [
-          {"const": "solid", "title": "Solid", "x-solidcraft-icon": "icons/options/worktop-solid.svg"},
+          {"const": "solid", "title": "Solid", "x-solidcraft-icon": "icons/options/front-flat.svg"},
           {"const": "torsion", "title": "Torsion box", "x-solidcraft-icon": "icons/options/worktop-torsion.svg"}
         ]
       },
@@ -177,13 +179,7 @@
         "x-solidcraft-defaults": [
           {"when": {"field": "construction", "eq": "torsion"}, "value": "Birch plywood"}
         ],
-        "oneOf": [
-          {"const": "Birch plywood"},
-          {"const": "MDF"},
-          {"const": "White melamine"},
-          {"const": "Oak"},
-          {"const": "none", "title": "None"}
-        ]
+        "x-solidcraft-choices": "hook"
       },
       "thickness": {
         "type": "number",
@@ -235,6 +231,16 @@
         "default": "Worktop",
         "minLength": 1,
         "maxLength": 40
+      },
+      "keep_height": {
+        "type": "string",
+        "title": "Keep overall height",
+        "description": "Yes lowers each cabinet by the top's thickness, keeping the overall height.",
+        "default": "no",
+        "oneOf": [
+          {"const": "yes", "title": "Yes"},
+          {"const": "no", "title": "No"}
+        ]
       },
       "front_overhang": {
         "type": "number",

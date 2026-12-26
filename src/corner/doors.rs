@@ -1,7 +1,7 @@
 //! The corner cabinet's doors: a bi-fold pair, the second hung on the first.
 
 use super::Corner;
-use crate::fittings::{self, HANDLE_D};
+use crate::fittings;
 use crate::hardware;
 use crate::kit::mm;
 
@@ -56,11 +56,11 @@ pub fn build(corner: &Corner, on_return: bool) {
     let door_h = format!("{eh} - {epl} - 2*{o}");
     // On the pins' grid over the bottom panel, as on the box cabinet.
     let base = format!("{epl} + {et}");
-    let cups = hardware::cups(&z0, &z1, h - plinth - 2.0 * o_mm, &base);
+    let cups = hardware::cups(kit, &z0, &z1, h - plinth - 2.0 * o_mm, &base);
     // The second door, the one that folds, carries the handle: upright at its free end, away
     // from the fold, at the height the box cabinet would put it.
     let floor = fittings::floor_unit(plinth, d);
-    let handle_z = fittings::handle_height(handles, handle_at, &z0, &z1, h - plinth, floor);
+    let handle_z = fittings::handle_height(kit, handles, handle_at, &z0, &z1, h - plinth, floor);
     // Grooves in both doors' faces; a grip edge or groove instead of a handle along the second
     // door's top or bottom.
     let profile = |part: &str, lo: [&str; 3], size: [&str; 3], along: usize, back: i32, second| {
@@ -87,13 +87,14 @@ pub fn build(corner: &Corner, on_return: bool) {
         ),
         false => (z0.clone(), door_h.clone()),
     };
-    let screws = fittings::screw_heights(handles, &handle_z);
+    let screws = fittings::screw_heights(kit, handles, &handle_z);
     // Holes from a door's back face: hinge cups at `cup`, and on the second door the handle
     // screws at `pull`. Both are x and y; `into` is the way into the door, and from the cups
     // towards its hinge edge.
     // the second door's cups over its own height, shorter with a grip gap
     let (gz, gh) = height(true);
     let second_cups = hardware::cups(
+        kit,
         &gz,
         &format!("{gz} + {gh}"),
         h - plinth - 2.0 * o_mm - corner.gap,
@@ -114,11 +115,17 @@ pub fn build(corner: &Corner, on_return: bool) {
         };
         hardware::cup_holes(kit, part, |z| kit.at(&cup_x, cup[1], z), into, crank, cups);
         for (j, z) in screws.iter().enumerate().filter(|_| second) {
-            hole(pull, z, HANDLE_D, et, format!("handle {}", j + 1));
+            hole(
+                pull,
+                z,
+                kit.handle.d(handles),
+                et,
+                format!("handle {}", j + 1),
+            );
         }
     };
     let (cup_c, edge) = (
-        "HW_cup_inset",
+        kit.hw.cup_inset(),
         fittings::handle_edge(corner.eframe.as_ref()),
     );
     // On the back leg, facing the front.
@@ -207,7 +214,14 @@ pub fn build(corner: &Corner, on_return: bool) {
         let limit = if on.is_some() { 90.0 } else { kit.hinge_angle };
         let line = kit.at(&corner.point(x), y, &z0);
         let line = [0, 1].map(|i| line[i].as_str().unwrap_or_default());
-        kit.hinge(part, on, joint, line, None, turn, limit)
+        // Real hinge (#497) on the first door hung on the back leg's end (`input`)
+        match (&corner.travel, on) {
+            (Some(travel), None) => {
+                let z = format!("{z0} + ({door_h})/2");
+                hardware::linkage::hinge(kit, part, line, &z, turn, limit, travel)
+            }
+            _ => kit.hinge(part, on, joint, line, None, turn, limit),
+        }
     };
     // The plates' screw holes in the end the pair hangs on, `HW_setback` behind the front of
     // the opening (the pin rows' line), as on the box cabinet: cut after the hinge, with the
@@ -222,12 +236,12 @@ pub fn build(corner: &Corner, on_return: bool) {
             false => (
                 back_end,
                 format!("{ea} - {et}"),
-                format!("{open_y} + HW_setback"),
+                format!("{open_y} + {}", kit.hw.setback()),
                 [flip, 0, 0],
             ),
             true => (
                 return_end,
-                format!("{open_x} - HW_setback"),
+                format!("{open_x} - {}", kit.hw.setback()),
                 et.to_string(),
                 [0, -1, 0],
             ),

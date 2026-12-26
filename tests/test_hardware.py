@@ -286,10 +286,11 @@ def test_models_show_and_move_with_the_doors_and_drawers(approval):
     assert hidden(results[-1]) == definitions  # and only they are hidden
     # open: the hinges swing with the door, the drawer members slide 200 out, the cabinet members stay
     assert all(opened[n] != shut[n] for n in hinges)
-    # (the middle members, on a full extension slide, are in the drawer's component too)
-    middles = sorted(n for n in shut if n.startswith("HW slide middle 500 mm (Cabinet:1/Cabinet Drawer 1:1/"))
-    assert len(middles) == 2
-    assert all(abs(opened[n][1] - (shut[n][1] - 200)) < 0.01 for n in drawer + middles)
+    # (the middle members, on a full extension slide, on their own slider, half as far: #498)
+    middles = sorted(n for n in shut if n.startswith("HW slide middle 500 mm (Cabinet:1/Cabinet Drawer 1 Slide:1/"))
+    assert len(middles) == 2, sorted(shut)
+    assert all(abs(opened[n][1] - (shut[n][1] - 200)) < 0.01 for n in drawer)
+    assert all(abs(opened[n][1] - (shut[n][1] - 100)) < 0.01 for n in middles)
     assert all(opened[n] == shut[n] for n in carcass + plates)
     # wider in Parameters: the models follow, as the holes do
     assert abs(abs(middle(wider[carcass[-1]])[0] - middle(shut[carcass[-1]])[0]) - 50) < 0.2
@@ -545,3 +546,156 @@ def test_hw_cup_from_end_moves_the_cups(approval):
     before, after = (sorted(z for _, _, z in holes(r, 17.5)) for r in (results[1], results[3]))
     assert before == [98, 610] and after == [66, 642], (before, after)
     assert all((z - 18 - 16) % 32 == 0 for z in after), after
+
+
+def test_a_hinge_item_sizes_the_cups_and_its_model(approval):
+    # #497: a 26 mm cup 11 deep, 4 mm in from the door's edge: centred 17 mm in from the hinge
+    # edge (x = -298 + 17); its model is named and sized by the item, its cup, arm and rim
+    narrow = {"type": "Hinge", "name": "Narrow", "cup_d": 26, "cup_depth": 11, "boring": 4,
+              "plate_t": 6, "plate_d": 40, "plate_h": 44, "arm_l": 48}
+    with own_settings():
+        results = designed(approval, NONE, [plugin(approval, "hardware-item", narrow),
+                                            plugin(approval, "cabinet", {"doors": 1, "hinge": "Narrow"}),
+                                            faces("Cabinet Door"), MEASURE])
+    cups = holes(results[2], 13)
+    assert len(cups) == 2 and all(c[0] == -281 for c in cups), cups
+    assert not holes(results[2], 17.5)
+    model = boxes(results[3], models=True)["HW hinge 26x11 p6x40x44 a48"]
+    # the 31 mm rim across and up, the 11 deep cup to the 48 mm arm's end
+    size = [round(model[i + 3] - model[i], 2) for i in range(3)]
+    assert size == [31, 59, 31], (model, size)
+    assert "HW hinge plate 6x40x44" in boxes(results[3], models=True)
+
+
+def door_at(approval, motion, degrees):
+    """Door L's and Door R's centres of mass on a two-door cabinet at each of `degrees`, with
+    Hinge motion `motion`, and the reply of a sweep of Door L from 1 to 110 against the cabinet."""
+    where = [{"command": "occurrence.properties", "params": {"occurrence": f"Cabinet {d}:1"}} for d in ("Door L", "Door R")]
+    steps = [plugin(approval, "cabinet", {"doors": 2})]
+    for deg in degrees:
+        steps += [drive("Cabinet Door L hinge", deg), drive("Cabinet Door R hinge", deg), *where]
+    steps += [drive("Cabinet Door L hinge", 1), {"command": "joint.sweep", "params": {
+        "joint": "Cabinet Door L hinge", "from": 1, "to": 110, "occurrences": ["Cabinet Door L:1"],
+        "against": ["Cabinet:1"]}}]
+    results = designed(approval, {**NONE, "hardware_models": "off", "hinge_motion": motion}, steps)
+    centres = [r["total"]["center_of_mass"] for r in results if isinstance(r, dict) and "total" in r]
+    return [centres[i:i + 2] for i in range(0, len(centres), 2)], results[-1]
+
+
+def test_real_hinge_moves_the_door_out_and_round(approval):
+    # #497: with Real hinge the door turns as with Simple, and its hinge line moves as the
+    # linkage of Woodwork's hinge moves it (its worked example, 18 mm doors, 2 mm reveal):
+    # across the door and to the front at 45 degrees, into the cabinet at 110. The right door
+    # mirrors the left.
+    simple, _ = door_at(approval, "simple", [45, 110])
+    real, sweep = door_at(approval, "real", [45, 110])
+    for (s, r), (dx, dy) in zip(zip(simple, real), [(5.984, -2.723), (14.306, 17.098)]):
+        for door, sign in ((0, 1), (1, -1)):
+            moved = [r[door][0] - s[door][0], r[door][1] - s[door][1]]
+            assert abs(moved[0] - sign * dx) < 0.1 and abs(moved[1] - dy) < 0.1, (moved, dx, dy)
+    # it opens all the way without running into the cabinet
+    assert sweep["stopped_at"] is None, sweep
+
+
+def test_an_edited_real_hinge_cabinet_makes_its_cams_again(approval):
+    # #497: Edit builds the cabinet again: its carriers, sliders and cams once, the door driven
+    joints = {"command": "joint.list", "params": {}}
+    results = designed(approval, {**NONE, "hardware_models": "off", "hinge_motion": "real"}, [
+        plugin(approval, "cabinet", {"doors": 2}), select("Cabinet Top"),
+        plugin(approval, "edit", {"width": 800}), drive("Cabinet Door L hinge", 60), joints])
+    listed = results[-1]
+    names = sorted(j["name"] for j in listed["joints"])
+    assert names.count("Cabinet Door L hinge X") == 1 and names.count("Cabinet Door R hinge Y") == 1, names
+    assert len(listed["links"]) == 4 and not listed["conflicts"], (listed["links"], listed["conflicts"])
+    assert results[-2]["moved"], results[-2]
+
+
+def test_a_cabinet_made_before_keeps_its_fixed_axis_until_built_again(approval):
+    # #497: Hinge motion set to Real hinge later changes nothing until Apply settings builds the
+    # cabinet again; then its doors get the carriers under the same joint names
+    saved = ROOT / "dist" / "simple-doors.sc"
+    joints = {"command": "joint.list", "params": {}}
+    designed(approval, {**NONE, "hardware_models": "off"}, [plugin(approval, "cabinet", {"doors": 2})],
+             "--save", str(saved))
+    results = cli([entry_step(approval, "settings-doors", {"hinge_motion": "real"}), joints,
+                   plugin(approval, "rebuild", {}), joints], "--in", str(saved))
+    names = [sorted(j["name"] for j in r["joints"]) for r in (results[1], results[3])]
+    assert names[0] == ["Cabinet Door L hinge", "Cabinet Door R hinge"], names[0]
+    assert results[2]["result"]["applied"] == ["Cabinet"], results[2]
+    assert {"Cabinet Door L hinge", "Cabinet Door L hinge X", "Cabinet Door R hinge Y"} <= set(names[1]), names[1]
+
+
+def test_shelf_pin_strip_and_clip_items_size_the_holes_strips_and_clips(approval):
+    # #499: a 1/4 in pin drills 6.35 mm holes; a 12 x 4 strip with your 8 x 5 clip gives strips
+    # 4 thick off the face and 12 wide, and clips 8 out, 12 wide, 5 high
+    items = [{"type": "Shelf pin", "name": "Quarter pin", "pin_d": 6.35},
+             {"type": "Shelf pilaster strip", "name": "Thin", "strip_w": 12, "strip_t": 4},
+             {"type": "Shelf clip", "name": "Small clip", "clip_out": 8, "clip_h": 5}]
+    shelves = {"shelves": 1, "shelf_pins": True, "place": "origin"}
+    with own_settings():
+        results = designed(approval, NONE, [
+            *[plugin(approval, "hardware-item", i) for i in items],
+            plugin(approval, "cabinet", {"name": "P", **shelves, "shelf_pin": "Quarter pin"}),
+            plugin(approval, "cabinet", {"name": "S", **shelves, "shelf_support": "strips", "shelf_pin": "Thin"}),
+            faces("P Side L"), MEASURE])
+    assert holes(results[5], 6.35 / 2) and not holes(results[5], 2.5), "no 6.35 mm pin holes"
+    box = boxes(results[6])
+    size = lambda b: [round(b[i + 3] - b[i], 2) for i in range(3)]  # noqa: E731
+    strip = next(b for n, b in box.items() if n.startswith("S Side L pilaster front ("))
+    assert size(strip)[:2] == [4, 12], size(strip)
+    clip = box["S Shelf 1 clip"]
+    assert size(clip) == [8, 12, 5], size(clip)
+
+
+def test_a_pull_item_spaces_its_holes(approval):
+    # #500: a 160 mm pull on a 600 wide drawer front: its two holes 160 apart about the middle
+    # (220 and 380 from the front's left edge), and the cut list buys the 160 mm pull
+    pull = {"type": "Pull", "name": "Pull, 128 mm", "spacing": 160}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", pull),
+            plugin(approval, "cabinet", {"drawers": 1, "width": 600, "handles": "pull", "place": "origin"}),
+            faces("Cabinet Drawer 1 Front"), select("Cabinet Side L"), plugin(approval, "cutlist")])
+    xs = sorted(x for x, _, _ in holes(results[2], 2.5))
+    assert xs == [-80, 80], xs
+    pulls = [h for h in results[4]["result"]["hardware"] if h["item"].startswith("Pull")]
+    assert [h["item"] for h in pulls] == ["Pull, 160 mm"], results[4]["result"]["hardware"]
+
+
+def test_leg_and_caster_items_size_the_feet(approval):
+    # #501: 30 mm legs 60 in from the carcass's edges; a `Caster, 50 mm` under a 100 mm plinth
+    # is one body 60 x 60 (its plate) by 100 high
+    leg = {"type": "Adjustable leg", "name": "Slim leg", "leg_d": 30, "leg_inset": 60}
+    caster = {"type": "Caster", "name": "Caster, 50 mm", "plate": 60, "plate_screws": 44,
+              "wheel_d": 50, "least_plinth": 65}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", leg),
+            plugin(approval, "hardware-item", caster),
+            # the plinth type is Woodwork settings', so the item fields it shows are set there too
+            plugin(approval, "settings", {"plinth_type": "legs", "leg": "Slim leg"}),
+            plugin(approval, "cabinet", {"name": "A", "plinth": 100, "place": "origin"}),
+            plugin(approval, "settings", {"plinth_type": "casters", "caster": "Caster, 50 mm"}),
+            select("A Side L"),
+            plugin(approval, "cabinet", {"name": "B", "plinth": 100, "place": "right"}),
+            MEASURE, faces("A Leg 1")])
+    box = boxes(results[5], models=True)
+    x0, y0 = box["A Side L"][0], box["A Side L"][1]
+    assert box["A Leg 1"] == [x0 + 45, y0 + 45, 0, x0 + 75, y0 + 75, 100], box["A Leg 1"]
+    radii = {round(f["cylinder"]["radius"], 3) for f in results[6]["faces"] if f.get("cylinder")}
+    assert radii == {15}, radii
+    b = box["B Caster 1"]
+    assert [round(b[3] - b[0], 3), round(b[4] - b[1], 3), b[5] - b[2]] == [60, 60, 100], b
+
+
+def test_a_confirmat_item_sizes_the_joint_holes(approval):
+    # #502: a 6 / 4 / 40 Confirmat screw: 6 mm holes through the sides, 4 mm pilots in the bottom
+    confirmat = {"type": "Confirmat screw", "name": "Short confirmat", "clearance": 6, "pilot": 4, "length": 40}
+    with own_settings():
+        results = designed(approval, {"joints": "confirmat", "joints_inner": "none"}, [
+            plugin(approval, "hardware-item", confirmat),
+            plugin(approval, "cabinet", {"width": 600, "height": 720, "place": "origin"}),
+            faces("Cabinet Side L"), faces("Cabinet Bottom")])
+    radii = lambda r: {round(f["cylinder"]["radius"], 3) for f in r["faces"] if f.get("cylinder")}
+    assert radii(results[2]) == {3}, radii(results[2])
+    assert radii(results[3]) == {2}, radii(results[3])

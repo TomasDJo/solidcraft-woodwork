@@ -129,24 +129,34 @@ pub fn keeps_height(p: &Value) -> bool {
     }
 }
 
-/// The thickness in mm of the worktop over `cabinet`, of `worktops` (each its name, remembered
-/// values and the cabinets it stands on), 0 with none (#303).
-pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f64 {
+/// What the worktop over `cabinet`, of `worktops` (each its name, remembered values and the
+/// cabinets it stands on), takes off its height in mm (`worktop::kept_height`, #303, #421): 0
+/// with none. `keep`: the base's Keep overall height.
+pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)], keep: bool) -> f64 {
     (worktops.iter())
         .find(|w| w.2.iter().any(|c| c == cabinet))
-        .map_or(0.0, |(_, p, _)| p["thickness"].as_f64().unwrap_or(38.0))
+        .map_or(0.0, |(_, p, _)| crate::worktop::kept_height(p, keep))
 }
 
-/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
-/// `lift` mm (#303): with `keep` its overall height stays, so its height is lower by the lift;
-/// without (or off its base: `lift` 0), it gets its own height back. `base_lift` (mm) notes what
-/// was taken off, so a frame made again takes off the difference; a cabinet with Height from
-/// line reads the line less it (`lib.rs` `along_line`, #293). False when nothing changes.
-pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
+/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that takes `lift`
+/// mm off its height (#303: its lift with Keep overall height, else 0) and a worktop that takes
+/// `top` (#421, `worktop::kept_height`): its height is lower by both, so its overall height
+/// stays; with both 0 it gets its own height back. `base_lift` (mm) is the one record of what
+/// was taken off, so a base or worktop made again takes off only the difference and nothing is
+/// taken twice; `worktop_lift` the worktop's part of it, which the cabinet keeps when its base
+/// is gone. A cabinet with Height from line reads the line less `base_lift` (`lib.rs`
+/// `along_line`, #293). False when nothing changes.
+pub fn fitted(params: &mut Value, lift: f64, top: f64) -> bool {
     let was = params["base_lift"].as_f64().unwrap_or(0.0);
-    let now = if keep { lift } else { 0.0 };
+    let now = lift + top;
     if (was - now).abs() < 1e-6 {
         return false;
+    }
+    match top > 0.0 {
+        true => params["worktop_lift"] = json!(top),
+        false => {
+            params.as_object_mut().map(|all| all.remove("worktop_lift"));
+        }
     }
     // a height from a line too: the line read again overrides it, and one that cannot be read
     // keeps this
@@ -678,6 +688,35 @@ pub const COUNTERBORE_DEPTH: f64 = 6.0;
 /// The wood left under a counterbore for the washer to bear on, in mm.
 pub const SHOULDER: f64 = 6.0;
 
+/// A connector bolt's hole, its counterbore and the counterbore's depth, in mm: your Connector
+/// bolt item's (#502), else Woodwork's (`BOLT_D`, `COUNTERBORE_*`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoltSize {
+    pub d: f64,
+    pub counterbore: f64,
+    pub depth: f64,
+}
+
+impl BoltSize {
+    pub const WOODWORK: BoltSize = BoltSize {
+        d: BOLT_D,
+        counterbore: COUNTERBORE_D,
+        depth: COUNTERBORE_DEPTH,
+    };
+
+    /// From a Connector bolt item (the first you saved, or one a Bolts or Base run remembers);
+    /// what it lacks, or none, is Woodwork's.
+    pub fn from_item(item: &Value) -> BoltSize {
+        let v = |key: &str, standard: f64| item[key].as_f64().unwrap_or(standard);
+        let w = BoltSize::WOODWORK;
+        BoltSize {
+            d: v("bolt_hole", w.d),
+            counterbore: v("counterbore", w.counterbore),
+            depth: v("counterbore_depth", w.depth),
+        }
+    }
+}
+
 /// A connector bolt: its two sides in name order, its number in that pair (1 to 4), the hole's box
 /// in the world through both, and each side's counterbore box (in the pair's order).
 pub type Bolt = ([String; 2], usize, [[f64; 3]; 2], [[[f64; 3]; 2]; 2]);
@@ -690,7 +729,7 @@ pub type Bolt = ([String; 2], usize, [[f64; 3]; 2], [[[f64; 3]; 2]; 2]);
 /// across and up. `measure` is `inspect.measure`'s reply, the cabinets where they stand.
 /// A side thinner than the counterbore and `SHOULDER` behind it is refused: the washer needs
 /// wood under it round the hole.
-pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> {
+pub fn bolts(measure: &Value, cabinets: &[String], size: BoltSize) -> Result<Vec<Bolt>, String> {
     let all = measure["bodies"].as_array().cloned().unwrap_or_default();
     let sides: Vec<(usize, String, [[f64; 3]; 2])> = (cabinets.iter().enumerate())
         .flat_map(|(i, c)| ["Side L", "Side R"].map(|s| (i, format!("{c} {s}"))))
@@ -710,16 +749,16 @@ pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> 
                 let touch = (a[1][k] - b[0][k]).abs() < 0.5 || (b[1][k] - a[0][k]).abs() < 0.5;
                 let span = |axis: usize| (a[0][axis].max(b[0][axis]), a[1][axis].min(b[1][axis]));
                 let ((o0, o1), (z0, z1)) = (span(1 - k), span(2));
-                if !touch || o1 - o0 < 4.0 * COUNTERBORE_D || z1 - z0 < 4.0 * COUNTERBORE_D {
+                if !touch || o1 - o0 < 4.0 * size.counterbore || z1 - z0 < 4.0 * size.counterbore {
                     continue;
                 }
                 let thin = [(sa, a), (sb, b)]
                     .into_iter()
-                    .find(|(_, s)| s[1][k] - s[0][k] < COUNTERBORE_DEPTH + SHOULDER - 0.01);
+                    .find(|(_, s)| s[1][k] - s[0][k] < size.depth + SHOULDER - 0.01);
                 if let Some((side, _)) = thin {
                     return Err(format!(
                         "`{side}` is too thin for a counterbored connector bolt: sides need {} mm or more",
-                        COUNTERBORE_DEPTH + SHOULDER
+                        size.depth + SHOULDER
                     ));
                 }
                 let (pair, boxes) = match sa < sb {
@@ -733,22 +772,22 @@ pub fn bolts(measure: &Value, cabinets: &[String]) -> Result<Vec<Bolt>, String> 
                         hole[0][k] = a[0][k].min(b[0][k]);
                         hole[1][k] = a[1][k].max(b[1][k]);
                         for (axis, at) in [(1 - k, o), (2, z)] {
-                            hole[0][axis] = at - BOLT_D / 2.0;
-                            hole[1][axis] = at + BOLT_D / 2.0;
+                            hole[0][axis] = at - size.d / 2.0;
+                            hole[1][axis] = at + size.d / 2.0;
                         }
-                        // from the side's face away from the other, COUNTERBORE_DEPTH in
+                        // from the side's face away from the other, size.depth in
                         let counterbore = boxes.map(|s| {
                             let mut c = hole;
                             let low = s[0][k] <= hole[0][k] + 0.5;
                             c[0][k] = if low {
                                 hole[0][k]
                             } else {
-                                hole[1][k] - COUNTERBORE_DEPTH
+                                hole[1][k] - size.depth
                             };
-                            c[1][k] = c[0][k] + COUNTERBORE_DEPTH;
+                            c[1][k] = c[0][k] + size.depth;
                             for (axis, at) in [(1 - k, o), (2, z)] {
-                                c[0][axis] = at - COUNTERBORE_D / 2.0;
-                                c[1][axis] = at + COUNTERBORE_D / 2.0;
+                                c[0][axis] = at - size.counterbore / 2.0;
+                                c[1][axis] = at + size.counterbore / 2.0;
                             }
                             c
                         });

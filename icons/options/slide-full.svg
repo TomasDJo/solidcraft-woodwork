@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Full extension</title>
+  <path d="M38 12L62 12L62 54L38 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M16 28L38 28L38 38L16 38Z" fill="currentColor"/>
+  <path d="M12 20L16 20L16 46L12 46Z" fill="currentColor"/>
+</svg>

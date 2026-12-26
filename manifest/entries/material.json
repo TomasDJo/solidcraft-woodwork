@@ -1,6 +1,7 @@
 {
   "name": "material",
   "effect": "edit",
+  "dialog_hook": true,
   "slots": [
     {"kind": "menu", "name": "Material"},
     {"kind": "ribbon", "name": "Material"}
@@ -21,12 +22,7 @@
         "title": "Material",
         "description": "What the boards are made of; the cut list groups by it.",
         "default": "Birch plywood",
-        "oneOf": [
-          {"const": "Birch plywood"},
-          {"const": "MDF"},
-          {"const": "White melamine"},
-          {"const": "Oak"}
-        ]
+        "x-solidcraft-choices": "hook"
       },
       "scope": {
         "type": "string",

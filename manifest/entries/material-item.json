@@ -1,0 +1,81 @@
+{
+  "name": "material-item",
+  "effect": "edit",
+  "host_ui": false,
+  "input_schema": {
+    "type": "object",
+    "x-solidcraft-icon": "icons/settings.svg",
+    "x-solidcraft-field-order": "declared",
+    "required": ["thickness", "sheet_length", "sheet_width", "price", "grain"],
+    "properties": {
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "As the Material lists show it, such as Walnut.",
+        "default": "",
+        "maxLength": 40
+      },
+      "thickness": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Thickness",
+        "description": "One board is one name and thickness.",
+        "default": 18,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "sheet_length": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Sheet length",
+        "description": "The sheet it is bought in.",
+        "default": 2440,
+        "minimum": 100,
+        "maximum": 5000
+      },
+      "sheet_width": {
+        "type": "number",
+        "unit": "mm",
+        "title": "Sheet width",
+        "description": "The sheet it is bought in.",
+        "default": 1220,
+        "minimum": 100,
+        "maximum": 5000
+      },
+      "price": {
+        "type": "number",
+        "title": "Price",
+        "description": "One sheet's, in your currency.",
+        "default": 0,
+        "minimum": 0
+      },
+      "grain": {
+        "type": "boolean",
+        "title": "Grain",
+        "description": "Its parts are not turned on the sheet.",
+        "default": false
+      },
+      "color": {
+        "type": "string",
+        "title": "Color",
+        "description": "How it looks in the model: #rrggbb.",
+        "default": "",
+        "maxLength": 7
+      },
+      "store": {
+        "type": "string",
+        "title": "Store",
+        "description": "Where you buy it.",
+        "default": "",
+        "maxLength": 200
+      },
+      "link": {
+        "type": "string",
+        "title": "Link",
+        "description": "Its page at the store.",
+        "default": "",
+        "maxLength": 500
+      }
+    }
+  }
+}

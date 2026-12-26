@@ -15,4 +15,8 @@ settings-drawers.json
 settings-plinth.json
 settings-joinery.json
 settings-cutlist.json
+materials.json
+material-item.json
+hardware.json
+hardware-item.json
 settings-display.json

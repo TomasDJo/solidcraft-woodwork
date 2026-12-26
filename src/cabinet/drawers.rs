@@ -7,24 +7,54 @@ use crate::hardware;
 use crate::kit::{mm, Kit};
 use serde_json::json;
 
-pub const SLIDE: f64 = 12.7; // ball-bearing drawer slide, each side
-                             // The box stays a panel thickness and this much inside its front's lower and upper edge: the
-                             // lowest box then clears the cabinet's bottom, and the highest its top, by this and the gap.
+// The box stays a panel thickness and this much inside its front's lower and upper edge: the
+// lowest box then clears the cabinet's bottom, and the highest its top, by this and the gap.
 pub const BOX_CLEAR: f64 = 8.0;
+/// The height of a drawer's box front for a front `front` mm high with `lift` clear at each end,
+/// as `build` sizes the box: a bottom `bottom` thick under it on dado runners, and on strip
+/// runners (`strip` is the strip's `[thickness, height]` and the play) under the strip above
+/// less the strip's rise (#433: the check of a hand hole on a box front reads it).
+pub fn box_front_mm(
+    front: f64,
+    lift: f64,
+    bottom: f64,
+    strip: Option<([f64; 2], f64)>,
+    dado: bool,
+) -> f64 {
+    match strip {
+        Some(([_, height], play)) => front - lift - (height - BOX_CLEAR).max(0.0) - play - bottom,
+        None if dado => front - 2.0 * lift - bottom,
+        None => front - 2.0 * lift,
+    }
+}
+
 pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it themselves
                                   // The bottom in a groove (#247) round all four of the box's boards: this deep into each, its
                                   // underside this far up from their lower edge.
 pub const BOTTOM_GROOVE: f64 = 6.0;
 pub const BOTTOM_UP: f64 = 10.0;
-/// How far the runner strips stop short of the front (#261): the face of the carcass stays
-/// clean with an empty slot, and the drawer's bottom still reaches past them.
+/// How far the runners (strips and dado grooves) stop short of the front (#261): the face of
+/// the carcass stays clean with an empty slot, and the drawer's bottom still reaches past them.
+/// ponytail: a constant, not a setting; one when a maker wants another set-back.
 pub const STOP: f64 = 20.0;
+/// The least of a dado runner drawer's bottom left in the grooves at full travel (#261).
+pub const TONGUE: f64 = 20.0;
 /// How far the slide's edge stands from the box side's edge when the slide is at the bottom or
 /// the top of it (#279): the drawer member (35 mm) then stands level with the bottom board's
 /// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
 /// the slide (see `slide_z`).
 pub const SLIDE_EDGE: f64 = 5.0;
-const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
+pub const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
+
+/// A dado runner groove's front and depth (#261): from `STOP` behind the front out through the
+/// side's back edge (`ed`, the outside depth), so the drawer goes in from the back.
+fn stopped(ein: &str, ed: &str) -> (String, String) {
+    let stop = mm(STOP);
+    (
+        format!("({ein} + {stop})"),
+        format!("({ed} - {ein} - {stop} + 1 mm)"),
+    )
+}
 
 /// A cabinet's drawers bottom up (#393): each front's height as an expression and in mm, and
 /// whether it is a sled. The remembered stack, each its own height; else the one Drawers and
@@ -127,24 +157,27 @@ pub fn build(cabinet: &Cabinet) {
         under,
         box_fingers: fingers,
         integrated,
+        no_front,
         stack: remembered,
         ..
     } = cabinet.input;
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
-    // A slide's screw holes in each carcass side, at `z`: `HW_setback` behind the front of the
-    // opening and the last whole `HW_pitch` the slide's length allows, as in a box's sides.
+    // A slide's screw holes in each carcass side, at `z`: the item's first hole (`HW_setback`)
+    // behind the front of the opening and the last whole hole spacing (`HW_pitch`) the slide's
+    // length allows, as in a box's sides (#498).
+    let (setback, pitch) = (kit.slide.setback(), kit.slide.pitch());
+    let label = cabinet.input.slide.1.as_str();
+    let back = format!(" + floor(({label} - 2*{setback}) / {pitch}) * {pitch}");
     let carcass_holes = |kit: &Kit, drawer: &str, z: &str| {
-        let label = cabinet.input.slide.1;
-        let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
         let sides = [
             ("Side L", et.to_string(), -1),
             ("Side R", format!("{ew} - {et}"), 1),
         ];
         for (side, inner, out) in &sides {
             for (k, along) in ["", back.as_str()].iter().enumerate() {
-                let position = kit.at(inner, &format!("{ein} + HW_setback{along}"), z);
+                let position = kit.at(inner, &format!("{ein} + {setback}{along}"), z);
                 let what = format!("{drawer} slide {}", k + 1);
                 fittings::hole(
                     kit,
@@ -190,10 +223,19 @@ pub fn build(cabinet: &Cabinet) {
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
     // runs in a groove `depth` deep in each side, `play` short of its end and round it.
     // On strip runners (#146) there is no groove: the bottom runs on a strip on each side.
+    // Friction drawers (#460) the same, on one board across the opening, a panel thick (`et`),
+    // as the fixed shelf's joint it takes is sized for.
+    let friction = cabinet.input.friction;
     let strip = strip.map(|[st, sh]| {
         [
-            kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
-            kit.parameter("strip_height", sh, "drawer runner strip height"),
+            match friction {
+                true => String::new(),
+                false => kit.parameter("strip_thickness", st, "drawer runner strip thickness"),
+            },
+            match friction {
+                true => et.clone(),
+                false => kit.parameter("strip_height", sh, "drawer runner strip height"),
+            },
         ]
     });
     let wood = runner.map(|[depth, play]| {
@@ -274,9 +316,11 @@ pub fn build(cabinet: &Cabinet) {
             format!("({eiw} - 42 mm + 2*{bt})"),
             format!("(21 mm - {bt})"),
         ),
-        _ => (format!("({eiw} - 2*HW_slide_t)"), "HW_slide_t".into()),
+        _ => {
+            let clear = kit.slide.clear();
+            (format!("({eiw} - 2*{clear})"), clear)
+        }
     };
-    let label = cabinet.input.slide.1;
     // On runners (dado or strip, no stop) the box runs to the back and stops against it (#257),
     // so a push lands on the back and not on the front: from where it starts (`eback`, a reveal
     // before the carcass under an overlay front) to the back's front face.
@@ -309,7 +353,7 @@ pub fn build(cabinet: &Cabinet) {
             false => format!("{low} + {lift}"),
         };
         let (gz, gh) = (format!("{base} - {play}"), format!("{bb} + 2*{play}"));
-        let gd = format!("{ein} + {eshelf_d} + 1 mm");
+        let (gy, gd) = stopped(ein, &cabinet.ed);
         let sides = [
             ("Side L", format!("{et} - {depth}")),
             ("Side R", format!("{ew} - {et}")),
@@ -317,7 +361,7 @@ pub fn build(cabinet: &Cabinet) {
         for (side, gx) in sides {
             let target = [format!("{} {side}", kit.name)];
             let part = format!("{side} runner 1");
-            kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+            kit.panel(&part, [&gx, &gy, &gz], [depth, &gd, &gh], Some(&target));
             kit.push((
                 "solid.pattern.rectangular",
                 json!({
@@ -361,6 +405,8 @@ pub fn build(cabinet: &Cabinet) {
         let drawer = format!("Drawer {}", i + 1);
         // A sled has a front of its own, never the box's (it has none).
         let integrated = integrated && !sled;
+        // No front board (#433): the box's own front is the face; a sled keeps its front.
+        let no_front = no_front && !sled;
         // On strip runners only the lowest box has a board under it (#444): the others go down
         // until their strip's lower edge is level with the top of the front below, so the box
         // under it, which reaches up to that strip, clears the front above it on its way out.
@@ -419,17 +465,19 @@ pub fn build(cabinet: &Cabinet) {
             true => (format!("{et} + {gap_x}"), box_w.clone()),
             false => (x0, front_w),
         };
-        cabinet.front(
-            &front,
-            [&x0, efront, &z],
-            [&front_w, et, front_h],
-            true,
-            framed,
-        );
-        cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
-        cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
-        cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
-        cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+        if !no_front {
+            cabinet.front(
+                &front,
+                [&x0, efront, &z],
+                [&front_w, et, front_h],
+                true,
+                framed,
+            );
+            cabinet.handle(&front, &format!("{ew}/2"), &handle_z, 0);
+            cabinet.grooves(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+            cabinet.grip(&front, [&x0, efront, &z], [&front_w, et, front_h], top);
+            cabinet.hand_hole(&front, [&x0, efront, &z], [&front_w, et, front_h]);
+        }
         // The box touches the back of the front. Its sides run the full depth; front, back
         // and bottom sit between them.
         let (x, y, z) = (
@@ -442,7 +490,14 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        let rise = (strip.as_ref()).map(|[_, sh]| format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)));
+        // A friction drawer's lowest box on the carcass bottom (#460): from where the lift puts
+        // it (over its front's lower edge, raised by a grip gap at the bottom) down to the
+        // bottom panel's top.
+        let floor = cabinet.input.on_bottom && i == 0;
+        let rise = (strip.as_ref()).map(|[_, sh]| match floor {
+            true => format!("(({} + {et}) - ({edge} + {lift}))", cabinet.epl),
+            false => format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+        });
         let z = match &rise {
             Some(rise) => format!("{z} + {rise}"),
             None => z,
@@ -593,11 +648,20 @@ pub fn build(cabinet: &Cabinet) {
                 false => (inner_x.clone(), inner_w.clone()),
             };
             if !integrated {
-                panel(
-                    &format!("{drawer} Box front"),
-                    [&end_x, &y, &bz],
-                    [&end_w, &bt, &box_h],
-                );
+                let box_front = format!("{drawer} Box front");
+                panel(&box_front, [&end_x, &y, &bz], [&end_w, &bt, &box_h]);
+                // No front board: its handle holes and hand hole go in the box's front, through
+                // its thickness, by its own top, bottom or middle.
+                if no_front {
+                    let hz = match cabinet.input.handle_at {
+                        "top" => format!("{bz} + {box_h} - {}", mm(HANDLE_EDGE)),
+                        "bottom" => format!("{bz} + {}", mm(HANDLE_EDGE)),
+                        _ => format!("{bz} + {box_h}/2"),
+                    };
+                    let back = format!("{y} + {bt}");
+                    cabinet.handle_in(&box_front, &format!("{ew}/2"), &hz, 0, &back, &bt);
+                    cabinet.hand_hole(&box_front, [&end_x, &y, &bz], [&end_w, &bt, &box_h]);
+                }
             }
             panel(
                 &format!("{drawer} Box back"),
@@ -697,7 +761,8 @@ pub fn build(cabinet: &Cabinet) {
             // back (the left one named as a slide's first hole, which the cut list counts),
             // and a runner model under each side, hung on its cabinet profile, which is screwed
             // to the carcass side.
-            let lift_b = format!("{z} + {}", mm(hardware::UNDER_RECESS));
+            let recess = kit.slide.recess;
+            let lift_b = format!("{z} + {}", mm(recess));
             grooved(&lift_b);
             let back = format!("{drawer} Box back");
             let target = [format!("{} {back}", kit.name)];
@@ -718,7 +783,7 @@ pub fn build(cabinet: &Cabinet) {
                     [
                         "35 mm",
                         &format!("{bt} + 2 mm"),
-                        &format!("{} + 1 mm", mm(hardware::UNDER_RECESS)),
+                        &format!("{} + 1 mm", mm(recess)),
                     ],
                     Some(&target),
                 );
@@ -729,7 +794,7 @@ pub fn build(cabinet: &Cabinet) {
                     0 => format!("{inner_x} + {}", mm(hardware::UNDER_SIZE[0] / 2.0)),
                     _ => format!("{right} - {}", mm(hardware::UNDER_SIZE[0] / 2.0)),
                 };
-                let model = format!("{} {label}", hardware::SLIDE_UNDER);
+                let model = format!("{} {label}{}", hardware::SLIDE_UNDER, kit.slide.runner());
                 let component = format!("{} {drawer}", kit.name);
                 let upright = hardware::upright([0, -1, 0]);
                 hardware::copy(
@@ -831,6 +896,36 @@ pub fn build(cabinet: &Cabinet) {
                     tab(&z, efront);
                 }
             }
+            // #261: the dado grooves stop `STOP` behind the front, so the bottom (a box's or a
+            // sled's) runs in them only behind its travel: notched where it reaches out into
+            // the sides and the play off them, as the box's sides stand (so it does not rub),
+            // from its front to `STOP + travel` behind the front. The groove's end
+            // stops the drawer, and the drawer goes in from the back, before the back panel.
+            if strip.is_none() {
+                let bottom = format!("{drawer} Bottom");
+                let target = [format!("{} {bottom}", kit.name)];
+                let ny = format!("{efront} - 1 mm");
+                // From the back's face less the tongue it keeps at full travel (`input` refuses
+                // less than `TONGUE`), so a depth edit keeps the tongue in the groove.
+                // ponytail: the travel (the slider's limit) is a build-time number, as on
+                // slides: after a depth edit the drawer may be pulled past the groove's end
+                // until the cabinet is built again (Edit).
+                let tongue = cabinet.input.shelf_d - STOP - travel;
+                let nd = format!("({ein} + {eshelf_d} - {}) - ({ny})", mm(tongue));
+                let (nz, nh) = match (sled, &sb) {
+                    (true, Some(sb)) => (format!("{sz} - 1 mm"), format!("{sb} + 2 mm")),
+                    _ => (format!("{z} - 1 mm"), format!("{bb} + 2 mm")),
+                };
+                let nw = format!("{et} - ({out}) + 1 mm + {play}");
+                let sides = [
+                    ("L", format!("{out} - 1 mm")),
+                    ("R", format!("{ew} - {et} - {play}")),
+                ];
+                for (side, nx) in sides {
+                    let part = format!("{bottom} notch {side}");
+                    kit.panel(&part, [&nx, &ny, &nz], [&nw, &nd, &nh], Some(&target));
+                }
+            }
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
             // Its strip on each side, under the bottom from a set-back behind the front to the
             // back (#261), in the cabinet's component: `<Side> strip <n>`, a board of the cut
@@ -843,29 +938,58 @@ pub fn build(cabinet: &Cabinet) {
                     format!("({ein} + {})", mm(STOP)),
                     format!("({eshelf_d} - {})", mm(STOP)),
                 );
+                let sz = format!("{z} - {sh}");
+                // A friction drawer's (#460): one board across the opening, `<Runner board n>`,
+                // joined to each side as a fixed shelf is (in a dado as long again as the
+                // grooves); none under the lowest on the carcass bottom.
+                if friction {
+                    if !floor {
+                        let part = format!("Runner board {}", i + 1);
+                        let inner = crate::joint::INNER;
+                        let (x0, wide) = match cabinet.joinery.extension(inner) {
+                            Some(g) => (format!("{et} - {g}"), format!("{ew} - 2*{et} + 2*{g}")),
+                            None => (et.clone(), format!("{ew} - 2*{et}")),
+                        };
+                        panel(&part, [&x0, &stop, &sz], [&wide, &deep, sh]);
+                        let mid = format!("{sz} + {sh}/2");
+                        let right = format!("{ew} - {et}");
+                        for (face, plane, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                            let joint = crate::joint::Joint {
+                                face: face.to_string(),
+                                end: part.clone(),
+                                at: [plane.clone(), stop.clone(), mid.clone()],
+                                into: [into, 0, 0],
+                                out: [0, 0, -1],
+                                along: [0, 1, 0],
+                                run: deep.clone(),
+                                single: false,
+                                between: false,
+                                fixed: None,
+                                inward: false,
+                            };
+                            cabinet.joinery.joint(inner, &joint);
+                        }
+                    }
+                    continue;
+                }
                 let sides = [
                     ("Side L", et.clone()),
                     ("Side R", format!("{ew} - {et} - {st}")),
                 ];
                 for (side, sx) in sides {
                     let part = format!("{side} strip {}", i + 1);
-                    let sz = format!("{z} - {sh}");
                     panel(&part, [&sx, &stop, &sz], [st, &deep, sh]);
                 }
                 continue;
             }
-            // Its groove in each side, from the front to the back, in the cabinet's component:
-            // named `<Side> runner <n>`, which the cut list notes.
-            // ponytail: the groove runs out at the front, unlike the strips (#261): the bottom
-            // slides out of it, so a set-back there would lock the drawer in. The dado half of
-            // #261 is open: it needs another design (the drawer in from the back, or a bottom
-            // that does not run in the groove).
+            // Its groove in each side, from `STOP` behind the front to the back (#261), in the
+            // cabinet's component: named `<Side> runner <n>`, which the cut list notes.
             // The grid's grooves are cut once for the cabinet, above (#259).
             if grid {
                 continue;
             }
             let (gz, gh) = (format!("{tongue} - {play}"), format!("{bb} + 2*{play}"));
-            let gd = format!("{ein} + {eshelf_d} + 1 mm");
+            let (gy, gd) = stopped(ein, &cabinet.ed);
             let sides = [
                 ("Side L", format!("{et} - {depth}")),
                 ("Side R", format!("{ew} - {et}")),
@@ -873,7 +997,7 @@ pub fn build(cabinet: &Cabinet) {
             for (side, gx) in sides {
                 let target = [format!("{} {side}", kit.name)];
                 let part = format!("{side} runner {}", i + 1);
-                kit.panel(&part, [&gx, "-1 mm", &gz], [depth, &gd, &gh], Some(&target));
+                kit.panel(&part, [&gx, &gy, &gz], [depth, &gd, &gh], Some(&target));
             }
             continue;
         }
@@ -925,12 +1049,11 @@ pub fn build(cabinet: &Cabinet) {
         };
         let right_x = format!("{right} + {bt}");
         let halves = [("Left", &x, 1), ("Right", &right_x, -1)];
-        let (label, kind) = (cabinet.input.slide.1, cabinet.input.slide_type.0);
-        let back = format!(" + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch");
+        let kind = cabinet.input.slide_type.0;
         let along = ["", back.as_str()];
         for (part, outer, into) in &halves {
             for (k, along) in along.iter().enumerate() {
-                let position = kit.at(outer, &format!("{y} + HW_setback{along}"), &slide_z);
+                let position = kit.at(outer, &format!("{y} + {setback}{along}"), &slide_z);
                 let (d, depth) = ("HW_box_screw_d", "HW_box_screw_depth");
                 let what = format!("slide {} ({label}, {kind})", k + 1);
                 fittings::hole(
@@ -944,21 +1067,37 @@ pub fn build(cabinet: &Cabinet) {
                 );
             }
         }
-        // The slides' models (`hardware::MEMBERS`): the cabinet member against each carcass
-        // side, in the cabinet's component; the drawer member against each box side, in the
-        // drawer's, so it moves with the drawer; and on a 3-section slide the middle member
-        // half way between, also in the drawer's.
-        // ponytail: the middle member moves as far as the drawer, not half as far: that would
-        // take a joint driven by the slide's, which the app does not have.
+        // The slides' models (`hardware::MEMBERS`, their thicknesses scaled to the item's side
+        // clearance, #498): the cabinet member against each carcass side, in the cabinet's
+        // component; the drawer member against each box side, in the drawer's, so it moves with
+        // the drawer; and on a 3-section slide the middle member half way between, in a
+        // component of its own (`<Drawer> Slide`) on a slider that the drawer's joint drives at
+        // half its travel (`joint.motion_link`), as a ball-bearing slide's middle member moves.
+        let scale = kit.slide.side_clear / 12.7;
         let [(_, cabinet_t, _), _, (_, drawer_t, _)] = hardware::MEMBERS;
+        let (cabinet_t, drawer_t) = (cabinet_t * scale, drawer_t * scale);
         let (half_c, half_d) = (mm(cabinet_t / 2.0), mm(drawer_t / 2.0));
-        let middle = format!("HW_slide_t/2 + {}", mm((cabinet_t - drawer_t) / 2.0));
+        let middle = format!(
+            "{}/2 + {}",
+            kit.slide.clear(),
+            mm((cabinet_t - drawer_t) / 2.0)
+        );
         let sides = [
             (et.to_string(), x.to_string(), 1),
             (format!("{ew} - {et}"), right_x.clone(), -1),
         ];
         let component = format!("{} {drawer}", kit.name);
+        let three = kind != "partial extension" && kit.models != "off";
+        let carrier = format!("{} {drawer} Slide", kit.name);
+        if three {
+            kit.push(("component.activate", json!({"component": kit.name})));
+            kit.push((
+                "component.create",
+                json!({"name": carrier, "grounded": false, "activate": false}),
+            ));
+        }
         let upright = hardware::upright([0, -1, 0]);
+        let suffix = kit.slide.members();
         for (carcass, box_face, out) in &sides {
             let sign = if *out > 0 { "+" } else { "-" };
             let (back, to) = (if *out > 0 { "-" } else { "+" }, kit.name.as_str());
@@ -976,17 +1115,35 @@ pub fn build(cabinet: &Cabinet) {
                 (
                     hardware::SLIDE_MIDDLE,
                     format!("{carcass} {sign} ({middle})"),
-                    &component,
+                    &carrier,
                 ),
             ];
-            let two = kind == "partial extension";
-            for (model, along_x, parent) in models.iter().take(if two { 2 } else { 3 }) {
+            for (model, along_x, parent) in models.iter().take(if three { 3 } else { 2 }) {
                 let at = kit.at(along_x, &y, &slide_z);
-                let model = format!("{model} {label}");
+                let model = format!("{model} {label}{suffix}");
                 hardware::copy(kit, &model, parent, at, upright, None);
             }
         }
         kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
+        if three {
+            // not `Kit::close`: the summary's joints are the ones to drive, and this one follows
+            let name = &kit.name;
+            let joint = format!("{carrier} slide");
+            let occurrence = format!("{carrier}:1");
+            kit.push((
+                "joint.as_built",
+                json!({"type": "slider", "a": format!("{name}:1"), "b": occurrence, "name": joint,
+                    "at": {"occurrence": occurrence, "point": at, "z": [0, -1, 0]}}),
+            ));
+            kit.push((
+                "joint.limits",
+                json!({"joint": joint, "min": 0, "max": travel / 2.0}),
+            ));
+            kit.push((
+                "joint.motion_link",
+                json!({"a": format!("{name} {drawer} slide"), "b": joint, "ratio": 0.5}),
+            ));
+        }
         carcass_holes(kit, &drawer, &slide_z);
     }
 }

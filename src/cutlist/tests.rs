@@ -1176,6 +1176,31 @@ fn drawers_on_strips_or_runners_count_no_slides() {
         )),
         1
     );
+    // a single friction drawer (#460), on the carcass bottom with no board: no hole in its box
+    // side and no named slide; one of before the slides' names has its holes
+    let measure = |holes: u64| {
+        json!({"bodies": [{"name": "A Drawer 1 Front"},
+            {"name": "A Drawer 1 Left", "face_types": {"cylinder": holes}}]})
+    };
+    let none = json!({"timeline": []});
+    assert_eq!(pairs(&hardware(&measure(0), &BTreeMap::new(), &none)), 0);
+    assert_eq!(pairs(&hardware(&measure(2), &BTreeMap::new(), &none)), 1);
+    // face types with no round face listed are none; no face types at all is unknown
+    let bare = json!({"bodies": [{"name": "A Drawer 1 Front"},
+        {"name": "A Drawer 1 Left", "face_types": {"plane": 6}}]});
+    assert_eq!(pairs(&hardware(&bare, &BTreeMap::new(), &none)), 0);
+    let unknown = json!({"bodies": [{"name": "A Drawer 1 Front"}, {"name": "A Drawer 1 Left"}]});
+    assert_eq!(pairs(&hardware(&unknown, &BTreeMap::new(), &none)), 1);
+    // a friction drawer's runner board (#460) too
+    let bodies = named(&["A Drawer 1 Front", "A Runner board 1"]);
+    assert_eq!(
+        pairs(&hardware(
+            &json!({"bodies": bodies}),
+            &BTreeMap::new(),
+            &json!({"timeline": []})
+        )),
+        0
+    );
     // a groove (dado runners) is a feature, also under such a name
     let design = json!({"timeline": named(&["B Drawer C Side L runner 1"])});
     let bodies = named(&["B Drawer C Side L", "B Drawer C Drawer 1 Front"]);
@@ -1479,6 +1504,51 @@ fn shelves_between_pocket_walls_get_their_pins_or_clips_once() {
 fn a_blind_panel_is_banded_as_a_door_and_its_stile_not() {
     assert!(matches!(role("Blind panel L", 0), (Edges::All, Some(2))));
     assert!(matches!(role("Blind stile R", 0), (Edges::None, Some(2))));
+}
+
+#[test]
+fn an_own_board_is_laid_out_on_its_own_sheet_with_its_grain() {
+    // #416: Walnut 19 is bought in 2500 x 1250 sheets and has a grain; MDF takes Sheet size
+    let body = |name: &str, material: &str, max: [f64; 3]| json!({"name": name, "material": material, "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Door", "Walnut", [600.0, 19.0, 2430.0]),
+        body("Shelf", "MDF", [500.0, 300.0, 19.0]),
+    ]});
+    let own = json!([{"name": "Walnut", "thickness": 19.0, "sheet": [2500.0, 1250.0],
+        "grain": true}]);
+    let params = json!({"_own_materials": own});
+    let list = cutlist(&design, &BTreeMap::new(), false, &params).unwrap();
+    let walnut = (list["sheets"].as_array().unwrap().iter())
+        .find(|s| s["material"] == "Walnut")
+        .unwrap();
+    assert_eq!(walnut["sheet_mm"], json!([2500.0, 1250.0]));
+    assert_eq!(walnut["sheets"], 1); // 2430 mm long: a 2440 sheet less its trim is too short
+    let mdf = (list["sheets"].as_array().unwrap().iter())
+        .find(|s| s["material"] == "MDF")
+        .unwrap();
+    assert!(mdf.get("sheet_mm").is_none());
+    let door = (list["parts"].as_array().unwrap().iter())
+        .find(|p| p["material"] == "Walnut")
+        .unwrap();
+    assert_eq!(door["grain"], true);
+    let layout = (list["layouts"].as_array().unwrap().iter())
+        .find(|l| l["material"] == "Walnut")
+        .unwrap();
+    assert_eq!(layout["size"], json!([2500.0, 1250.0]));
+    // without the saved board: Sheet size, no grain, and the door does not fit
+    let plain = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    assert_eq!(plain["oversize"][0]["part"], "Door");
+}
+
+#[test]
+fn a_built_in_board_saved_for_its_price_keeps_its_kind() {
+    // #416: Oak 38 saved only to price it: an oak worktop is still bought to length, not laid out
+    let top = json!({"bodies": [{"name": "Worktop 1", "material": "Oak",
+        "bbox": {"min": [0, 0, 0], "max": [3000.0, 600.0, 38.0]}}]});
+    let params = json!({"_own_materials": [{"name": "Oak", "thickness": 38.0, "price": 90.0}]});
+    let list = cutlist(&top, &BTreeMap::new(), false, &params).unwrap();
+    assert_eq!(list["worktops"].as_array().map(Vec::len), Some(1), "{list}");
+    assert!(list["oversize"].as_array().unwrap().is_empty(), "{list}");
 }
 
 #[test]

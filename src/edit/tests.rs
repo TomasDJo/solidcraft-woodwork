@@ -6,9 +6,11 @@ use super::*;
 /// written by the plugin of that release, built and run (a worktree at the tag). Its
 /// `metadata` is the blob that release wrote, and its `params` the design's parameters
 /// (`document.inspect`), so the fixture rebuilds the cabinet as it was made.
-const FIXTURES: [(&str, &str); 2] = [
+const FIXTURES: [(&str, &str); 3] = [
     ("0.5.0", include_str!("fixtures/0.5.0.json")),
     ("0.8.0", include_str!("fixtures/0.8.0.json")), // made with Units Inches
+    // two drawers and a door, then Edit with Doors 0: it remembers the Shelves (1) it had
+    ("0.9.0", include_str!("fixtures/0.9.0.json")),
 ];
 
 /// A fixture: the blob that release wrote, and the design it was made in.
@@ -1422,4 +1424,93 @@ fn edit_keeps_a_blind_side_and_reads_its_width_from_the_parameter() {
     assert_eq!(assumed("blind"), Some(json!("none")));
     assert_eq!(assumed("blind_hinge"), Some(json!("stile")));
     assert_eq!(assumed("blind_width"), Some(json!(0)));
+}
+
+/// A cabinet of 0.9.0 with drawers and no doors that remembers Shelves 1 (#460): its drawers
+/// filled the front then, and still do: Shelves is 0 now, no rail, no shelf.
+#[test]
+fn drawers_without_doors_of_0_9_0_keep_the_front() {
+    let (metadata, design) = fixture(2);
+    assert_eq!(metadata[KEY]["params"]["shelves"], 1);
+    let (_, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    let (commands, _) = crate::cabinet::build(&params).unwrap();
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"A Drawer 2 Front"), "{names:?}");
+    assert!(
+        !names
+            .iter()
+            .any(|n| *n == "A Rail" || n.starts_with("A Shelf")),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn doors_taken_away_leave_drawers_full_height_unless_shelves_are_given() {
+    // #460: a door cabinet with a shelf edited to drawers and no doors: the drawers fill the
+    // front, as before; given Shelves, open shelves beside them
+    let made = remember("cabinet", &json!({"doors": 1, "shelves": 1}), "A");
+    let design = json!({"params": []});
+    let changes = json!({"doors": 0, "drawers": 3});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    // Shelves as the dialog showed it, unchanged: the same
+    let changes = json!({"doors": 0, "drawers": 3, "shelves": 1});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 0);
+    let changes = json!({"doors": 0, "drawers": 3, "shelves": 2});
+    let (_, params) = merge(&made[KEY], &changes, &design).unwrap();
+    assert_eq!(params["shelves"], 2);
+    // already drawers with open shelves: an edit of something else keeps them
+    let open = remember("cabinet", &json!({"drawers": 2, "shelves": 2}), "A");
+    let (_, params) = merge(&open[KEY], &json!({"drawers_at": "bottom"}), &design).unwrap();
+    assert_eq!(params["shelves"], 2);
+}
+
+/// Slide type named the slide's kind until #496: a 0.9.0 cabinet on undermount full extension
+/// slides (the 0.9.0 fixture, its Slide type set so) gets Slides and Woodwork's undermount full
+/// slide, and builds the same commands as it did on the old kind.
+#[test]
+fn a_0_9_0_cabinet_on_undermount_slides_gets_that_slide() {
+    let (mut metadata, design) = fixture(2);
+    metadata[KEY]["params"]["slide_type"] = json!("under_full");
+    metadata[KEY]["params"]["_defaults"]["slide_type"] = json!("under_full");
+    let (_, params) = merge(&metadata[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["slide_type"], "slides");
+    assert_eq!(params["slide"], "Drawer slide, undermount full extension");
+    assert_eq!(
+        params["_defaults"]["slide"],
+        "Drawer slide, undermount full extension"
+    );
+    let (new, _) = crate::cabinet::build(&params).unwrap();
+    // as the old kind built it
+    let mut old = params.clone();
+    old["slide_type"] = json!("under_full");
+    old["slide"] = Value::Null;
+    let (was, _) = crate::cabinet::build(&old).unwrap();
+    assert_eq!(new, was);
+    // a cabinet that has a slide already is left alone
+    let mut kept = Map::new();
+    kept.insert("slide_type".into(), json!("wood"));
+    kept.insert("slide".into(), json!("Mine"));
+    assert_eq!(migrate(&kept, 3), kept);
+}
+
+/// #496: the Edit file names the hardware items that are not Woodwork's default, for the cut
+/// list, by type and name only (every hook parses the file).
+#[test]
+fn the_edit_file_names_the_items_not_woodworks_default() {
+    let mut params = json!({"hinge": "Soft hinge", "knob": "Knob"});
+    let soft = json!({"type": "Hinge", "name": "Soft hinge", "cup_d": 26.0});
+    crate::own::items::resolve(&mut params, &[soft]).unwrap();
+    let file = copy("cabinet", &params, "A", std::iter::empty());
+    assert_eq!(
+        file["items"],
+        json!({"hinge": {"type": "Hinge", "name": "Soft hinge"}})
+    );
+    let file = copy("cabinet", &json!({}), "A", std::iter::empty());
+    assert!(file.get("items").is_none());
 }

@@ -246,6 +246,15 @@ def test_the_plinth_board_is_joined_to_the_sides(approval):
     assert listed["Domino, 5 x 30 mm"] == 14, listed
 
 
+def test_doors_on_fifteen_millimetre_panels(approval):
+    # #460: 13 mm hinge cups in 15 mm doors leave a 2 mm skin; the cups are in the doors
+    results = designed(approval, NONE, [plugin(approval, "cabinet", {"thickness": 15, "doors": 2}), MEASURE])
+    measure = results[1]
+    assert cylinders(measure, "Cabinet Door L") >= 2 and cylinders(measure, "Cabinet Door R") >= 2, boxes(measure)
+    door = boxes(measure)["Cabinet Door L"]
+    assert round(door[4] - door[1]) == 15, door
+
+
 def test_back_in_a_rabbet(approval):
     # #288: the back (6 mm) in a rabbet 9 mm deep along the rear edge of the sides and bottom
     # (and top), flush with their rear edges; with top rails it runs up to the sides' tops
@@ -414,11 +423,15 @@ def test_the_runner_pitch_puts_the_drawers_on_a_grid(approval):
     fronts = [boxes(results[1])[f"Cabinet Drawer {i} Front"] for i in (1, 2, 3)]
     assert [round(f[5] - f[2], 3) for f in fronts] == [254, 254, 190], fronts
     assert [round(f[2], 3) for f in fronts] == [2, 258, 514], fronts
-    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, front to back
-    grooves = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    # the pattern's copies are the grooves the side loses: 11 of them, 8 mm high, from 20 mm
+    # behind the front to the back's groove (#261), and on behind it out through the side's
+    # back edge (268 to 280), so the drawers go in from the back
+    floors = [f for f in results[3]["faces"] if abs(f["centroid"][0] + 288) < 0.01]
+    grooves = [f for f in floors if f["centroid"][1] < 262]
+    assert len([f for f in floors if abs(f["centroid"][1] - 274) < 0.01]) == 11, [f["centroid"] for f in floors]
     assert len(grooves) == 11, [f["centroid"] for f in grooves]
     assert [round(f["centroid"][2] - 4, 3) for f in sorted(grooves, key=lambda f: f["centroid"][2])] == [27 + 64 * i for i in range(11)]
-    assert all(abs(f["area"] - 8 * 542) < 0.01 for f in grooves), [f["area"] for f in grooves]
+    assert all(abs(f["area"] - 8 * (542 - 20)) < 0.01 for f in grooves), [f["area"] for f in grooves]
     names = [f["name"] for f in results[2]["timeline"]]
     assert "Cabinet Side L runners" in names and "Cabinet Side R runners" in names, names
     listed = results[4]["result"]
@@ -763,3 +776,21 @@ def test_pocket_doors_with_every_joint(approval):
                         [plugin(approval, "cabinet", {**POCKET, **extra}), *slide_in("Door L"), MEASURE, TIMELINE])
         assert not [f["name"] for f in made[4]["timeline"] if f["warning"]], (joint, extra)
         assert boxes(made[3])["Cabinet Door L"][4] == 126.4, (joint, boxes(made[3])["Cabinet Door L"])
+
+
+def test_open_shelves_over_drawers_with_no_doors(approval):
+    # #460: two drawers and no doors fill the front (Shelves starts at 0 then); Edit to Shelves 2
+    # with the drawers at the bottom: two 150 mm fronts from the floor, the rail over them and two
+    # shelves above it, no door or hinge; Apply settings keeps it so
+    results = cli([setting(approval, NONE),
+                   plugin(approval, "cabinet", {"name": "A", "drawers": 2, "height": 720}), MEASURE,
+                   select("A Side L"), plugin(approval, "edit", {"doors": 0, "drawers": 2, "shelves": 2, "drawers_at": "bottom"}), MEASURE,
+                   plugin(approval, "rebuild", {}), MEASURE])
+    box = boxes(results[2])
+    assert box["A Drawer 2 Front"][5] == 718 and "A Shelf 1" not in box and "A Rail" not in box, sorted(box)
+    for i in (5, 7):
+        box = boxes(results[i])
+        assert [box[f"A Drawer {n} Front"][2:6:3] for n in (1, 2)] == [[2, 152], [154, 304]], (i, sorted(box))
+        assert "A Rail" in box and "A Shelf 2" in box, (i, sorted(box))
+        assert box["A Shelf 1"][2] > box["A Rail"][5], (box["A Shelf 1"], box["A Rail"])
+        assert not any("Door" in n or "hinge" in n for n in box), sorted(box)

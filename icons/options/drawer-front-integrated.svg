@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Integrated drawer front</title>
+  <path d="M6 14L58 14L58 50L6 50Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M6 22L58 22" stroke="currentColor" stroke-width="4"/>
+  <path d="M6 14L58 14L58 22L6 22Z" fill="currentColor"/>
+</svg>
