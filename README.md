@@ -28,9 +28,9 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
     bottom, middle or top of the box side, or undermount, screwed to the cabinet sides), dado runners (on a runner pitch grid
-    if you like) or wooden strip runners (with a false back so they do not tip out), the bottom in a
+    if you like), wooden strip runners (with a false back so they do not tip out) or friction (a board under each), the bottom in a
     groove, with lower sides and back if you like. Undermount boxes are sized to a slide length you
-    pick or to your own slide's numbers, and pull-out trays go behind the doors, clear of the hinges.
+    pick or to your own slide's item, and pull-out trays go behind the doors, clear of the hinges.
   - Fronts flat, Shaker (a frame round a panel), glass in a Shaker frame, or with
     vertical or horizontal grooves (square, round or V), and drawer fronts separate, integrated or none (the drawer
     box's own front is the front). Where overlay doors meet on a divider: half overlay
@@ -57,8 +57,11 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   pocket screws, cam locks, biscuits or Dominos, or a dado, drilled as the cabinet is made and counted in
   the cut list. Finger joints also for the drawer boxes. **Screws on hidden sides** screws
   through the sides a neighbour or an end panel hides; the sides that show keep the joint.
-- **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
-  parts you pick (the doors, say).
+- **Material**: birch plywood, MDF, white melamine or oak, or one of your own boards, for a
+  whole cabinet or just the parts you pick (the doors, say).
+- **Own materials** and **Hardware** (in Woodwork settings): the boards and hardware you buy,
+  with sheet size, price, maker, article number, store and link, kept for you in every design.
+  Your boards are in every Material list, and the cut list prices from both.
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
 - **Base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
   cabinets, with stiffeners across it, a toe recess and an optional kick board; the cabinets lose
@@ -77,7 +80,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
 - **Drawing**: an A3 shop drawing per cabinet, with front, right and iso views, its sizes and
   its boards.
 - **Cut list**: every Woodwork board with its size, edge banding and grain, the hardware to buy, a cost
-  estimate from your prices, worktops bought to length (or on the sheets in a sheet
+  estimate from your prices and own items with where to buy each, worktops bought to length (or on the sheets in a sheet
   material), a warning for doors that hit a neighbour's front when open, and
   cutting layouts for the sheets (saw kerf, trim, grain). As a printable PDF with a cutting
   diagram per sheet, CSV, part labels for A4 sticker sheets, or a DXF per sheet for a CNC.

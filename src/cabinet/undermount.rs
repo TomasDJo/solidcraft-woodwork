@@ -3,7 +3,8 @@
 
 use super::Cabinet;
 use crate::fittings;
-use crate::hardware::{self, Undermount};
+use crate::hardware;
+use crate::hardware::slide::Slide;
 use crate::kit::mm;
 
 /// A box's pair of undermount slides.
@@ -19,7 +20,7 @@ pub struct Slides<'a> {
     /// The slide's type and length as the cut list has them.
     pub kind: &'a str,
     pub label: &'a str,
-    pub spec: Undermount,
+    pub spec: &'a Slide,
     /// Where the screw holes behind the front of the opening are counted from.
     pub from: &'a str,
     /// The strip's part and thickness between the slide and the left and the right side.
@@ -27,7 +28,7 @@ pub struct Slides<'a> {
 }
 
 /// The box's length on a slide `label` long: as long, or as much shorter as a custom one says.
-pub fn box_length(spec: &Undermount, label: &str) -> String {
+pub fn box_length(spec: &Slide, label: &str) -> String {
     match spec.shorter > 0.0 {
         true => format!("({label} - {})", mm(spec.shorter)),
         false => label.to_string(),
@@ -73,11 +74,6 @@ impl Slides<'_> {
         let lift = format!("{z} + {}", mm(spec.recess));
         let (y0, hook_z) = (format!("{back_y} - 1 mm"), format!("{lift} + 7 mm"));
         let half = mm(hardware::UNDER_SIZE[0] / 2.0);
-        // the runner's model is made for the usual recess
-        let runner_z = match spec.recess == hardware::UNDER_RECESS {
-            true => z.to_string(),
-            false => format!("{z} + {}", mm(spec.recess - hardware::UNDER_RECESS)),
-        };
         let ends = [
             (
                 x.to_string(),
@@ -107,9 +103,9 @@ impl Slides<'_> {
             let at = kit.at(hook_x, &format!("{back_y} + {bt}"), &hook_z);
             let what = format!("{side} slide 1 ({label}, {kind})");
             fittings::hole(kit, &back, at, [0, -1, 0], "6 mm", "10 mm", &what);
-            let model = format!("{} {label}", hardware::SLIDE_UNDER);
+            let model = format!("{} {label}{}", hardware::SLIDE_UNDER, spec.runner());
             let upright = hardware::upright([0, -1, 0]);
-            let at = kit.at(runner_x, y, &runner_z);
+            let at = kit.at(runner_x, y, z);
             hardware::copy(kit, &model, &component, at, upright, None);
         }
         // The cabinet profiles, in the cabinet's component so that they stay when the box is
@@ -127,22 +123,20 @@ impl Slides<'_> {
         }
     }
 
-    /// The profiles' screw holes in each carcass side, through a spacer first: at the shared
-    /// `HW_setback` and the last whole `HW_pitch` the length allows, or where a custom slide
-    /// has them.
+    /// The profiles' screw holes in each carcass side, through a spacer first: at the slide's
+    /// first hole and the last whole spacing the length allows, or where its item lists them.
     pub fn screws(&self, cabinet: &Cabinet) {
         let Cabinet { kit, ew, et, .. } = cabinet;
         let Slides {
             part, label, spec, ..
         } = self;
-        let z = format!("{} + {}", self.corner[2], mm(spec.hole_up));
-        let along: Vec<String> = match spec.holes[0] > 0.0 {
-            true => (spec.holes.iter().filter(|h| **h > 0.0))
-                .map(|h| mm(*h))
-                .collect(),
-            false => vec![
-                "HW_setback".into(),
-                format!("HW_setback + floor(({label} - 2*HW_setback) / HW_pitch) * HW_pitch"),
+        let z = format!("{} + {}", self.corner[2], mm(spec.hole_height));
+        let (setback, pitch) = (spec.setback(), spec.pitch());
+        let along: Vec<String> = match spec.holes.is_empty() {
+            false => spec.holes.iter().map(|h| mm(*h)).collect(),
+            true => vec![
+                setback.clone(),
+                format!("{setback} + floor(({label} - 2*{setback}) / {pitch}) * {pitch}"),
             ],
         };
         let sides = [

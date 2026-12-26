@@ -16,6 +16,7 @@ mod kit;
 mod line;
 mod material;
 mod nesting;
+mod own;
 mod panel;
 mod pdf;
 mod select;
@@ -69,8 +70,13 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
         }
         // refused before anything is written: what it remembers must build again
         check(
-            ours["params"]["construction"] != "torsion" || material::SHEETS.contains(&board),
+            ours["params"]["construction"] != "torsion" || material::sheet(board),
             "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
+        )?;
+        // a base remembers one of the four boards, which its own dialog lists (#416)
+        check(
+            kind != "base" || material::builtin(board),
+            &format!("`{component}` is a base, whose Material is one of Woodwork's four boards: give its boards `{board}` with Selected parts"),
         )?;
         // a timber frame stays timber, and its kick boards take the cabinets' look when it is
         // made again
@@ -136,10 +142,11 @@ pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 /// leaves on the component how it was made, for Edit. Returns the summary and
 /// `component.create`'s reply.
 /// `design` is `document.inspect`'s reply.
+/// `params` have their hardware items resolved (`hardware_items`), as its callers size from them.
 fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Value), String> {
-    let built = build(entry, params)?;
-    // A drawer stack fitted to the room (#393): remembered as built.
     let mut params = params.clone();
+    let built = build(entry, &params)?;
+    // A drawer stack fitted to the room (#393): remembered as built.
     if let Some(stack) = built.1.get("drawer_stack") {
         params["drawers"] = json!(stack.as_array().map_or(0, Vec::len));
         params["drawer_stack"] = stack.clone();
@@ -166,6 +173,57 @@ fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value,
     )?;
     run("_put_blob", json!({"name": edit::blob(name), "data": copy}))?;
     Ok((summary, made))
+}
+
+/// The hardware items a cabinet's `params` name (#496), from the user's list, Woodwork's, or as
+/// it was built, in `_items`, which it remembers; before anything is sized from them (a drawer
+/// cabinet's outside from its slide). No user settings folder: Woodwork's.
+fn hardware_items(params: &mut Value, run: Run) -> Result<(), String> {
+    let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+    own::items::resolve(params, &own::list(&user))
+}
+
+/// Whether the hardware items a cabinet's `params` name now differ from those it was built with
+/// (`_items`): one edited, copied over or removed in Woodwork settings, Hardware. An item that
+/// no longer resolves counts as changed, so the rebuild reports why.
+fn items_changed(params: &Value, run: Run) -> bool {
+    let mut now = params.clone();
+    let built = params.get("_items").cloned().unwrap_or_else(|| json!({}));
+    hardware_items(&mut now, run).map_or(true, |_| now["_items"] != built)
+}
+
+/// The Connector bolt a Bolts or Base run drills (#502): the first you saved, else Woodwork's.
+/// The run remembers it, so a replay drills the same and the cut list names it.
+fn bolt_item(run: Run) -> Value {
+    let user = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+    (own::items::first_saved(&own::list(&user), "Connector bolt")).unwrap_or_else(woodworks_bolt)
+}
+
+/// Woodwork's Connector bolt (`Connector bolt, M6`), which bolts of before #502 were drilled with.
+fn woodworks_bolt() -> Value {
+    let all = own::catalogue::builtins().into_iter();
+    all.into_iter()
+        .find(|b| b["type"] == "Connector bolt")
+        .unwrap_or_default()
+}
+
+/// Notes the Connector bolt `bolt` drilled into `cabinet` in its Edit file's items (`bolt`), for
+/// the cut list to name and price its bolt line by (#502). A cabinet without the file (made
+/// before) or a bolt of before (none) keeps the line's own words.
+fn record_bolt(cabinet: &str, bolt: &Value, run: Run) -> Result<(), String> {
+    if !bolt.is_object() {
+        return Ok(());
+    }
+    let name = edit::blob(cabinet);
+    let Ok(mut file) = run("_get_blob", json!({ "name": name })) else {
+        return Ok(());
+    };
+    if !file.is_object() {
+        return Ok(());
+    }
+    file["items"]["bolt"] = json!({"type": bolt["type"], "name": own::hardware_id(bolt)});
+    run("_put_blob", json!({"name": name, "data": file}))?;
+    Ok(())
 }
 
 /// The commands and summary of the builder of a box (`cabinet`) or corner cabinet.
@@ -443,6 +501,15 @@ fn apply(
                 let moved = screws
                     && !(edit::same(&sides["left"], &base["_hidden"]["left"])
                         && edit::same(&sides["right"], &base["_hidden"]["right"]));
+                // a hardware item edited in Woodwork settings since it was built: built again
+                // with it, though no setting changed
+                let applied = match (applied, items_changed(&base, run)) {
+                    (Some((p, changed)), true) => {
+                        Some((p, [changed, vec!["hardware".into()]].concat()))
+                    }
+                    (None, true) => Some((base.clone(), vec!["hardware".into()])),
+                    (applied, false) => applied,
+                };
                 match applied {
                     Some((params, changed)) => {
                         let changed = match moved {
@@ -755,7 +822,10 @@ fn replay(
             let now = measured(body_names(run)?, &live, run)?;
             // A side too thin for a counterbored bolt refuses `base::bolts`: the entry leaves the
             // list with that reason, so the Edit or Apply settings still builds (#299).
-            let holes = match base::bolts(&now, &live) {
+            // the size they were drilled with; an entry made before #502 drilled Woodwork's
+            let bolt = &extra["params"]["bolt"];
+            let size = base::BoltSize::from_item(bolt);
+            let holes = match base::bolts(&now, &live, size) {
                 Ok(holes) => holes,
                 Err(why) => return Ok(Replayed::Dropped(why)),
             };
@@ -763,7 +833,7 @@ fn replay(
                 return Ok(Replayed::Dropped(why));
             }
             let had = timeline_names(run)?;
-            let cuts = bolt_cuts(&holes);
+            let cuts = bolt_cuts(&holes, size);
             // The cabinets that were bolted still have their holes where they were drilled: a
             // hole here that no longer meets one of theirs is not cut, and the entry leaves the
             // list (#382). Where none of them is left, both sides get this pattern, which lines
@@ -772,12 +842,12 @@ fn replay(
             let mut mine = false;
             for other in live.iter().filter(|c| *c != name) {
                 let pair = [name.to_string(), other.clone()];
-                let new = base::bolts(&now, &pair).unwrap_or_default();
+                let new = base::bolts(&now, &pair, size).unwrap_or_default();
                 if new.is_empty() {
                     continue;
                 }
                 mine = true;
-                let there = bolt_cuts(&new);
+                let there = bolt_cuts(&new, size);
                 if !there.iter().any(|(feature, ..)| had.contains(feature)) {
                     continue;
                 }
@@ -792,7 +862,7 @@ fn replay(
                 // not meet them is not cut. A cabinet whose size was changed before the Edit
                 // (in Parameters) leaves them where they were drilled, and a pattern of the
                 // overlap now would miss them (#382).
-                if !meets_their_holes(&new, other, run)? {
+                if !meets_their_holes(&new, other, size, run)? {
                     let why = format!(
                         "bolts with {other}: the overlap changed, the holes would not line up"
                     );
@@ -803,6 +873,8 @@ fn replay(
                 return Ok(Replayed::Dropped(why));
             }
             cut_world(&now, &cuts, &had, Vec::new(), run)?;
+            // its Edit file was written again by the build: the bolt it has goes in again
+            record_bolt(name, bolt, run)?;
             Ok(Replayed::Kept(Vec::new()))
         }
         _ => Ok(Replayed::Later),
@@ -827,6 +899,7 @@ fn sized(entry: &str, params: &mut Value) -> Result<(), String> {
 /// the cabinet where it stands for that.
 fn settle(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value, Found), String> {
     let mut params = params.clone();
+    hardware_items(&mut params, run)?;
     sized(entry, &mut params)?;
     // Along a line: read it again (Apply settings follows an edge or an undimensioned line so).
     // A line that can no longer be read leaves the cabinet where it stands, and says why.
@@ -1670,15 +1743,15 @@ fn timeline_names(run: Run) -> Result<Vec<String>, String> {
 
 /// Each connector bolt's hole through both sides, named on each, and each side's counterbore
 /// (#198, #260). The names do not depend on the pick order, so a run again finds them.
-fn bolt_cuts(holes: &[base::Bolt]) -> Vec<WorldCut> {
+fn bolt_cuts(holes: &[base::Bolt], size: base::BoltSize) -> Vec<WorldCut> {
     let mut wanted = Vec::new();
     for (sides, n, world, counterbores) in holes {
         for (k, (side, what)) in sides.iter().zip(["bolt", "hole"]).enumerate() {
             let other = &sides[1 - k];
             let bolt = format!("{side} connector {what} {n} to {other}");
-            wanted.push((bolt, side.clone(), *world, base::BOLT_D));
+            wanted.push((bolt, side.clone(), *world, size.d));
             let bore = format!("{side} connector counterbore {n} to {other}");
-            wanted.push((bore, side.clone(), counterbores[k], base::COUNTERBORE_D));
+            wanted.push((bore, side.clone(), counterbores[k], size.counterbore));
         }
     }
     wanted
@@ -1740,7 +1813,12 @@ fn turned(other: &str, was_tree: &Value, tree: &Value) -> bool {
 /// Whether every hole of the pattern `new` meets a connector hole the cabinet `other` still
 /// has: they are read from its board (`model.faces`). The pair is drilled on both sides when it
 /// has none left, which lines up by itself.
-fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, String> {
+fn meets_their_holes(
+    new: &[base::Bolt],
+    other: &str,
+    size: base::BoltSize,
+    run: Run,
+) -> Result<bool, String> {
     let Some((sides, _, hole, _)) = new.first() else {
         return Ok(true);
     };
@@ -1760,9 +1838,7 @@ fn meets_their_holes(new: &[base::Bolt], other: &str, run: Run) -> Result<bool, 
     };
     let faces = run("model.faces", json!({"body": board}))?;
     let theirs: Vec<(f64, f64)> = (faces["faces"].as_array().into_iter().flatten())
-        .filter(|f| {
-            (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - base::BOLT_D / 2.0).abs() < 0.01
-        })
+        .filter(|f| (f["cylinder"]["radius"].as_f64().unwrap_or(0.0) - size.d / 2.0).abs() < 0.01)
         .filter_map(|f| {
             let c: Vec<f64> = (f["centroid"].as_array().into_iter().flatten())
                 .filter_map(|v| v.as_f64())
@@ -2413,6 +2489,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             };
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
+            hardware_items(&mut params, run)?;
             // The settings' defaults for its per-cabinet fields now, which it remembers: Apply
             // settings later changes only those it still has (`settings::apply`).
             params["_defaults"] = settings::defaults(entry, stored);
@@ -2773,6 +2850,62 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             summary["changed"] = json!(changed);
             Ok(summary)
         }
+        // The user's own boards and hardware (#416): kept for the user (`user-storage`), not in
+        // the design. The list's dialog picks an item, Edit opens its own dialog filled in, Copy
+        // the same as a new item (#496), Remove takes it away; the item's dialog saves it.
+        // Woodwork's own items are listed too (`own::catalogue`): editing one saves the user's.
+        "materials" | "hardware" => {
+            let (key, form) = match entry {
+                "materials" => (own::MATERIALS, "material-item"),
+                _ => (own::HARDWARE, "hardware-item"),
+            };
+            let items = own::list(&run("_user_get", json!({ "key": key }))?);
+            let picked = params["item"].as_str().unwrap_or("new");
+            if params["action"] == "remove" {
+                let left = own::removed(key, items, picked)?;
+                run("_user_set", json!({"key": key, "value": left}))?;
+                return Ok(json!({"message": format!("removed {picked}"), "removed": picked}));
+            }
+            let id = own::id_of(key);
+            let listed = own::catalogue::listed(key, &items);
+            let mut values = match listed.iter().find(|i| id(i) == picked) {
+                Some(item) => own::values(key, item),
+                None if picked == "new" => json!({}),
+                None => {
+                    return Err(format!(
+                        "nothing saved as `{picked}`: pick New or a saved item"
+                    ))
+                }
+            };
+            // Copy: the same values under a new name, `<name> copy`
+            if params["action"] == "copy" && picked != "new" {
+                let name = match key {
+                    own::MATERIALS => values["name"].as_str().unwrap_or("").to_string(),
+                    _ => picked.to_string(),
+                };
+                values["name"] = json!(format!("{name} copy"));
+            }
+            // A script or an agent gets no window: SolidCraft refuses the run with
+            // `interactive_required`, saying to call the item's entry with its values instead.
+            run("_form", json!({"entry": form, "params": values}))?;
+            Ok(json!({"message": format!("{picked}: change it in its dialog and run it to save")}))
+        }
+        "material-item" | "hardware-item" => {
+            let (key, item) = match entry {
+                "material-item" => (own::MATERIALS, own::material(params)?),
+                _ => (own::HARDWARE, own::hardware(params)?),
+            };
+            let id = own::id_of(key)(&item);
+            let items = own::list(&run("_user_get", json!({ "key": key }))?);
+            let items = own::saved(key, items, item)?;
+            let other = match key {
+                own::MATERIALS => own::HARDWARE,
+                _ => own::MATERIALS,
+            };
+            own::fits(&items, &run("_user_get", json!({ "key": other }))?)?;
+            run("_user_set", json!({"key": key, "value": items}))?;
+            Ok(json!({"message": format!("saved {id}"), "saved": id}))
+        }
         "material" => {
             // A board material for the selected cabinet, or for just the selected parts.
             let design = run(
@@ -2870,14 +3003,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "pick a board of each cabinet to bolt together: two or more, side by side",
             )?;
             let now = measured(names, &cabinets, run)?;
-            let holes = base::bolts(&now, &cabinets)?;
+            let bolt = bolt_item(run);
+            let size = base::BoltSize::from_item(&bolt);
+            let holes = base::bolts(&now, &cabinets, size)?;
             check(
                 !holes.is_empty(),
                 "no two of the picked cabinets stand side to side, touching",
             )?;
             cut_world(
                 &now,
-                &bolt_cuts(&holes),
+                &bolt_cuts(&holes, size),
                 &timeline_names(run)?,
                 Vec::new(),
                 run,
@@ -2886,8 +3021,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // again: the cabinets it bolted in name order, one entry for that set.
             let mut sorted = cabinets.clone();
             sorted.sort();
-            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted}});
+            // and the bolt they were drilled with, for a replay to find them and the cut list to
+            // name it (#502)
+            let extra = json!({"entry": "bolts", "params": {"cabinets": sorted, "bolt": bolt}});
             for cabinet in &cabinets {
+                record_bolt(cabinet, &bolt, run)?;
                 let about = run("component.metadata", json!({"component": cabinet}))?;
                 let ours = &about["metadata"][edit::KEY];
                 if !ours.is_object() {
@@ -2944,9 +3082,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     "name: `{name}` would share its parameters with `{other}`; choose another"
                 ));
             }
+            // the bolt it drilled before, run again: its holes are kept, so it drills that one (a
+            // base of before #502 remembers none: Woodwork's)
+            let mut drilled = Value::Null;
             if again {
                 let about = run("component.metadata", json!({"component": name}))?;
                 let ours = &about["metadata"][edit::KEY];
+                drilled = match ours["bolt"].is_object() {
+                    true => ours["bolt"].clone(),
+                    false => woodworks_bolt(),
+                };
                 check(
                     ours["entry"] == "base",
                     &format!("name: `{name}` is taken; choose another"),
@@ -3136,7 +3281,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             // Connector bolts through the sides that touch (#198), and screws into the frame.
             let had = timeline_names(run)?;
-            let holes = base::bolts(&now, &cabinets)?;
+            let bolt = match drilled.is_object() {
+                true => drilled,
+                false => bolt_item(run),
+            };
+            let size = base::BoltSize::from_item(&bolt);
+            let holes = base::bolts(&now, &cabinets, size)?;
             // the frame's boards beside the cabinets, for the screws into it
             let mut both = now.clone();
             let frame = run("inspect.measure", json!({"bodies": summary["bodies"]}))?;
@@ -3146,7 +3296,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 all.extend(boards.iter().cloned());
             }
             let screws = base::screws(&both, &cabinets, &name);
-            let mut wanted = bolt_cuts(&holes);
+            let mut wanted = bolt_cuts(&holes, size);
             // A screw's name holds where it is, so a frame made again with other sizes finds its
             // old holes stale: they are deleted, and the new ones cut.
             for screw in &screws {
@@ -3184,6 +3334,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut values = edit::remember("base", &params, &name);
             values[edit::KEY]["cabinets"] = json!(cabinets);
+            // the bolt it drilled (#502), as a Bolts entry remembers it
+            values[edit::KEY]["bolt"] = bolt.clone();
+            for cabinet in &cabinets {
+                record_bolt(cabinet, &bolt, run)?;
+            }
             run(
                 "component.metadata.set",
                 json!({"component": name, "values": values}),
@@ -3341,7 +3496,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // torsion box given none is Birch plywood, as the dialog's default (#380)
             if params["construction"] == "torsion" && params.get("material").is_none() {
                 let stored_one = stored["document"]["settings"]["worktop_material"].as_str();
-                let sheet = stored_one.filter(|m| material::SHEETS.contains(m));
+                let sheet = stored_one.filter(|m| material::sheet(m));
                 params["material"] = json!(sheet.unwrap_or("Birch plywood"));
             }
             settings::design(entry, &mut params, stored);
@@ -3399,6 +3554,24 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .iter()
                 .find(|(n, ..)| chosen == *n)
                 .map_or([2440.0, 1220.0], |(_, size, _)| *size);
+            // one of the user's own boards (#416) is laid out on its own sheet: the smallest of
+            // its thicknesses', so the pieces fit whichever; as the cut list, the saved board's,
+            // else the design's snapshot's (one removed since)
+            let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+            let named = |list: Vec<Value>| -> Vec<Value> {
+                list.into_iter()
+                    .filter(|m| m["name"] == params["material"])
+                    .collect()
+            };
+            let mut boards = named(own::list(&saved));
+            if boards.is_empty() {
+                boards = named(own::list(&stored["document"]["priced"][own::MATERIALS]));
+            }
+            let sheet = boards
+                .iter()
+                .filter_map(|m| Some([m["sheet"][0].as_f64()?, m["sheet"][1].as_f64()?]))
+                .min_by(|a, b| (a[0] * a[1]).total_cmp(&(b[0] * b[1])))
+                .unwrap_or(sheet);
             let trim = settings::mm(stored, "trim");
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
@@ -3538,7 +3711,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 None => Value::Null,
             };
-            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
+            // a board given one of the user's own boards (#416) is kept too, also one removed
+            // from the list since that the design's snapshot still has
+            let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+            let snapshot = &stored["document"]["priced"][own::MATERIALS];
+            let saved = own::names(&own::merged(own::MATERIALS, &own::list(&saved), snapshot));
+            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"), &saved);
             // A sketch drawn on the old top's face (the cut-out's, #470) is anchored on that body
             // and feature: it would fail once the top is gone, and the run with it. It is set
             // on its plane as it stands instead, where the new top is made again.
@@ -3740,9 +3918,30 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_corners"] = Value::Object(corners);
             // the bodies the list leaves out, for the reply to name (#340)
             params["_left_out"] = json!(left_out);
+            // The user's own boards and hardware (#416), then those of the design's snapshot
+            // (`priced`, from its last cut list) the user has not: the snapshot prices a design
+            // whose items were removed, or that someone else made.
+            let priced = &stored["document"]["priced"];
+            // Without a user settings folder (refused) the list is the snapshot's alone.
+            let mut user = |key: &str| {
+                let saved = run("_user_get", json!({ "key": key })).unwrap_or_default();
+                own::merged(key, &own::list(&saved), &priced[key])
+            };
+            let (boards, items) = (user(own::MATERIALS), user(own::HARDWARE));
+            params["_own_materials"] = json!(boards);
             let params = &params;
             let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
-            list["hardware"] = cutlist::hardware(&ours, &local, &design);
+            // each cabinet's hardware by the items it was built with (#496), in its Edit file
+            let mut picked = std::collections::BTreeMap::new();
+            // (and the Connector bolt a Bolts or Base run drilled into it, `record_bolt`)
+            for cabinet in select::cabinet_names(&ours) {
+                if blobs.contains(&edit::blob(cabinet).as_str()) {
+                    let file = run("_get_blob", json!({"name": edit::blob(cabinet)}));
+                    let file = file.unwrap_or_default();
+                    picked.insert(cabinet.to_string(), file["items"].clone());
+                }
+            }
+            list["hardware"] = cutlist::items::by_cabinet(&ours, &local, &design, &picked);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
             // Every body counts here, ours or not (#334): the front beside a cabinet is often the
             // user's own panel, and that is what the door swings into.
@@ -3753,8 +3952,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             list["clashes"] = json!(clashes);
             // Prices from Woodwork settings: the estimate, and what has no price yet (#56).
             let prices = params["prices"].as_str().unwrap_or_default();
-            list["cost"] = cost::estimate(&list, prices)?;
-            if !prices.trim().is_empty() {
+            list["cost"] = cost::estimate(&list, prices, &boards, &items)?;
+            // which item priced a line is the cost's: the reply's lines are as before (#496)
+            for line in list["hardware"].as_array_mut().into_iter().flatten() {
+                if let Some(line) = line.as_object_mut() {
+                    line.remove("of");
+                }
+            }
+            // what priced it, kept with the design when it changed (#416)
+            let used = list["cost"].as_object_mut().and_then(|c| c.remove("used"));
+            if let Some(used) = used.filter(|u| u != priced && !own::is_empty(u)) {
+                run("storage.patch", json!({"patch": {"priced": used}}))?;
+            }
+            if list["cost"]["given"] == true {
                 let csv = cost::csv(&list["cost"]);
                 if let Some(text) = list["csv"].as_str().map(|t| t.to_string() + &csv) {
                     list["csv"] = json!(text);
@@ -3993,6 +4203,45 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
     Some((settings::on_cabinet(field), why))
 }
 
+/// The choices of the hardware item fields `entry`'s dialog has (`own::items::FIELDS`), in
+/// the hook's `reply`: the items of their types in `user`'s list and Woodwork's, and the value
+/// the field has; Keep in Woodwork settings. Cabinet's Shelf pin lists the type Shelf support
+/// asks for, and its Drawer slide hides when the settings' Slide type is a runner.
+fn items(entry: &str, values: &Value, user: &[Value], reply: &mut Value) {
+    let keep = entry != "cabinet";
+    let keys = match entry.strip_prefix("settings-") {
+        Some(section) => settings::SECTIONS
+            .iter()
+            .find(|s| s.0 == section)
+            .map_or(&[][..], |s| s.1),
+        None => &[][..],
+    };
+    for (key, types, ..) in own::items::FIELDS {
+        if entry != "cabinet" && entry != "settings" && !keys.contains(&key) {
+            continue;
+        }
+        let field = &reply[key];
+        let now = [&values[key], &field["default"], &field["value"]];
+        let now: Vec<&str> = now.iter().filter_map(|v| v.as_str()).collect();
+        let mut choices = own::items::field_choices(key, user, &now, keep);
+        // Cabinet's Shelf pin: the pins or the strips, as Shelf support says
+        if key == "shelf_pin" && !keep {
+            let strips = values["shelf_support"] == "strips";
+            choices.retain(|c| {
+                let id = c["const"].as_str().unwrap_or("");
+                let item = own::catalogue::find(user, id, &Value::Null);
+                let strip = item.is_some_and(|i| i["type"] == types[1]);
+                strip == strips || now.contains(&id)
+            });
+        }
+        reply[key]["choices"] = json!(choices);
+    }
+    if keys.contains(&"slide_type") || entry == "settings" {
+        let now = values["slide_type"].as_str().unwrap_or("");
+        reply["slide_type"]["choices"] = json!(own::items::slide_type_choices(now));
+    }
+}
+
 /// The dialog hook (`dialog@0.1`): the Cabinet and Corner dialogs' defaults from Woodwork
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
@@ -4004,7 +4253,34 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         Ok(reply)
     };
     let inches = units::imperial(&run("_units", json!({})).unwrap_or_default());
+    // the user's own boards and hardware (#416): the list's Item field
+    if let Some(key) = match entry {
+        "materials" => Some(own::MATERIALS),
+        "hardware" => Some(own::HARDWARE),
+        _ => None,
+    } {
+        let items = own::list(&run("_user_get", json!({ "key": key })).unwrap_or_default());
+        return Ok(json!({"item": {"choices": own::choices(key, &items, inches)}}));
+    }
     let mut reply = form(entry, values, inches, &mut run)?;
+    // Material lists the built-in boards, the user's own and None, and what the part has now
+    if matches!(entry, "cabinet" | "material" | "worktop") {
+        let saved = run("_user_get", json!({"key": own::MATERIALS})).unwrap_or_default();
+        let field = &reply["material"];
+        let now = [&values["material"], &field["default"], &field["value"]];
+        let now: Vec<&str> = now.iter().filter_map(|v| v.as_str()).collect();
+        let listed = own::material_choices(&own::list(&saved), entry != "material", &now);
+        if let Some(all) = reply.as_object_mut() {
+            let field = all.entry("material").or_insert(json!({}));
+            field["choices"] = json!(listed);
+        }
+    }
+    // The hardware item fields (#496): the user's and Woodwork's items of their types, and what
+    // the field has now; Slide type's old kinds still listed when a script sends one.
+    if entry == "cabinet" || entry.starts_with("settings") {
+        let saved = run("_user_get", json!({"key": own::HARDWARE})).unwrap_or_default();
+        items(entry, values, &own::list(&saved), &mut reply);
+    }
     // the app drops the whole reply for one default outside its field
     units::within(entry, &mut reply);
     // the app draws the sizes in the design's units; the hints are ours to turn
@@ -4458,6 +4734,27 @@ mod guest {
                 }
             }
             return Ok(serde_json::Value::Object(found));
+        }
+        // The user's own lists (`user-storage@0.1`, #416): a key's JSON, null when absent.
+        if command == "_user_get" {
+            let key = args["key"].as_str().unwrap_or_default();
+            let text = craft::plugin::user_storage::get(key).map_err(|e| format!("{e:?}"))?;
+            return Ok(text
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default());
+        }
+        if command == "_user_set" {
+            let key = args["key"].as_str().unwrap_or_default();
+            craft::plugin::user_storage::set(key, &args["value"].to_string())
+                .map_err(|e| format!("saving your {key}: {e:?}"))?;
+            return Ok(serde_json::Value::Null);
+        }
+        // An entry's dialog, opened filled in after this run (`forms@0.1`).
+        if command == "_form" {
+            let entry = args["entry"].as_str().unwrap_or_default();
+            craft::plugin::forms::open(entry, &args["params"].to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(serde_json::Value::Null);
         }
         // A job's step (`apply`): the operations panel's bar and name.
         if command == "_progress" {

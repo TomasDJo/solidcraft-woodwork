@@ -1,5 +1,7 @@
 use super::*;
 
+const W: BoltSize = BoltSize::WOODWORK;
+
 /// Each body the commands make, with its corner and size in mm.
 fn boxes(commands: &Commands) -> Vec<(String, [f64; 3], [f64; 3])> {
     let n = |v: &Value| {
@@ -412,7 +414,7 @@ fn connector_bolts_go_through_the_touching_sides() {
     let m = json!({"bodies": [side("A Side L", 0.0), side("A Side R", 582.0), side("B Side L", 600.0),
         side("B Side R", 1182.0), side("C Side L", 2000.0), side("C Side R", 2582.0)]});
     let names = ["A", "B", "C"].map(String::from);
-    let holes = bolts(&m, &names).unwrap();
+    let holes = bolts(&m, &names, W).unwrap();
     assert_eq!(holes.len(), 4);
     assert!(holes
         .iter()
@@ -429,20 +431,20 @@ fn connector_bolts_go_through_the_touching_sides() {
     // sides too narrow for a counterbore a quarter in get no bolts
     let low = |name: &str, x0: f64| json!({"name": name, "bbox": {"min": [x0, 0, 0], "max": [x0 + 18.0, 560, 79]}});
     let m2 = json!({"bodies": [low("A Side R", 582.0), low("B Side L", 600.0)]});
-    assert!(bolts(&m2, &names[..2]).unwrap().is_empty());
+    assert!(bolts(&m2, &names[..2], W).unwrap().is_empty());
     // sides too thin to leave wood under a counterbore are refused, not cut through
     let thin = |name: &str, x0: f64| json!({"name": name, "bbox": {"min": [x0, 0, 170], "max": [x0 + 6.0, 560, 890]}});
     let m3 = json!({"bodies": [thin("A Side R", 594.0), thin("B Side L", 600.0)]});
-    let err = bolts(&m3, &names[..2]).unwrap_err();
+    let err = bolts(&m3, &names[..2], W).unwrap_err();
     assert!(err.contains("too thin") && err.contains("12 mm"), "{err}");
     // picked in another order, or only some of them: the same pairs, numbers and holes
-    let again = bolts(&m, &["C", "B", "A"].map(String::from)).unwrap();
+    let again = bolts(&m, &["C", "B", "A"].map(String::from), W).unwrap();
     assert_eq!(again, holes);
-    assert_eq!(bolts(&m, &["B", "A"].map(String::from)).unwrap(), holes);
+    assert_eq!(bolts(&m, &["B", "A"].map(String::from), W).unwrap(), holes);
     // a run along Y is found the same way
     let turned = |name: &str, y0: f64| json!({"name": name, "bbox": {"min": [0, y0, 0], "max": [560, y0 + 18.0, 720]}});
     let m = json!({"bodies": [turned("A Side R", 582.0), turned("B Side L", 600.0)]});
-    assert_eq!(bolts(&m, &names[..2]).unwrap().len(), 4);
+    assert_eq!(bolts(&m, &names[..2], W).unwrap().len(), 4);
 }
 
 #[test]
@@ -919,4 +921,27 @@ fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
     // a torsion box by its box height
     let boxed = json!({"construction": "torsion", "box_height": 120, "keep_height": "yes"});
     assert_eq!(worktop_on("A", &ours(boxed), false), 120.0);
+}
+
+#[test]
+fn your_connector_bolt_sizes_its_holes_and_counterbores() {
+    // #502: a Connector bolt with an 8 mm hole, a 16 mm counterbore 4 deep
+    let item = json!({"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0, "counterbore": 16.0,
+                      "counterbore_depth": 4.0});
+    let size = BoltSize::from_item(&item);
+    assert_eq!((size.d, size.counterbore, size.depth), (8.0, 16.0, 4.0));
+    assert_eq!(BoltSize::from_item(&Value::Null), W);
+    let side = |name: &str, x0: f64| json!({"name": name, "bbox": {"min": [x0, 0, 170], "max": [x0 + 18.0, 560, 890]}});
+    let m = json!({"bodies": [side("A Side R", 582.0), side("B Side L", 600.0)]});
+    let holes = bolts(&m, &["A", "B"].map(String::from), size).unwrap();
+    assert_eq!(holes[0].2, [[582.0, 136.0, 346.0], [618.0, 144.0, 354.0]]);
+    assert_eq!(
+        holes[0].3[0],
+        [[582.0, 132.0, 342.0], [586.0, 148.0, 358.0]]
+    );
+    // a 10 mm side leaves wood under its 4 mm counterbore
+    let thin = |name: &str, x0: f64| json!({"name": name, "bbox": {"min": [x0, 0, 170], "max": [x0 + 10.0, 560, 890]}});
+    let m = json!({"bodies": [thin("A Side R", 590.0), thin("B Side L", 600.0)]});
+    assert!(bolts(&m, &["A", "B"].map(String::from), size).is_ok());
+    assert!(bolts(&m, &["A", "B"].map(String::from), W).is_err());
 }

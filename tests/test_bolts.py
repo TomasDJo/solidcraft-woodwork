@@ -246,3 +246,26 @@ def test_a_pair_with_no_holes_left_is_drilled_again_and_the_run_kept(approval):
     assert sorted({hole[2] for hole in a}) == [125.0, 375.0], a
     # the B–C cuts were skipped: still where they were
     assert boltholes(results[20]) == kept[0] and boltholes(results[21]) == kept[1], results[20:22]
+
+
+def test_bolts_keep_the_item_they_were_drilled_with(approval):
+    # #502: bolted with an 8 mm `Bolt, M5` of yours, then a `Bolt, A` saved (first by name now):
+    # the cut list names the drilled one, and an Edit of A drills 8 mm holes again and keeps it
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    m5 = {"type": "Connector bolt", "name": "Bolt, M5", "bolt_hole": 8, "counterbore": 16, "counterbore_depth": 4}
+    other = {"type": "Connector bolt", "name": "Bolt, A", "bolt_hole": 10}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", m5),
+            plugin(approval, "cabinet", {"name": "A", **bare}), select("A Side R"),
+            plugin(approval, "cabinet", {"name": "B", "place": "right", **bare}),
+            pick("A Side L", "B Side L"), plugin(approval, "bolts", {}),
+            plugin(approval, "hardware-item", other),
+            plugin(approval, "cutlist", {}),
+            select("A Top"), plugin(approval, "edit", {"shelves": 2}),
+            plugin(approval, "cutlist", {}), faces("A Side R")])
+    for cutlist in (results[7], results[10]):
+        hardware = {h["item"]: h["qty"] for h in cutlist["result"]["hardware"]}
+        assert hardware.get("Bolt, M5") == 4 and "Bolt, A" not in hardware, hardware
+    radii = {round(f["cylinder"]["radius"], 3) for f in results[11]["faces"] if f.get("cylinder")}
+    assert 4 in radii and 5 not in radii and 4.5 not in radii, radii

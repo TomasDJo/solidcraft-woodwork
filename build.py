@@ -238,8 +238,13 @@ def entry_step(approval, entry, params=None):
         # The tests were written for a box with a top: Top Auto (rails on a floor cabinet) only
         # where they give it.
         defaults["top"] = "full"
+        # The hardware items (#496) are the hook's, from Woodwork settings, as a dialog starts
+        # them: only where the test gives them.
+        for key in ("hinge", "slide", "shelf_pin", "knob", "pull", "leg", "caster"):
+            defaults.pop(key, None)
     # The tests name their parts after the plugin's own fallback name, not the dialog's.
-    if "name" in defaults and entry != "worktop":
+    # (a hardware item's empty Name is its type and size, #496)
+    if "name" in defaults and entry not in ("worktop", "hardware-item"):
         defaults["name"] = "Cabinet"
     return {"command": "plugin.run", "params": {
         "path": str(PKG), "approval": approval, "entry": entry, "params": defaults | (params or {})}}
@@ -302,6 +307,8 @@ def build():
             z.write(PKG / name, f"woodwork/{name}")
     # What Install would refuse: an error stops the build, a warning is only printed.
     sh(CLI, "plugin", "check", str(archive))
+    # SolidCraft's own test of every entry with its case (tests/cases), as CI runs it
+    sh(CLI, "plugin", "test", str(PKG), "--require-cases")
     return archive
 
 
@@ -326,6 +333,12 @@ def test(only=(), spec=None, write=False):
     """Run the end-to-end tests in tests/test_*.py: every `test_*(approval)` function, or those
     whose file or name contains one of the words in `only`."""
     import importlib
+    # The user's saved boards and hardware (user-storage@0.1, #416) stay out of the tests: their
+    # solidcraft-cli runs keep user settings in an empty folder of their own.
+    settings = ROOT / "dist" / "user-settings"
+    shutil.rmtree(settings, ignore_errors=True)
+    settings.mkdir(parents=True)
+    os.environ["SOLIDCRAFT_SETTINGS_DIR"] = str(settings)
     sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
     approval = cli([{"command": "plugin.inspect", "params": {"path": str(PKG)}}])[0]["approval"]
     tests = {}

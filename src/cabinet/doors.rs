@@ -67,9 +67,9 @@ pub fn build(cabinet: &Cabinet) {
     // the drawers.
     // On the pin rows' grid, so that each plate's two screw holes go into the system holes.
     let (base, _) = cabinet.shelf_zone();
-    let cups = hardware::cups(z0, z1, door_h_mm, &base);
+    let cups = hardware::cups(kit, z0, z1, door_h_mm, &base);
     let floor = fittings::floor_unit(plinth, d);
-    let handle_z = fittings::handle_height(handles, handle_at, z0, z1, door_h_mm, floor);
+    let handle_z = fittings::handle_height(kit, handles, handle_at, z0, z1, door_h_mm, floor);
     let grip_top = fittings::grip_on_top(handle_at, floor);
     for i in 0..count {
         let part = match count {
@@ -87,10 +87,12 @@ pub fn build(cabinet: &Cabinet) {
         // a grip edge's door stops the grip gap short of its grip edge (#230)
         let (gz, gh) = cabinet.gripped_door(z0, door_h, grip_top);
         cabinet.front(&part, [&x0, efront, &gz], [&door_w, et, &gh], left, true);
-        // The hinge cups, from the door's back face, `HW_cup_inset` in from its hinge edge.
+        // The hinge cups, from the door's back face, the hinge's cup inset (`HW_cup_inset`) in
+        // from its hinge edge.
+        let inset_c = kit.hw.cup_inset();
         let cup_x = match left {
-            true => format!("{x0} + HW_cup_inset"),
-            false => format!("{x0} + {door_w} - HW_cup_inset"),
+            true => format!("{x0} + {inset_c}"),
+            false => format!("{x0} + {door_w} - {inset_c}"),
         };
         let at = |z: &str| kit.at(&cup_x, eback, z);
         let toward = [if left { -1 } else { 1 }, 0, 0];
@@ -138,7 +140,17 @@ pub fn build(cabinet: &Cabinet) {
             true => kit.hinge_angle.min(hardware::BLIND_ANGLE),
             false => kit.hinge_angle,
         };
-        kit.hinge(&part, None, "hinge", line, None, turn, limit);
+        // Real hinge (#497): a full overlay door on a side or a double divider moves as its
+        // hinge's linkage would; a half overlay, inset or blind corner hinge's door keeps the
+        // fixed line.
+        // ponytail: the linkage is a full overlay hinge's, so other cranks keep Simple.
+        match (&cabinet.input.travel, crank == 0.0) {
+            (Some(travel), true) => {
+                let z = format!("{gz} + {gh}/2");
+                hardware::linkage::hinge(kit, &part, line, &z, turn, limit, travel)
+            }
+            _ => kit.hinge(&part, None, "hinge", line, None, turn, limit),
+        }
         if on_panel {
             let back = mm(hardware::BLIND_PLATE);
             // the panel's end, and its back face
@@ -183,7 +195,7 @@ pub fn build(cabinet: &Cabinet) {
             _ => None,
         };
         if let Some((board, x, into)) = side {
-            let y = format!("{ein} + HW_setback");
+            let y = format!("{ein} + {}", kit.hw.setback());
             let at = |z: &str| kit.at(&x, &y, z);
             hardware::plate_holes(kit, &board, at, [into, 0, 0], &cups, et);
         }

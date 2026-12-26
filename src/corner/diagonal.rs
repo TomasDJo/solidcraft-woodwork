@@ -6,7 +6,7 @@
 //! in a right one, and its -Y faces the room.
 
 use super::Corner;
-use crate::fittings::{self, HANDLE_D};
+use crate::fittings;
 use crate::hardware;
 use crate::kit::mm;
 use serde_json::{json, Value};
@@ -79,11 +79,11 @@ pub fn door(corner: &Corner, on_return: bool) {
     let (x0, x1) = (inset.clone(), format!("{inset} + {len}"));
     let (cup_x, pull_x) = match at_end {
         true => (
-            format!("{x1} - HW_cup_inset"),
+            format!("{x1} - {}", kit.hw.cup_inset()),
             format!("{x0} + {}", fittings::handle_edge(corner.eframe.as_ref())),
         ),
         false => (
-            format!("{x0} + HW_cup_inset"),
+            format!("{x0} + {}", kit.hw.cup_inset()),
             format!("{x1} - {}", fittings::handle_edge(corner.eframe.as_ref())),
         ),
     };
@@ -121,12 +121,18 @@ pub fn door(corner: &Corner, on_return: bool) {
     let base = format!("{epl} + {et}");
     // over the door's own height, shorter with a grip gap
     let cup_top = format!("{gz} + {gh}");
-    let cups = hardware::cups(&gz, &cup_top, h - plinth - 2.0 * o_mm - corner.gap, &base);
+    let cups = hardware::cups(
+        kit,
+        &gz,
+        &cup_top,
+        h - plinth - 2.0 * o_mm - corner.gap,
+        &base,
+    );
     let at = |z: &str| json!([cup_x, back, z]);
     let toward = [if at_end { 1 } else { -1 }, 0, 0];
     let crank = if corner.inset { 18.0 } else { 0.0 };
     hardware::cup_holes(kit, "Door", at, [[0, -1, 0], toward], Some(crank), &cups);
-    let handle_z = fittings::handle_height(handles, handle_at, &z0, &z1, h - plinth, floor);
+    let handle_z = fittings::handle_height(kit, handles, handle_at, &z0, &z1, h - plinth, floor);
     // A grip edge or groove instead, along its top or bottom: the door is still square here.
     let at = |x: &str, y: &str, z: &str| json!([x, y, z]);
     fittings::grip(kit, "Door", handles, at, lo, [&len, et, &gh], 0, 1, top);
@@ -137,9 +143,15 @@ pub fn door(corner: &Corner, on_return: bool) {
     if let Some((g, sizes)) = &corner.grooves {
         fittings::front_grooves(kit, "Door", g, sizes, at, lo, [&len, et, &gh], 0, 1);
     }
-    let screws = fittings::screw_heights(handles, &handle_z);
+    let screws = fittings::screw_heights(kit, handles, &handle_z);
     for (j, z) in screws.iter().enumerate() {
-        hole(&pull_x, z, HANDLE_D, et, format!("handle {}", j + 1));
+        hole(
+            &pull_x,
+            z,
+            kit.handle.d(handles),
+            et,
+            format!("handle {}", j + 1),
+        );
     }
     let (start, _, degrees) = corner.front();
     // The hinge, like the box cabinet's: about the door's front edge at its hinged end. The

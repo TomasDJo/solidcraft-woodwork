@@ -239,3 +239,95 @@ def test_a_hand_hole_goes_through_the_box_front_of_a_drawer_with_no_front(approv
     plain, holed = volume(results[-1], "P Drawer 1 Box front"), volume(results[-1], "Cabinet Drawer 1 Box front")
     assert 100 * 30 * 12 * 0.9 < plain - holed < 100 * 30 * 12, (plain, holed)
 
+
+
+def test_friction_drawers_run_on_a_board_under_each(approval):
+    # #460: Slide type Friction: no slides, groove or strips; each box slides on a board across
+    # the opening under it (a panel, 18 mm, thick), joined to the sides as fixed shelves
+    # are (dowels here), the lowest on the carcass bottom with no board; the box a play (1 mm)
+    # off each side, and the boards in the cut list, no slides counted. 200 mm deep works too.
+    results = designed(approval, {"slide_type": "friction", "joints_inner": "dowels"}, [
+        plugin(approval, "cabinet", {"drawers": 3}), MEASURE, plugin(approval, "cutlist")])
+    b = boxes(results[1])
+    assert "Cabinet Runner board 1" not in b, sorted(b)
+    assert round(b["Cabinet Drawer 1 Bottom"][2], 3) == round(b["Cabinet Bottom"][5], 3), (b["Cabinet Drawer 1 Bottom"], b["Cabinet Bottom"])
+    for n in (2, 3):
+        board = b[f"Cabinet Runner board {n}"]
+        assert (board[0], board[3], round(board[5] - board[2], 3)) == (-300 + 18, 300 - 18, 18), board
+        bottom = b[f"Cabinet Drawer {n} Bottom"]
+        assert round(board[5], 3) == round(bottom[2], 3), (board, bottom)
+        assert cylinders(results[1], f"Cabinet Runner board {n}") >= 4, cylinders(results[1], f"Cabinet Runner board {n}")
+    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 1, b["Cabinet Drawer 1 Left"]
+    assert not [n for n in b if " strip " in n], sorted(b)
+    assert not [n for n in boxes(results[1], models=True) if n.startswith("HW slide")], "slide models"
+    cutlist = results[2]["result"]
+    assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
+    parts = [n for p in cutlist["parts"] for n in p["parts"]]
+    assert "Cabinet Runner board 2" in parts and "Cabinet Runner board 3" in parts, parts
+    # the lowest on the carcass bottom whatever lifts its front: inset fronts under doors, and a
+    # grip edge at the bottom
+    for settings, params in [({"fronts": "inset"}, {"drawers": 1, "doors": 1, "drawers_at": "bottom"}),
+                             ({"handles": "grip", "handle_position": "bottom"}, {"drawers": 2})]:
+        low = designed(approval, {"slide_type": "friction", **settings}, [plugin(approval, "cabinet", params), MEASURE])
+        lb = boxes(low[1])
+        assert "Cabinet Runner board 1" not in lb, sorted(lb)
+        assert round(lb["Cabinet Drawer 1 Bottom"][2], 3) == round(lb["Cabinet Bottom"][5], 3), (settings, lb["Cabinet Drawer 1 Bottom"], lb["Cabinet Bottom"])
+    # one drawer, 200 mm deep: on the carcass bottom, no board, and still no slides counted
+    shallow = designed(approval, {"slide_type": "friction", "false_back": 0}, [
+        plugin(approval, "cabinet", {"drawers": 1, "depth": 200}), MEASURE, plugin(approval, "cutlist")])
+    assert not [n for n in boxes(shallow[1]) if "Runner board" in n], sorted(boxes(shallow[1]))
+    hardware = shallow[2]["result"]["hardware"]
+    assert not [h for h in hardware if "slide" in h["item"].lower()], hardware
+
+
+def test_a_slide_item_sizes_the_boxes_the_length_and_the_members(approval):
+    # #498's worked example: a 600 wide cabinet on a slide with Side clearance 13 and Lengths
+    # 300, 400, 500; boxes about 470 deep: 538 wide outside, Auto takes 400
+    item = {"type": "Drawer slide", "name": "My range", "fitting": "side", "extension": "full",
+            "lengths": "300, 400, 500", "side_clear": 13}
+    with own_settings():
+        results = designed(approval, NONE, [
+            plugin(approval, "hardware-item", item),
+            plugin(approval, "cabinet", {"drawers": 1, "width": 600, "depth": 500, "slide": "My range"}),
+            MEASURE, select("Cabinet Side L"), plugin(approval, "cutlist")])
+    box = boxes(results[2])
+    width = round(box["Cabinet Drawer 1 Right"][3] - box["Cabinet Drawer 1 Left"][0], 3)
+    assert width == 538, width
+    slides = [h["item"] for h in results[4]["result"]["hardware"] if h["item"].startswith("My range")]
+    assert slides == ["My range, 400 mm, pair"], results[4]["result"]["hardware"]
+    # the cabinet member 13 / 12.7 of 6 mm thick, 45 high, 400 long
+    member = boxes(results[2], models=True)["HW slide cabinet 400 mm t13"]
+    size = sorted(round(member[i + 3] - member[i], 2) for i in range(3))
+    assert size == [6.14, 45, 400], size
+
+
+def test_a_three_member_slide_s_middle_moves_half_as_far(approval):
+    # #498: a 450 mm over-travel slide (travel 475; boxes about 470 deep): drive only the
+    # drawer's joint; the middle members follow at half, each member always on its neighbour
+    joints = {"command": "joint.list", "params": {}}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "Cab", "drawers": 1, "depth": 500,
+                                     "slide": "Drawer slide, over-travel"}),
+        MEASURE, drive("Cab Drawer 1 slide", 237.5), MEASURE, drive("Cab Drawer 1 slide", 475), MEASURE, joints])
+    listed = results[-1]
+    drawer = next(j for j in listed["joints"] if j["name"] == "Cab Drawer 1 slide")
+    assert drawer["values"][0]["limits"] == [0, 475], drawer
+    assert [round(link["ratio"], 3) for link in listed["links"]] == [0.5], listed["links"]
+
+    def member(measure, kind):
+        """The left member's Y range, from its front end (min Y) back."""
+        found = sorted(v for n, v in boxes(measure, models=True).items()
+                       if n.startswith(f"HW slide {kind} 450 mm (") and "Woodwork hardware" not in n)
+        assert found, sorted(boxes(measure, models=True))
+        return found[0][1], found[0][4]
+    poses = [results[1], results[3], results[5]]
+    cabinet = [member(m, "cabinet") for m in poses]
+    middle = [member(m, "middle") for m in poses]
+    drawer_m = [member(m, "drawer") for m in poses]
+    out = lambda ranges: [round(ranges[0][0] - r[0], 2) for r in ranges]  # noqa: E731
+    assert out(cabinet) == [0, 0, 0], cabinet
+    assert out(middle) == [0, 118.75, 237.5], middle
+    assert out(drawer_m) == [0, 237.5, 475], drawer_m
+    overlap = lambda a, b: round(min(a[1], b[1]) - max(a[0], b[0]), 2)  # noqa: E731
+    assert [overlap(c, m) for c, m in zip(cabinet, middle)] == [450, 331.25, 212.5]
+    assert [overlap(m, d) for m, d in zip(middle, drawer_m)] == [450, 331.25, 212.5]

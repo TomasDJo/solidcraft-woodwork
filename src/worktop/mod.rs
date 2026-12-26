@@ -820,9 +820,15 @@ pub fn kept(params: &Value) -> Value {
 
 /// The boards of a worktop with a material of their own (#397): `measure` (`inspect.measure` of
 /// its bodies) grouped by material, but the worktop's own (`made_of`, what it remembers), and
-/// one not ours.
-pub fn own_materials(measure: &Value, made_of: &str) -> Vec<(String, Vec<String>)> {
-    let ours = |look: &str| crate::material::BOARDS.iter().any(|m| m.0 == look);
+/// one not ours: neither a built-in board nor one of the user's own boards (`saved`, #416).
+pub fn own_materials(
+    measure: &Value,
+    made_of: &str,
+    saved: &[String],
+) -> Vec<(String, Vec<String>)> {
+    let ours = |look: &str| {
+        crate::material::BOARDS.iter().any(|m| m.0 == look) || saved.iter().any(|s| s == look)
+    };
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
     for b in measure["bodies"].as_array().into_iter().flatten() {
         let (Some(name), Some(look)) = (b["name"].as_str(), b["material"].as_str()) else {
@@ -982,7 +988,7 @@ impl Torsion {
     fn read(kit: &Kit, p: &Value) -> Result<Torsion, String> {
         let material = p["material"].as_str().unwrap_or("Oak");
         check(
-            crate::material::SHEETS.contains(&material),
+            crate::material::sheet(material),
             "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
         )?;
         let cabinet = p["_cabinet"].clone();
@@ -1415,9 +1421,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             let found = island(measure, cabinets, overhangs)?;
             (lower, uncovered) = (found.lower, found.uncovered);
             // Worktop stock is bought so deep and so long; a sheet material comes in sheets.
-            let max = match crate::material::SHEETS
-                .contains(&p["material"].as_str().unwrap_or("Oak"))
-            {
+            let max = match crate::material::sheet(p["material"].as_str().unwrap_or("Oak")) {
                 true => {
                     let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
                     [sheet(0), sheet(1)]

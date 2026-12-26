@@ -12,9 +12,7 @@ mod input;
 mod rollouts;
 mod undermount;
 
-use crate::fittings::{
-    self, PinRows, CLIP, HANDLE_D, LEG_INSET, PIN_SETBACK, PITCH, STRIP, STRIP_SETBACK,
-};
+use crate::fittings::{self, PinRows};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
 use crate::kit::{check, length, mm, Kit};
 use crate::Commands;
@@ -252,9 +250,9 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     let [bt, _] = input.box_t;
     // On runners (dado or strip) the box stands the runner's play off each side (#267, #285):
     // on strips the box's sides are at the cabinet's sides, the strips under its bottom.
-    let clear = input.runner.map_or(drawers::SLIDE, |[_, play]| play);
+    let clear = input.runner.map_or(kit.slide.side_clear, |[_, play]| play);
     let w = match input.under {
-        true => inside[0] + input.undermount.narrower + 2.0 * input.t, // Blum's rule
+        true => inside[0] + kit.slide.narrower + 2.0 * input.t, // Blum's rule
         false => inside[0] + 2.0 * (bt + clear + input.t),
     };
     // An integrated front (#163) stands before the box: one box board in the depth, not two.
@@ -277,18 +275,18 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
         None => box_d + drawers::BOX_BEHIND,
     };
     if input.under {
-        // the box is as long as its slide, less what a custom one's is shorter: the one picked
-        // or the custom one, which must hold it, else the shortest standard one that does
-        let long = box_d + input.undermount.shorter;
+        // the box is as long as its slide, less what the item says it is shorter: the length
+        // picked, which must hold it, else the shortest one that does (#477, #498)
+        let long = box_d + kit.slide.shorter;
         let picked = p["slide_length"].as_str().is_some_and(|s| s != "auto");
-        let slide = match picked || input.custom {
+        let slide = match picked {
             true => Some(input.slide.0).filter(|s| *s >= long - 1e-9),
-            false => {
-                (crate::hardware::under_auto(kit.unit).map(|s| s.1)).find(|s| *s >= long - 1e-9)
-            }
+            false => (kit.slide.auto_choices(kit.unit).iter())
+                .map(|s| s.1)
+                .find(|s| *s >= long - 1e-9),
         };
-        shelf_d = slide.ok_or("no standard undermount slide is that long, or the one chosen is too short: pick a longer slide or a smaller drawer inside depth")?
-            + crate::hardware::SLIDE_CLEAR;
+        shelf_d = slide.ok_or("no length of the undermount slide is that long, or the one chosen is too short: pick a longer slide or a smaller drawer inside depth")?
+            + kit.slide.behind;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
     let round = crate::kit::round;
@@ -414,7 +412,10 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // cross dividers (#380) are joined by the inside's method too, with no divider
     let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     // a blind panel and its stile (#461) too
-    let inner = inner || crossed || input.blind.contains(&true);
+    // and friction drawers' runner boards (#460), as fixed shelves
+    let boards =
+        input.friction && (input.drawers > 1.0 || (input.drawers > 0.0 && !input.on_bottom));
+    let inner = inner || crossed || input.blind.contains(&true) || boards;
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters" | "box");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
@@ -429,6 +430,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         p,
         "the dividers and the rail",
     )?;
+    // friction drawers' runner boards (#460): their run starts `STOP` behind the front
+    if boards {
+        let run = input.shelf_d - drawers::STOP;
+        joinery.fits(INNER, run, p, "the runner boards")?;
+    }
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
         joinery.slot_fits(CARCASS, RAIL_D, 0.0, "a top rail")?;
@@ -600,7 +606,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let n = input.dividers as u32;
     let cabinet = Cabinet {
         kit: &kit,
-        input,
+        input: input.clone(),
         joinery,
         ecell: format!(
             "(({eiw} - {}*{et}) / {})",
@@ -649,6 +655,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // shared hardware parameters and the models' definitions, the first time, and the moves
     // of the models' copies. Too many: the cabinet is made without the models.
     let cost = crate::hardware::cost(&commands);
+    // Real hinge's carriers and cams (#497) go first: its doors turn about a fixed line.
+    if cost > 230 && kit.real {
+        let mut p = p.clone();
+        p["hinge_motion"] = json!("simple");
+        let (commands, mut summary) = build(&p)?;
+        summary["hinge_motion"] = json!("simple: too many parts for one run");
+        return Ok((commands, summary));
+    }
     if cost > 230 && kit.models != "off" {
         let mut p = p.clone();
         p["hardware_models"] = json!("off");
@@ -660,6 +674,9 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         cost <= 230,
         "too many parts for one run: fewer doors, drawers or shelves, or no labels",
     )?;
+    if let Some(hits) = &input.hits {
+        summary["hinge_motion"] = json!(hits);
+    }
     if screwed {
         summary["message"] =
             json!("The recessed box plinth is screwed, with pocket screws up into the sides.");
@@ -688,14 +705,20 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             summary["drawers"] = json!(said);
         }
     }
-    // The dado grooves run out at the back (#261): only a back board stops a drawer pushed
-    // shut. Built all the same with Back rails or None, which the run says.
-    let dado = input.runner.is_some() && input.strip.is_none();
+    // The dado grooves run out at the back (#261), and friction drawers (#460) have no stop of
+    // their own: only a back board stops a drawer pushed shut. Built all the same with Back
+    // rails or None, which the run says.
+    let dado = input.runner.is_some() && (input.strip.is_none() || input.friction);
     if dado && input.drawers > 0.0 && matches!(input.back, "rails" | "none") {
-        summary["message"] = json!(
-            "Nothing stops the dado runner drawers at the back with Back rails or None (only \
-             one overlapping a rail): fit a stop block behind each."
-        );
+        let kind = if input.friction {
+            "friction"
+        } else {
+            "dado runner"
+        };
+        summary["message"] = json!(format!(
+            "Nothing stops the {kind} drawers at the back with Back rails or None (only one \
+             overlapping a rail): fit a stop block behind each."
+        ));
     }
     // one compartment
     summary["inner"] =
@@ -735,7 +758,7 @@ impl Cabinet<'_> {
             Some(rollouts::Places { gap, over, .. }) => (gap, format!("{over} + ")),
             None => (format!("(({ezone} - {s}*{et}) / {})", s + 1), String::new()),
         };
-        let elast = fittings::top_pin_row(&ezone);
+        let elast = kit.pins.top_row(&ezone);
 
         // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
         let rails = input.rails;
@@ -969,7 +992,7 @@ impl Cabinet<'_> {
                 // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
                 let mut over = format!("{over_trays}{egap}*{} + {et}*{i}", i + 1);
                 if input.pins {
-                    over = fittings::on_pin_row(&over, &elast);
+                    over = kit.pins.on_row(&over, &elast);
                 }
                 let part = match n {
                     0 => format!("Shelf {}", i + 1),
@@ -1079,17 +1102,17 @@ impl Cabinet<'_> {
             }
             "legs" | "casters" => {
                 // A caster's plate stays under the bottom panel, clear of the sides.
+                let c = mm(kit.feet.inset(plinth));
                 let inset = match plinth {
-                    "legs" => mm(LEG_INSET),
-                    _ => format!("({et} + {})", mm(LEG_INSET)),
+                    "legs" => c.clone(),
+                    _ => format!("({et} + {c})"),
                 };
                 let mut xs = vec![inset.clone(), format!("{ew} - {inset}")];
                 // ponytail: the count is fixed when it is built, as the shelves' is.
                 if input.w > 900.0 {
                     xs.push(format!("{ew}/2"));
                 }
-                let inset = mm(LEG_INSET);
-                let ys = [inset.clone(), format!("{eside_d} - {inset}")];
+                let ys = [c.clone(), format!("{eside_d} - {c}")];
                 let at = xs.iter().flat_map(|x| ys.iter().map(move |y| (x, y)));
                 for (n, (x, y)) in at.enumerate() {
                     fittings::foot(kit, plinth, n + 1, [x, y], epl, [et, "Bottom"]);
@@ -1558,7 +1581,7 @@ impl Cabinet<'_> {
     }
 
     /// Pilaster strips (#264) instead of pin rows: in each face that carries shelves, a dado
-    /// `STRIP` wide and deep on the pin rows' back line and `STRIP_SETBACK` behind the front (clear
+    /// the Shelf pin item's strip (`Pins::strip`) wide and deep on the pin rows' back line and `Pins::front` behind the front (clear
     /// of the hinge plates), over the shelves' height,
     /// and a strip in it, flush with the face: `<board> pilaster dado <row>` and the model
     /// `<board> pilaster <row> (<length> mm)` (a name with ` pilaster ` is a hardware model,
@@ -1589,11 +1612,14 @@ impl Cabinet<'_> {
                 _ => faces.push((part.clone(), format!("{x} + {et}"), -1, "")),
             }
         }
-        let [w, deep] = [mm(STRIP[0]), mm(STRIP[1])];
+        let [w, deep] = kit.pins.strip.map(mm);
         let length = (input.clear_h).round();
         let rows = [
-            ("front", format!("{ein} + {}", mm(STRIP_SETBACK))),
-            ("back", format!("{ein} + {eshelf_d} - {}", mm(PIN_SETBACK))),
+            ("front", format!("{ein} + {}", mm(kit.pins.front))),
+            (
+                "back",
+                format!("{ein} + {eshelf_d} - {}", mm(kit.pins.setback)),
+            ),
         ];
         for (board, fx, into, which) in faces {
             let x0 = match into {
@@ -1628,16 +1654,17 @@ impl Cabinet<'_> {
             eshelf_d,
             ..
         } = self;
-        let [w, out, high] = [mm(STRIP[0]), mm(CLIP[0]), mm(CLIP[1])];
+        let pins = &kit.pins;
+        let [w, out, high] = [pins.strip[0], pins.clip[0], pins.clip[1]].map(mm);
         let clip = format!("{shelf} clip");
-        let y = format!("{ein} + {} - {w}/2", mm(STRIP_SETBACK));
+        let y = format!("{ein} + {} - {w}/2", mm(pins.front));
         kit.model(&clip, [x, &y, &format!("{z} - {high}")], [&out, &w, &high]);
         kit.push((
             "solid.pattern.rectangular",
             json!({
                 "bodies": [format!("{} {clip}", kit.name)], "name": format!("{} {clip}s", kit.name),
                 "dir1": [1, 0, 0], "count1": 2, "spacing1": format!("{ecell} - {out}"),
-                "dir2": [0, 1, 0], "count2": 2, "spacing2": format!("{eshelf_d} - {}", mm(PIN_SETBACK + STRIP_SETBACK)),
+                "dir2": [0, 1, 0], "count2": 2, "spacing2": format!("{eshelf_d} - {}", mm(pins.setback + pins.front)),
             }),
         ));
     }
@@ -1666,12 +1693,12 @@ impl Cabinet<'_> {
                 _ => (part.clone(), format!("{x} + {et}"), blind.clone(), -1),
             });
         }
-        let z = format!("{base} + {}", mm(2.0 * PITCH));
+        let z = format!("{base} + {}", mm(2.0 * kit.pins.pitch));
         let mut drill = Vec::new();
         for (part, x, depth, direction) in rows {
             let rows = PinRows {
                 part: &part,
-                position: kit.at(&x, &format!("{ein} + {}", mm(PIN_SETBACK)), &z),
+                position: kit.at(&x, &format!("{ein} + {}", mm(kit.pins.setback)), &z),
                 into: [direction, 0, 0],
                 depth: &depth,
                 across: [0, 1, 0],
@@ -2645,7 +2672,8 @@ impl Cabinet<'_> {
 
     /// `handle` for a board whose back face is `back_y`, `depth` thick (a box's front, #433).
     fn handle_in(&self, body: &str, x: &str, z: &str, along: usize, back_y: &str, depth: &str) {
-        let offsets = fittings::screw_offsets(self.handles(body));
+        let handles = self.handles(body);
+        let offsets = self.kit.handle.offsets(handles);
         for (j, offset) in offsets.iter().enumerate() {
             let mut at = [x.to_string(), back_y.to_string(), z.to_string()];
             at[along] = format!("{} + {}", at[along], mm(*offset));
@@ -2656,7 +2684,7 @@ impl Cabinet<'_> {
                 body,
                 position,
                 [0, -1, 0],
-                &mm(HANDLE_D),
+                &mm(self.kit.handle.d(handles)),
                 depth,
                 &what,
             );

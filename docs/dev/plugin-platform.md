@@ -34,8 +34,19 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   **Pictures beside options (#451).** An option's `x-solidcraft-icon` is drawn beside its title, only
   when every option of the field has a valid one; so Keep and Auto share `keep.svg` and None has
   `none.svg`. Only choices that are a shape have them (`PICTURED` in `tests/test_manifest.py`). A
-  package may name 64 distinct images: 11 functions and 46 options use 57, so reuse a file for
-  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). Slide type
+  package may name 64 distinct images (still so in 0.71: past it `plugin check` warns on every
+  image and the app draws none): 11 functions and 53 options use all 64 since #496
+  (a slide's Extension), so a new picture must replace one; reuse a file for
+  the same meaning (a knob on a door and on a drawer, casters under a plinth and a base). The
+  hardware item's Type (21 types, about 8 without a picture to reuse), Fitting and the lists'
+  Edit / Copy / Remove have none for that reason.
+  **Hook-listed choices for old values (#496).** Slide type is `x-solidcraft-choices: hook`, not a
+  `oneOf`: a run checks a value against the hook's choices, which list an old kind (`under_full`)
+  only when a script sends it, so old scripts still pass and the dialog shows Slides and the
+  runners. The item fields (Hinge, Drawer slide, ...) list the value they have too, so a
+  cabinet's removed item still passes. The hardware item dialog shows each measurement for its
+  types (`visible-when` on `type`, and `fitting` for a slide's), with per-type defaults
+  (`x-solidcraft-defaults` on `type`). Slide type
   has none: at 16 px its options differed by a few pixels. A missing or invalid image is only a
   warning in `plugin check`;
   the test fails on it. The app paints an option's icon in one colour, the form's text colour, at
@@ -178,8 +189,27 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   limits: a Base or Worktop run can exceed 256 app commands, Apply settings is a long job of about 10 min). The
   manifest asks for `runtime.permissions.clock` so that `clock.now` gives Unix seconds (0
   without it), which Drawing uses to stop in time (`lib.rs` `now`). No network access. Plugin
-  data in the design (`storage@0.1`) holds only Woodwork settings; beyond that the design keeps
-  component metadata and the drawing's fingerprints.
+  data in the design (`storage@0.1`) holds Woodwork settings and the cut list's snapshot of the
+  own items that priced it (`priced`, #416); beyond that the design keeps component metadata
+  and the drawing's fingerprints.
+  **User settings (`user-storage@0.1`, 0.71):** the user's own boards and hardware (#416), one
+  JSON list under each of the keys `materials` and `hardware` (128 keys and 64 KiB for the
+  plugin, all its keys together; `own::fits` refuses a save past it with our own message before
+  `set`). Only the user's items and their edits of Woodwork's own are stored; Woodwork's own
+  (`own::catalogue`) are in the plugin. `get` works in a dialog hook (the Item and Material
+  lists, the Cabinet and settings item fields read it); `set` only in an edit entry's run, where it is staged and published when the run
+  commits, with no design change and no undo step. Two runs saving at once: the second is refused
+  after the run with `user_storage_conflict`, which the plugin cannot reword. Without a user
+  settings folder `get` is refused (`permission denied: user-storage: no user settings folder`):
+  the cut list and See-through boards then go on without the lists. The end-to-end tests point
+  `SOLIDCRAFT_SETTINGS_DIR` at `dist/user-settings` (`build.py`), and a test that saves items at a
+  folder of its own (`helpers.own_settings`).
+  **Forms (`forms@0.1`, 0.71):** `forms.open(entry, params)` opens our own entry's dialog
+  filled in, after the run succeeds; Own materials and Hardware use it for Edit and Copy. The item entries
+  have `"host_ui": false` (no menu or ribbon item, still tools and `plugin.run`). From a script or
+  an agent the host refuses the whole run with `interactive_required`, even when the plugin
+  carries on past the refused call, so they call `woodwork.material-item` / `hardware-item`
+  directly.
   Files: only `files.write-file` into a folder the manifest asks for under
   `runtime.permissions.files` and the user approves when installing (0.43: the install
   screen asks for a path). The plugin names the grant and a relative path and never learns

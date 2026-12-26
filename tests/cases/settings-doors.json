@@ -4,6 +4,7 @@
   "params": {
     "door_handles": "keep",
     "hinge_angle": "keep",
+    "hinge_motion": "keep",
     "double_dividers": "keep"
   },
   "expect": {

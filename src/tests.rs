@@ -472,7 +472,8 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
                 "storage.get",
                 "storage.patch",
                 "storage.get",
-                "material.list"
+                "material.list",
+                "_user_get"
             ],
             "{entry}"
         );
@@ -486,8 +487,20 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
     // the design's units, our data, then the body names for Match selected
     assert_eq!(asked[1], json!(["storage.get", {"plugin": "woodwork"}]));
     assert_eq!(asked[2][0], "document.inspect");
-    assert_eq!(asked.len(), 3);
+    // and the user's own boards for the Material list (#416)
+    assert_eq!(asked[3], json!(["_user_get", {"key": "materials"}]));
+    // and the hardware for the item fields (#496)
+    assert_eq!(asked[4], json!(["_user_get", {"key": "hardware"}]));
+    assert_eq!(asked.len(), 5);
+    assert_eq!(
+        reply["hinge"]["choices"][0],
+        json!({"const": "Hinge, 35 mm cup", "title": "Hinge, 35 mm cup"})
+    );
     assert_eq!(reply["material"]["default"], "MDF");
+    assert_eq!(
+        reply["material"]["choices"][1],
+        json!({"const": "MDF", "title": "MDF"})
+    );
     assert_eq!(reply["match"], json!({"visible": false}));
 }
 
@@ -561,20 +574,30 @@ fn see_through_boards_change_our_materials_and_new_ones() {
         {"name": "MDF", "user": true, "appearance": {"color": "#b59a73", "opacity": 1.0}},
         {"name": "White melamine", "user": true, "appearance": {"opacity": 0.35}},
         {"name": "Birch plywood", "user": true, "appearance": {"name": "Wood"}},
-        {"name": "Oak"}, {"name": "Steel", "user": true}]});
+        {"name": "Oak"}, {"name": "Steel", "user": true},
+        {"name": "Walnut", "user": true, "appearance": {"color": "#5a3a22", "opacity": 1.0}}]});
     let stored = json!({"document": {"settings": {"see_through": "on"}}});
     let mut edits = Vec::new();
     let mut run = |command: &str, args: Value| {
         match command {
             "material.list" => return Ok(list.clone()),
             "storage.get" => return Ok(stored.clone()),
+            // an own board (#416) goes see-through too, with its color; Steel is not ours
+            "_user_get" => return Ok(json!([{"name": "Walnut", "thickness": 19.0}])),
             "material.edit" => edits.push(args),
             _ => {}
         }
         Ok(json!({}))
     };
     let reply = execute("settings", &json!({"see_through": "on"}), &mut run).unwrap();
-    assert_eq!(reply["see_through"], json!(["MDF", "Birch plywood"]));
+    assert_eq!(
+        reply["see_through"],
+        json!(["MDF", "Birch plywood", "Walnut"])
+    );
+    assert_eq!(
+        edits[2],
+        json!({"material": "Walnut", "color": "#5a3a22", "opacity": 0.35, "pbr": null})
+    );
     assert_eq!(
         edits[0],
         json!({"material": "MDF", "color": "#b59a73", "opacity": 0.35, "pbr": null})
@@ -594,6 +617,72 @@ fn see_through_boards_change_our_materials_and_new_ones() {
     assert_eq!(made["opacity"], 0.35);
     // off: solid again
     assert_eq!(material::opacity(&json!({})), 1.0);
+    // off: an own board made see-through, removed from the user's list since, is solid again;
+    // a material of the user's at another opacity is left alone (#416)
+    let list = json!({"materials": [
+        {"name": "Walnut", "user": true, "appearance": {"color": "#5a3a22", "opacity": 0.35}},
+        {"name": "Smoked glass", "user": true, "appearance": {"color": "#333333", "opacity": 0.5}}]});
+    let mut edits = Vec::new();
+    let mut run = |command: &str, args: Value| {
+        match command {
+            "material.list" => return Ok(list.clone()),
+            "material.edit" => edits.push(args),
+            _ => {}
+        }
+        Ok(json!({}))
+    };
+    let changed = material::see_through(&mut run, 1.0).unwrap();
+    assert_eq!(changed, ["Walnut"]);
+    assert_eq!(
+        edits[0],
+        json!({"material": "Walnut", "opacity": 1.0, "color": "#5a3a22"})
+    );
+}
+
+#[test]
+fn an_own_board_is_made_from_the_saved_one_the_first_time() {
+    let mut asked = Vec::new();
+    let mut made = Value::Null;
+    let mut run = |command: &str, args: Value| {
+        asked.push(command.to_string());
+        match command {
+            "_user_get" => return Ok(json!([{"name": "Walnut", "color": "#5a3a22"}])),
+            "material.create" => made = args,
+            _ => {}
+        }
+        Ok(json!({}))
+    };
+    material::assign(&mut run, "Walnut", &["A Side L".into()]).unwrap();
+    assert_eq!(
+        made,
+        json!({"name": "Walnut", "density_g_cm3": 0.7, "color": "#5a3a22"})
+    );
+    // already in the design: assigned, not made again, and the saved list is not read
+    let list = json!({"materials": [{"name": "Walnut"}]});
+    let mut asked = Vec::new();
+    let mut run = |command: &str, _: Value| {
+        asked.push(command.to_string());
+        Ok(if command == "material.list" {
+            list.clone()
+        } else {
+            json!({})
+        })
+    };
+    material::assign(&mut run, "Walnut", &["A Side L".into()]).unwrap();
+    assert_eq!(asked, ["material.list", "material.assign"]);
+    // nowhere: refused with the fix
+    let mut run = |_: &str, _: Value| Ok(json!({}));
+    let no = material::assign(&mut run, "Cherry", &["A Side L".into()]).unwrap_err();
+    assert!(no.contains("Own materials"), "{no}");
+    assert!(material::sheet("Walnut") && material::sheet("MDF") && !material::sheet("Oak"));
+    // grain by name and thickness: Walnut 12, saved without, has none
+    let own = [
+        json!({"name": "Walnut", "thickness": 19.0, "grain": true}),
+        json!({"name": "Walnut", "thickness": 12.0, "grain": false}),
+    ];
+    assert!(material::grained("Walnut", 19.0, &own) && !material::grained("Walnut", 12.0, &own));
+    assert!(!material::grained("Cherry", 19.0, &own));
+    assert!(material::grained("Oak", 18.0, &[]) && !material::grained("MDF", 18.0, &own));
 }
 
 #[test]
@@ -1253,7 +1342,7 @@ fn the_cabinet_dialog_says_at_once_what_the_build_would_refuse() {
     let reply = dialog("settings", &values, &mut run).unwrap();
     let hint = reply["plinth"]["hint"].as_str().unwrap_or_default();
     assert!(
-        hint.contains("Casters need a plinth") && hint.contains("new cabinets"),
+        hint.contains("needs a plinth of 50 mm") && hint.contains("new cabinets"),
         "{reply}"
     );
 }
@@ -1514,6 +1603,48 @@ fn apply_settings_says_why_a_cabinet_stayed_off_its_line() {
         why.contains("no longer in the design") && why.contains("left where it stood"),
         "{reply}"
     );
+}
+
+#[test]
+fn apply_settings_builds_again_a_cabinet_whose_hardware_item_was_edited() {
+    // #496: Cup from door end edited from 300 to 50 in Hardware, no setting changed: Apply
+    // settings builds the cabinet again with it; with the item as built it is left as it is
+    let hinge = crate::own::catalogue::builtin(own::HARDWARE, "Hinge, 35 mm cup").unwrap();
+    let mut built = hinge.clone();
+    built["cup_from_end"] = json!(300.0);
+    let applied = |saved: Value| {
+        let mut run = |command: &str, _: Value| {
+            Ok(match command {
+                "document.inspect" => json!({"sketches": [], "params": [
+                    {"name": "B_width", "value": 600.0}, {"name": "B_height", "value": 720.0},
+                    {"name": "B_depth", "value": 560.0}, {"name": "B_thickness", "value": 18.0}]}),
+                "inspect.measure" => json!({"bodies": [{"name": "B Side L"}]}),
+                "component.metadata" => json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": "B", "doors": 1, "hinge": "Hinge, 35 mm cup",
+                        "_items": {"hinge": built.clone()}}}}}),
+                "component.list" => {
+                    json!({"active": 0, "components": [{"name": "B", "occurrences": [
+                    {"id": 1, "parent": 0, "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]}]}]})
+                }
+                "joint.list" => json!({"joints": []}),
+                "_user_get" => saved.clone(),
+                _ => json!({}),
+            })
+        };
+        apply(&json!({}), &json!({}), true, true, &mut run).unwrap()
+    };
+    let mut edited = hinge.clone();
+    edited["cup_from_end"] = json!(50.0);
+    // (this cabinet lacks most settings, so it is built again anyway: the reason tells)
+    let hardware = |r: &Value| {
+        r["changed"]["B"]
+            .as_array()
+            .is_some_and(|c| c.contains(&json!("hardware")))
+    };
+    let reply = applied(json!([edited]));
+    assert!(hardware(&reply), "{reply}");
+    let reply = applied(json!([built.clone()]));
+    assert!(!hardware(&reply), "{reply}");
 }
 
 /// A base asks every cabinet it stands under about its spec before it builds any of them again
@@ -1940,7 +2071,7 @@ fn connector_bolt_cuts_keep_their_names_skip_what_is_there_and_bore_across_the_s
         hole,
         bores,
     );
-    let wanted = bolt_cuts(&[bolt]);
+    let wanted = bolt_cuts(&[bolt], crate::base::BoltSize::WOODWORK);
     let names: Vec<&str> = wanted.iter().map(|w| w.0.as_str()).collect();
     assert_eq!(
         names,
@@ -2065,7 +2196,8 @@ fn beside_another<'a>(
                 if c {
                     cabinets.push("C".to_string());
                 }
-                let holes = crate::base::bolts(&boards, &cabinets).unwrap_or_default();
+                let holes = crate::base::bolts(&boards, &cabinets, crate::base::BoltSize::WOODWORK)
+                    .unwrap_or_default();
                 let faces: Vec<Value> = (holes.iter())
                     .map(|(_, _, hole, _)| {
                         let centre =
@@ -2779,7 +2911,9 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     );
     // any other body, or none, or a file whose worktop is gone: only the material, thickness
     // and stock, as Woodwork settings stored them before #397 (here none: the defaults)
-    let defaults = json!({"material": {"default": "Oak"}, "thickness": {"default": 38.0},
+    let choices = crate::own::material_choices(&[], true, &[]);
+    let defaults = json!({"material": {"default": "Oak", "choices": choices},
+        "thickness": {"default": 38.0},
         "stock_depth": {"default": 610.0}, "stock_length": {"default": 3000.0}});
     assert_eq!(worktop_hook(&files, &["A Side L"]), defaults);
     let gone = [(
@@ -2904,6 +3038,12 @@ fn material_all_of_it_refuses_what_would_not_build_again() {
     // a timber frame stays timber
     let (err, written) = all_of("B Frame front", "MDF", json!({"frame_material": "timber"}));
     assert!(err.unwrap_err().contains("has a timber frame"));
+    assert!(written.is_empty());
+    // a base's dialog lists the four boards only: an own board goes on with Selected parts (#416)
+    let (err, written) = all_of("B Frame front", "Walnut", json!({}));
+    assert!(err
+        .unwrap_err()
+        .contains("give its boards `Walnut` with Selected parts"));
     assert!(written.is_empty());
 }
 
@@ -3606,5 +3746,296 @@ fn apply_settings_measures_every_cabinets_boards_when_screws_on_hidden_sides_is_
     assert_eq!(
         measured_with(stored, "settings"),
         vec![json!("A Side L"), json!("B Side L")]
+    );
+}
+
+/// A run over the user's saved lists (#416): `_user_get` from `saved`, `_user_set` into it,
+/// `_form` kept in `forms`.
+fn own_run<'a>(
+    saved: &'a mut serde_json::Map<String, Value>,
+    forms: &'a mut Vec<Value>,
+) -> impl FnMut(&str, Value) -> Result<Value, String> + 'a {
+    move |command: &str, args: Value| {
+        let key = args["key"].as_str().unwrap_or("").to_string();
+        Ok(match command {
+            "_user_get" => saved.get(&key).cloned().unwrap_or(Value::Null),
+            "_user_set" => {
+                saved.insert(key, args["value"].clone());
+                Value::Null
+            }
+            "_form" => {
+                forms.push(args);
+                Value::Null
+            }
+            _ => json!({}),
+        })
+    }
+}
+
+#[test]
+fn own_materials_and_hardware_are_saved_edited_and_removed_for_the_user() {
+    let (mut saved, mut forms) = (serde_json::Map::new(), Vec::new());
+    let mut run = own_run(&mut saved, &mut forms);
+    let walnut = json!({"name": "Walnut", "thickness": 19.0, "sheet_length": 2500.0,
+        "sheet_width": 1250.0, "price": 180.0, "grain": true});
+    let reply = execute("material-item", &walnut, &mut run).unwrap();
+    assert_eq!(reply["saved"], "Walnut 19");
+    let hinge = json!({"type": "Hinge", "maker": "Blum", "article": "71B3550", "price": 3.2});
+    execute("hardware-item", &hinge, &mut run).unwrap();
+    // Edit opens the item's own dialog filled in
+    execute(
+        "materials",
+        &json!({"item": "Walnut 19", "action": "edit"}),
+        &mut run,
+    )
+    .unwrap();
+    // New: the dialog hides Action, so Run has none and opens the empty item dialog
+    execute("hardware", &json!({"item": "new"}), &mut run).unwrap();
+    // the hook lists New, Woodwork's boards (#496) and the saved items
+    let listed = dialog("materials", &json!({}), &mut run).unwrap();
+    assert_eq!(listed["item"]["choices"][1]["const"], "Birch plywood 18");
+    assert_eq!(listed["item"]["choices"][4]["const"], "Walnut 19");
+    // Copy: the same values, as a new item named `<name> copy`; Woodwork's own opens too
+    execute(
+        "hardware",
+        &json!({"item": "Hinge", "action": "copy"}),
+        &mut run,
+    )
+    .unwrap();
+    execute(
+        "hardware",
+        &json!({"item": "Knob", "action": "edit"}),
+        &mut run,
+    )
+    .unwrap();
+    execute(
+        "materials",
+        &json!({"item": "MDF 18", "action": "copy"}),
+        &mut run,
+    )
+    .unwrap();
+    // Remove takes it away; an unknown one is refused
+    execute(
+        "materials",
+        &json!({"item": "Walnut 19", "action": "remove"}),
+        &mut run,
+    )
+    .unwrap();
+    let no = execute(
+        "materials",
+        &json!({"item": "Oak 19", "action": "remove"}),
+        &mut run,
+    );
+    assert!(no.unwrap_err().starts_with("nothing saved as `Oak 19`"));
+    drop(run);
+    assert_eq!(
+        forms[0],
+        json!({"entry": "material-item", "params": {"name": "Walnut", "thickness": 19.0,
+            "sheet_length": 2500.0, "sheet_width": 1250.0, "price": 180.0, "grain": true,
+            "color": "#c9b08a", "store": "", "link": ""}})
+    );
+    assert_eq!(forms[1], json!({"entry": "hardware-item", "params": {}}));
+    assert_eq!(forms[2]["params"]["name"], "Hinge copy");
+    assert_eq!(forms[2]["params"]["article"], "71B3550");
+    assert_eq!(forms[3]["params"]["name"], "Knob");
+    assert_eq!(forms[3]["params"]["screw_d"], 5.0);
+    assert_eq!(forms[4]["params"]["name"], "MDF copy");
+    assert_eq!(saved["materials"], json!([]));
+    assert_eq!(saved["hardware"][0]["article"], "71B3550");
+}
+
+#[test]
+fn the_material_lists_name_the_users_own_boards() {
+    let mut saved = serde_json::Map::new();
+    saved.insert(
+        "materials".into(),
+        json!([{"name": "Walnut", "thickness": 19.0}]),
+    );
+    let mut forms = Vec::new();
+    let mut run = own_run(&mut saved, &mut forms);
+    let reply = dialog("material", &json!({"material": "Cherry"}), &mut run).unwrap();
+    let consts: Vec<Value> = (reply["material"]["choices"].as_array().unwrap().iter())
+        .map(|c| c["const"].clone())
+        .collect();
+    // no None in Material; the value it has kept though no longer saved
+    assert_eq!(
+        consts,
+        [
+            json!("Birch plywood"),
+            json!("MDF"),
+            json!("White melamine"),
+            json!("Oak"),
+            json!("Walnut"),
+            json!("Cherry")
+        ]
+    );
+}
+
+/// A rebuild of A beside B, bolted by the entry `extras`, with an 8 mm Connector bolt saved
+/// since: the reply and every command.
+fn rebuilt_with_a_new_bolt_item(extras: Value) -> (Value, Vec<(String, Value)>) {
+    let had = "B Side L connector hole 1 to A Side R".to_string();
+    let mut called = Vec::new();
+    let reply;
+    {
+        let mut app = beside_another(
+            &mut called,
+            extras.clone(),
+            vec![had],
+            true,
+            false,
+            bolted_boards(),
+            bolted_boards(),
+            [0.0; 3],
+            false,
+            None,
+        );
+        let mut run = |command: &str, args: Value| match command {
+            "_user_get" if args["key"] == "hardware" => Ok(json!([
+                {"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0}])),
+            _ => app(command, args),
+        };
+        let about = json!({"metadata": {edit::KEY: {"entry": "cabinet",
+            "params": {"name": "A", "shelves": 0, "doors": 0}, "extras": extras}}});
+        let design = json!({"params": [{"name": "A_thickness", "value": 18.0}], "sketches": []});
+        let measure = json!({"bodies": bolted_boards()});
+        let params = json!({"name": "A", "shelves": 0, "doors": 0});
+        reply = rebuild(
+            "A", &about, "cabinet", &params, None, &design, &measure, false, &mut run,
+        )
+        .unwrap();
+    }
+    (reply, called)
+}
+
+/// The bolt holes' diameters a rebuild cut.
+fn bolt_diameters(called: &[(String, Value)]) -> Vec<Value> {
+    (called.iter())
+        .filter(|(c, a)| {
+            c == "solid.cylinder"
+                && a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(" connector bolt ")
+        })
+        .map(|(_, a)| a["diameter"].clone())
+        .collect()
+}
+
+/// The Connector bolt the last `_put_blob` noted in the Edit file's items.
+fn noted_bolt(called: &[(String, Value)]) -> Value {
+    (called.iter().rfind(|(c, _)| c == "_put_blob"))
+        .map(|(_, a)| a["data"]["items"]["bolt"].clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn rebuild_keeps_bolts_drilled_before_the_connector_bolt_item_changed() {
+    // #502 R1-F1: bolted with Woodwork's 9 mm bolt (an entry of before, with no `bolt`), then
+    // an 8 mm one saved: the rebuild finds B's 9 mm holes, keeps the entry and cuts 9 mm; the
+    // Edit file notes no bolt, so the cut list keeps Woodwork's words
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"]}}]);
+    let (reply, called) = rebuilt_with_a_new_bolt_item(extras);
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    let d = bolt_diameters(&called);
+    assert!(!d.is_empty() && d.iter().all(|d| d == "9 mm"), "{d:?}");
+    assert!(noted_bolt(&called).is_null());
+    // bolted with a 9 mm bolt of yours: its sizes and name, not the 8 mm saved since
+    let mine = json!({"type": "Connector bolt", "name": "My M6", "bolt_hole": 9.0});
+    let extras = json!([{"entry": "bolts", "params": {"cabinets": ["A", "B"], "bolt": mine}}]);
+    let (reply, called) = rebuilt_with_a_new_bolt_item(extras);
+    assert!(reply["extras_dropped"].is_null(), "{reply}");
+    assert!(bolt_diameters(&called).iter().all(|d| d == "9 mm"));
+    assert_eq!(
+        noted_bolt(&called),
+        json!({"type": "Connector bolt", "name": "My M6"})
+    );
+}
+
+/// Base `Bench` under A and B side by side (`on_bench`'s, B 600 mm right of A), run again by
+/// name with an 8 mm Connector bolt saved and `bolt` remembered in Bench's metadata: every
+/// command and the run's result.
+fn bench_bolted(bolt: Value) -> (Vec<(String, Value)>, Result<Value, String>) {
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 170], "max": [x + 18.0, 280, 890]}});
+    let square = json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 170, 1]]);
+    let occurrence = |id: i64, name: &str, oid: i64, grounded: bool| {
+        json!({"id": id, "name": name,
+            "occurrences": [{"id": oid, "parent": 0, "transform": square, "grounded": grounded}]})
+    };
+    let components = json!([
+        occurrence(1, "A", 7, false),
+        occurrence(4, "B", 8, false),
+        occurrence(2, "Bench", 3, true)
+    ]);
+    let mut called = Vec::new();
+    let result;
+    {
+        let mut inner = on_bench(true, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "_user_get" if args["key"] == "hardware" => Ok(json!([
+                {"type": "Connector bolt", "name": "M5", "bolt_hole": 8.0, "counterbore": 16.0}])),
+            "document.inspect" => Ok(json!({"selection": [], "params": [], "sketches": [],
+                "bodies": [{"name": "A Side L"}, {"name": "A Side R"}, {"name": "B Side L"},
+                    {"name": "B Side R"}]})),
+            "inspect.measure" => Ok(json!({"bodies": [side("A Side L", 0.0),
+                side("A Side R", 582.0), side("B Side L", 600.0), side("B Side R", 1182.0)]})),
+            "component.metadata" if args["component"] == "Bench" => Ok(
+                json!({"metadata": {edit::KEY: {"entry": "base", "params": {"name": "Bench"},
+                    "cabinets": ["A", "B"], "bolt": bolt}}}),
+            ),
+            "component.metadata" => {
+                let name = args["component"].clone();
+                Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": name, "doors": 1},
+                    "link": {"to": "Bench", "place": "base"}}}}))
+            }
+            "component.list" => Ok(json!({"components": components})),
+            "joint.list" => Ok(json!({"joints": []})),
+            _ => inner(command, args),
+        };
+        result = execute("base", &json!({"name": "Bench"}), &mut run);
+    }
+    (called, result)
+}
+
+#[test]
+fn a_base_run_again_drills_the_bolt_it_remembers() {
+    // #502 R2-F1: Bench bolted with Woodwork's 9 mm bolt, an 8 mm one saved since: run again by
+    // name it drills 9 mm holes and 20 mm counterbores, and remembers Woodwork's bolt again
+    let woodworks = json!({"type": "Connector bolt", "name": "Connector bolt, M6",
+        "bolt_hole": 9.0, "counterbore": 20.0, "counterbore_depth": 6.0});
+    let (called, result) = bench_bolted(woodworks.clone());
+    let cut = |what: &str| -> Vec<Value> {
+        (called.iter())
+            .filter(|(c, a)| {
+                c == "solid.cylinder" && a["name"].as_str().unwrap_or("").contains(what)
+            })
+            .map(|(_, a)| a["diameter"].clone())
+            .collect()
+    };
+    let (bolts, bores) = (cut(" connector bolt "), cut(" connector counterbore "));
+    assert!(!bolts.is_empty(), "{result:?} {called:?}");
+    assert!(bolts.iter().all(|d| d == "9 mm"), "{bolts:?}");
+    assert!(bores.iter().all(|d| d == "20 mm"), "{bores:?}");
+    let remembered = called
+        .iter()
+        .rfind(|(c, a)| c == "component.metadata.set" && a["values"][edit::KEY]["entry"] == "base");
+    let remembered = remembered.map(|(_, a)| a["values"][edit::KEY]["bolt"].clone());
+    assert_eq!(remembered, Some(woodworks));
+    // a base of before #502 remembers none: it was drilled with Woodwork's, as it is again
+    let (called, _) = bench_bolted(Value::Null);
+    let bolts: Vec<&Value> = (called.iter())
+        .filter(|(c, a)| {
+            c == "solid.cylinder"
+                && a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(" connector bolt ")
+        })
+        .map(|(_, a)| &a["diameter"])
+        .collect();
+    assert!(
+        !bolts.is_empty() && bolts.iter().all(|d| *d == "9 mm"),
+        "{bolts:?}"
     );
 }

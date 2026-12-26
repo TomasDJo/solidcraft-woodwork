@@ -3,7 +3,7 @@
 
 use super::doors::hinged_left;
 use super::drawers::{BOTTOM_GROOVE, BOX_CLEAR};
-use super::input::{Input, ROLLOUT_SETBACK};
+use super::input::{rollout_slide_item, Input, ROLLOUT_SETBACK};
 use super::undermount::{self, Slides};
 use super::Cabinet;
 use crate::hardware;
@@ -87,9 +87,7 @@ pub fn build(cabinet: &Cabinet) {
         drawers,
         box_t,
         spacer,
-        undermount: spec,
-        rollout_kind: kind,
-        rollout_slide: (long, _),
+        rollout_slide: (long, ref label),
         ..
     } = cabinet.input;
     // the drawers' box boards, whose parameters they have made already
@@ -102,11 +100,11 @@ pub fn build(cabinet: &Cabinet) {
         false => kit.parameter(key, value, comment),
     });
     let (floor, _) = cabinet.shelf_zone();
-    let named = (hardware::SLIDE_TYPES.iter()).find(|k| k.0 == kind);
-    let label = cabinet.input.rollout_label(kit);
+    let spec = &rollout_slide_item(kit);
+    let named = (hardware::SLIDE_TYPES.iter()).find(|k| k.0 == spec.kind);
     let spaced = hinged(&cabinet.input).map(|on| on && spacer > 0.0);
     let y = format!("{ein} + {}", mm(ROLLOUT_SETBACK));
-    let box_d = undermount::box_length(&spec, &label);
+    let box_d = undermount::box_length(spec, label);
     let back_y = format!("{y} + {box_d} - {bt}");
     // the opening's two faces, less the spacers
     let left = match spaced[0] {
@@ -133,7 +131,7 @@ pub fn build(cabinet: &Cabinet) {
         ] {
             if spaced[i] {
                 let part = format!("{tray} Spacer {side}");
-                let size = [thick.as_str(), &label, &mm(SPACER_H)];
+                let size = [thick.as_str(), label, &mm(SPACER_H)];
                 kit.panel(&part, [&sx, &y, &foot], size, None);
                 spacers[i] = Some((part, thick.as_str()));
             }
@@ -175,14 +173,14 @@ pub fn build(cabinet: &Cabinet) {
             back_y: &back_y,
             boards: &bt,
             kind: named.map_or("", |k| k.1),
-            label: &label,
+            label,
             spec,
             from: &y,
             spacers,
         };
         slides.hang(cabinet);
         let at = [0.0, -d / 2.0 + if inset { t } else { 0.0 }, plinth + t];
-        let travel = hardware::travel(kind, long);
+        let travel = hardware::travel(spec.kind, long);
         kit.close(&tray, None, "slider", "slide", at, [0, -1, 0], travel);
         slides.screws(cabinet);
     }
