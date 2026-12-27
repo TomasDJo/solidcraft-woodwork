@@ -989,8 +989,10 @@ pub fn cutlist(
         let material = body["material"].as_str().unwrap_or("").to_string();
         // A drawer box's front with no `Drawer <n> Front` is the front (integrated, #163).
         let front = format!("{} Front", name.strip_suffix(" Box front").unwrap_or(&name));
-        let part = match name.ends_with(" Box front") && !bodies.iter().any(|b| b["name"] == *front)
-        {
+        // (a rollout's, `Rollout <n> Box front`, has no front of its own either, and is none)
+        let stem = name.strip_suffix(" Box front");
+        let rollout = stem.and_then(|s| s.rsplit(' ').nth(1)) == Some("Rollout");
+        let part = match stem.is_some() && !rollout && !bodies.iter().any(|b| b["name"] == *front) {
             true => &front,
             false => &name,
         };

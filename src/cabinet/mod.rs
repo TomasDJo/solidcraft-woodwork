@@ -646,7 +646,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     drawers::build(&cabinet);
     rollouts::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
-    let at_hinge = rollouts::at_hinge(&cabinet.input);
+    let at_hinge = rollouts::at_hinge(&cabinet.input, kit.hw.cup_from_end);
     let screwed = crate::joint::plinth_pocketed(p, input.plinth);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
@@ -715,10 +715,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         } else {
             "dado runner"
         };
-        summary["message"] = json!(format!(
+        let stop = format!(
             "Nothing stops the {kind} drawers at the back with Back rails or None (only one \
              overlapping a rail): fit a stop block behind each."
-        ));
+        );
+        summary["message"] = json!(match summary["message"].as_str() {
+            Some(before) => format!("{before} {stop}"),
+            None => stop,
+        });
     }
     // one compartment
     summary["inner"] =

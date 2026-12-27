@@ -485,3 +485,11 @@ def test_hardware_items_are_picked_in_cabinet_and_settings(approval):
     results = cli([plugin(approval, "settings", {"slide_type": "under_full"}), plugin(approval, "cabinet", {"drawers": 2}),
                    MEASURE])
     assert "Cabinet Drawer 1 Front" in boxes(results[2]), boxes(results[2])
+
+
+def test_rollouts_show_beside_drawers(approval):
+    # #477: Dividers is hidden with drawers, so Rollouts must not hang on it alone there
+    entry = next(e for e in parts.load()["runtime"]["entries"] if e["name"] == "cabinet")
+    rule = entry["input_schema"]["properties"]["rollouts"]["x-solidcraft-visible-when"]
+    either = next(c["any"] for c in rule["all"] if "any" in c and any(x["field"] == "dividers" for x in c["any"]))
+    assert {x["field"] for x in either} == {"dividers", "drawers"}, either

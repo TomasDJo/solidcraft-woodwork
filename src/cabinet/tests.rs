@@ -6379,3 +6379,58 @@ fn the_leg_and_caster_items_size_and_place_the_feet() {
         "(Cabinet_thickness + 75 mm) - 75 mm - Cabinet_width/2"
     );
 }
+
+#[test]
+fn an_undermount_box_narrowed_away_is_refused() {
+    let mine = own_slide(json!({"narrower": 200.0}));
+    let p = json!({"drawers": 1, "width": 200, "slide_type": "slides", "slide": "Mine",
+        "_items": {"slide": mine}});
+    let error = build(&p).unwrap_err();
+    assert!(error.contains("too narrow for drawers"), "{error}");
+}
+
+#[test]
+fn side_holes_outside_a_hinge_spacer_are_refused() {
+    for (height, fits) in [(-3.0, true), (37.0, true), (-4.0, false), (38.0, false)] {
+        let mine = own_slide(json!({"hole_height": height}));
+        let mut p = json!({"rollouts": 1, "doors": 1, "depth": 695, "slide_type": "slides",
+            "slide": "Mine", "_items": {"slide": mine}});
+        match build(&p) {
+            Ok(_) => assert!(fits, "{height}"),
+            Err(e) => assert!(
+                !fits && e.contains("miss the hinge spacer"),
+                "{height}: {e}"
+            ),
+        }
+        p["rollout_spacer"] = json!(0);
+        assert!(build(&p).is_ok(), "{height}");
+    }
+}
+
+#[test]
+fn a_shelf_on_pins_does_not_snap_into_a_rollout() {
+    // the top row of pins is at 450.5 mm and the tray's top at 456 mm
+    let p = json!({"doors": 1, "height": 550, "rollouts": 1, "rollout_positions": "356",
+        "shelves": 1, "shelf_pins": true});
+    let error = build(&p).unwrap_err();
+    assert!(error.contains("stand in the top rollout"), "{error}");
+    let mut low = p.clone();
+    low["rollout_positions"] = json!("300");
+    assert!(build(&low).is_ok(), "{:?}", build(&low).err());
+}
+
+#[test]
+fn the_hinge_spacer_warning_follows_the_hinge_and_keeps_beside_others() {
+    let hinge = hinge_item("Far", json!({"cup_from_end": 150.0}));
+    let p = json!({"doors": 1, "rollouts": 1, "shelves": 0, "rollout_positions": "150",
+        "_items": {"hinge": hinge}});
+    let said = build(&p).unwrap().1["message"].to_string();
+    assert!(said.contains("the hinge spacer"), "{said}");
+    let p = json!({"doors": 1, "drawers": 1, "rollouts": 1, "shelves": 0, "back": "rails",
+        "slide_type": "friction", "rollout_positions": "80"});
+    let said = build(&p).unwrap().1["message"].to_string();
+    assert!(
+        said.contains("the hinge spacer") && said.contains("Nothing stops"),
+        "{said}"
+    );
+}

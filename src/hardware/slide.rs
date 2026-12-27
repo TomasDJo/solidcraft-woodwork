@@ -131,10 +131,10 @@ impl Slide {
         }
     }
 
-    /// The lengths Auto takes: `choices` without the one that is only a pick (`PICKED`).
+    /// The lengths Auto takes: `choices` without the undermount one that is only a pick (`PICKED`).
     pub fn auto_choices(&self, unit: &str) -> Vec<(String, f64)> {
         let mut all = self.choices(unit);
-        all.retain(|s| s.0 != PICKED);
+        all.retain(|s| !self.under || s.0 != PICKED);
         all
     }
 

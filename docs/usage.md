@@ -320,7 +320,7 @@ go over them.
 - **Hinge spacer**: on each side a door hinges on, a strip this thick (25 mm, 1 in in an inch design), 50 mm high and as
   long as the slide keeps the tray clear of the hinges (`Name Rollout 1 Spacer L`). The slide is
   screwed through it into the side. 0 is none. Where a spacer would stand on a hinge's plate the
-  run says so: move the tray, or notch the spacer.
+  run says so: move the tray, or notch the spacer. Your own slide's **Side hole height** must be -3 to 37 mm to land in a spacer. With shelf pins, a shelf whose row of pins would put it in the top tray is refused.
 
 The height and the spacer are the design parameters `Name_rollout_height` and
 `Name_rollout_spacer`. The trays run on the cabinet's Drawer slide when it is undermount, or else on

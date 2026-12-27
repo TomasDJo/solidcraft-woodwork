@@ -218,3 +218,13 @@ fn eight_full_extension_drawers_stay_within_one_run() {
     );
     assert_eq!(summary["hardware_models"], Value::Null);
 }
+
+#[test]
+fn auto_still_takes_the_side_mount_24_in_slide() {
+    // #477: 24 in is a pick only as an undermount length
+    let side = Slide::of(&serde_json::json!({}));
+    assert_eq!(
+        side.length("auto", "in", 630.0),
+        Ok((609.6, "24 in".to_string()))
+    );
+}

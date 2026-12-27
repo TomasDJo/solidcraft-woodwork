@@ -11,6 +11,9 @@ use crate::kit::mm;
 
 /// A hinge spacer's height, from the slides' foot: over the profile's flange (45 mm).
 const SPACER_H: f64 = 50.0;
+/// The side hole heights over a box's lower edge that are inside a spacer, with a screw hole's
+/// width to spare: its foot is `BOX_CLEAR` under the box.
+pub const SPACER_HOLES: (f64, f64) = (5.0 - BOX_CLEAR, SPACER_H - BOX_CLEAR - 5.0);
 
 /// Where the rollouts and the shelves over them go, as expressions over the floor of the shelf
 /// zone.
@@ -188,9 +191,9 @@ pub fn build(cabinet: &Cabinet) {
 
 /// What the run says of spacers that stand where a hinge's plate goes: the plate's block is
 /// screwed to the same side.
-/// ponytail: at the hinges' usual place (`HW_cup_from_end` 100 mm); changed in Parameters it is
+/// ponytail: at the Hinge item's `cup_from_end`; `HW_cup_from_end` changed in Parameters is
 /// not looked at again.
-pub fn at_hinge(input: &Input) -> Option<String> {
+pub fn at_hinge(input: &Input, cup_from_end: f64) -> Option<String> {
     let n = input.rollouts as usize;
     if n == 0 || input.spacer == 0.0 || input.doors == 0.0 {
         return None;
@@ -206,7 +209,7 @@ pub fn at_hinge(input: &Input) -> Option<String> {
         }
         false => (input.plinth + o + g, input.plinth + t),
     };
-    let cups = crate::fittings::cup_places(door, input.door_h, 100.0);
+    let cups = crate::fittings::cup_places(door, input.door_h, cup_from_end);
     let pitch = crate::fittings::PITCH;
     let cups: Vec<f64> = (cups.iter())
         .map(|z| pitch / 2.0 + ((z - floor - pitch / 2.0) / pitch).round() * pitch)

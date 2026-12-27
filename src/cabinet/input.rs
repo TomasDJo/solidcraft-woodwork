@@ -848,6 +848,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         drawers == 0.0 || inner_w - 2.0 * kit.slide.side_clear >= 100.0,
         "too narrow for drawers",
     )?;
+    check(
+        drawers == 0.0 || !kind_of.starts_with("under_") || inner_w - kit.slide.narrower >= 100.0,
+        "too narrow for drawers on this undermount slide: make the cabinet wider or pick a slide with a smaller Box narrower by",
+    )?;
     // the slides' screw holes stop 3 mm short of the outside (`hardware::screw_depth`)
     check(
         drawers == 0.0 || t >= 6.0,
@@ -1306,6 +1310,27 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             .length(field, kit.unit, shelf_d - ROLLOUT_SETBACK)
             .map_err(|e| format!("rollouts: {e}"))?;
         holes_on(&tray_slide, rollout_slide.0)?;
+        // a spacer is screwed through: the holes (and a screw's width) must be in it
+        let (low, high) = super::rollouts::SPACER_HOLES;
+        check(
+            spacers == 0.0 || spacer == 0.0 || (low..=high).contains(&tray_slide.hole_height),
+            &format!(
+                "`{}`'s side holes miss the hinge spacer: set its Side hole height from {} to {} mm, or Hinge spacer to 0",
+                tray_slide.name, low, high
+            ),
+        )?;
+        // a shelf on pins snaps to a row, at most the top one: not into the top tray
+        if pins && shelves > 0.0 {
+            let gap = (clear_h - used - shelves * t) / gaps;
+            let top = match count {
+                0 => used + (rollouts - 1.0) * gap,
+                _ => used,
+            };
+            check(
+                kit.pins.on_row_mm(top + gap, clear_h) >= top - 1e-6,
+                "the rollouts and shelves do not fit the height: a shelf on its pins would stand in the top rollout; lower the rollouts or turn Shelf pins off",
+            )?;
+        }
     }
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
     let named = named
