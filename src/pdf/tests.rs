@@ -108,10 +108,21 @@ fn a_rip_first_list_says_the_order_to_cut_in() {
         if let Some(order) = order {
             l["cut_order"] = json!(order);
         }
-        String::from_utf8_lossy(&render(&l, "Kitchen", true)).contains("Rip first:")
+        String::from_utf8_lossy(&render(&l, "Kitchen", true)).into_owned()
     };
-    assert!(said(Some("rip")));
-    assert!(!said(Some("any")) && !said(None));
+    // the note wraps over several lines of the page: its words, in order
+    let words = |pdf: &str| {
+        (pdf.lines()
+            .filter_map(|l| l.split_once('(')?.1.rsplit_once(") Tj")))
+        .map(|(text, _)| text)
+        .collect::<Vec<_>>()
+        .join(" ")
+    };
+    assert!(words(&said(Some("rip"))).contains(
+        "Rip first: cut each sheet into strips along its whole length, then cut the strips \
+         across. Parts narrower than their strip are trimmed to width last."
+    ));
+    assert!(!said(Some("any")).contains("Rip first:") && !said(None).contains("Rip first:"));
 }
 
 #[test]
