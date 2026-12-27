@@ -24,7 +24,11 @@ Worktop over selected cabinets, and boards bought to length.
   each run; a worktop made before has none) and Name's hint "Editing <name>"; with a cabinet
   picked too, the dialog's. A picked board of a base (`base::owner`) stands for the cabinets
   its component remembers; any other body is left out when something usable is picked, else
-  refused. A picked piece belongs to the longest worktop
+  refused. Under the default name with cabinets picked (#486), the worktops that list
+  one of them (and a picked piece's) are the ones replaced, keeping the first's name; with none and
+  a `Worktop` standing over other cabinets, the new one is `worktop::next_name` (`Worktop B`; not
+  `Worktop 2`, which is `Worktop`'s second piece). Only worktops with a file are looked at, and
+  `Worktop` itself. A picked piece belongs to the longest worktop
   name it fits (`worktop::owners`). Quarter turns only (a side that does
   not fill 80 % of its box is refused). A corner cabinet's leg is as deep as its end panel is
   long. Runs are grouped by the way they face; two facing the same way must share a wall, and

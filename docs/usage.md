@@ -1625,7 +1625,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
 | **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
-| **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
+| **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). Under the default name, other cabinets get a worktop of their own (see [More than one worktop](#more-than-one-worktop)). |
 | **Keep overall height** | **Yes**: each cabinet under it is built again lower by the worktop's thickness (a torsion box's Box height), so the worktop's top lands where the cabinets' tops were: the height you typed is the finished height. With a [Base](#base) that keeps the overall height too, both are taken off, in either order, never twice. Run again with **No**, the cabinets get the worktop's part back, as they do when the worktop is deleted (at their next Apply settings or Edit); a cabinet whose base is deleted keeps it. A cabinet holding something Woodwork did not make (a fillet, a body of yours) is not built again: the run stops and names it; move it out, or run Apply settings with Rebuild anyway first. **No** by default, as before; a worktop made before this version leaves its cabinets as they are, and run from its dialog over a base that keeps the overall height it keeps Yes (that base took the thickness off), as the reply says; run it again with No to give that back. Worktop runs as a long job, so its dialog has no Preview. |
 
 An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
@@ -1683,7 +1683,18 @@ on that base; any other body in the pick is ignored. A worktop made before this 
 saved values: its dialog starts at the defaults. A diagonal corner cabinet
 gets the same square L as an L-shaped one. Dog holes and the cut-out go into the first piece, the
 longest; one that does not fit on it is refused. Two runs facing the same way along different
-walls, or facing each other, are two worktops: make each with its own name.
+walls, or facing each other, are two worktops.
+
+#### More than one worktop
+
+For a top each side of a cooktop, or one on the runs and one on an island, pick the first section's
+cabinets and run Worktop, then pick the next section's cabinets and run it again. Under the default
+name `Worktop`, a run over cabinets that have no worktop yet adds one: `Worktop B`, then
+`Worktop C`. A run over cabinets that do have one makes that one again, and over the cabinets of
+two, makes one top in their place. Give a **Name** of your own (such as `Island Worktop`) to choose
+which worktop a run makes: it replaces the one of that name, over whatever cabinets you pick.
+Pick only one section's cabinets at a time: cabinets picked together along a wall get one top,
+across any gap between them.
 
 A name with `Worktop` in it is bought to length in the cut list, unless it is in a sheet material
 (birch plywood, MDF, white melamine): then it is laid out on the sheets like any other board, and

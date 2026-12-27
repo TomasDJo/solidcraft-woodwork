@@ -772,6 +772,15 @@ pub fn kept_height(p: &Value, base_keeps: bool) -> f64 {
     }
 }
 
+/// The next worktop's name after `name`: `Worktop B`, then `Worktop C`. A letter, as `Worktop 2`
+/// is the second piece of `Worktop`.
+pub fn next_name(name: &str, components: &[&str]) -> Result<String, String> {
+    ('B'..='Z')
+        .map(|letter| format!("{name} {letter}"))
+        .find(|n| !components.contains(&n.as_str()))
+        .ok_or_else(|| format!("name: `{name} B` to `{name} Z` are taken; choose another"))
+}
+
 /// The file (`worktop/<prefix>.json`) holding the values a worktop was made with, for the
 /// dialog hook to fill the dialog when a piece of it is picked.
 pub fn file(name: &str) -> String {
