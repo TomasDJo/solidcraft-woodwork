@@ -26,7 +26,8 @@ const EPS: f64 = 1e-6;
 
 /// The sheets, each its placed parts, and the indices of the parts too big for a sheet less
 /// its trim. `sheet` is length and width; `kerf` is left between parts; `trim` is cut off every
-/// edge. A part with grain keeps its length along the sheet's length; one without may turn.
+/// edge; with `rip_first` each sheet is cut into strips along its length before any cut across.
+/// A part with grain keeps its length along the sheet's length; one without may turn.
 // ponytail: 8 greedy layouts (4 orders x 2 fit rules) into the free pieces of all open
 // sheets; the fewest sheets wins, then the emptiest last sheet. Not optimal: free pieces are
 // never joined again, and nothing is searched beyond these orders.
@@ -35,6 +36,7 @@ pub fn nest(
     sheet: [f64; 2],
     kerf: f64,
     trim: f64,
+    rip_first: bool,
 ) -> (Vec<Vec<Placed>>, Vec<usize>) {
     // largest first by: area; longest side; length; width
     let key = |p: &Part, by: usize| match by {
@@ -52,7 +54,7 @@ pub fn nest(
             kb[0].total_cmp(&ka[0]).then(kb[1].total_cmp(&ka[1]))
         });
         for short_side in [false, true] {
-            let laid = pack(parts, &order, sheet, kerf, trim, short_side);
+            let laid = pack(parts, &order, sheet, kerf, trim, short_side, rip_first);
             let better = best.as_ref().is_none_or(|b| rank(&laid.0) < rank(&b.0));
             if better {
                 best = Some(laid);
@@ -79,6 +81,7 @@ fn pack(
     kerf: f64,
     trim: f64,
     short_side: bool,
+    rip_first: bool,
 ) -> (Vec<Vec<Placed>>, Vec<usize>) {
     let blank = [trim, trim, sheet[0] - 2.0 * trim, sheet[1] - 2.0 * trim];
     // per sheet: its free pieces (x, y, w, h) and its parts
@@ -128,7 +131,8 @@ fn pack(
             rotated,
         });
         // Split along the shorter leftover: the larger leftover keeps the piece's full side.
-        let (beside, above) = match r[2] - w < r[3] - h {
+        // Rip first always cuts along the sheet first, so the strips run its whole length.
+        let (beside, above) = match rip_first || r[2] - w < r[3] - h {
             // a cut along the sheet at the part's top edge, then one across at its end
             true => (
                 [r[0] + w + kerf, r[1], r[2] - w - kerf, h],

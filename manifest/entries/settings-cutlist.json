@@ -9,7 +9,7 @@
   "input_schema": {
     "type": "object",
     "x-solidcraft-icon": "icons/settings.svg",
-    "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
+    "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "cut_order"],
     "properties": {
       "banding": {
         "type": "string",
@@ -59,6 +59,17 @@
         "default": 10,
         "minimum": 0,
         "maximum": 50
+      },
+      "cut_order": {
+        "type": "string",
+        "title": "Cut order",
+        "description": "Rip first suits a track saw: strips along the sheet, then cuts across.",
+        "oneOf": [
+          {"const": "keep", "title": "Keep"},
+          {"const": "any", "title": "Best fit"},
+          {"const": "rip", "title": "Rip first"}
+        ],
+        "default": "keep"
       },
       "prices": {
         "type": "string",

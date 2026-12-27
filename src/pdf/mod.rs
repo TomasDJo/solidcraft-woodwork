@@ -385,6 +385,9 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["kerf_mm"]),
         shown(&list["trim_mm"])
     );
+    if list["cut_order"] == "rip" {
+        note += " Rip first: cut each sheet into strips along its length, then cut across.";
+    }
     let oversize = list["oversize"].as_array().unwrap_or(&none);
     if !oversize.is_empty() {
         let big: Vec<String> = (oversize.iter())

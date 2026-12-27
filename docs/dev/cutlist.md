@@ -79,7 +79,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   Side L Bottom pilot` (confirmat) or `... dowel end` (dowels).
 - The cutting layouts (`nesting::nest`) are greedy guillotine packing into the free pieces of
   all open sheets: eight tries (four orders, best area or best short side fit, each piece split
-  along its shorter leftover), the fewest sheets wins, then the emptiest last sheet. Free
+  along its shorter leftover, or with `cut_order` `rip` always along the sheet first, so the
+  strips run its whole length), the fewest sheets wins, then the emptiest last sheet. Free
   pieces are never joined again, so a cutting optimiser may save a sheet on a big job (the
   sample kitchen's 18 mm melamine: 13 sheets for 10.4 sheets of area). `cutlist::SHEETS` holds six sheets in exact mm (`48x96in`, `49x97in` are the American ones; the reply's
   `sheet_title` names them for the PDF, empty for metric). The Cut list settings hook lists them

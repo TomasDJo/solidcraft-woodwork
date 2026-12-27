@@ -81,7 +81,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   than the sides; its corners join them over `min(<side>, <param>)`, whole above) per drawer, so a taller value (dialog, Parameters, Edit) is capped, not refused; `input` refuses only 1 to 49 mm; on finger joints too
   (#233): the back corners' fingers over the back's own height, their own pair of rows when it
   differs from the sides', `fingers 3` and `4`); the cut list's `banding`, `cut_sizes`
-  (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); and, in no
+  (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`), `cut_order`; and, in no
   section since #397 (the dialogs took them over), General's `material` and the worktop's
   `worktop_material`, `worktop_thickness`, `worktop_stock_depth`, `worktop_stock_length`: what
   an older design stored still starts the Cabinet dialog (`FIELDS`) and the Worktop dialog

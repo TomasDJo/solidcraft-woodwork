@@ -161,6 +161,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("sheet", "", Choice("2440x1220"), Cutlist),
         ("kerf", "", Length(4.0, 0.0, 10.0), Cutlist),
         ("trim", "", Length(10.0, 0.0, 50.0), Cutlist),
+        ("cut_order", "", Choice("any"), Cutlist),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
         // No section's since #397 (General's material, the cut list's worktop fields): what an
@@ -968,7 +969,15 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
     ),
     (
         "cutlist",
-        &["banding", "cut_sizes", "sheet", "kerf", "trim", "prices"],
+        &[
+            "banding",
+            "cut_sizes",
+            "sheet",
+            "kerf",
+            "trim",
+            "cut_order",
+            "prices",
+        ],
     ),
     (
         "display",
