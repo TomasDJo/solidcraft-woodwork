@@ -380,7 +380,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // Without a back its thickness is hidden in the dialog and not used: nor with the back
     // rails, which have no board (#306).
     check(
-        matches!(back, "none" | "rails") || (2.0..=t).contains(&bt),
+        matches!(back, "none" | "rails" | "frame") || (2.0..=t).contains(&bt),
         "back thickness must be 2 mm up to the panel thickness",
     )?;
     check(
@@ -399,12 +399,12 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "the plinth set-back must be 0 up to the depth less a panel thickness",
     )?;
     check(
-        // frame: a board of the carcass, a worktop's torsion box's (#380), not in the dialog
+        // frame: a board of the carcass between the sides (#443, and a torsion box's, #380)
         matches!(
             back,
             "none" | "overlay" | "groove" | "rabbet" | "rails" | "frame"
         ),
-        "back must be none, overlay, groove, rabbet or rails",
+        "back must be none, overlay, groove, rabbet, rails or frame",
     )?;
     check(
         w <= 5000.0 && h <= 5000.0 && d <= 5000.0,
@@ -415,7 +415,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let (wall_mount, mount_t, mount_h) = crate::fittings::wall_mount(kit, p, t, between)?;
     // An overlaid back would hold the cabinet off the wall by its thickness.
     check(
-        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet" | "rails"),
+        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet" | "rails" | "frame"),
         "a wall mount board needs a back in a groove or none",
     )?;
     // The back rails (#306): two 100 mm rails between the bottom and the top, so the carcass
@@ -912,7 +912,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     let shelf_d = match back {
         "overlay" | "rabbet" => d - bt,
-        // a frame back (#380) is a board of the carcass, a panel thick
+        // a back between the sides (#380, #443) is a board of the carcass, a panel thick
         "frame" => d - t,
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,

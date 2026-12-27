@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Back between the sides</title>
+  <path d="M2 2L60 2L60 14L2 14Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M2 50L60 50L60 62L2 62Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M48 16L60 16L60 48L48 48Z" fill="currentColor"/>
+</svg>

@@ -90,7 +90,7 @@ component can hold its cabinets.
 |---|---|
 | **Mode** | **Auto** (the default) goes by what is picked: a door, drawer front, shelf, divider or drawer part of a cabinet changes that cabinet, as Edit picked (see [Edit a cabinet](#edit-a-cabinet)); a side, top, bottom or back makes a new cabinet next to it (with Match selected and Place as usual); nothing picked, a new cabinet. Mode's hint says which ("Auto: editing Cabinet 2 (a door is picked)"); pick another part to switch. **New cabinet** and **Edit picked** do that whatever is picked. |
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
-| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear; in the sides it runs through, top to bottom, so it is one cut on the saw), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, in back rails (two upright rails across the back, one at the top and one at the bottom: see [Back rails](#back-rails)), or none. Back rails have no back board, so the back thickness is not used with them. |
+| **Back**, **Back thickness** (Woodwork settings) | Between the sides (a full board flush with the rear: see [Back between the sides](#back-between-the-sides)), in a groove (12 mm from the rear; in the sides it runs through, top to bottom, so it is one cut on the saw), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, in back rails (two upright rails across the back, one at the top and one at the bottom: see [Back rails](#back-rails)), or none. A back between the sides is a panel thick, and back rails have no back board, so the back thickness is not used with them. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
 | **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top-and-bottom-rails). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Bottom** | A full bottom board, or bottom rails on a cabinet with only drawers: see [Bottom](#top-and-bottom-rails). The field shows only then, and bottom rails need Plinth No. |
@@ -779,7 +779,11 @@ With a cleat or a hanging rail the back stands in front of it: in a groove, the 
 board's thickness from the rear instead of 12 mm; with no back, the shelves stop in front of
 it. Shelves, dividers and drawer boxes follow. An overlaid back would hold the cabinet off the
 wall, so a cleat or a hanging rail needs a back in a groove or none; a steel rail takes any back.
-A back in a rabbet would stand where the board is, so it is refused with them too.
+A back in a rabbet or between the sides would stand where the board is, so it is refused with them too.
+
+### Back between the sides
+
+**Back** Between the sides is a full board of the carcass, a panel thick, standing between the sides with its rear face flush with their rear edges, as flat-pack carcasses have it. Nothing is grooved or rabbeted for it: it is joined to the sides, the bottom and the top by the cabinet's **Joinery**, and the shelves stop at its front face. With **Top rails** it goes up to the sides' tops, the back rail stands in front of it and is joined to it (bottom rails the same, at the bottom). Finger joints cannot join it. The cut list takes it as a board.
 
 ### Back in a rabbet
 

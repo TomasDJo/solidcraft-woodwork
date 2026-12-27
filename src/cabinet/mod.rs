@@ -160,7 +160,7 @@ impl Inside {
         // ponytail: refused until a corner has a joint of its own.
         check(
             !(front || input.back == "frame") || p["joints"] != "finger",
-            "finger joints can't join a front board or a frame back yet, where three boards meet in a corner: choose another carcass joint",
+            "finger joints can't join a front board or a back between the sides yet, where three boards meet in a corner: choose another carcass joint",
         )?;
         let edge = kit.size(p, "joint_edge", 50.0)?;
         let short = input.clear_h <= 2.0 * edge + 10.0;
@@ -776,6 +776,13 @@ impl Cabinet<'_> {
         let (et_, eiw) = (&end_x, &end_w);
         let rail_d = mm(RAIL_D);
         let rail_y = format!("{ein} + {eshelf_d} - {rail_d}");
+        // into the back between the sides (#443), in a dado the back rail is that much deeper
+        let back_d = match (input.back, self.joinery.extension(CARCASS)) {
+            ("frame", Some(g)) if self.joinery.method(CARCASS) == "dado" => {
+                format!("{rail_d} + {g}")
+            }
+            _ => rail_d.clone(),
+        };
         if bottom_rails {
             // The bottom rails (#304): front and back, like the top rails, their lower faces
             // flush with the sides' lower edges. With the back rails (#306) the upright back
@@ -790,7 +797,7 @@ impl Cabinet<'_> {
                 panel(
                     "Rail bottom back",
                     [&bottom_x, &rail_y, &zero],
-                    [&bottom_w, &rail_d, et],
+                    [&bottom_w, &back_d, et],
                     false,
                 );
             }
@@ -817,7 +824,7 @@ impl Cabinet<'_> {
                     panel(
                         "Rail back",
                         [et_, &rail_y, &top_z],
-                        [eiw, &rail_d, et],
+                        [eiw, &back_d, et],
                         false,
                     );
                 }
@@ -1801,7 +1808,18 @@ impl Cabinet<'_> {
             None => (et.clone(), eiw.clone()),
         };
         let (z0, tall) = self.between(&bottom_top);
-        kit.panel(part, [&x0, y, &z0], [&wide, et, &tall], None);
+        // Behind rails (#443) the board takes the top's or the bottom's place too, as a back
+        // in a rabbet does: up to the sides' tops, down to their lower edges.
+        let low = match self.input.bottom_rails {
+            true => epl.clone(),
+            false => z0.clone(),
+        };
+        let tall = match (self.input.rails, self.input.bottom_rails) {
+            (true, _) => format!("{eh} - ({low})"),
+            (false, true) => format!("{tall} + ({z0}) - ({low})"),
+            _ => tall,
+        };
+        kit.panel(part, [&x0, y, &low], [&wide, et, &tall], None);
         let mid = format!("{y} + {et}/2");
         let right = format!("{ew} - {et}");
         for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
@@ -1827,6 +1845,13 @@ impl Cabinet<'_> {
             ("Bottom", &bottom_top, 1, BOTTOM),
             ("Top", &top_z, -1, CARCASS),
         ] {
+            let rails = match up {
+                1 => self.input.bottom_rails,
+                _ => self.input.rails,
+            };
+            if rails {
+                continue;
+            }
             let joint = Joint {
                 face: face.into(),
                 end: part.into(),
@@ -1846,6 +1871,30 @@ impl Cabinet<'_> {
                 false => Vec::new(),
             };
             self.join(scope, &joint, self.input.w - 2.0 * self.input.t, blocked);
+        }
+        // the back rails' rear edges into the board that stands behind them
+        let mut rails = Vec::new();
+        if self.input.rails {
+            rails.push(("Rail back", top_z.clone()));
+        }
+        if self.input.bottom_rails {
+            rails.push(("Rail bottom back", mm(0.0)));
+        }
+        for (end, z) in rails {
+            let joint = Joint {
+                face: part.into(),
+                end: end.into(),
+                at: [et.clone(), y.to_string(), format!("{z} + {et}/2")],
+                into: [0, -1, 0],
+                out: [0, 0, if end == "Rail back" { 1 } else { -1 }],
+                along: [1, 0, 0],
+                run: eiw.clone(),
+                single: false,
+                between: false,
+                fixed: None,
+                inward: false,
+            };
+            self.joinery.joint(CARCASS, &joint);
         }
     }
 
