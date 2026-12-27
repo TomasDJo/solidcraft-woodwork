@@ -102,6 +102,30 @@ fn an_inch_list_says_its_sheet_kerf_and_banding_in_inches() {
 }
 
 #[test]
+fn a_rip_first_list_says_the_order_to_cut_in() {
+    let said = |order: Option<&str>| {
+        let mut l = list(1);
+        if let Some(order) = order {
+            l["cut_order"] = json!(order);
+        }
+        String::from_utf8_lossy(&render(&l, "Kitchen", true)).into_owned()
+    };
+    // the note wraps over several lines of the page: its words, in order
+    let words = |pdf: &str| {
+        (pdf.lines()
+            .filter_map(|l| l.split_once('(')?.1.rsplit_once(") Tj")))
+        .map(|(text, _)| text)
+        .collect::<Vec<_>>()
+        .join(" ")
+    };
+    assert!(words(&said(Some("rip"))).contains(
+        "Rip first: cut each sheet into strips along its whole length, then cut the strips \
+         across. Parts narrower than their strip are trimmed to width last."
+    ));
+    assert!(!said(Some("any")).contains("Rip first:") && !said(None).contains("Rip first:"));
+}
+
+#[test]
 fn a_long_list_runs_onto_more_pages() {
     let pdf = render(&list(60), "Kitchen", true);
     well_formed(&pdf);

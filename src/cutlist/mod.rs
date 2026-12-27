@@ -872,7 +872,8 @@ pub const SHEETS: [(&str, [f64; 2], &str); 6] = [
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
 /// the dialog: `banding` (the tape's thickness, `none`, `0.4`, `1` or `2` mm), `size`
 /// (`finished`, or `cut`: less the tape on each banded edge), and for the cutting layouts
-/// `sheet` (one of `SHEETS`), `kerf` and `trim` in mm, and `diagrams` (`yes` or `no`, read by
+/// `sheet` (one of `SHEETS`), `kerf` and `trim` in mm, `cut_order` (`any`, or `rip`: strips
+/// along the sheet first), and `diagrams` (`yes` or `no`, read by
 /// the PDF); and `_notched`, the boards `notched` found. Legs are hardware, not boards.
 /// `_left_out` holds the names of the bodies the list leaves out (the ones that are not
 /// Woodwork's own, #340): the reply names them, and a design with none of Woodwork's own
@@ -912,6 +913,11 @@ pub fn cutlist(
     };
     // the user's own boards and the design's snapshot of them (#416): grain and sheet size
     let own = crate::own::list(&params["_own_materials"]);
+    let rip_first = match params["cut_order"].as_str().unwrap_or("any") {
+        "any" => false,
+        "rip" => true,
+        _ => return Err("cut_order must be any or rip".into()),
+    };
     let kerf = millimetres("kerf", 4.0, 10.0)?;
     let trim = millimetres("trim", 10.0, 50.0)?;
     if !matches!(params["diagrams"].as_str().unwrap_or("yes"), "yes" | "no") {
@@ -1157,7 +1163,7 @@ pub fn cutlist(
         let sheet = own_sheet.unwrap_or(sheet);
         let group = &pieces[&(material.clone(), *t)];
         let parts: Vec<crate::nesting::Part> = (group.iter()).map(|(p, ..)| *p).collect();
-        let (laid, big) = crate::nesting::nest(&parts, sheet, kerf, trim);
+        let (laid, big) = crate::nesting::nest(&parts, sheet, kerf, trim, rip_first);
         let area =
             |placed: &[crate::nesting::Placed]| placed.iter().map(|p| p.w * p.h).sum::<f64>();
         let used: f64 = laid.iter().map(|placed| area(placed)).sum();
@@ -1296,6 +1302,7 @@ pub fn cutlist(
         "sheet_title": sheet_title,
         "kerf_mm": kerf,
         "trim_mm": trim,
+        "cut_order": if rip_first { "rip" } else { "any" },
         "layout_units": "mm",
         "layouts": layouts,
         "oversize": oversize,

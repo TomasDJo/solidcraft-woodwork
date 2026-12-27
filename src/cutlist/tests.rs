@@ -774,6 +774,27 @@ fn banding_marks() {
 }
 
 #[test]
+fn the_cut_order_lays_the_sheets_out() {
+    // 1500 x 1000, 800 x 300 and 800 x 250: best fit stacks the small two beside the big one,
+    // but the cut between them can't run the sheet's whole length, so rip first takes a second
+    // sheet
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Oak", "bbox": {"min": [0, 0, 0], "max": max}});
+    let boards = json!({"bodies": [
+        body("A Side L", [18.0, 1000.0, 1500.0]),
+        body("A Side R", [18.0, 300.0, 800.0]),
+        body("A Divider", [18.0, 250.0, 800.0]),
+    ]});
+    let laid = |options: Value| {
+        let list = cutlist(&boards, &BTreeMap::new(), false, &options).unwrap();
+        let sheets = list["layouts"].as_array().unwrap().len();
+        (list["cut_order"].clone(), sheets)
+    };
+    assert_eq!(laid(json!({"cut_order": "rip"})), (json!("rip"), 2));
+    assert_eq!(laid(json!({"cut_order": "any"})), (json!("any"), 1));
+    assert_eq!(laid(json!({})), (json!("any"), 1));
+}
+
+#[test]
 fn sheets_from_cutting_layouts() {
     let options =
         json!({"banding": "2", "size": "cut", "kerf": 3, "trim": 5, "sheet": "2500x1250"});
@@ -898,6 +919,7 @@ fn sheets_from_cutting_layouts() {
         json!({"kerf": 11}),
         json!({"kerf": "4"}),
         json!({"trim": 51}),
+        json!({"cut_order": "across"}),
         json!({"diagrams": "maybe"}),
     ] {
         let error = cutlist(&cabinet(false), &BTreeMap::new(), false, &bad).unwrap_err();

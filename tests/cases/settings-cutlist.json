@@ -6,7 +6,8 @@
     "cut_sizes": "keep",
     "sheet": "keep",
     "kerf": 4,
-    "trim": 10
+    "trim": 10,
+    "cut_order": "keep"
   },
   "expect": {
     "reply": {

@@ -1213,7 +1213,7 @@ It also holds what is the same for the whole design and is no field of the Cabin
 dialog: the back and its thickness, fronts (overlay or inset), **Double dividers**, handle position, the
 plinth's height, type and set-back (a cabinet only says Yes or No), labels, a French cleat's
 height and thickness; for the cut list the edge banding, the sizes it gives, the sheet size,
-saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
+saw kerf, edge trim and cut order, and the **Prices** for its [cost estimate](#cost-estimate); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
 face**, **Finger width**, **Finger-joint the bottom too**; see [Joinery at build](#joinery-at-build)) and the hardware (**Hardware models**,
@@ -1935,7 +1935,11 @@ length, and a timber base's caster blocks are not priced.
 The parts are laid out on sheets of the **Sheet size** chosen (2440 x 1220, the default,
 2500 x 1250, 2800 x 2070 or 3050 x 1530 mm, or the American 4 x 8 ft, 2438.4 x 1219.2 mm, and 49 x 97 in, 2463.8 x 1244.6 mm), with the **Saw kerf** (4 mm) left between parts
 and the **Edge trim** (10 mm) cut off every edge of the sheet. Each layout can be cut on a panel
-saw: every cut runs right across the piece it is made in. A part of a material with a grain
+saw: every cut runs right across the piece it is made in. With **Cut order** set to **Rip
+first** (for a track saw or parallel guides), every sheet is first cut into strips that run its
+whole length, and each strip is then cut across. A strip holds parts of one width, or narrower
+ones too where that saves a sheet: trim those to width last. This can need more sheets than **Best fit**,
+the default, and the PDF says which order to cut in. A part of a material with a grain
 keeps its length along the sheet's length; any other part may be turned. Parts are laid out at
 the size the list shows, so at the cut size when **Sizes** is Cut. A corner cabinet's one-piece L-shaped bottom, top and shelves take their whole square, as they are cut on a panel saw, but the PDF's diagrams and the DXF draw their real L outline, the open corner at the part's far corner (turn or flip the board to match): it is cut out with a jigsaw or track saw afterwards, and nothing else is laid out there. An L board bigger than the sheet stays in the oversize list; Split in two makes it fit. The diagonal corner's boards are drawn whole. A part that is too big for
 the sheet less its trim (or fits only with its grain across the sheet) is not laid out: the
@@ -2011,7 +2015,7 @@ commands allow gets outlines only for the rest, named in `dxf_holes_skipped`. A 
 **Insert DXF** reads the files back.
 
 For scripts the reply has, beside the rows (a notched side's row also has `note`): `sheets` per material and thickness (`area_m2`,
-`sheets` to buy, `yield_pct`), `sheet_mm` (length and width), `kerf_mm`, `trim_mm`,
+`sheets` to buy, `yield_pct`), `sheet_mm` (length and width), `kerf_mm`, `trim_mm`, `cut_order` (`any` or `rip`),
 `layouts` (one per sheet: `material`, `thickness`, `size`, `yield_pct` and `parts`, each with
 `part`, `row` (its row in `parts`, from 0), `x`, `y`, `w`, `h` and `rotated`; x along the
 sheet's length from its corner; when saving DXF also `holes`, each `[x, y, diameter, depth or

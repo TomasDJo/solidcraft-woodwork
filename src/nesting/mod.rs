@@ -26,8 +26,10 @@ const EPS: f64 = 1e-6;
 
 /// The sheets, each its placed parts, and the indices of the parts too big for a sheet less
 /// its trim. `sheet` is length and width; `kerf` is left between parts; `trim` is cut off every
-/// edge. A part with grain keeps its length along the sheet's length; one without may turn.
-// ponytail: 8 greedy layouts (4 orders x 2 fit rules) into the free pieces of all open
+/// edge; with `rip_first` each sheet is cut into strips along its length before any cut across,
+/// and a part narrower than its strip is trimmed to width after that.
+/// A part with grain keeps its length along the sheet's length; one without may turn.
+// ponytail: 8 greedy layouts (4 orders x 2 fit rules; 16 rip first) into the free pieces of all open
 // sheets; the fewest sheets wins, then the emptiest last sheet. Not optimal: free pieces are
 // never joined again, and nothing is searched beyond these orders.
 pub fn nest(
@@ -35,6 +37,7 @@ pub fn nest(
     sheet: [f64; 2],
     kerf: f64,
     trim: f64,
+    rip_first: bool,
 ) -> (Vec<Vec<Placed>>, Vec<usize>) {
     // largest first by: area; longest side; length; width
     let key = |p: &Part, by: usize| match by {
@@ -42,6 +45,17 @@ pub fn nest(
         1 => [p.length.max(p.width), p.length * p.width],
         2 => [p.length, p.width],
         _ => [p.width, p.length],
+    };
+    // rip first: strips of parts of one width, or narrower parts in them too where that saves a
+    // sheet (a strip for every width takes far more sheets when the widths are many)
+    let slacks: &[Option<f64>] = match rip_first {
+        true => &[Some(0.0), Some(f64::INFINITY)],
+        false => &[None],
+    };
+    // the fewest sheets, then (rip first) the fewest parts to trim to width, then the last sheet
+    let score = |sheets: &[Vec<Placed>]| {
+        let (count, last) = rank(sheets);
+        (count, if rip_first { narrower(sheets) } else { 0 }, last)
     };
     let mut best: Option<(Vec<Vec<Placed>>, Vec<usize>)> = None;
     for by in 0..4 {
@@ -52,10 +66,12 @@ pub fn nest(
             kb[0].total_cmp(&ka[0]).then(kb[1].total_cmp(&ka[1]))
         });
         for short_side in [false, true] {
-            let laid = pack(parts, &order, sheet, kerf, trim, short_side);
-            let better = best.as_ref().is_none_or(|b| rank(&laid.0) < rank(&b.0));
-            if better {
-                best = Some(laid);
+            for &slack in slacks {
+                let laid = pack(parts, &order, sheet, kerf, trim, short_side, slack);
+                let better = best.as_ref().is_none_or(|b| score(&laid.0) < score(&b.0));
+                if better {
+                    best = Some(laid);
+                }
             }
         }
     }
@@ -69,9 +85,22 @@ fn rank(sheets: &[Vec<Placed>]) -> (usize, f64) {
     (sheets.len(), sheets.last().map_or(0.0, used))
 }
 
+/// The parts narrower than their strip, in a layout ripped first: the parts of a strip share
+/// their y, and the one that set its width is the widest.
+fn narrower(sheets: &[Vec<Placed>]) -> usize {
+    let thin = |placed: &Vec<Placed>, p: &Placed| {
+        (placed.iter()).any(|q| (q.y - p.y).abs() < EPS && q.h > p.h + EPS)
+    };
+    (sheets.iter())
+        .map(|placed| placed.iter().filter(|p| thin(placed, p)).count())
+        .sum()
+}
+
 /// Parts in this order, each into the free piece of any open sheet that fits it best: the
 /// smallest piece, or with `short_side` the one that leaves the least on its shorter side.
-/// Each part splits its piece in two, in guillotine cuts.
+/// Each part splits its piece in two, in guillotine cuts. With `rip` every sheet is cut into
+/// strips along its whole length, each then only across; its value is how much narrower than
+/// its strip a part may be.
 fn pack(
     parts: &[Part],
     order: &[usize],
@@ -79,6 +108,7 @@ fn pack(
     kerf: f64,
     trim: f64,
     short_side: bool,
+    rip: Option<f64>,
 ) -> (Vec<Vec<Placed>>, Vec<usize>) {
     let blank = [trim, trim, sheet[0] - 2.0 * trim, sheet[1] - 2.0 * trim];
     // per sheet: its free pieces (x, y, w, h) and its parts
@@ -100,6 +130,10 @@ fn pack(
             for (f, r) in free.iter().enumerate() {
                 for size in sizes.iter().filter(|z| fits(r, z)) {
                     let (dw, dh) = (r[2] - size.0, r[3] - size.1);
+                    // the rest of a strip, not the sheet above the strips
+                    if r[0] > trim && rip.is_some_and(|slack| dh > slack + EPS) {
+                        continue;
+                    }
                     let key = match short_side {
                         false => [r[2] * r[3], dw.min(dh)],
                         true => [dw.min(dh), dw.max(dh)],
@@ -128,7 +162,13 @@ fn pack(
             rotated,
         });
         // Split along the shorter leftover: the larger leftover keeps the piece's full side.
-        let (beside, above) = match r[2] - w < r[3] - h {
+        // Rip first: a part at the sheet's edge starts a strip along its whole length, and one
+        // further along is cut off its strip, whose rest keeps the strip's width.
+        let along = match rip {
+            Some(_) => r[0] <= trim,
+            None => r[2] - w < r[3] - h,
+        };
+        let (beside, above) = match along {
             // a cut along the sheet at the part's top edge, then one across at its end
             true => (
                 [r[0] + w + kerf, r[1], r[2] - w - kerf, h],
@@ -140,11 +180,13 @@ fn pack(
                 [r[0], r[1] + h + kerf, w, r[3] - h - kerf],
             ),
         };
-        free.extend(
-            [beside, above]
-                .into_iter()
-                .filter(|p| p[2] > EPS && p[3] > EPS),
-        );
+        // what is left above a part in a strip is waste: a rip there would come after a cut across
+        let waste = rip.is_some() && !along;
+        free.push(beside);
+        if !waste {
+            free.push(above);
+        }
+        free.retain(|p| p[2] > EPS && p[3] > EPS);
     }
     (
         sheets.into_iter().map(|(_, placed)| placed).collect(),
