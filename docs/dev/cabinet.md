@@ -229,7 +229,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   pattern front to back, dados and single fasteners too, else a joint each). Joints whose run (the clear height) has no room for a row
   (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
   board with one on its left goes a quarter along (`between`). Finger joints are refused with a
-  front board or a frame back: their corners are three boards (it, a side, the bottom or top),
+  front board or a back between the sides (`back: frame`, `frame_board`; the dialog's Between
+  the sides, #443: behind top or bottom rails it takes the top's or bottom's height and the back
+  rail is joined to it): their corners are three boards (it, a side, the bottom or top),
   which each pair's fingers would interleave (`worktop::Torsion::read` says it for a torsion box). A count's parameter past the
   app's 4096 characters counts alike rows once (`joint::summed`). `_crate` (an egg-crate,
   `Cabinet::crate_cross` and `notches`): each cross divider one board from side to side

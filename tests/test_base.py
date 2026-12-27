@@ -820,3 +820,31 @@ def test_a_base_run_again_keeps_the_bolt_it_drilled(approval):
     for side in (results[12], results[13]):
         radii = {round(f["cylinder"]["radius"], 3) for f in side["faces"] if f.get("cylinder")}
         assert {4, 8} <= radii and not radii & {4.5, 5, 10, 12}, radii
+
+
+def test_a_kick_board_on_cabinets_legs(approval):
+    # #443: two cabinets on their own legs, one board along them in front of the front legs,
+    # which move back to stand behind it, a return at the right end and a clip a front leg
+    on_legs = {"plinth": 100, "plinth_type": "legs"}
+    results = designed(approval, {"joints": "none", "joints_inner": "none"}, [
+        plugin(approval, "cabinet", {"name": "A", **on_legs}),
+        select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "place": "right", **on_legs}),
+        pick("A Side L", "B Side L"),
+        plugin(approval, "base", {"name": "Kick", "under": "legs", "setback": 75, "kick_thickness": 16,
+                                  "setback_right": 14}),
+        MEASURE,
+        plugin(approval, "cutlist")],
+        "--save", str(ROOT / "dist" / "kick_legs.sc"))
+    box = boxes(results[-2])
+    front, side = box["Kick Kick front"], box["A Side L"]
+    assert round(front[1] - side[1], 2) == 75 and round(front[4] - front[1], 2) == 16, (front, side)
+    assert round(front[2], 2) == 3 and round(front[5], 2) == 100, front
+    assert round(front[0], 1) == round(side[0], 1), (front, side)
+    # the front legs stand against the board's back, the rear ones stay a Leg inset in
+    legs = [b for n, b in box.items() if n.startswith(("A Leg", "B Leg"))]
+    assert len(legs) == 4 + 4
+    assert sum(abs(leg[1] - front[4]) < 0.01 for leg in legs) == 4, legs
+    assert "Kick Kick right" in box and "Kick Kick left" not in box
+    hardware = {h["item"]: h["qty"] for h in results[-1]["result"]["hardware"]}
+    assert hardware["Kick board clip"] == 4 and hardware["Adjustable leg"] == 8, hardware

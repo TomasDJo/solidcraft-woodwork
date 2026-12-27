@@ -945,3 +945,27 @@ fn your_connector_bolt_sizes_its_holes_and_counterbores() {
     assert!(bolts(&m, &["A", "B"].map(String::from), size).is_ok());
     assert!(bolts(&m, &["A", "B"].map(String::from), W).is_err());
 }
+
+#[test]
+fn a_kick_board_on_legs_runs_the_whole_run() {
+    // two 600 mm cabinets facing -Y on 100 mm legs: one board, 75 behind their fronts, 16
+    // thick, 3 off the floor, with a return at the right end only
+    let plans = [[0.0, 0.0, 600.0, 560.0], [600.0, 0.0, 1200.0, 560.0]];
+    let legs = [[30.0, 91.0, 70.0, 131.0], [1130.0, 91.0, 1170.0, 131.0]];
+    let p = json!({"name": "K", "under": "legs", "setback": 75, "kick_thickness": 16,
+                   "setback_right": 14});
+    let (commands, summary) = super::kick_run(&p, &plans, &legs, [0.0, -1.0], 0.0, 100.0).unwrap();
+    assert_eq!(summary["kicks"], json!(["Kick front", "Kick right"]));
+    let front = commands.iter().find(|c| c.1["name"] == "K Kick front");
+    let front = &front.unwrap().1;
+    assert_eq!(front["height"], "97 mm");
+    assert_eq!(front["width"], "16 mm");
+    assert_eq!(front["length"], "1186 mm");
+    // a return further in than the end legs stand is refused
+    let p = json!({"under": "legs", "setback_left": 20, "kick_thickness": 16});
+    let why = super::kick_run(&p, &plans, &legs, [0.0, -1.0], 0.0, 100.0).unwrap_err();
+    assert!(why.contains("14 mm"), "{why}");
+    // fronts that are not in one line are two runs
+    let stepped = [[0.0, 0.0, 600.0, 560.0], [600.0, 40.0, 1200.0, 600.0]];
+    assert!(super::kick_run(&p, &stepped, &legs, [0.0, -1.0], 0.0, 100.0).is_err());
+}

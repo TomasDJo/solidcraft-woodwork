@@ -6156,3 +6156,38 @@ fn the_leg_and_caster_items_size_and_place_the_feet() {
         "(Cabinet_thickness + 75 mm) - 75 mm - Cabinet_width/2"
     );
 }
+
+#[test]
+fn a_back_between_the_sides_is_a_carcass_board() {
+    let p = json!({"back": "frame", "shelves": 1, "joints": "dowels", "back_thickness": 6});
+    let (commands, summary) = build(&p).unwrap();
+    // no groove or rabbet is cut for it
+    assert!(!has(&commands, "Back groove") && !has(&commands, "Back rabbet"));
+    // a panel thick (the back thickness is not used), and the shelves stop in front of it
+    assert_eq!(
+        named(&commands, "Cabinet Back")["width"],
+        "Cabinet_thickness"
+    );
+    assert_eq!(summary["inner"]["depth"], json!(560.0 - 18.0));
+    for face in ["Side L", "Side R", "Bottom", "Top"] {
+        assert!(
+            has(&commands, &format!("Cabinet joint {face} Back dowels")),
+            "{face}"
+        );
+    }
+}
+
+#[test]
+fn a_back_between_the_sides_stands_behind_the_back_rails() {
+    let p = json!({"back": "frame", "top": "rails", "joints": "dowels"});
+    let (commands, _) = build(&p).unwrap();
+    // up to the sides' tops, the back rail's rear edge joined to it
+    assert!(named(&commands, "Cabinet Back")["height"]
+        .as_str()
+        .unwrap()
+        .starts_with("Cabinet_height - "));
+    assert!(has(&commands, "Cabinet joint Back Rail back dowels"));
+    assert!(!has(&commands, "Cabinet joint Top Back dowels"));
+    // a wall mount board would stand where it is
+    assert!(build(&json!({"back": "frame", "wall_mount": "cleat"})).is_err());
+}

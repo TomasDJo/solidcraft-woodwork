@@ -23,12 +23,13 @@
       "back": {
         "type": "string",
         "title": "Back",
-        "description": "New cabinets' back: in a groove, overlaid, rails or none.",
+        "description": "New cabinets' back: between the sides, grooved, overlaid, rails or none.",
         "default": "keep",
         "oneOf": [
           {"const": "keep", "title": "Keep", "x-solidcraft-icon": "icons/options/keep.svg"},
           {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom.", "x-solidcraft-icon": "icons/options/back-groove.svg"},
           {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges, top and bottom.", "x-solidcraft-icon": "icons/options/back-rabbet.svg"},
+          {"const": "frame", "title": "Between the sides", "description": "A full board between the sides, flush with the rear.", "x-solidcraft-icon": "icons/options/fronts-inset.svg"},
           {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges.", "x-solidcraft-icon": "icons/options/back-overlay.svg"},
           {"const": "rails", "title": "Back rails", "description": "No back board: two rails, top and bottom, screwed to the wall.", "x-solidcraft-icon": "icons/options/back-rails.svg"},
           {"const": "none", "title": "None", "x-solidcraft-icon": "icons/options/none.svg"}

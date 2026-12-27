@@ -29,6 +29,9 @@ pub struct Input<'a> {
     pub plinth_type: &'a str,
     /// How far the plinth board or the sides' notch is back from the front.
     pub plinth_setback: f64,
+    /// How far behind the front the front legs' fronts stand, when a kick board is clipped to
+    /// them (#443, `_leg_front`, which Base sets): else they stand a Leg inset in.
+    pub leg_front: Option<f64>,
     pub shelves: f64,
     pub dividers: f64,
     /// Each divider two boards side by side, where overlay doors meet on it (#176).
@@ -187,6 +190,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let plinth = size("plinth", 0.0)?;
     let plinth_type = crate::fittings::plinth_type(kit, p, plinth)?;
     let plinth_setback = size("plinth_setback", crate::fittings::KICK_RECESS)?;
+    let leg_front = p["_leg_front"].as_f64();
     let shelves = num(p, "shelves", 1.0)?;
     let doors = num(p, "doors", 0.0)?;
     let pins = p
@@ -380,7 +384,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // Without a back its thickness is hidden in the dialog and not used: nor with the back
     // rails, which have no board (#306).
     check(
-        matches!(back, "none" | "rails") || (2.0..=t).contains(&bt),
+        matches!(back, "none" | "rails" | "frame") || (2.0..=t).contains(&bt),
         "back thickness must be 2 mm up to the panel thickness",
     )?;
     check(
@@ -399,12 +403,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "the plinth set-back must be 0 up to the depth less a panel thickness",
     )?;
     check(
-        // frame: a board of the carcass, a worktop's torsion box's (#380), not in the dialog
+        plinth_type != "legs"
+            || leg_front.is_none_or(|at| at + 2.0 * kit.feet.leg_d + kit.feet.leg_inset <= d),
+        "the front legs would meet the back legs: give the kick board a smaller set-back",
+    )?;
+    check(
+        // frame: a board of the carcass between the sides (#443, and a torsion box's, #380)
         matches!(
             back,
             "none" | "overlay" | "groove" | "rabbet" | "rails" | "frame"
         ),
-        "back must be none, overlay, groove, rabbet or rails",
+        "back must be none, overlay, groove, rabbet, rails or frame",
     )?;
     check(
         w <= 5000.0 && h <= 5000.0 && d <= 5000.0,
@@ -415,7 +424,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let (wall_mount, mount_t, mount_h) = crate::fittings::wall_mount(kit, p, t, between)?;
     // An overlaid back would hold the cabinet off the wall by its thickness.
     check(
-        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet" | "rails"),
+        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet" | "rails" | "frame"),
         "a wall mount board needs a back in a groove or none",
     )?;
     // The back rails (#306): two 100 mm rails between the bottom and the top, so the carcass
@@ -912,7 +921,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     let shelf_d = match back {
         "overlay" | "rabbet" => d - bt,
-        // a frame back (#380) is a board of the carcass, a panel thick
+        // a back between the sides (#380, #443) is a board of the carcass, a panel thick
         "frame" => d - t,
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,
@@ -1313,6 +1322,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         plinth,
         plinth_type,
         plinth_setback,
+        leg_front,
         shelves,
         dividers,
         double,

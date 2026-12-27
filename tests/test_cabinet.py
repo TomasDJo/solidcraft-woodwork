@@ -272,6 +272,22 @@ def test_back_in_a_rabbet(approval):
     assert abs(volume(results[2], "B Side L") - (720 * 560 * 18 - 9 * 6 * 711)) < 1, volume(results[2], "B Side L")
 
 
+def test_back_between_the_sides(approval):
+    # #443: a full board between the sides, flush with their rear edges, doweled; under top
+    # rails it runs up to the sides' tops with the back rail in front of it
+    results = designed(approval, {"back": "frame", "joints": "dowels"}, [
+        plugin(approval, "cabinet", {"name": "A", "top": "full", "shelves": 1}),
+        plugin(approval, "cabinet", {"name": "B", "top": "rails", "shelves": 0, "place": "origin"}),
+        MEASURE])
+    box = boxes(results[2])
+    for name, low, top in (("A", 18, 702), ("B", 18, 720)):
+        back, side = box[f"{name} Back"], box[f"{name} Side L"]
+        assert back[4] == side[4] and round(back[4] - back[1]) == 18, (back, side)
+        assert round(back[3] - back[0]) == 564 and round(back[2]) == low and round(back[5]) == top, back
+    assert round(box["A Shelf 1"][4], 3) == round(box["A Back"][1], 3)
+    assert round(box["B Rail back"][4], 3) == round(box["B Back"][1], 3)
+
+
 def test_wall_mounts(approval):
     # A on a French cleat, B on a hanging rail without a back, C on a steel rail, D none; the cut
     # list, Joinery and a drawing of A, and E matched to D on a cleat.

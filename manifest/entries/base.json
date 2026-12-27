@@ -44,7 +44,8 @@
         "oneOf": [
           {"const": "casters", "title": "Casters", "x-solidcraft-icon": "icons/options/plinth-casters.svg"},
           {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places.", "x-solidcraft-icon": "icons/options/plinth-legs.svg"},
-          {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor.", "x-solidcraft-icon": "icons/options/none.svg"}
+          {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor.", "x-solidcraft-icon": "icons/options/none.svg"},
+          {"const": "legs", "title": "Cabinets' legs", "description": "No frame: a kick board clipped to the cabinets' front legs.", "x-solidcraft-icon": "icons/options/plinth-board.svg"}
         ]
       },
       "caster_height": {
@@ -71,7 +72,8 @@
         "oneOf": [
           {"const": "yes", "title": "Yes"},
           {"const": "no", "title": "No"}
-        ]
+        ],
+        "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet", "none"]}
       },
       "frame_material": {
         "type": "string",
@@ -81,7 +83,8 @@
         "oneOf": [
           {"const": "board", "title": "Boards"},
           {"const": "timber", "title": "Timber", "description": "Bought by length; the cut list gives metres."}
-        ]
+        ],
+        "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet", "none"]}
       },
       "timber_thickness": {
         "type": "number",
@@ -91,10 +94,7 @@
         "default": 48,
         "minimum": 20,
         "maximum": 150,
-        "x-solidcraft-visible-when": {
-          "field": "frame_material",
-          "eq": "timber"
-        }
+        "x-solidcraft-visible-when": {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "frame_material", "eq": "timber"}]}
       },
       "timber_width": {
         "type": "number",
@@ -104,10 +104,7 @@
         "default": 98,
         "minimum": 30,
         "maximum": 300,
-        "x-solidcraft-visible-when": {
-          "field": "frame_material",
-          "eq": "timber"
-        }
+        "x-solidcraft-visible-when": {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "frame_material", "eq": "timber"}]}
       },
       "frame_height": {
         "type": "number",
@@ -117,10 +114,7 @@
         "default": 70,
         "minimum": 30,
         "maximum": 300,
-        "x-solidcraft-visible-when": {
-          "field": "frame_material",
-          "eq": "board"
-        }
+        "x-solidcraft-visible-when": {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "frame_material", "eq": "board"}]}
       },
       "thickness": {
         "type": "number",
@@ -130,10 +124,7 @@
         "default": 18,
         "minimum": 15,
         "maximum": 50,
-        "x-solidcraft-visible-when": {
-          "field": "frame_material",
-          "eq": "board"
-        }
+        "x-solidcraft-visible-when": {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "frame_material", "eq": "board"}]}
       },
       "material": {
         "type": "string",
@@ -146,16 +137,14 @@
           {"const": "White melamine"},
           {"const": "Oak"}
         ],
-        "x-solidcraft-visible-when": {
-          "field": "frame_material",
-          "eq": "board"
-        }
+        "x-solidcraft-visible-when": {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "frame_material", "eq": "board"}]}
       },
       "name": {
         "type": "string",
         "title": "Name",
         "description": "Run again with this name to make it again, after a cabinet changed.",
         "default": "Base",
+        "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "legs"}, "value": "Kick"}],
         "minLength": 1,
         "maxLength": 40
       },
@@ -165,6 +154,7 @@
         "title": "Front set-back",
         "description": "Toe recess behind the fronts, 50 to 75 mm (2 to 3 in); 0 is flush.",
         "default": 0,
+        "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "legs"}, "value": 50}],
         "minimum": 0,
         "maximum": 300,
         "x-solidcraft-section": "Set-backs and kick board",
@@ -196,7 +186,8 @@
         "oneOf": [
           {"const": "no", "title": "No"},
           {"const": "yes", "title": "Yes"}
-        ]
+        ],
+        "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet", "none"]}
       },
       "kick_thickness": {
         "type": "number",
@@ -206,10 +197,7 @@
         "default": 6,
         "minimum": 3,
         "maximum": 25,
-        "x-solidcraft-visible-when": {
-          "field": "kick",
-          "eq": "yes"
-        }
+        "x-solidcraft-visible-when": {"any": [{"field": "under", "eq": "legs"}, {"all": [{"field": "under", "in": ["casters", "feet", "none"]}, {"field": "kick", "eq": "yes"}]}]}
       },
       "stiffener_spacing": {
         "type": "number",
@@ -220,7 +208,8 @@
         "minimum": 300,
         "maximum": 2000,
         "x-solidcraft-section": "Stiffeners",
-        "x-solidcraft-section-open": false
+        "x-solidcraft-section-open": false,
+        "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet", "none"]}
       }
     }
   }

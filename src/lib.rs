@@ -1975,6 +1975,117 @@ fn with_extra(ours: &Value, extra: &Value) -> Value {
     ours
 }
 
+/// Base with Under the frame: Cabinets' legs (#443): no frame, only a kick board clipped to the
+/// front legs of the run. A cabinet whose front legs do not stand just behind the board is built
+/// again with them there (`_leg_front`, which it remembers, so Edit keeps it).
+fn kick_run(
+    mut params: Value,
+    cabinets: &[String],
+    again: bool,
+    names: Value,
+    run: Run,
+) -> Result<Value, String> {
+    check(
+        !cabinets.is_empty(),
+        "pick a board of each cabinet the kick board runs along",
+    )?;
+    let name = params["name"].as_str().unwrap_or("Base").to_string();
+    let setback = params["setback"].as_f64().unwrap_or(0.0);
+    let thick = params["kick_thickness"].as_f64().unwrap_or(6.0);
+    let leg_front = setback + thick;
+    let design = run(
+        "document.inspect",
+        json!({"bodies": false, "timeline": false}),
+    )?;
+    let mut rebuilds: Vec<(String, String, Value, Value)> = Vec::new();
+    let mut heights = Vec::new();
+    for cabinet in cabinets {
+        let about = run("component.metadata", json!({"component": cabinet}))?;
+        let ours = &about["metadata"][edit::KEY];
+        check(
+            ours["entry"] == "cabinet",
+            &format!("`{cabinet}`: a kick board on legs takes box cabinets only for now"),
+        )?;
+        edit::refuse_newer(ours)?;
+        let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
+        let plinth = plain["plinth"].as_f64().unwrap_or(0.0);
+        check(
+            plinth > 0.0 && plain["plinth_type"] == "legs",
+            &format!("`{cabinet}` does not stand on legs: give it Plinth type Legs first"),
+        )?;
+        heights.push(plinth);
+        if plain["_leg_front"].as_f64() != Some(leg_front) {
+            plain["_leg_front"] = json!(leg_front);
+            rebuilds.push((cabinet.clone(), "cabinet".into(), about.clone(), plain));
+        }
+    }
+    check(
+        heights.iter().all(|h| (h - heights[0]).abs() < 0.5),
+        "the cabinets' plinths differ in height: run a kick board on each height",
+    )?;
+    let measure = measured(names, cabinets, run)?;
+    let losses = refit("Base", &rebuilds, &params, &measure, run)?;
+    let measure = measured(body_names(run)?, cabinets, run)?;
+    let (plans, floors) = base::plans(&measure, cabinets)?;
+    check(
+        floors.iter().all(|f| (f - floors[0]).abs() < 0.5),
+        "the cabinets do not stand at the same height",
+    )?;
+    let front = base::front(&measure, &cabinets[0]);
+    check(
+        cabinets.iter().all(|c| base::front(&measure, c) == front),
+        "the cabinets face different ways: run a kick board on each straight run",
+    )?;
+    let legs: Vec<[f64; 4]> = (measure["bodies"].as_array().into_iter().flatten())
+        .filter(|b| {
+            let body = b["name"].as_str().unwrap_or_default();
+            fittings::is_leg(body)
+                && select::owner(&measure, body).is_some_and(|o| cabinets.iter().any(|c| c == o))
+        })
+        .filter_map(bounds)
+        .map(|b| [b[0], b[1], b[3], b[4]])
+        .collect();
+    let built = base::kick_run(&params, &plans, &legs, front, floors[0], heights[0])?;
+    if again {
+        run("component.delete", json!({"component": name}))?;
+    }
+    let (mut summary, made) = component(built, &params, "Birch plywood", run)?;
+    let kicks: Vec<String> = (summary["kicks"].as_array().into_iter().flatten())
+        .filter_map(|k| Some(format!("{name} {}", k.as_str()?)))
+        .collect();
+    // in the fronts' material, else the sides'
+    if let Some(look) = base::kick_material(&measure, &cabinets[0]) {
+        run(
+            "material.assign",
+            json!({"bodies": kicks, "material": look}),
+        )?;
+    }
+    run(
+        "occurrence.ground",
+        json!({"occurrence": made["occurrence"], "grounded": true}),
+    )?;
+    let mut values = edit::remember("base", &params, &name);
+    values[edit::KEY]["cabinets"] = json!(cabinets);
+    run(
+        "component.metadata.set",
+        json!({"component": name, "values": values}),
+    )?;
+    if let Some(all) = params.as_object_mut() {
+        all.remove("selection");
+        all.remove("rebuild_anyway");
+    }
+    run(
+        "_put_blob",
+        json!({"name": base::file(&name), "data": params}),
+    )?;
+    summary["cabinets"] = json!(cabinets);
+    if !losses.is_empty() {
+        let lost: Map<String, Value> = losses.into_iter().collect();
+        summary["lost"] = Value::Object(lost);
+    }
+    Ok(summary)
+}
+
 /// Writes a file into a folder the user approved at install: folder grant, file name, bytes.
 pub type Write<'a> = &'a mut dyn FnMut(&str, &str, &[u8]) -> Result<(), String>;
 
@@ -3111,6 +3222,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 let has = |side: &str| parts.iter().any(|b| b == &format!("{c} {side}"));
                 has("Side L") && has("Side R")
             });
+            if again {
+                let about = run("component.metadata", json!({"component": name}))?;
+                let was = about["metadata"][edit::KEY]["params"]["under"] == "legs";
+                check(
+                    was == (params["under"] == "legs"),
+                    &format!("name: `{name}` is a base of another kind; choose another name, or delete it first"),
+                )?;
+            }
+            if params["under"] == "legs" {
+                params["name"] = json!(name);
+                return kick_run(params, &cabinets, again, names, run);
+            }
             // Screws on hidden sides reads every cabinet's boards (#305): a cabinet standing against one
             // of these may be on no base, and it still hides the side.
             let abouts: Vec<(String, Value)> = (cabinets.iter())
