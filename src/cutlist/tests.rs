@@ -1526,3 +1526,23 @@ fn a_mitred_plinth_board_is_measured_like_any_board() {
                       "bbox": {"min": [0, 0, 0], "max": [600.0, 18.0, 100.0]}});
     assert_eq!(turned(&json!({"bodies": [body]})), ["Cabinet Plinth front"]);
 }
+
+#[test]
+fn a_rollouts_boards_are_a_drawer_boxs() {
+    // #477: no banding on its box front, and a grained bottom's grain across the cabinet
+    let mut design = cabinet(false);
+    let bodies = design["bodies"].as_array_mut().unwrap();
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Oak", "bbox": {"min": [0, 0, 0], "max": max}});
+    bodies.push(body("A Rollout 1 Box front", [476.0, 12.0, 100.0]));
+    bodies.push(body("A Rollout 1 Bottom", [488.0, 500.0, 6.0]));
+    let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    assert_eq!(
+        row(&list, "A Rollout 1 Box front")["banding"],
+        json!({"length": 0, "width": 0})
+    );
+    let bottom = row(&list, "A Rollout 1 Bottom");
+    assert_eq!(
+        (&bottom["length"], &bottom["width"]),
+        (&json!(488.0), &json!(500.0))
+    );
+}

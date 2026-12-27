@@ -142,7 +142,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description", ICON} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 82, choices
+    assert choices == 83, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -233,7 +233,7 @@ def test_shape_choices_have_pictures(approval):
 SECTIONS = {
     "cabinet": [
         (None, False, "mode", "mode shape corner boards width return depth height thickness material doors door_hinge hinge blind blind_width blind_hinge corner_doors drawers "
-         "drawer_height drawers_at slide sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support shelf_pin"),
+         "drawer_height drawers_at slide sizing drawer_width drawer_depth dividers shelves shelf_pins shelf_support shelf_pin rollouts rollout_height rollout_positions rollout_spacer slide_length"),
         ("Fronts and handles", True, "fronts", "fronts front_style reveal handles door_handles knob pull handle_position"),
         ("Plinth, top and back", True, "plinth", "plinth plinth_type leg caster top bottom back wall_mount labels"),
         ("Place", False, "selection", "selection place line start_at offset faces width_from_line height_line depth_line match"),
@@ -485,3 +485,11 @@ def test_hardware_items_are_picked_in_cabinet_and_settings(approval):
     results = cli([plugin(approval, "settings", {"slide_type": "under_full"}), plugin(approval, "cabinet", {"drawers": 2}),
                    MEASURE])
     assert "Cabinet Drawer 1 Front" in boxes(results[2]), boxes(results[2])
+
+
+def test_rollouts_show_beside_drawers(approval):
+    # #477: Dividers is hidden with drawers, so Rollouts must not hang on it alone there
+    entry = next(e for e in parts.load()["runtime"]["entries"] if e["name"] == "cabinet")
+    rule = entry["input_schema"]["properties"]["rollouts"]["x-solidcraft-visible-when"]
+    either = next(c["any"] for c in rule["all"] if "any" in c and any(x["field"] == "dividers" for x in c["any"]))
+    assert {x["field"] for x in either} == {"dividers", "drawers"}, either

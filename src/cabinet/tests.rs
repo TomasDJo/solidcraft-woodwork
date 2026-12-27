@@ -5752,6 +5752,208 @@ fn a_hand_hole_is_cut_through_the_box_front_when_a_drawer_has_no_front() {
 }
 
 #[test]
+fn rollouts_stand_behind_the_doors_on_undermount_slides() {
+    let p = json!({"doors": 1, "rollouts": 2, "shelves": 1});
+    let (commands, summary) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet_rollout_height")["expression"],
+        "100 mm"
+    );
+    assert_eq!(
+        named(&commands, "Cabinet_rollout_spacer")["expression"],
+        "25 mm"
+    );
+    // each a box as long as its slide, on a slider, the door's hinge side with a spacer
+    for tray in ["Rollout 1", "Rollout 2"] {
+        let left = named(&commands, &format!("Cabinet {tray} Left"));
+        assert_eq!(left["width"], "500 mm", "{left}");
+        assert_eq!(left["height"], "Cabinet_rollout_height");
+        let spacer = named(&commands, &format!("Cabinet {tray} Spacer L"));
+        assert_eq!(spacer["length"], "Cabinet_rollout_spacer");
+        assert!(!has(&commands, &format!("Cabinet {tray} Spacer R")));
+        // the slides' screws through the spacer into the side, and straight into the other
+        assert!(has(&commands, &format!("Cabinet {tray} Spacer L slide 1")));
+        assert!(has(&commands, &format!("Cabinet Side L {tray} slide 2")));
+        assert!(has(&commands, &format!("Cabinet Side R {tray} slide 2")));
+        assert!(has(
+            &commands,
+            &format!("Cabinet {tray} Box back Left slide 1 (500 mm, undermount full extension)")
+        ));
+    }
+    assert!(!summary.to_string().contains("hinge plate"), "{summary}");
+    // hinged on the right, the spacer is there; two doors one on each side; no doors none
+    for (more, sides) in [
+        (json!({"doors": 1, "door_hinge": "right"}), [false, true]),
+        (json!({"doors": 2}), [true, true]),
+        (json!({"doors": 0}), [false, false]),
+        (json!({"doors": 2, "rollout_spacer": 0}), [false, false]),
+    ] {
+        let mut p = json!({"rollouts": 1, "width": 800});
+        p.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let (commands, _) = build(&p).unwrap();
+        let made = ["L", "R"].map(|s| has(&commands, &format!("Cabinet Rollout 1 Spacer {s}")));
+        assert_eq!(made, sides, "{more}");
+    }
+}
+
+#[test]
+fn rollouts_go_where_their_positions_say() {
+    let p = json!({"doors": 1, "rollouts": 2, "shelves": 1, "rollout_positions": "10, 9 in",
+        "rollout_spacer": 19});
+    let (commands, _) = build(&p).unwrap();
+    let z = |name: &str| {
+        let corner = &named(&commands, name)["corner"][2];
+        corner.as_str().unwrap().to_string()
+    };
+    assert!(z("Cabinet Rollout 1 Left").ends_with(" + 10 mm"));
+    assert!(z("Cabinet Rollout 2 Left").ends_with(" + 228.6 mm"));
+    // the shelf over the upper one
+    assert!(z("Cabinet Shelf 1").contains("228.6 mm + Cabinet_rollout_height + "));
+    for (positions, why) in [
+        ("10", "a position for each of the 2 rollouts"),
+        ("5, 200", "lowest rollout must be at least 8 mm"),
+        ("10, 100", "too close"),
+        ("10, 600", "do not fit the height"),
+        ("200, 10", "must go up"),
+        ("10, high", "`high`"),
+    ] {
+        let mut p = p.clone();
+        p["rollout_positions"] = json!(positions);
+        let error = build(&p).unwrap_err();
+        assert!(error.contains(why), "{positions}: {error}");
+    }
+}
+
+#[test]
+fn rollouts_are_refused_where_they_do_not_fit() {
+    for (p, why) in [
+        (json!({"rollouts": 7}), "0 to 6"),
+        (json!({"rollouts": 1, "dividers": 1}), "without dividers"),
+        (json!({"rollouts": 1, "drawers": 2}), "behind doors"),
+        (
+            json!({"rollouts": 1, "blind": "left", "width": 1200, "doors": 1}),
+            "blind side takes no rollouts",
+        ),
+        (
+            json!({"rollouts": 6, "shelves": 3}),
+            "do not fit the height",
+        ),
+        (json!({"rollouts": 1, "rollout_height": 20}), "50 to 400 mm"),
+        (
+            json!({"rollouts": 1, "width": 200, "doors": 1}),
+            "too narrow",
+        ),
+        (json!({"rollouts": 1, "drawer_thickness": 18}), "16 mm"),
+        (json!({"rollouts": 1, "slide_length": "600 mm"}), "`600 mm`"),
+    ] {
+        let error = build(&p).unwrap_err();
+        assert!(error.contains(why), "{p}: {error}");
+    }
+}
+
+#[test]
+fn a_rollouts_spacer_at_a_hinge_is_said() {
+    // the door's upper hinge plate is about 608 mm over the bottom: a tray there, and not one
+    // well below it
+    let p = |at: &str| json!({"doors": 1, "rollouts": 1, "shelves": 0, "rollout_positions": at});
+    let said = |at: &str| build(&p(at)).unwrap().1["message"].to_string();
+    assert!(
+        said("80").contains("Rollout 1: the hinge spacer"),
+        "{}",
+        said("80")
+    );
+    assert_eq!(said("300"), "null");
+}
+
+#[test]
+fn a_slide_length_is_picked_in_any_unit() {
+    // a metric cabinet on 21 in undermount slides (533.4 mm) and on 24 in ones
+    for (depth, pick, long) in [(695, "21 in", 533.4), (695, "24 in", 609.6)] {
+        let p = json!({"drawers": 2, "depth": depth, "slide_type": "slides", "slide": UNDER_FULL,
+                "slide_length": pick});
+        let (commands, _) = build(&p).unwrap();
+        assert_eq!(named(&commands, "Cabinet Drawer 1 Left")["width"], pick);
+        let limit = commands.iter().find(|c| c.0 == "joint.limits").unwrap();
+        assert_eq!(limit.1["max"], long);
+    }
+    // Auto never picks the 24 in one: a deep inch cabinet made before it keeps its 21 in slides
+    let under = crate::hardware::slide::Slide::of(&json!({"fitting": "under"}));
+    assert_eq!(
+        under.length("auto", "in", 700.0),
+        Ok((533.4, "21 in".to_string()))
+    );
+}
+
+const UNDER_FULL: &str = "Drawer slide, undermount full extension";
+
+/// An undermount Drawer slide of the user's own (#477), 533 mm long, with these numbers.
+fn own_slide(sizes: Value) -> Value {
+    let mut item = json!({"type": "Drawer slide", "name": "Mine", "fitting": "under",
+        "extension": "full", "lengths": [533.0], "recess": 13.0, "behind": 3.0});
+    for (k, v) in sizes.as_object().into_iter().flatten() {
+        item[k] = v.clone();
+    }
+    item
+}
+
+#[test]
+fn an_undermount_slides_own_numbers_size_the_box_and_drill_the_sides() {
+    let mine = own_slide(json!({"narrower": 49.0, "shorter": 10.0, "recess": 15.0,
+        "hole_height": 20.0, "holes": [37.0, 69.0, 261.0]}));
+    let p = json!({"drawers": 1, "depth": 695, "slide_type": "slides", "slide": "Mine",
+        "_items": {"slide": mine}});
+    let (commands, _) = build(&p).unwrap();
+    let left = named(&commands, "Cabinet Drawer 1 Left");
+    assert_eq!(left["width"], "(533 mm - 10 mm)");
+    let front = named(&commands, "Cabinet Drawer 1 Box front");
+    assert!(front["length"].as_str().unwrap().contains(" - 49 mm + "));
+    let bottom = named(&commands, "Cabinet Drawer 1 Bottom");
+    assert!(bottom["corner"][2].as_str().unwrap().ends_with(" + 15 mm"));
+    assert!(has(
+        &commands,
+        "Cabinet Drawer 1 Box back Left slide 1 (533 mm, undermount full extension)"
+    ));
+    let holes: Vec<String> = (commands.iter())
+        .filter(|c| {
+            let name = c.1["name"].as_str().unwrap_or("");
+            name.starts_with("Cabinet Side L Drawer 1 slide ")
+        })
+        .map(|c| c.1["base"][1].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(holes.len(), 3, "{holes:?}");
+    assert!(holes[2].contains(" + 261 mm"), "{holes:?}");
+    // the rollouts take the same slide
+    let mut trays = p.clone();
+    trays["drawers"] = json!(0);
+    trays["rollouts"] = json!(1);
+    let (commands, _) = build(&trays).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Rollout 1 Left")["width"],
+        "(533 mm - 10 mm)"
+    );
+    for (sizes, why) in [
+        (json!({"narrower": 20.0}), "at least 24 mm narrower"),
+        (json!({"holes": [37.0, 600.0]}), "within its length"),
+    ] {
+        let mut p = p.clone();
+        p["_items"]["slide"] = own_slide(sizes);
+        let error = build(&p).unwrap_err();
+        assert!(error.contains(why), "{why}: {error}");
+    }
+}
+
+#[test]
+fn rollouts_on_a_side_mount_cabinet_take_woodworks_undermount_slide() {
+    let (commands, _) = build(&json!({"rollouts": 1, "doors": 1})).unwrap();
+    assert!(has(
+        &commands,
+        "Cabinet Rollout 1 Box back Left slide 1 (500 mm, undermount full extension)"
+    ));
+}
+
+#[test]
 fn fifteen_millimetre_panels_take_doors_and_their_hinge_cups() {
     // #460: the 13 mm cup and a 2 mm skin: 15 mm is the least, 14 and 12 are refused
     let (commands, _) = build(&json!({"thickness": 15, "doors": 2})).unwrap();
@@ -6088,6 +6290,27 @@ fn woodwork_s_pull_fits_every_front_it_is_allowed_on() {
 }
 
 #[test]
+fn drawers_sized_by_their_inside_take_the_slide_picked() {
+    let p = |more: Value| {
+        let mut p = json!({"drawers": 1, "sizing": "drawer", "drawer_width": 400,
+            "drawer_depth": 450, "slide_type": "slides", "slide": UNDER_FULL});
+        p.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        super::from_drawers(&mut p).map(|()| p["depth"].as_f64().unwrap())
+    };
+    let auto = p(json!({})).unwrap(); // a 500 mm slide
+    let picked = p(json!({"slide_length": "550 mm"})).unwrap();
+    assert_eq!(picked - auto, 50.0);
+    assert!(p(json!({"slide_length": "400 mm"}))
+        .unwrap_err()
+        .contains("too short"));
+    let mine = own_slide(json!({"shorter": 10.0}));
+    let own = json!({"slide_type": "slides", "slide": "Mine", "_items": {"slide": mine}});
+    assert_eq!(p(own).unwrap() - auto, 33.0);
+}
+
+#[test]
 fn the_leg_and_caster_items_size_and_place_the_feet() {
     // #501: a 600 x 560 cabinet on 30 mm legs, 60 in: centred 60 from each outside edge
     let legs =
@@ -6154,5 +6377,60 @@ fn the_leg_and_caster_items_size_and_place_the_feet() {
     assert_eq!(
         plate["corner"][0],
         "(Cabinet_thickness + 75 mm) - 75 mm - Cabinet_width/2"
+    );
+}
+
+#[test]
+fn an_undermount_box_narrowed_away_is_refused() {
+    let mine = own_slide(json!({"narrower": 200.0}));
+    let p = json!({"drawers": 1, "width": 200, "slide_type": "slides", "slide": "Mine",
+        "_items": {"slide": mine}});
+    let error = build(&p).unwrap_err();
+    assert!(error.contains("too narrow for drawers"), "{error}");
+}
+
+#[test]
+fn side_holes_outside_a_hinge_spacer_are_refused() {
+    for (height, fits) in [(-3.0, true), (37.0, true), (-4.0, false), (38.0, false)] {
+        let mine = own_slide(json!({"hole_height": height}));
+        let mut p = json!({"rollouts": 1, "doors": 1, "depth": 695, "slide_type": "slides",
+            "slide": "Mine", "_items": {"slide": mine}});
+        match build(&p) {
+            Ok(_) => assert!(fits, "{height}"),
+            Err(e) => assert!(
+                !fits && e.contains("miss the hinge spacer"),
+                "{height}: {e}"
+            ),
+        }
+        p["rollout_spacer"] = json!(0);
+        assert!(build(&p).is_ok(), "{height}");
+    }
+}
+
+#[test]
+fn a_shelf_on_pins_does_not_snap_into_a_rollout() {
+    // the top row of pins is at 450.5 mm and the tray's top at 456 mm
+    let p = json!({"doors": 1, "height": 550, "rollouts": 1, "rollout_positions": "356",
+        "shelves": 1, "shelf_pins": true});
+    let error = build(&p).unwrap_err();
+    assert!(error.contains("stand in the top rollout"), "{error}");
+    let mut low = p.clone();
+    low["rollout_positions"] = json!("300");
+    assert!(build(&low).is_ok(), "{:?}", build(&low).err());
+}
+
+#[test]
+fn the_hinge_spacer_warning_follows_the_hinge_and_keeps_beside_others() {
+    let hinge = hinge_item("Far", json!({"cup_from_end": 150.0}));
+    let p = json!({"doors": 1, "rollouts": 1, "shelves": 0, "rollout_positions": "150",
+        "_items": {"hinge": hinge}});
+    let said = build(&p).unwrap().1["message"].to_string();
+    assert!(said.contains("the hinge spacer"), "{said}");
+    let p = json!({"doors": 1, "drawers": 1, "rollouts": 1, "shelves": 0, "back": "rails",
+        "slide_type": "friction", "rollout_positions": "80"});
+    let said = build(&p).unwrap().1["message"].to_string();
+    assert!(
+        said.contains("the hinge spacer") && said.contains("Nothing stops"),
+        "{said}"
     );
 }

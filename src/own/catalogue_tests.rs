@@ -320,3 +320,22 @@ fn a_slide_changed_by_name_is_not_the_one_it_was_built_with() {
     p["slide"] = json!("Gone");
     assert_eq!(slide_of(&p)["name"], "Mine");
 }
+
+/// #477: an undermount slide's own numbers are checked and kept; standard side holes are none.
+#[test]
+fn an_undermount_slide_takes_its_own_box_sizes_and_side_holes() {
+    let mine = checked(
+        SLIDE,
+        &json!({"fitting": "under", "narrower": 49, "shorter": 10, "holes": "37, 261"}),
+    )
+    .unwrap();
+    assert_eq!(mine["narrower"], 49.0);
+    assert_eq!(mine["shorter"], 10.0);
+    assert_eq!(mine["holes"], json!([37.0, 261.0]));
+    let standard = checked(SLIDE, &json!({"fitting": "under", "holes": "standard"})).unwrap();
+    assert_eq!(standard["holes"], json!([]));
+    assert_eq!(standard["narrower"], 42.0);
+    for wrong in ["a", "261, 37", "1,2,3,4,5,6,7,8,9"] {
+        assert!(holes(wrong).unwrap_err().contains("Side holes"), "{wrong}");
+    }
+}

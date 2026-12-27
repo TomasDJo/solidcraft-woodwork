@@ -669,7 +669,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   refused there. `cabinet::build` counts a copy as 2 commands, a cut as 2 more plus one
   `component.list`, and the definitions it copies (`hardware::cost`); over 230 it builds the
   cabinet again with `off` and says so (`hardware_models` in the summary).
-  **Slide length** (`slide_length`, no field: auto at build, a value an older cabinet remembers kept): `hardware::SLIDES`,
+  **Slide length** (`slide_length`, Cabinet's and Edit's Slide length, #477): `hardware::SLIDES`,
   200, 250, 270, 300 to 650 mm and 8 to 28 in (200 mm and 8 in for shallow cabinets, #460); `auto` is the longest of the cabinet's unit
   (`Kit::unit`) within the box depth less `SLIDE_CLEAR` (3 mm), and a chosen one that does not
   fit is refused (`hardware::slide_length`, read in `cabinet::input` as `Input::slide`, mm and
@@ -764,7 +764,23 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   up to the runner, plain sizes, not a maker's; its foot `BOX_CLEAR` under the box; the right
   one turned half round), and behind it the side-mount slide's holes (`carcass_holes`, at
   `PROFILE_SCREWS`, the flange's middle). Runner sizes unconfirmed, from Blum's
-  sheets. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
+  sheets. The box's hooks and models and the sides' holes are `undermount::Slides` (`hang`,
+  `screws`), the drawers' and the rollouts'. **Your own numbers** (#477): the
+  undermount Drawer slide item's `narrower`, `shorter`, `hole_height` and `holes`
+  (`hardware::slide::Slide`), which Woodwork's items hold at 42, 0, 14.5 and none. `24 in` is in
+  `UNDER` for a pick only (`PICKED`, `Slide::auto_choices`), so Auto gives an older cabinet the
+  slides it had. The rollouts take `input::rollout_slide_item`, and `cutlist::items::by_item`
+  keeps a side-mount item off their line. ponytail: the notches and the hook holes are the
+  usual slide's.
+  **Rollouts** (`rollouts.rs`, #477; `rollouts` 0 to `MAX_ROLLOUTS`): `Rollout n` components on
+  sliders, undermount boxes `ROLLOUT_SETBACK` 10 mm behind the opening, in the shelf zone.
+  `rollouts::places` has their heights and the shelves' gap over them: evenly (the lowest box
+  `BOX_CLEAR` up, one gap over each tray and shelf), or `rollout_positions` (literals, as a drawer
+  stack's fronts: no parameters). `<Prefix>_rollout_height` and `_rollout_spacer` are kept once
+  made (`Kit::has`, as the reveal), so Edit puts them back as they were. `Rollout n Spacer L|R` on a
+  side a door hinges on (`doors::hinged_left`), in the cabinet's component, drilled through.
+  `rollouts::at_hinge` says in `message` which spacers meet a hinge plate. ponytail: checked at
+  build with the usual `HW_cup_from_end` only. Sample kitchen, local: models on cost up to 1.5 s a cabinet run more than off.
   **Fastener models** (`fastener_models`, Woodwork settings, `off` by default by the user's
   decision: they are for looking, with See-through boards; remembered, absent is off; none
   with `hardware_models: off`; `Joinery::fasteners`): after a joint's

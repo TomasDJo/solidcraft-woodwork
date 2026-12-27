@@ -329,7 +329,7 @@ pub const SLIDES: [(&str, f64); 22] = [
     ("28 in", 711.2),
 ];
 /// The standard undermount slide lengths (Blum TANDEM and the like): the box is as long.
-pub const UNDER: [(&str, f64); 14] = [
+pub const UNDER: [(&str, f64); 15] = [
     ("250 mm", 250.0),
     ("270 mm", 270.0),
     ("300 mm", 300.0),
@@ -344,7 +344,12 @@ pub const UNDER: [(&str, f64); 14] = [
     ("15 in", 381.0),
     ("18 in", 457.2),
     ("21 in", 533.4),
+    ("24 in", 609.6),
 ];
+/// An undermount length Auto does not take, only a pick: a cabinet made before it keeps its
+/// slides when it is built again (#477).
+pub const PICKED: &str = "24 in";
+
 /// Whether a body (`inspect.measure`'s name) is a model's definition or a copy of one, such as
 /// `HW hinge (Base:1/Base Door:1/HW hinge:2)` or `HW slide drawer 450 mm`.
 /// A joint's fastener (`<Name> joint ... fastener`, its pattern's copies `... fastener (2)`) is

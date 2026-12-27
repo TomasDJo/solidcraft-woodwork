@@ -18,7 +18,7 @@ pub const SPEC: u32 = STEPS.len() as u32;
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 41] = [
+const SIZES: [&str; 43] = [
     "width",
     "height",
     "depth",
@@ -31,6 +31,9 @@ const SIZES: [&str; 41] = [
     "drawer_height",
     // a blind corner cabinet's, 0 for Auto (#461)
     "blind_width",
+    // the rollouts' (#477), the spacer's 0 for none
+    "rollout_height",
+    "rollout_spacer",
     "drawer_thickness",
     "drawer_bottom",
     "drawer_side_height",
@@ -73,7 +76,7 @@ const SIZES: [&str; 41] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 16] = [
+const BOX_ONLY: [&str; 21] = [
     "slide",
     "top",
     "bottom",
@@ -85,6 +88,11 @@ const BOX_ONLY: [&str; 16] = [
     "drawers",
     "drawer_height",
     "drawers_at",
+    "slide_length",
+    "rollouts",
+    "rollout_height",
+    "rollout_positions",
+    "rollout_spacer",
     "door_hinge",
     "back",
     "blind",
@@ -145,13 +153,15 @@ pub const EDIT_ONLY: [&str; 9] = [
     "rebuild_anyway",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
-pub const SHOWN_SIZES: [&str; 6] = [
+pub const SHOWN_SIZES: [&str; 8] = [
     "width",
     "height",
     "depth",
     "return",
     "drawer_height",
     "blind_width",
+    "rollout_height",
+    "rollout_spacer",
 ];
 
 /// The dialog hook's reply for Edit: the fields the selected cabinet does not take, hidden.
@@ -200,6 +210,8 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "shelf_support",
         "blind",
         "blind_hinge",
+        "slide_length",
+        "rollout_positions",
         // the hardware items (#496)
         "hinge",
         "slide",
@@ -218,6 +230,9 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "drawer_width",
         "drawer_depth",
         "blind_width",
+        "rollouts",
+        "rollout_height",
+        "rollout_spacer",
     ];
     for key in choices.iter().chain(&numbers) {
         let field = match *key {
@@ -304,6 +319,10 @@ pub fn copy<'a>(
             .filter(|&s| s != crate::fittings::PULL);
         if let Some(spacing) = spacing.filter(|_| key == "pull") {
             kept["spacing"] = json!(spacing);
+        }
+        // an undermount slide is not a side-mount one's line, nor the other way round (#477)
+        if let Some(fitting) = item["fitting"].as_str().filter(|_| key == "slide") {
+            kept["fitting"] = json!(fitting);
         }
         if crate::own::items::default_of(key) != Some(id.as_str()) || kept.get("spacing").is_some()
         {
@@ -415,7 +434,11 @@ fn assumed(key: &str) -> Option<Value> {
         "corner_doors" | "handles" | "wall_mount" | "blind" => json!("none"),
         "door_handles" => json!("none"),
         "blind_hinge" => json!("stile"),
-        "doors" | "drawers" | "dividers" | "drawer_height" | "blind_width" => json!(0),
+        "doors" | "drawers" | "dividers" | "drawer_height" | "blind_width" | "rollouts"
+        | "rollout_height" => json!(0),
+        "slide_length" => json!("auto"),
+        "rollout_positions" => json!("even"),
+        "rollout_spacer" => json!(25),
         "shelves" => json!(1),
         "fronts" => json!("overlay"),
         "front_style" => json!("flat"),

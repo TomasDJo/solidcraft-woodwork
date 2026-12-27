@@ -9,6 +9,8 @@
 mod doors;
 mod drawers;
 mod input;
+mod rollouts;
+mod undermount;
 
 use crate::fittings::{self, PinRows};
 use crate::joint::{Joinery, Joint, BOTTOM, CARCASS, INNER};
@@ -74,6 +76,8 @@ struct Cabinet<'a> {
     edraw: String,
     edh: Option<String>,
     erail: Option<String>,
+    /// The rollouts' box height and their hinge spacers' thickness (#477), while there are any.
+    erollout: Option<[String; 2]>,
     /// What a worktop's torsion box (#380) adds, off on every other cabinet (`Inside`).
     inside: Inside,
 }
@@ -248,7 +252,7 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     // on strips the box's sides are at the cabinet's sides, the strips under its bottom.
     let clear = input.runner.map_or(kit.slide.side_clear, |[_, play]| play);
     let w = match input.under {
-        true => inside[0] + 42.0 + 2.0 * input.t, // Blum's rule
+        true => inside[0] + kit.slide.narrower + 2.0 * input.t, // Blum's rule
         false => inside[0] + 2.0 * (bt + clear + input.t),
     };
     // An integrated front (#163) stands before the box: one box board in the depth, not two.
@@ -264,20 +268,25 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     } else {
         bt
     };
-    let mut box_d = inside[1] + front + behind;
+    let box_d = inside[1] + front + behind;
     // on runners the box reaches the back (#257), from a reveal before an overlay carcass
     let mut shelf_d = match input.runner {
         Some(_) => box_d - if input.inset { 0.0 } else { input.reveal },
         None => box_d + drawers::BOX_BEHIND,
     };
     if input.under {
-        // the box is as long as one of the slide's lengths: the shortest that holds it (#498)
-        let ours = kit.slide.choices(kit.unit);
-        let slide = ours.iter().find(|s| s.1 >= box_d - 1e-9);
-        box_d = slide
-            .ok_or("no length of the undermount slide is that long")?
-            .1;
-        shelf_d = box_d + kit.slide.behind;
+        // the box is as long as its slide, less what the item says it is shorter: the length
+        // picked, which must hold it, else the shortest one that does (#477, #498)
+        let long = box_d + kit.slide.shorter;
+        let picked = p["slide_length"].as_str().is_some_and(|s| s != "auto");
+        let slide = match picked {
+            true => Some(input.slide.0).filter(|s| *s >= long - 1e-9),
+            false => (kit.slide.auto_choices(kit.unit).iter())
+                .map(|s| s.1)
+                .find(|s| *s >= long - 1e-9),
+        };
+        shelf_d = slide.ok_or("no length of the undermount slide is that long, or the one chosen is too short: pick a longer slide or a smaller drawer inside depth")?
+            + kit.slide.behind;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
     let round = crate::kit::round;
@@ -574,6 +583,20 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
             ([z0, high, format!("{door_h} - {stack}")], low, Some(rail))
         }
     };
+    // Kept once made, as the reveal: an edit that puts the rollouts back takes them up again.
+    let rollouts = input.rollouts > 0.0;
+    let erollout = (rollouts || kit.has("rollout_height"))
+        .then(|| {
+            [
+                parameter("rollout_height", input.rollout_h, "rollout box height"),
+                parameter(
+                    "rollout_spacer",
+                    input.spacer,
+                    "rollouts' hinge spacer thickness",
+                ),
+            ]
+        })
+        .filter(|_| rollouts);
     // The cabinet stands on Z = 0, centred on the origin, so the view orbits around it.
     kit.centre(&ew, &ed);
     // Where a neighbour stands: the two back corners.
@@ -615,12 +638,15 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         edraw,
         edh,
         erail,
+        erollout,
         inside,
     };
     let pins = cabinet.carcass(); // holes, run after the panels exist
     doors::build(&cabinet);
     drawers::build(&cabinet);
+    rollouts::build(&cabinet);
     // the joints before the pin rows: a cut into a board full of pin holes is slow
+    let at_hinge = rollouts::at_hinge(&cabinet.input, kit.hw.cup_from_end);
     let screwed = crate::joint::plinth_pocketed(p, input.plinth);
     let mut drill = cabinet.joinery.finish();
     drill.extend(pins);
@@ -655,6 +681,12 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         summary["message"] =
             json!("The recessed box plinth is screwed, with pocket screws up into the sides.");
     }
+    if let Some(said) = at_hinge {
+        summary["message"] = json!(match summary["message"].as_str() {
+            Some(before) => format!("{before} {said}"),
+            None => said,
+        });
+    }
     // A remembered stack as fitted to the room (#393, `input::fit`), which `make` remembers, and
     // what the run says changed.
     if let Some(stack) = input.stack {
@@ -683,10 +715,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         } else {
             "dado runner"
         };
-        summary["message"] = json!(format!(
+        let stop = format!(
             "Nothing stops the {kind} drawers at the back with Back rails or None (only one \
              overlapping a rail): fit a stop block behind each."
-        ));
+        );
+        summary["message"] = json!(match summary["message"].as_str() {
+            Some(before) => format!("{before} {stop}"),
+            None => stop,
+        });
     }
     // one compartment
     summary["inner"] =
@@ -721,7 +757,11 @@ impl Cabinet<'_> {
         let s = input.shelves as u32;
         let bottom_top = format!("{epl} + {et}");
         let (ebase, ezone) = self.shelf_zone();
-        let egap = format!("(({ezone} - {s}*{et}) / {})", s + 1); // between shelves
+        // between shelves, which start over the rollouts (#477)
+        let (egap, over_trays) = match rollouts::places(self) {
+            Some(rollouts::Places { gap, over, .. }) => (gap, format!("{over} + ")),
+            None => (format!("(({ezone} - {s}*{et}) / {})", s + 1), String::new()),
+        };
         let elast = kit.pins.top_row(&ezone);
 
         // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
@@ -954,7 +994,7 @@ impl Cabinet<'_> {
             let mut ends: [Vec<Joint>; 2] = Default::default();
             for i in 0..s {
                 // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
-                let mut over = format!("{egap}*{} + {et}*{i}", i + 1);
+                let mut over = format!("{over_trays}{egap}*{} + {et}*{i}", i + 1);
                 if input.pins {
                     over = kit.pins.on_row(&over, &elast);
                 }

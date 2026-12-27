@@ -232,6 +232,12 @@ pub fn values(key: &str, item: &Value) -> Value {
     if item.get("lengths").is_some() {
         values["lengths"] = json!(catalogue::joined(&item["lengths"]));
     }
+    if item.get("holes").is_some() {
+        values["holes"] = match catalogue::joined(&item["holes"]) {
+            none if none.is_empty() => json!("standard"),
+            listed => json!(listed),
+        };
+    }
     if key == HARDWARE {
         values["name"] = json!(hardware_id(item));
     }

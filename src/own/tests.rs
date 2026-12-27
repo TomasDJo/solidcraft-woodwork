@@ -228,3 +228,18 @@ fn the_joinery_fasteners_are_the_first_of_each_type_you_saved() {
     assert_eq!(p["_items"]["confirmat"]["length"], 40.0);
     assert!(p["_items"]["pocket_screw"].is_null());
 }
+
+/// #477: a slide's side holes go to its dialog's text and back.
+#[test]
+fn an_undermount_slides_side_holes_open_the_dialog_as_text() {
+    for (holes, text) in [(json!([37.0, 261.0]), "37, 261"), (json!([]), "standard")] {
+        let item = json!({"type": "Drawer slide", "name": "Mine", "fitting": "under",
+            "holes": holes});
+        let shown = values(HARDWARE, &item);
+        assert_eq!(shown["holes"], text);
+        assert_eq!(
+            json!(catalogue::holes(shown["holes"].as_str().unwrap()).unwrap()),
+            holes
+        );
+    }
+}

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 /// A measurement of a hardware item: key, the dialog's title, the types that have it, and its
 /// bounds in mm. Its default is the built-in item's of each type.
-pub const MEASURES: [(&str, &str, &[&str], f64, f64); 32] = [
+pub const MEASURES: [(&str, &str, &[&str], f64, f64); 35] = [
     ("cup_d", "Cup diameter", &["Hinge"], 20.0, 40.0),
     ("cup_depth", "Cup depth", &["Hinge"], 8.0, 16.0),
     ("boring", "Boring distance", &["Hinge"], 2.0, 10.0),
@@ -34,6 +34,10 @@ pub const MEASURES: [(&str, &str, &[&str], f64, f64); 32] = [
     ("side_clear", "Side clearance", &[SLIDE], 5.0, 20.0),
     ("behind", "Room behind", &[SLIDE], 0.0, 50.0),
     ("recess", "Recess", &[SLIDE], 5.0, 25.0),
+    // an undermount slide's (#477)
+    ("narrower", "Box narrower by", &[SLIDE], 20.0, 200.0),
+    ("shorter", "Box shorter by", &[SLIDE], 0.0, 100.0),
+    ("hole_height", "Side hole height", &[SLIDE], -8.0, 100.0),
     ("first_hole", "First hole", &[SLIDE], 20.0, 100.0),
     ("hole_pitch", "Hole spacing", &[SLIDE], 16.0, 64.0),
     ("pin_d", "Pin diameter", &["Shelf pin"], 3.0, 8.0),
@@ -154,7 +158,8 @@ fn item(name: &str, kind: &str, measures: Value) -> Value {
 fn slide(name: &str, fitting: &str, extension: &str) -> Value {
     let measures = match fitting {
         "under" => json!({"fitting": "under", "extension": extension, "lengths": UNDER_LENGTHS,
-            "recess": 13.0, "behind": 3.0}),
+            "recess": 13.0, "behind": 3.0, "narrower": 42.0, "shorter": 0.0,
+            "hole_height": 14.5, "holes": []}),
         _ => json!({"fitting": "side", "extension": extension, "lengths": SIDE_LENGTHS,
             "side_clear": 12.7, "behind": 3.0, "first_hole": 37.0, "hole_pitch": 32.0}),
     };
@@ -380,6 +385,33 @@ pub fn lengths(text: &str) -> Result<Vec<f64>, String> {
     }
 }
 
+/// An undermount slide's side holes as the dialog writes them (#477), `37, 261`, in mm, back
+/// from the front of the opening; `standard` (or nothing) for none of its own. Up to 8, going up.
+pub fn holes(text: &str) -> Result<Vec<f64>, String> {
+    let text = text.trim();
+    if ["", "standard"].contains(&text) {
+        return Ok(Vec::new());
+    }
+    let wrong = || {
+        format!("Side holes: `{text}` must be up to 8 lengths that go up, such as `37, 261`, or `standard`")
+    };
+    let mut all: Vec<f64> = Vec::new();
+    for t in text.split(',').map(str::trim) {
+        let (number, scale) = match (t.strip_suffix("in"), t.strip_suffix("mm")) {
+            (Some(n), _) => (n, 25.4),
+            (_, Some(n)) => (n, 1.0),
+            _ => (t, 1.0),
+        };
+        let v = number.trim().parse::<f64>().map_err(|_| wrong())? * scale;
+        let last = all.last().copied().unwrap_or(0.0);
+        if !(v.is_finite() && v > last) || all.len() == 8 {
+            return Err(wrong());
+        }
+        all.push((v * 1000.0).round() / 1000.0);
+    }
+    Ok(all)
+}
+
 /// An item's measurements from its dialog's values (`params`), checked: only its type's, each
 /// within its bounds; one left out is Woodwork's for that type.
 pub fn checked(kind: &str, params: &Value) -> Result<Value, String> {
@@ -411,6 +443,13 @@ pub fn checked(kind: &str, params: &Value) -> Result<Value, String> {
             Value::Array(_) => json!(lengths(&joined(&params["lengths"]))?),
             _ => base["lengths"].clone(),
         };
+        if out["fitting"] == "under" {
+            out["holes"] = match &params["holes"] {
+                Value::String(text) => json!(holes(text)?),
+                Value::Array(_) => json!(holes(&joined(&params["holes"]))?),
+                _ => json!([]),
+            };
+        }
     }
     for (key, title, types, low, high) in measures() {
         if !types.contains(&kind) || !base.get(*key).is_some_and(Value::is_number) {

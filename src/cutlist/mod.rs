@@ -789,7 +789,7 @@ pub fn file_name(entry: &str, params: &Value) -> Result<Option<String>, String> 
 /// part we do not know.
 fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
     // ponytail: by name only, no per-part override (that needs storage@0.1 or a body property).
-    let drawer = part.starts_with("Drawer ");
+    let drawer = part.starts_with("Drawer ") || part.starts_with("Rollout ");
     match part {
         "Side L" | "Side R" => (Edges::Front, Some(2)),
         "Top" | "Bottom" | "Rail front" | "Rail" => (Edges::Front, Some(width)),
@@ -989,8 +989,10 @@ pub fn cutlist(
         let material = body["material"].as_str().unwrap_or("").to_string();
         // A drawer box's front with no `Drawer <n> Front` is the front (integrated, #163).
         let front = format!("{} Front", name.strip_suffix(" Box front").unwrap_or(&name));
-        let part = match name.ends_with(" Box front") && !bodies.iter().any(|b| b["name"] == *front)
-        {
+        // (a rollout's, `Rollout <n> Box front`, has no front of its own either, and is none)
+        let stem = name.strip_suffix(" Box front");
+        let rollout = stem.and_then(|s| s.rsplit(' ').nth(1)) == Some("Rollout");
+        let part = match stem.is_some() && !rollout && !bodies.iter().any(|b| b["name"] == *front) {
             true => &front,
             false => &name,
         };

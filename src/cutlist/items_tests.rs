@@ -131,3 +131,20 @@ fn your_joinery_fasteners_name_and_price_their_lines() {
     assert_eq!(woodworks[0]["item"], "Confirmat screw, 7 x 50 mm");
     assert_eq!(woodworks[3]["of"], "Connector bolt, M6");
 }
+
+/// #477: rollouts on undermount slides in a cabinet on side-mount drawer slides are not named
+/// after the drawers' slide.
+#[test]
+fn a_side_mount_slide_item_does_not_name_undermount_lines() {
+    let mine = json!({"slide": {"type": "Drawer slide", "name": "Mine", "fitting": "side"}});
+    let lines = json!([
+        {"item": "Drawer slide, undermount full extension, 500 mm, pair", "qty": 1},
+        {"item": "Drawer slide, full extension, 500 mm, pair", "qty": 1}
+    ]);
+    let out = by_item(&lines, &mine);
+    assert_eq!(
+        out[0]["item"],
+        "Drawer slide, undermount full extension, 500 mm, pair"
+    );
+    assert_eq!(out[1]["item"], "Mine, 500 mm, pair");
+}

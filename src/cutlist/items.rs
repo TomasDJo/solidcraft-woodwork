@@ -60,7 +60,15 @@ pub fn by_item(lines: &Value, items: &Value) -> Vec<Value> {
     for line in lines.as_array().into_iter().flatten() {
         let mut line = line.clone();
         if let Some((field, kind, rest, slide)) = kind(line["item"].as_str().unwrap_or("")) {
-            let picked = Some(&items[field]).filter(|i| i["type"] == kind).cloned();
+            // a slide of the other fitting is not this line's: the rollouts of a cabinet on
+            // side-mount drawer slides run on undermount ones (#477)
+            let under = |id: &str| id.contains("undermount");
+            let fits = |i: &&Value| {
+                let fitting = i["fitting"].as_str();
+                i["type"] == kind
+                    && (slide.zip(fitting)).is_none_or(|(s, f)| under(s) == (f == "under"))
+            };
+            let picked = Some(&items[field]).filter(fits).cloned();
             let woodworks = || match slide {
                 Some(id) => catalogue::builtin(own::HARDWARE, id),
                 None => catalogue::builtins()

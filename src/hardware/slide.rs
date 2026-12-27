@@ -4,12 +4,15 @@
 //! every board again; another is written into the cabinet's expressions in mm. Woodwork's
 //! lengths keep today's standard ones, inches too (`SLIDES`, `UNDER`).
 
-use super::{SLIDES, UNDER};
+use super::{PICKED, PROFILE_SCREWS, SLIDES, UNDER};
 use crate::kit::{check, mm};
 use serde_json::Value;
 
 /// Woodwork's side clearance (`HW_slide_t`), room behind, recess, first hole and spacing.
 const STANDARD: [f64; 5] = [12.7, 3.0, 13.0, 37.0, 32.0];
+
+/// How much narrower inside than the opening an undermount slide's box is (Blum's rule).
+pub const NARROWER: f64 = 42.0;
 
 /// The item's measurements, in mm.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +20,8 @@ pub struct Slide {
     /// The item's name, for a refusal.
     pub name: String,
     pub under: bool,
+    /// Its kind as `SLIDE_TYPES` keys it (`under_full`).
+    pub kind: &'static str,
     /// The lengths it comes in, in mm.
     pub lengths: Vec<f64>,
     /// Between the box's side and the carcass's, each side (side-mount).
@@ -27,6 +32,13 @@ pub struct Slide {
     pub recess: f64,
     pub first_hole: f64,
     pub hole_pitch: f64,
+    /// Undermount (#477): the box's inside narrower than the opening, the box shorter than the
+    /// slide, and the side holes, over the box's lower edge and behind the front of the opening
+    /// (none for `first_hole` and `hole_pitch`).
+    pub narrower: f64,
+    pub shorter: f64,
+    pub hole_height: f64,
+    pub holes: Vec<f64>,
 }
 
 impl Slide {
@@ -45,12 +57,19 @@ impl Slide {
         Slide {
             name: item["name"].as_str().unwrap_or("Drawer slide").to_string(),
             under,
+            kind: crate::own::catalogue::slide_kind(item),
             lengths,
             side_clear: v("side_clear", 0),
             behind: v("behind", 1),
             recess: v("recess", 2),
             first_hole: v("first_hole", 3),
             hole_pitch: v("hole_pitch", 4),
+            narrower: item["narrower"].as_f64().unwrap_or(NARROWER),
+            shorter: item["shorter"].as_f64().unwrap_or(0.0),
+            hole_height: item["hole_height"].as_f64().unwrap_or(PROFILE_SCREWS),
+            holes: (item["holes"].as_array().into_iter().flatten())
+                .filter_map(Value::as_f64)
+                .collect(),
         }
     }
 
@@ -112,6 +131,13 @@ impl Slide {
         }
     }
 
+    /// The lengths Auto takes: `choices` without the undermount one that is only a pick (`PICKED`).
+    pub fn auto_choices(&self, unit: &str) -> Vec<(String, f64)> {
+        let mut all = self.choices(unit);
+        all.retain(|s| !self.under || s.0 != PICKED);
+        all
+    }
+
     /// The slide's length, in mm and as a length with its unit (`450 mm`, `18 in`): `field` is
     /// `slide_length`, `auto` (the longest of its lengths that fits `room_mm` less the room
     /// behind) or one of its lengths.
@@ -121,7 +147,7 @@ impl Slide {
         let name = &self.name;
         let behind = self.behind;
         if field == "auto" {
-            let all = self.choices(unit);
+            let all = self.auto_choices(unit);
             let shortest = all.first().map_or(String::new(), |s| s.0.clone());
             return match all.iter().rfind(|(_, v)| *v <= room + 1e-9) {
                 Some((label, v)) => Ok((*v, label.clone())),

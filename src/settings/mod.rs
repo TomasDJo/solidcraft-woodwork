@@ -675,6 +675,15 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("a reveal of", "reveal"),
         // the sled's (#393), before the generic words
         ("sled bottom", "sled_bottom"),
+        // the rollouts' and the slides' (#477)
+        ("pick a shorter one", "slide_length"),
+        ("rollout positions", "rollout_positions"),
+        ("rollouts are too close", "rollout_positions"),
+        ("lowest rollout", "rollout_positions"),
+        ("a position for each", "rollout_positions"),
+        ("rollout's height", "rollout_height"),
+        ("hinge spacer", "rollout_spacer"),
+        ("rollout", "rollouts"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
         // a box too shallow for any slide length (#498), before "drawer box"

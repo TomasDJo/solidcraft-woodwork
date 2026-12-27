@@ -127,7 +127,7 @@ fn converted(text: &str, shown: fn(f64) -> String) -> String {
 /// dialog with a corner Shape, `blind` and `blind both` with one or two blind ends (#461). What
 /// Woodwork settings give is in `settings::INCHES`.
 #[rustfmt::skip]
-pub const STARTS: [(&str, &str, f64, f64); 41] = [
+pub const STARTS: [(&str, &str, f64, f64); 42] = [
     ("corner", "width", 900.0, 36.0),
     ("blind", "width", 1200.0, 48.0),
     ("blind both", "width", 1800.0, 72.0),
@@ -138,6 +138,7 @@ pub const STARTS: [(&str, &str, f64, f64); 41] = [
     ("cabinet", "thickness", 18.0, 0.75),
     ("cabinet", "drawer_width", 500.0, 20.0),
     ("cabinet", "drawer_depth", 450.0, 18.0),
+    ("cabinet", "rollout_spacer", 25.0, 1.0),
     ("drawers", "front", 140.0, 5.5),
     ("panel", "width", 50.0, 2.0),
     ("base", "caster_height", 100.0, 4.0),
@@ -212,8 +213,9 @@ pub fn started(entry: &str, values: &Value) -> Value {
 /// minimum, maximum, as the manifest has them (a test compares them). A base's were mm in every
 /// release, Woodwork settings' are in `settings::table`.
 #[rustfmt::skip]
-const LIMITS: [(&str, &str, f64, f64); 42] = [
+const LIMITS: [(&str, &str, f64, f64); 44] = [
     ("cabinet", "blind_width", 0.0, 5000.0),
+    ("cabinet", "rollout_height", 0.0, 400.0), ("cabinet", "rollout_spacer", 0.0, 100.0),
     ("cabinet", "width", 50.0, 5000.0), ("cabinet", "return", 50.0, 5000.0),
     ("cabinet", "depth", 50.0, 5000.0), ("cabinet", "height", 50.0, 5000.0),
     ("cabinet", "thickness", 3.0, 50.0), ("cabinet", "drawer_height", 0.0, 1000.0),
