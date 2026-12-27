@@ -63,7 +63,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   Your boards are in every Material list, and the cut list prices from both.
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
 - **Base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
-  cabinets, with stiffeners across it, a toe recess and an optional kick board; the cabinets lose
+  cabinets, with stiffeners across it, a toe recess and an optional kick board (or, with no frame, a kick board clipped to the cabinets' own legs); the cabinets lose
   their plinth (keeping their overall height if you like), are bolted to each other and screwed
   down to the frame. For a workbench that
   rolls, or a kitchen's toe kick. The base holds its cabinets and

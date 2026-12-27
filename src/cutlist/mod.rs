@@ -556,6 +556,25 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     Value::from(list)
 }
 
+/// The clips of the kick boards on cabinets' legs (#443): one for each leg touching a `Kick
+/// front`, so a frame's kick board, which no leg touches, counts none.
+pub fn kick_clips(measure: &Value) -> u64 {
+    let all: Vec<(&str, &Value)> = (measure["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| Some((b["name"].as_str()?, &b["bbox"])))
+        .collect();
+    let touches = |a: &Value, b: &Value| {
+        (0..3).all(|i| {
+            let at = |v: &Value, end: &str| v[end][i].as_f64().unwrap_or(f64::NAN);
+            at(a, "min") <= at(b, "max") + 0.5 && at(b, "min") <= at(a, "max") + 0.5
+        })
+    };
+    let legs = all.iter().filter(|b| crate::fittings::is_leg(b.0));
+    legs.filter(|leg| {
+        (all.iter()).any(|(name, board)| name.ends_with(" Kick front") && touches(leg.1, board))
+    })
+    .count() as u64
+}
+
 /// The sides cut with a toe-kick notch, from the features that cut them (`<Side> notch`) in
 /// `timeline` (`document.inspect`'s reply): the cut list gives such a board's size over the
 /// notch and says so.

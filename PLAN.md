@@ -165,7 +165,8 @@ Cabinets:
 - [x] Worktop over an island or bench (#295): back overhang, Layout Island or bench, tops split to stock or sheet, sheet tops on the cut list's sheets with worktop stock lengths, cut-out, tool and dog holes on a split top, a tool in a lower or turned cabinet
 - [ ] Plinth run over the selected cabinets: one long board across a run of cabinets with notched sides or on legs (Plinth type gives them no board of their own)
 - [x] End panels and fillers on a cabinet's end, kept by Edit cabinet (#57 part 2)
-- [ ] Plinth return: for cabinets on legs, later
+- [x] Kick board on cabinets' legs, with returns on exposed ends and its clips (#443): Base, Under the frame: Cabinets' legs; corner cabinets later
+- [x] A full back between the sides (#443)
 - [x] Drawer slides drilled: screw holes in the box sides and the carcass sides, the box width from the slide thickness, all from shared `HW_` parameters (#59 part 1)
 - [ ] Drawer slides in the model: slide length in the hardware list, undermount slides (#59)
 - [x] Hinge plates drilled: the plates' screw holes in the sides, cups and plates from shared `HW_` parameters (#60 part 1)

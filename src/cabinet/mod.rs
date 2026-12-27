@@ -1083,7 +1083,12 @@ impl Cabinet<'_> {
                 if input.w > 900.0 {
                     xs.push(format!("{ew}/2"));
                 }
-                let ys = [c.clone(), format!("{eside_d} - {c}")];
+                // a kick board clipped to them (#443): the front legs stand just behind it
+                let front = match input.leg_front {
+                    Some(at) if plinth == "legs" => mm(at + kit.feet.leg_d / 2.0),
+                    _ => c.clone(),
+                };
+                let ys = [front, format!("{eside_d} - {c}")];
                 let at = xs.iter().flat_map(|x| ys.iter().map(move |y| (x, y)));
                 for (n, (x, y)) in at.enumerate() {
                     fittings::foot(kit, plinth, n + 1, [x, y], epl, [et, "Bottom"]);

@@ -471,6 +471,118 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     Ok((commands, summary))
 }
 
+/// The gap under a kick board clipped to the cabinets' legs (#443), so it goes on and comes off.
+pub const KICK_GAP: f64 = 3.0;
+
+/// The kick boards of Under the frame: Cabinets' legs (#443): no frame, only the boards a
+/// cabinet's own legs carry, at world coordinates. `plans` are the cabinets' plan boxes
+/// (`plans`), `legs` their legs' `[x0, y0, x1, y1]`, `front` the way they all face, `floor` where
+/// their legs stand and `height` the plinth. `Kick front` runs the whole run, its face the Front
+/// set-back behind the carcasses' front; an end with a set-back gets a return to the back.
+// ponytail: one straight run of box cabinets; a corner's two fronts would need a mitred pair.
+pub fn kick_run(
+    p: &Value,
+    plans: &[[f64; 4]],
+    legs: &[[f64; 4]],
+    front: [f64; 2],
+    floor: f64,
+    height: f64,
+) -> Result<(Commands, Value), String> {
+    let mut p = p.clone();
+    if p.get("name").is_none() {
+        p["name"] = json!("Base");
+    }
+    let kit = Kit::new(&p)?;
+    let kick = p["kick_thickness"].as_f64().unwrap_or(6.0);
+    check(
+        (3.0..=25.0).contains(&kick),
+        "kick board thickness must be 3 to 25 mm",
+    )?;
+    check(
+        height - KICK_GAP >= 20.0,
+        "the plinth is too low for a kick board: make it 23 mm or more",
+    )?;
+    let across = usize::from(front[0].abs() < 0.5);
+    let along = 1 - across;
+    // the carcasses' fronts stand in one line
+    let face = |b: &[f64; 4]| match front[across] > 0.0 {
+        true => b[across + 2],
+        false => b[across],
+    };
+    check(
+        plans
+            .iter()
+            .all(|b| (face(b) - face(&plans[0])).abs() < 1.0),
+        "the cabinets' fronts are not in one line: run a kick board on each straight run",
+    )?;
+    let outer = plans.iter().fold(
+        [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ],
+        |a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        },
+    );
+    let left = [front[1], -front[0]];
+    let mut sides = Vec::new();
+    for (name, dir, key) in [
+        ("front", front, "setback"),
+        ("left", left, "setback_left"),
+        ("right", [-left[0], -left[1]], "setback_right"),
+    ] {
+        let back = p[key].as_f64().unwrap_or(0.0);
+        check(
+            (0.0..=300.0).contains(&back),
+            &format!("{key}: 0 to 300 mm"),
+        )?;
+        if name != "front" && back > 0.0 {
+            // a return stands outside the end legs
+            let low = dir[along] < 0.0;
+            let room = (legs.iter())
+                .map(|l| match low {
+                    true => l[along] - outer[along],
+                    false => outer[along + 2] - l[along + 2],
+                })
+                .fold(f64::INFINITY, f64::min);
+            check(
+                back + kick <= room + 0.01,
+                &format!(
+                    "{key}: the end legs stand {room:.0} mm in, so a {kick:.0} mm return can be set back {:.0} mm at the most",
+                    (room - kick).max(0.0).floor()
+                ),
+            )?;
+        }
+        sides.push((name, dir, back, name == "front" || back > 0.0));
+    }
+    let (_, kicks) = recess(outer, &sides, kick);
+    for (part, b) in &kicks {
+        let at = [mm(b[0]), mm(b[1]), mm(floor + KICK_GAP)];
+        let size = [mm(b[2] - b[0]), mm(b[3] - b[1]), mm(height - KICK_GAP)];
+        kit.panel(
+            part,
+            [&at[0], &at[1], &at[2]],
+            [&size[0], &size[1], &size[2]],
+            None,
+        );
+    }
+    let (w, d) = (
+        outer[along + 2] - outer[along],
+        outer[across + 2] - outer[across],
+    );
+    let (commands, mut summary) = kit.finish(Vec::new(), [w, height, d]);
+    summary["kicks"] = json!(kicks.iter().map(|k| &k.0).collect::<Vec<_>>());
+    summary["lift"] = json!(0);
+    Ok((commands, summary))
+}
+
 /// The frame's plan box and the kick boards' (`Kick front`, `Kick left`, `Kick right`) from the
 /// cabinets' joint plan box `outer` (#302). Each of `sides` is its name (`front`, `left`,
 /// `right`), the way out of it (a unit axis), its set-back, and whether a kick board `kick` thick

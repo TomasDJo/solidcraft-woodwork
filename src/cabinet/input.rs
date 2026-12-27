@@ -29,6 +29,9 @@ pub struct Input<'a> {
     pub plinth_type: &'a str,
     /// How far the plinth board or the sides' notch is back from the front.
     pub plinth_setback: f64,
+    /// How far behind the front the front legs' fronts stand, when a kick board is clipped to
+    /// them (#443, `_leg_front`, which Base sets): else they stand a Leg inset in.
+    pub leg_front: Option<f64>,
     pub shelves: f64,
     pub dividers: f64,
     /// Each divider two boards side by side, where overlay doors meet on it (#176).
@@ -187,6 +190,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let plinth = size("plinth", 0.0)?;
     let plinth_type = crate::fittings::plinth_type(kit, p, plinth)?;
     let plinth_setback = size("plinth_setback", crate::fittings::KICK_RECESS)?;
+    let leg_front = p["_leg_front"].as_f64();
     let shelves = num(p, "shelves", 1.0)?;
     let doors = num(p, "doors", 0.0)?;
     let pins = p
@@ -397,6 +401,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             || matches!(plinth_type, "legs" | "casters")
             || (0.0..d - t).contains(&plinth_setback),
         "the plinth set-back must be 0 up to the depth less a panel thickness",
+    )?;
+    check(
+        plinth_type != "legs"
+            || leg_front.is_none_or(|at| at + 2.0 * kit.feet.leg_d + kit.feet.leg_inset <= d),
+        "the front legs would meet the back legs: give the kick board a smaller set-back",
     )?;
     check(
         // frame: a board of the carcass between the sides (#443, and a torsion box's, #380)
@@ -1313,6 +1322,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         plinth,
         plinth_type,
         plinth_setback,
+        leg_front,
         shelves,
         dividers,
         double,

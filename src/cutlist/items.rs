@@ -127,6 +127,11 @@ pub fn by_cabinet(
             }
         }
     }
+    // a kick board's clips are on the cabinets' legs: counted across the owners (#443)
+    let clips = super::kick_clips(measure);
+    if clips > 0 {
+        merged.push(json!({"item": "Kick board clip", "qty": clips}));
+    }
     Value::from(merged)
 }
 
