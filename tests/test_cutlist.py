@@ -297,6 +297,23 @@ def test_a_cost_estimate_from_the_prices_in_the_settings(approval):
     assert "\nCost,Qty,Unit,Price,Total,Maker,Article,Store,Link\n" in list_["csv"], list_["csv"][-400:]
 
 
+def test_rip_first_is_kept_and_lays_the_sheets_out_in_strips(approval):
+    # #442: Best fit unless Rip first is chosen, which the design then keeps through a Keep.
+    cabinet = plugin(approval, "cabinet", {"width": 600, "shelves": 2})
+    cutlist = plugin(approval, "cutlist", {})
+    listed = [r["result"] for r in designed(approval, NONE, [
+        cabinet, cutlist, setting(approval, {"cut_order": "rip"}), cutlist,
+        setting(approval, {"cut_order": "keep", "kerf": 3}), cutlist])[1:]]
+    assert [l["cut_order"] for l in listed] == ["any", "rip", "rip"] and listed[2]["kerf_mm"] == 3, listed
+
+    def strips(list_):
+        # every part starts at the edge of a strip that a part at the sheet's edge begins
+        return all(any(abs(p["y"] - s["y"]) < 0.01 and p["h"] <= s["h"] + 0.01 for s in layout["parts"] if s["x"] == 10)
+                   for layout in list_["layouts"] for p in layout["parts"])
+
+    assert [strips(l) for l in listed] == [False, True, True], [l["layouts"] for l in listed]
+
+
 def test_own_boards_and_hardware_price_the_cut_list_and_stay_with_the_design(approval):
     # #416: Walnut 19 saved for the user with its own sheet and price, and a hinge by Blum. A
     # cabinet in Walnut is laid out on 2500 x 1250 sheets, priced at 180 a sheet and 3.2 a

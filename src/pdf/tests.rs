@@ -102,6 +102,19 @@ fn an_inch_list_says_its_sheet_kerf_and_banding_in_inches() {
 }
 
 #[test]
+fn a_rip_first_list_says_the_order_to_cut_in() {
+    let said = |order: Option<&str>| {
+        let mut l = list(1);
+        if let Some(order) = order {
+            l["cut_order"] = json!(order);
+        }
+        String::from_utf8_lossy(&render(&l, "Kitchen", true)).contains("Rip first:")
+    };
+    assert!(said(Some("rip")));
+    assert!(!said(Some("any")) && !said(None));
+}
+
+#[test]
 fn a_long_list_runs_onto_more_pages() {
     let pdf = render(&list(60), "Kitchen", true);
     well_formed(&pdf);

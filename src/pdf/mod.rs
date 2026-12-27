@@ -386,7 +386,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["trim_mm"])
     );
     if list["cut_order"] == "rip" {
-        note += " Rip first: cut each sheet into strips along its length, then cut across.";
+        note += " Rip first: cut each sheet into strips along its whole length, then cut the strips across. Parts narrower than their strip are trimmed to width last.";
     }
     let oversize = list["oversize"].as_array().unwrap_or(&none);
     if !oversize.is_empty() {
