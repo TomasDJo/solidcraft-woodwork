@@ -24,7 +24,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     notched sides, legs or casters). Or a blind corner cabinet: a fixed panel over the end the
     next run covers, the doors over the rest.
   - Doors, drawers, or drawers above or below doors, overlay or inset, that open on their
-    joints. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, hand holes, or no handles at all:
+    joints. Or pocket doors, which open and then slide back into the cabinet along its sides. Holes for shelf pins (or metal pilaster strips), handles, hinges and drawer slides, hand holes, or no handles at all:
     a grip edge bevelled behind the front, a finger groove along it, or a tab under a drawer
     front to pull by, set apart for doors and drawers. Drawers on metal slides (side-mount, at the
     bottom, middle or top of the box side, or undermount, screwed to the cabinet sides), dado runners (on a runner pitch grid

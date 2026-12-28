@@ -97,7 +97,7 @@
         "description": "Or skins over ribs.",
         "default": "solid",
         "oneOf": [
-          {"const": "solid", "title": "Solid", "x-solidcraft-icon": "icons/options/worktop-solid.svg"},
+          {"const": "solid", "title": "Solid", "x-solidcraft-icon": "icons/options/front-flat.svg"},
           {"const": "torsion", "title": "Torsion box", "x-solidcraft-icon": "icons/options/worktop-torsion.svg"}
         ]
       },

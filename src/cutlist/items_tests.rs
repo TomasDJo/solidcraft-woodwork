@@ -131,3 +131,11 @@ fn your_joinery_fasteners_name_and_price_their_lines() {
     assert_eq!(woodworks[0]["item"], "Confirmat screw, 7 x 50 mm");
     assert_eq!(woodworks[3]["of"], "Connector bolt, M6");
 }
+
+#[test]
+fn a_pocket_doors_hinge_is_not_the_hinge_item() {
+    // #473: it is the slide kit's own
+    let lines = json!([{"item": "Hinge, cup, pocket door", "qty": 8}]);
+    let items = json!({"hinge": {"type": "Hinge", "name": "Soft hinge"}});
+    assert_eq!(by_item(&lines, &items), lines.as_array().unwrap().clone());
+}

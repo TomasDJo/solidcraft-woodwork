@@ -6,10 +6,11 @@ use crate::{joint, kit};
 use serde_json::{json, Map, Value};
 
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
-const FIELDS: [&str; 10] = [
+const FIELDS: [&str; 11] = [
     "material",
     "thickness",
     "reveal",
+    "fronts",
     "hinge",
     "slide",
     "shelf_pin",
@@ -667,6 +668,15 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let words = why.to_lowercase();
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
+        // pocket doors' (#473), before the words they share with the others
+        ("pocket doors are for", "fronts"),
+        ("pocket doors take no drawers", "drawers"),
+        ("pocket doors take no dividers", "dividers"),
+        ("pocket doors need boards", "thickness"),
+        ("pocket doors need a cabinet", "depth"),
+        ("a pocket door's height", "height"),
+        ("a pocket door's hinge cups", "frame_width"),
+        ("a pocket door", "width"),
         // a pull longer than its fronts (#500), before "drawer" and "door"
         ("mm pull", "pull"),
         ("drawer front height", "drawer_height"),

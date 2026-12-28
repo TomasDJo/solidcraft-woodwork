@@ -27,6 +27,25 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   and bottom stay full depth. With one door per compartment each door fills its own
   compartment. A drawer box's clearance is `BOX_CLEAR` alone when inset (beside doors it is
   a panel more, as overlay, to clear the rail).
+  **Pocket doors** (`fronts: pocket`, #473; box only, not a Woodwork setting, so Apply settings
+  never matches it with a default): overlay doors at the sides, but between the bottom and the top
+  (`build`'s `eup`), as they slide in there. `Input::pocket` says which sides have a pocket. The
+  walls `Pocket L`/`R` come out of `Cabinet::dividers`, so they are built, joined and drilled as a
+  double divider's board; `end_board`, `cell_x` and `ecell` put the shelves between them, and the
+  sides get no pins or strips there. `hardware::pocket_slide` picks the slide (numbers, at build),
+  `pocket_slides` its screw holes and models, `pocket_cups` the cups `hinge cup n (pocket door)`:
+  70 and 294 mm from the door's ends, a pair centred on each slide when the reveal is 3 mm (they stay
+  there when a grip gap shortens the door, so it is `POCKET_GRIP_GAP` at most); `POCKET_DOOR_H` keeps
+  wood between the two inner ones. The
+  first hole's name, `<Cabinet> Pocket L slide 1.1 (20 in, shaft 455 mm)`, is what the cut list
+  counts the slides and the shaft from. Two joints in a row (`doors::pocket`): `<Door> Carrier`, a
+  component with only models (empty with them off), on a slider to the cabinet, and the door on a
+  revolute joint to it, 0 to 90 degrees. The axis (`POCKET_AXIS`) is 7 mm in from the side's inner
+  face and 9 mm before the door's, so the open door stands 2 mm off the side with its hinge edge
+  `2*reveal + 16` mm before the carcass; the slider's limit is that and `Input::pocket_in`.
+  ponytail: that limit and the slide are numbers, so a resize in Parameters keeps them until Edit.
+  The Hinge item (#497) and Real hinge do not apply: the hinge is the slide kit's, so its cut-list
+  line is not named after the item, and the `HW_pocket...` parameters are added only for pocket doors.
   **Back in a groove** (`back: groove`, the default): `Back groove`, the back's own volume cut from the carcass boards (stopped where the bottom and top meet the sides), and `Back groove through` (#419), the same groove cut from the sides alone over their whole height, so each side's groove runs through, one saw setup.
   **Back in a rabbet** (`back: rabbet`, #288; box only): `Back rabbet`, the back's own volume (as the groove's, depth `min(t/2, 10 mm)`, `ebt` wide) at the rear edge, a millimetre past it, cut from the carcass boards (no Top with rails, where the back runs up to the sides' tops: height `ech + g + t`, else `ech + 2g`), and `Back` the same box without the extra; sides keep the full depth, `shelf_d` is `d - bt` as overlay; refused with a cleat or hanging rail (`mount_t > 0`).
   Corner (`corner::doors`, `corner::diagonal`): the L's pair is the overlay pair a panel back
@@ -417,7 +436,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   Handles are two Woodwork settings, no Cabinet field: `handles` (Drawer handles, Drawers
   section, with `tab`) and `door_handles` (Door handles, Doors section, no `tab`; `none` by
   default; `fittings::door_handles`, `Input::door_handles`, a corner's doors' `handles`), both
-  `To::Cabinets`, `PER_CABINET` and Edit-only fields (`edit::EDIT_ONLY`), like `fronts`.
+  `To::Cabinets`, `PER_CABINET` and Edit-only fields (`edit::EDIT_ONLY`).
   `Cabinet::handles` picks a front's by its part (`Door...`); the grip gap goes on the doors or
   the drawers by their own handles (`gripped_door`, `gripped`). Fronts' Handle position and
   Grip gap stay shared, without a condition (a condition cannot name another entry's field).
@@ -505,7 +524,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
 - **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
   and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's
-  middle: setback + the Hinge item's plate depth / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
+  middle: setback + the Hinge item's plate depth (`PLATE_SIZE`'s with pocket doors) / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
   all mm, Woodwork's the constants (`PIN_D`, `PIN_SETBACK`, `PITCH`, `STRIP`, `CLIP`). The clip
   has no field: `own::items::resolve` puts the first Shelf clip of `catalogue::of_types` that the
   user saved in `_items.clip`, else none (Woodwork's sizes); the cut list's `Shelf clip` line maps

@@ -16,7 +16,8 @@ type Kind = (&'static str, &'static str, String, Option<&'static str>);
 
 fn kind(line: &str) -> Option<Kind> {
     let after = |prefix: &str| line.strip_prefix(prefix).map(String::from);
-    if let Some(rest) = after("Hinge, cup") {
+    // a pocket door's hinge (#473) is its slide kit's own, not the Hinge item
+    if let Some(rest) = after("Hinge, cup").filter(|rest| rest != ", pocket door") {
         return Some(("hinge", "Hinge", rest, None));
     }
     if let Some(rest) = after("Drawer slide") {

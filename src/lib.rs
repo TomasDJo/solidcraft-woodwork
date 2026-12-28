@@ -155,7 +155,7 @@ fn make(entry: &str, params: &Value, design: &Value, run: Run) -> Result<(Value,
     let params = &params;
     // The hinges' and slides' shared sizes, the first time a cabinet needs them.
     if hardware::used(&built.0) {
-        for (command, args) in hardware::parameters(design) {
+        for (command, args) in hardware::parameters(design, &built.0) {
             run(command, args)?;
         }
     }
