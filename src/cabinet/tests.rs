@@ -5589,6 +5589,24 @@ fn pocket_doors_ignore_the_hinge_item_and_real_hinge() {
 }
 
 #[test]
+fn a_hinge_items_plate_depth_moves_no_pocket_wall_strip() {
+    let hinged = |plate_d: f64, depth: f64, fronts: &str| {
+        build(&pocket_doors(json!({
+            "shelf_support": "strips", "depth": depth, "fronts": fronts,
+            "_items": {"hinge": hinge_item("Mine", json!({"plate_d": plate_d}))},
+        })))
+        .map(|built| built.0)
+    };
+    assert_eq!(hinged(20.0, 560.0, "pocket"), hinged(60.0, 560.0, "pocket"));
+    assert!(hinged(60.0, 560.0, "pocket").is_ok());
+    // an overlay door's strips still stand behind its own plate
+    assert_ne!(
+        hinged(20.0, 560.0, "overlay"),
+        hinged(60.0, 560.0, "overlay")
+    );
+}
+
+#[test]
 fn a_pocket_door_with_a_handle_stops_before_it() {
     // a pull: 445.5 - 50 - 15 in, 65 mm proud; a grip edge and a hand hole go all the way
     for (handles, travel) in [

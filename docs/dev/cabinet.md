@@ -524,7 +524,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
 - **Shelf pin, strip and clip items** (#499, `fittings::Pins`, `Kit::pins`, from `_items.shelf_pin`
   and `_items.clip`): `d`, `setback`, `pitch` (the pin rows, `top_row`, `on_row`, `on_row_mm`,
   `pin_rows`), `strip` (width, thickness), `clip` (reach, height) and `front` (the front strip's
-  middle: setback + the Hinge item's plate depth / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
+  middle: setback + the Hinge item's plate depth (`PLATE_SIZE`'s with pocket doors) / 2 + 3 + strip / 2, `STRIP_SETBACK` before),
   all mm, Woodwork's the constants (`PIN_D`, `PIN_SETBACK`, `PITCH`, `STRIP`, `CLIP`). The clip
   has no field: `own::items::resolve` puts the first Shelf clip of `catalogue::of_types` that the
   user saved in `_items.clip`, else none (Woodwork's sizes); the cut list's `Shelf clip` line maps

@@ -302,7 +302,11 @@ impl Kit {
             _ => return Err("hinge_motion must be simple or real".into()),
         };
         let hw = crate::hardware::hinge::Hinge::of(&p["_items"]["hinge"]);
-        let plate_d = hw.plate_d;
+        // pocket doors (#473) have the slide kit's hinge: the Hinge item moves nothing there
+        let plate_d = match p["fronts"] == "pocket" {
+            true => crate::hardware::PLATE_SIZE[1],
+            false => hw.plate_d,
+        };
         Ok(Kit {
             name: name.into(),
             prefix: prefix(name),
