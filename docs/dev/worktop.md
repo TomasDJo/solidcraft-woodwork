@@ -28,7 +28,9 @@ Worktop over selected cabinets, and boards bought to length.
   one of them (and a picked piece's) are the ones replaced, keeping the first's name; with none and
   a `Worktop` standing over other cabinets, the new one is `worktop::next_name` (`Worktop B`; not
   `Worktop 2`, which is `Worktop`'s second piece). Only worktops with a file are looked at, and
-  `Worktop` itself. A picked piece belongs to the longest worktop
+  `Worktop` itself; with only pieces picked nothing is looked up, so another worktop over the same
+  cabinet stays.
+  A picked piece belongs to the longest worktop
   name it fits (`worktop::owners`). Quarter turns only (a side that does
   not fill 80 % of its box is refused). A corner cabinet's leg is as deep as its end panel is
   long. Runs are grouped by the way they face; two facing the same way must share a wall, and

@@ -3515,8 +3515,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .to_string();
             // The dialog's own name over cabinets (#486): the worktop over them is made again,
             // whatever it is called; over other cabinets only, a new one is added beside the
-            // worktop of that name. A name of the user's own still means that worktop.
-            let name = match name == "Worktop" && !cabinets.is_empty() {
+            // worktop of that name. A name of the user's own still means that worktop, and with
+            // only pieces picked no worktop but theirs is made again.
+            let name = match name == "Worktop" && any_cabinet {
                 false => name,
                 true => {
                     let under = |theirs: &[String]| theirs.iter().any(|c| cabinets.contains(c));

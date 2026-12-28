@@ -976,3 +976,16 @@ def test_other_cabinets_get_their_own_worktop(approval):
     both = results[16]["result"]
     assert both["name"] == "Worktop" and both["replaced"] == ["Worktop", "Worktop B"], both
     assert "Worktop B" not in boxes(results[17]), boxes(results[17])
+
+
+def test_a_piece_picked_leaves_another_worktop_over_its_cabinet(approval):
+    # #486: Worktop over A and B, Bench over A too. Worktop changed from its piece alone: Bench stays
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), plugin(approval, "cabinet", {"name": "B"}),
+                   unground("B"), move("B", 1200),
+                   pick("A Top", "B Top"), plugin(approval, "worktop"),
+                   pick("A Top"), plugin(approval, "worktop", {"name": "Bench"}),
+                   pick(), reopen(approval, "Worktop", left_overhang=30), MEASURE])
+    made = results[9]["result"]
+    assert made["replaced"] == ["Worktop"] and made["cabinets"] == ["A", "B"], made
+    box = boxes(results[10])
+    assert box["Worktop"][0] == -330 and "Bench" in box, box
