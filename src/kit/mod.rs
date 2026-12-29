@@ -255,6 +255,9 @@ pub struct Kit {
     /// `hinge_motion` is `real` (#497): doors move as their hinge's linkage moves them
     /// (`hardware::linkage`); else, and when absent, about a fixed line.
     pub real: bool,
+    /// Real hinge's doors show their hinges' links (#504, `hardware::linkage::links`): with the
+    /// models on, unless `_links` is false (a cabinet with too many parts for them).
+    pub links: bool,
     pub name: String,
     pub prefix: String,
     /// What its expressions are written in and its standard parts come in: mm or in
@@ -322,6 +325,7 @@ impl Kit {
             handle: crate::fittings::Handles::of(p),
             feet: crate::fittings::Feet::of(p),
             real,
+            links: real && models != "off" && p["_links"] != false,
             centre: RefCell::new([mm(0.0), mm(0.0)]),
             commands: RefCell::default(),
             bodies: RefCell::default(),

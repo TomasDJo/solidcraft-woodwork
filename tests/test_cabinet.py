@@ -637,3 +637,21 @@ def test_open_shelves_over_drawers_with_no_doors(approval):
         assert "A Rail" in box and "A Shelf 2" in box, (i, sorted(box))
         assert box["A Shelf 1"][2] > box["A Rail"][5], (box["A Shelf 1"], box["A Rail"])
         assert not any("Door" in n or "hinge" in n for n in box), sorted(box)
+
+
+def test_real_hinge_links_fold_as_the_door_opens(approval):
+    # #504: with Real hinge each hinge's two links turn on the side at G and follow the door's
+    # pin D: at 110 degrees each link's D end is within 0.05 mm of the door's pin, traced; the
+    # arm stays. Rebuilt with Simple: no links.
+    cabinet = plugin(approval, "cabinet", {"doors": 1, "width": 600, "height": 720, "place": "origin"})
+    ends, gaps, (_, shut, _, opened) = links_follow(approval, cabinet, "Cabinet Door")
+    # the door's front hinge-side edge (-298, -300); pins G and D off it (worked example)
+    pins = {((-264, -294), (-283, -293)), ((-267.5, -284), (-285, -284.5))}
+    assert len(ends) == 4, ends
+    assert {(tuple(round(v, 2) for v in g), tuple(round(v, 2) for v in d)) for _, g, d, _, _ in ends} == pins, ends
+    assert max(gaps) < 0.05, gaps
+    arms = lambda m: sorted(str(b["bbox"]) for b in m["bodies"] if " arm (" in b["name"])  # noqa: E731
+    assert arms(shut) == arms(opened) and len(arms(shut)) == 2, (arms(shut), arms(opened))
+    results = designed(approval, {**NONE, "hinge_motion": "real"}, [
+        cabinet, setting(approval, {"hinge_motion": "simple"}), plugin(approval, "rebuild", {}), MEASURE])
+    assert not link_ends(results[-1], results[-1]) and boards(results[-1])

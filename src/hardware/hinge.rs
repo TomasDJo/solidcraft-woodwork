@@ -152,6 +152,13 @@ impl Hinge {
         }
     }
 
+    /// A link of its four-bar (#504), `length` mm between its pins: `HW hinge link 19.03 h16`,
+    /// as high as the arm.
+    pub fn link(&self, length: f64) -> String {
+        let r = |v: f64| (v * 100.0).round() / 100.0;
+        format!("{HINGE} link {} h{}", r(length), r(self.plate_h / 3.0))
+    }
+
     /// The mounting plate model: `HW hinge plate`, or `HW hinge plate 6x40x44`.
     pub fn plate(&self) -> String {
         match self.standard() {

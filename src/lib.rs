@@ -297,12 +297,21 @@ fn component(
             args["occurrence"] = inner.get(name).cloned().unwrap_or_default();
             args.as_object_mut().map(|all| all.remove("_component"));
         }
+        // a joint's side named by a copy's `_as` (Real hinge's links, #504)
+        for (key, side) in [("_a", "a"), ("_b", "b")] {
+            if let Some(name) = args.get(key).and_then(Value::as_str) {
+                let made = inner.get(name).cloned();
+                args[side] = made.ok_or(format!("{name}: its model copy was not made"))?;
+                args.as_object_mut().map(|all| all.remove(key));
+            }
+        }
         if command != "occurrence.copy" {
             run(command, args)?;
             continue;
         }
         let matrix = args["_matrix"].take();
         let cut = args["_cut"].take();
+        let alias = args["_as"].take();
         if let Some(args) = args.as_object_mut() {
             args.retain(|key, _| !key.starts_with('_'));
         }
@@ -312,6 +321,9 @@ fn component(
             "occurrence.move",
             json!({"occurrence": copy["occurrence"], "matrix": matrix}),
         )?;
+        if let Some(alias) = alias.as_str() {
+            inner.insert(alias.to_string(), copy["occurrence"].clone());
+        }
         if !cut.is_null() {
             cuts.push((copy["occurrence"].clone(), parent, cut, model));
         }

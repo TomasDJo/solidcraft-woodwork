@@ -57,6 +57,7 @@
       "joint.cam",
       "joint.motion_link",
       "sketch.spline.fit_point",
+      "sketch.point",
       "material.list",
       "material.create",
       "material.assign",

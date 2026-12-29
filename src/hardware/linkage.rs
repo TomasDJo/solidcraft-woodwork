@@ -41,22 +41,34 @@ pub struct Linkage {
     f: P,
 }
 
+/// The pins D1, D2 and G1, G2 of `hinge` from its cup's centre on the door's back face, in mm
+/// (the frame above), scaled from a 35 x 13 mm cup's with a 52 mm arm. The arm's knuckle (G1,
+/// G2) stands further across, away from the side into the opening, in proportion to the arm's
+/// length (#505): a longer arm reaches further, so the knuckle's pins sit further from the
+/// cup's centre (G1 at x 11.5 with 52 mm, 15.48 with 70). Only across: that keeps the linkage's turning point at the door's edge when it starts to open
+/// (scaled in depth too, a 70 mm arm swings the door into the side at once).
+pub fn pins(hinge: &Hinge) -> [[P; 2]; 2] {
+    let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
+    let arm = hinge.arm_l / 52.0;
+    [
+        [[-7.5 * across, -11.0 * into], [-9.5 * across, -2.5 * into]],
+        [
+            [11.5 * across * arm, -12.0 * into],
+            [8.0 * across * arm, -2.0 * into],
+        ],
+    ]
+}
+
 impl Linkage {
     /// The linkage of `hinge` on a door `t` thick that overlays the side `overlay` mm: pins in
-    /// the cup and the arm's knuckle, by it, scaled from a 35 x 13 mm cup's (the arm's length and plate
-    /// only reach the side: they do not move the door).
+    /// the cup and the arm's knuckle, by it (`pins`: the cup's size and the arm's length; the
+    /// plate only holds the arm on the side, it does not move the door).
     pub fn new(hinge: &Hinge, t: f64, overlay: f64) -> Linkage {
         let cup = -overlay + hinge.boring + hinge.cup_d / 2.0;
-        let (across, into) = (hinge.cup_d / 35.0, hinge.cup_depth / 13.0);
+        let [d, g] = pins(hinge).map(|p| p.map(|[x, y]| [cup + x, y]));
         Linkage {
-            d: [
-                [cup - 7.5 * across, -11.0 * into],
-                [cup - 9.5 * across, -2.5 * into],
-            ],
-            g: [
-                [cup + 11.5 * across, -12.0 * into],
-                [cup + 8.0 * across, -2.0 * into],
-            ],
+            d,
+            g,
             f: [-overlay, -t],
         }
     }
@@ -135,7 +147,7 @@ pub fn travel(hinge: &Hinge, t: f64, reveal: f64, top: f64) -> Result<[Vec<f64>;
     let linkage = Linkage::new(hinge, t, t - reveal / 2.0);
     let top = top.round() as usize;
     let name = &hinge.name;
-    let fix = "change its Cup diameter or Boring distance, pick a smaller Hinge opening, or pick Simple hinge motion";
+    let fix = "change its Cup diameter, Boring distance or Arm length, pick a smaller Hinge opening, or pick Simple hinge motion";
     let shifts = linkage.shifts(top).map_err(|deg| {
         format!("`{name}` cannot open this door {top} degrees with Real hinge motion: its linkage locks at {deg} degrees; {fix}")
     })?;
@@ -208,7 +220,9 @@ fn plus(e: &str, v: f64) -> String {
 /// second about the upright `line` (x and y in the cabinet's coordinates), `turn` the way it
 /// opens, up to `limit`; two cams make the sliders follow the door's joint, from `travel`
 /// (`travel`). `z` is the profiles' height. The door's front faces -Y, so its frame's x is
-/// along -`turn` X and its y along Y.
+/// along -`turn` X and its y along Y. With `links`, the door's thickness, the second profile's
+/// sketch also holds the door's pins D1 and D2 (`links`).
+#[allow(clippy::too_many_arguments)]
 pub fn hinge(
     kit: &Kit,
     part: &str,
@@ -217,6 +231,7 @@ pub fn hinge(
     turn: i32,
     limit: f64,
     travel: &[Vec<f64>; 2],
+    links: Option<&str>,
 ) {
     let name = &kit.name;
     let joint = format!("{name} {part} hinge");
@@ -264,6 +279,16 @@ pub fn hinge(
             "sketch.spline.fit_point",
             json!({"points": points, "periodic": true}),
         ));
+        // every hinge's pins stand on the same two upright lines
+        for (k, d) in links
+            .filter(|_| i == 1)
+            .map_or(vec![], |t| at(kit, line, turn, t, 0))
+        {
+            kit.push((
+                "sketch.point",
+                json!({"point": d, "id": format!("D{}", k + 1)}),
+            ));
+        }
         kit.push(("sketch.finish", json!({})));
     }
     kit.push(("component.activate", json!({"component": name})));
@@ -276,6 +301,84 @@ pub fn hinge(
             json!({"a": joint, "b": format!("{joint} {slider}"),
                 "profile": {"sketch": format!("{joint} cam {slider}")}, "tip": tip}),
         ));
+    }
+}
+
+/// The door's pins D1 and D2 (`end` 0) or the arm's G1 and G2 (1), x and y in the cabinet's
+/// coordinates: off the cup's centre on the back face of a door `t` thick whose front hinge-side
+/// edge is `line`, opening `turn`.
+fn at(kit: &Kit, line: [&str; 2], turn: i32, t: &str, end: usize) -> Vec<(usize, [String; 2])> {
+    let [x, y] = cup(kit, line, turn, t);
+    let sign = -f64::from(turn);
+    (pins(&kit.hw)[end].iter().enumerate())
+        .map(|(k, p)| (k, [plus(&x, sign * p[0]), plus(&y, p[1])]))
+        .collect()
+}
+
+/// The cup's centre on the door's back face (`at`).
+fn cup(kit: &Kit, line: [&str; 2], turn: i32, t: &str) -> [String; 2] {
+    let inset = kit.hw.cup_inset();
+    let x = match turn < 0 {
+        true => format!("{} + {inset}", line[0]),
+        false => format!("{} - {inset}", line[0]),
+    };
+    [x, format!("{} + {t}", line[1])]
+}
+
+/// Real hinge's links (#504): each hinge of the door `part`, at the heights `cups`, as its
+/// four-bar: the cup in the door, the arm on the side, and two links between them that the
+/// door's turn moves; `hinge` with `links` made first. `line` is the door's front hinge-side
+/// edge, `t` its thickness, `turn` the way it opens. Each link is a copy of its model in the
+/// cabinet, its origin at its pin G and its X towards D: `<Door> hinge <n> link <k> G` (n 1 the
+/// top hinge) turns it there on the side, and `... D`, a pin_slot at the door's pin D (the
+/// cam sketch's point), lets it turn and slide up to 0.2 mm along it there (the cams' error).
+/// No joint point is a number: G is the copy's origin, placed by the cabinet's expressions.
+pub fn links(kit: &Kit, part: &str, line: [&str; 2], turn: i32, cups: &[String], t: &str) {
+    let name = &kit.name;
+    let door = format!("{name} {part}");
+    let [d, g] = pins(&kit.hw);
+    let sign = -f64::from(turn);
+    let model = kit.hw.model(0.0);
+    let axes = [[0, -1, 0], [turn, 0, 0]];
+    let [x, y] = cup(kit, line, turn, t);
+    let sketch = format!("{door} hinge cam Y");
+    for (j, z) in cups.iter().enumerate() {
+        let at_cup = json!([x, y, z]);
+        super::copy(
+            kit,
+            &format!("{model} cup"),
+            &door,
+            at_cup.clone(),
+            axes,
+            None,
+        );
+        super::copy(kit, &format!("{model} arm"), name, at_cup, axes, None);
+        let n = match j {
+            0 => 2,
+            1 => 1,
+            _ => j + 1,
+        };
+        for (k, gk) in at(kit, line, turn, t, 1) {
+            let link = format!("{door} hinge {n} link {}", k + 1);
+            let length = dist(d[k], g[k]);
+            let (cos, sin) = (
+                sign * (d[k][0] - g[k][0]) / length,
+                (d[k][1] - g[k][1]) / length,
+            );
+            let matrix = json!([[cos, -sin, 0, gk[0]], [sin, cos, 0, gk[1]], [0, 0, 1, z]]);
+            let copy = json!({"component": kit.hw.link(length), "parent": name, "_matrix": matrix, "_as": link});
+            kit.push(("occurrence.copy", copy));
+            let pin = json!({"occurrence": format!("{door}:1"), "sketch": sketch,
+                "point": format!("D{}", k + 1), "x": [cos, sin, 0]});
+            let joints = [
+                json!({"type": "revolute", "a": format!("{name}:1"), "_b": link, "name": format!("{link} G")}),
+                json!({"type": "pin_slot", "_a": link, "b": format!("{door}:1"), "at": pin,
+                    "limits": [null, [-0.2, 0.2]], "name": format!("{link} D")}),
+            ];
+            for args in joints {
+                kit.push(("joint.as_built", args));
+            }
+        }
     }
 }
 

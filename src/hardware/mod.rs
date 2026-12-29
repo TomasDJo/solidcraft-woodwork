@@ -208,7 +208,8 @@ pub fn screw_depth(thickness: &str) -> String {
 pub const HOME: &str = "Woodwork hardware";
 /// The models: each a component in `HOME` with one body of the same name. A hinge is a cup
 /// and an arm, in the door (`HW hinge`, or with its arm cranked: `HW hinge crank 18`), and a
-/// mounting plate, on the side; a slide is a cabinet member, a middle member (3-section
+/// mounting plate, on the side (Real hinge's links, #504: `HW hinge cup` in the door, `HW hinge
+/// arm` on the side, `HW hinge link 19.03 h16` in each link); a slide is a cabinet member, a middle member (3-section
 /// slides) and a drawer member, one definition each per length used (`HW slide drawer 450
 /// mm`). Every model's name starts with `HW hinge` or `HW slide`.
 pub const HINGE: &str = "HW hinge";
@@ -516,6 +517,26 @@ fn shape(model: &str) -> Commands {
         part.as_object_mut().map(|a| a.remove("body_name"));
         part
     };
+    // A link of Real hinge's four-bar (#504): a bar 4 mm thick from its pin G at the origin
+    // along X to its pin D, its ends round about them.
+    if let Some((length, h)) = (model.strip_prefix(HINGE))
+        .and_then(|m| m.strip_prefix(" link "))
+        .and_then(|m| m.split_once(" h"))
+    {
+        let (Ok(l), Ok(h)) = (length.parse::<f64>(), h.parse::<f64>()) else {
+            return vec![];
+        };
+        let bar = block(
+            [&mm(0.0), &mm(-2.0), &mm(-h / 2.0)],
+            [&mm(l), &mm(4.0), &mm(h)],
+        );
+        let end = |x: f64| json!({"base": [mm(x), mm(0.0), mm(-h / 2.0)], "diameter": mm(4.0), "height": mm(h)});
+        return vec![
+            ("solid.box", bar),
+            ("solid.cylinder", joined(end(0.0), "end G")),
+            ("solid.cylinder", joined(end(l), "end D")),
+        ];
+    }
     // The parts the item does not measure keep their proportions to the plate (#497): at
     // Woodwork's hinge's sizes these are `ARM_SIZE`, `BOSS` and `WINGS`.
     let arm_h = |plate_h: f64| plate_h / 3.0;
@@ -539,7 +560,12 @@ fn shape(model: &str) -> Commands {
             ("solid.box", joined(wings, "wings")),
         ];
     }
-    let Some(hinge) = hinge::sized(model) else {
+    // Real hinge's (#504) cup, in the door, and arm, on the side: `HW hinge cup`, `HW hinge arm`
+    let (whole, part) = match model.rsplit_once(' ') {
+        Some((whole, part @ ("cup" | "arm"))) => (whole, part),
+        _ => (model, ""),
+    };
+    let Some(hinge) = hinge::sized(whole) else {
         return vec![];
     };
     let [plate_t, _, plate_h] = hinge.plate;
@@ -568,12 +594,19 @@ fn shape(model: &str) -> Commands {
         [&mm(x0), &mm(LIFT), &mm(-boss_h / 2.0)],
         [&mm(arm_t), &mm(boss_l), &mm(boss_h)],
     );
-    vec![
-        ("solid.cylinder", cup),
-        ("solid.box", joined(arm, "arm")),
-        ("solid.cylinder", joined(rim, "rim")),
-        ("solid.box", joined(boss, "boss")),
-    ]
+    match part {
+        "cup" => vec![
+            ("solid.cylinder", cup),
+            ("solid.cylinder", joined(rim, "rim")),
+        ],
+        "arm" => vec![("solid.box", arm), ("solid.box", joined(boss, "boss"))],
+        _ => vec![
+            ("solid.cylinder", cup),
+            ("solid.box", joined(arm, "arm")),
+            ("solid.cylinder", joined(rim, "rim")),
+            ("solid.box", joined(boss, "boss")),
+        ],
+    }
 }
 
 /// A slide model's length and the size its name ends with after `tag` (` t13`), else `standard`.

@@ -82,16 +82,16 @@ fn a_door_that_hits_is_said_and_a_linkage_that_locks_refused() {
     let refused = travel(&tiny, 18.0, 2.0, 170.0).unwrap_err();
     assert!(refused.contains("its linkage locks at 1"), "{refused}");
     assert!(refused.contains("pick Simple hinge motion"), "{refused}");
-    // the arm and plate do not move the door: they only reach the side (the arm's pins are
-    // in its knuckle, by the cup)
-    let long = Hinge {
-        arm_l: 70.0,
+    assert!(refused.contains("Arm length"), "{refused}");
+    // the plate does not move the door: it only holds the arm on the side (#505: the arm's
+    // length does, `a_longer_arm_moves_the_knuckle_and_the_door`)
+    let plate = Hinge {
         plate_t: 3.0,
         plate_setback: 45.0,
         ..woodworks()
     };
     assert_eq!(
-        travel(&long, 18.0, 2.0, 110.0),
+        travel(&plate, 18.0, 2.0, 110.0),
         travel(&woodworks(), 18.0, 2.0, 110.0)
     );
 }
@@ -118,7 +118,7 @@ fn a_real_hinge_door_hangs_on_two_cammed_sliders() {
     let p = json!({"name": "A", "hinge_motion": "real"});
     let kit = Kit::new(&p).unwrap();
     let travel = travel(&kit.hw, 18.0, 2.0, 110.0).unwrap();
-    hinge(&kit, "Door", ["X0", "Y0"], "Z", -1, 110.0, &travel);
+    hinge(&kit, "Door", ["X0", "Y0"], "Z", -1, 110.0, &travel, None);
     let (commands, _) = kit.finish(vec![], [1.0, 1.0, 1.0]);
     let named = |name: &str| commands.iter().find(|c| c.1["name"] == name).map(|c| &c.1);
     let x = named("A Door hinge X").unwrap();
@@ -151,4 +151,109 @@ fn a_real_hinge_door_hangs_on_two_cammed_sliders() {
         .as_str()
         .unwrap()
         .starts_with("X0 + "));
+}
+
+#[test]
+fn each_hinge_s_two_links_turn_on_the_side_and_follow_the_door() {
+    // #504: the worked example's links, 19.03 and 17.51 mm between their pins
+    let [d, g] = pins(&woodworks());
+    let lengths = [0, 1].map(|k| (dist(d[k], g[k]) * 100.0).round() / 100.0);
+    assert_eq!(lengths, [19.03, 17.51]);
+    let kit = Kit::new(&json!({"name": "A", "hinge_motion": "real"})).unwrap();
+    let travel = travel(&kit.hw, 18.0, 2.0, 110.0).unwrap();
+    hinge(
+        &kit,
+        "Door",
+        ["X0", "Y0"],
+        "Z",
+        -1,
+        110.0,
+        &travel,
+        Some("T"),
+    );
+    let cups = ["Z1".to_string(), "Z2".to_string()];
+    links(&kit, "Door", ["X0", "Y0"], -1, &cups, "T");
+    let (commands, _) = kit.finish(vec![], [1.0, 1.0, 1.0]);
+    // the door's pins in its second cam sketch, off the cup by the hinge edge
+    let points: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "sketch.point")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(
+        points,
+        [
+            &json!({"point": ["X0 + HW_cup_inset - 7.5 mm", "Y0 + T - 11 mm"], "id": "D1"}),
+            &json!({"point": ["X0 + HW_cup_inset - 9.5 mm", "Y0 + T - 2.5 mm"], "id": "D2"}),
+        ]
+    );
+    let copies: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "occurrence.copy")
+        .map(|c| &c.1)
+        .collect();
+    let what: Vec<(&Value, &Value)> = copies
+        .iter()
+        .map(|c| (&c["component"], &c["parent"]))
+        .collect();
+    assert_eq!(
+        what[..4],
+        [
+            (&json!("HW hinge cup"), &json!("A Door")),
+            (&json!("HW hinge arm"), &json!("A")),
+            (&json!("HW hinge link 19.03 h16"), &json!("A")),
+            (&json!("HW hinge link 17.51 h16"), &json!("A")),
+        ]
+    );
+    // the top hinge's (Z2) link 1: its origin at G1, named for its joints
+    let link = copies
+        .iter()
+        .find(|c| c["_as"] == "A Door hinge 1 link 1")
+        .unwrap();
+    let at: Vec<&Value> = (0..3).map(|r| &link["_matrix"][r][3]).collect();
+    assert_eq!(
+        at,
+        [
+            &json!("X0 + HW_cup_inset + 11.5 mm"),
+            &json!("Y0 + T - 12 mm"),
+            &json!("Z2")
+        ]
+    );
+    let joints: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "joint.as_built")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(joints.len(), 8);
+    let named = |n: &str| *joints.iter().find(|j| j["name"] == n).unwrap();
+    let pivot = named("A Door hinge 1 link 1 G");
+    assert_eq!(
+        (&pivot["type"], &pivot["_b"]),
+        (&json!("revolute"), &json!("A Door hinge 1 link 1"))
+    );
+    let pin = named("A Door hinge 1 link 1 D");
+    assert_eq!(pin["type"], "pin_slot");
+    assert_eq!(pin["_a"], "A Door hinge 1 link 1");
+    assert_eq!(
+        (&pin["at"]["sketch"], &pin["at"]["point"]),
+        (&json!("A Door hinge cam Y"), &json!("D1"))
+    );
+}
+
+#[test]
+fn a_longer_arm_moves_the_knuckle_and_the_door() {
+    // #505: the arm's length scales the knuckle's pins across, so a 70 mm arm opens the door
+    // on another path than the 52 mm one, and still opens 110 degrees without hitting
+    let mut long = woodworks();
+    long.arm_l = 70.0;
+    let [short, long_travel] =
+        [woodworks(), long.clone()].map(|h| travel(&h, 18.0, 2.0, 110.0).unwrap());
+    // into the carcass at 110 degrees: 17.10 mm with the 52 mm arm, 15.06 with the 70 mm one
+    let into = [&short, &long_travel].map(|t| (t[1][110] * 100.0).round() / 100.0);
+    assert_eq!(into, [17.10, 15.06]);
+    assert_eq!(hits(&long, 18.0, 2.0, &long_travel), None);
+    let [d, g] = pins(&long);
+    let round = |p: P| p.map(|v| (v * 100.0).round() / 100.0);
+    assert_eq!(g.map(round), [[15.48, -12.0], [10.77, -2.0]]);
+    assert_eq!(d, pins(&woodworks())[0]);
+    // its links follow the knuckle: 23 and 20.28 mm between their pins
+    let lengths = [0, 1].map(|k| (dist(d[k], g[k]) * 100.0).round() / 100.0);
+    assert_eq!(lengths, [23.0, 20.28]);
 }
