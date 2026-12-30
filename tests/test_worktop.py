@@ -951,3 +951,41 @@ def test_a_deleted_worktop_gives_its_part_back(approval):
     assert side[5] - side[2] == 762, side
     side = boxes(results[9])["A Side L"]
     assert side[5] - side[2] == 900, side
+
+
+def test_other_cabinets_get_their_own_worktop(approval):
+    # #486: a top each side of a cooktop. A second run over other cabinets adds a worktop; a run
+    # over a worktop's own cabinets makes that one again.
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), plugin(approval, "cabinet", {"name": "B"}),
+                   unground("B"), move("B", 1200),
+                   pick("A Top"), plugin(approval, "worktop"),
+                   pick("B Top"), plugin(approval, "worktop"), MEASURE, LIST,
+                   pick("B Top"), plugin(approval, "worktop", {"left_overhang": 10}), MEASURE,
+                   pick("A Top"), plugin(approval, "worktop"),
+                   # both picked: one top over them takes the two's place
+                   pick("A Top", "B Top"), plugin(approval, "worktop"), MEASURE])
+    second = results[7]["result"]
+    assert second["name"] == "Worktop B" and "replaced" not in second, second
+    box = boxes(results[8])
+    assert box["Worktop"] == [-300, -320, 720, 300, 280, 758], box
+    assert box["Worktop B"] == [900, -320, 720, 1500, 280, 758], box
+    again = results[11]["result"]
+    assert again["name"] == "Worktop B" and again["replaced"] == ["Worktop B"], again
+    assert boxes(results[12])["Worktop B"][0] == 890, boxes(results[12])
+    assert results[14]["result"]["replaced"] == ["Worktop"], results[14]
+    both = results[16]["result"]
+    assert both["name"] == "Worktop" and both["replaced"] == ["Worktop", "Worktop B"], both
+    assert "Worktop B" not in boxes(results[17]), boxes(results[17])
+
+
+def test_a_piece_picked_leaves_another_worktop_over_its_cabinet(approval):
+    # #486: Worktop over A and B, Bench over A too. Worktop changed from its piece alone: Bench stays
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), plugin(approval, "cabinet", {"name": "B"}),
+                   unground("B"), move("B", 1200),
+                   pick("A Top", "B Top"), plugin(approval, "worktop"),
+                   pick("A Top"), plugin(approval, "worktop", {"name": "Bench"}),
+                   pick(), reopen(approval, "Worktop", left_overhang=30), MEASURE])
+    made = results[9]["result"]
+    assert made["replaced"] == ["Worktop"] and made["cabinets"] == ["A", "B"], made
+    box = boxes(results[10])
+    assert box["Worktop"][0] == -330 and "Bench" in box, box

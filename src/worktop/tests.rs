@@ -128,6 +128,12 @@ fn a_straight_run_with_a_gap_is_one_piece() {
 }
 
 #[test]
+fn the_next_worktop_takes_a_letter() {
+    let there = ["Worktop", "Worktop 2", "Worktop B"];
+    assert_eq!(next_name("Worktop", &there).unwrap(), "Worktop C");
+}
+
+#[test]
 fn inches() {
     let m = measure(vec![base("A", 0.0, 600.0, 720.0)]);
     let p = crate::units::inches(json!({"thickness": 1.5, "front_overhang": 1, "name": "Top"}));

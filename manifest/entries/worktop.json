@@ -227,7 +227,7 @@
       "name": {
         "type": "string",
         "title": "Name",
-        "description": "Running again with it replaces that worktop.",
+        "description": "Run again over its cabinets to redo it; other cabinets get their own top.",
         "default": "Worktop",
         "minLength": 1,
         "maxLength": 40

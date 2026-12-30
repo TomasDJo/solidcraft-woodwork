@@ -3217,6 +3217,50 @@ fn a_worktop_made_again_looks_only_at_the_sketches_that_can_be_on_it() {
 }
 
 #[test]
+fn a_piece_picked_alone_replaces_only_its_own_worktop() {
+    // #486: Worktop over A and B, Bench over A too; Worktop made again from its piece
+    let mut deleted = Vec::new();
+    let mut called = Vec::new();
+    let mut inner = on_bench(false, &mut called);
+    let top = |cabinets: Value, name: &str| json!({"metadata": {edit::KEY: {"entry": "worktop", "params": {"name": name}, "cabinets": cabinets}}});
+    let side = |name: &str, x: f64| json!({"name": name, "bbox": {"min": [x, -280, 170], "max": [x + 18.0, 280, 890]}});
+    let mut run = |command: &str, args: Value| match command {
+        "document.inspect" => Ok(json!({"selection": [{"name": "Worktop"}], "params": [],
+            "bodies": [{"name": "A Side L"}, {"name": "A Side R"}, {"name": "B Side L"},
+                {"name": "B Side R"}, {"name": "Worktop"}, {"name": "Bench"}]})),
+        "inspect.measure" => Ok(
+            json!({"bodies": [side("A Side L", 0.0), side("A Side R", 582.0),
+            side("B Side L", 600.0), side("B Side R", 1182.0),
+            {"name": "Worktop", "bbox": {"min": [0, -300, 890], "max": [1200, 300, 928]}},
+            {"name": "Bench", "bbox": {"min": [0, -300, 928], "max": [600, 300, 966]}}]}),
+        ),
+        "component.list" => Ok(json!({"components": [
+            {"id": 1, "name": "A", "occurrences": []}, {"id": 2, "name": "B", "occurrences": []},
+            {"id": 4, "name": "Worktop", "occurrences": []},
+            {"id": 5, "name": "Bench", "occurrences": []}]})),
+        "storage.get" => {
+            Ok(json!({"blobs": [{"name": "worktop/Worktop.json"}, {"name": "worktop/Bench.json"}]}))
+        }
+        "component.metadata" if args["component"] == "Worktop" => {
+            Ok(top(json!(["A", "B"]), "Worktop"))
+        }
+        "component.metadata" if args["component"] == "Bench" => Ok(top(json!(["A"]), "Bench")),
+        "component.delete" => {
+            deleted.push(args["component"].clone());
+            Ok(json!({}))
+        }
+        _ => inner(command, args),
+    };
+    let _ = execute(
+        "worktop",
+        &json!({"name": "Worktop", "selection": []}),
+        &mut run,
+    );
+    drop(run);
+    assert_eq!(deleted, [json!("Worktop")]);
+}
+
+#[test]
 fn a_first_worktop_inspects_no_sketch() {
     let mut called = Vec::new();
     let mut inner = on_bench(false, &mut called);

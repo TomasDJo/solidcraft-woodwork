@@ -3402,6 +3402,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
                 .filter_map(|c| c["name"].as_str())
                 .collect();
+            // those made since #397 have a file of their values
+            let tops_saved: Vec<&str> = (components.iter().copied())
+                .filter(|c| {
+                    let file = worktop::file(c);
+                    let mut blobs = stored["blobs"].as_array().into_iter().flatten();
+                    blobs.any(|b| b["name"] == file.as_str())
+                })
+                .collect();
             // A component that is a worktop: the cabinets and the values it remembers.
             type Remembered = Option<(Vec<String>, Value)>;
             let mut remembered_as = |component: &str, kind: &str| -> Result<Remembered, String> {
@@ -3505,6 +3513,38 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .unwrap_or("Worktop")
                 .trim()
                 .to_string();
+            // The dialog's own name over cabinets (#486): the worktop over them is made again,
+            // whatever it is called; over other cabinets only, a new one is added beside the
+            // worktop of that name. A name of the user's own still means that worktop, and with
+            // only pieces picked no worktop but theirs is made again.
+            let name = match name == "Worktop" && any_cabinet {
+                false => name,
+                true => {
+                    let under = |theirs: &[String]| theirs.iter().any(|c| cabinets.contains(c));
+                    let mut mine = Vec::new();
+                    let mut elsewhere = false;
+                    let others = tops_saved.iter().copied().filter(|c| *c != name);
+                    for top in std::iter::once(name.as_str()).chain(others) {
+                        let Some((theirs, _)) = remembered_as(top, "worktop")? else {
+                            continue;
+                        };
+                        if old.iter().any(|o| o == top) || under(&theirs) {
+                            mine.push(top.to_string());
+                        } else if top == name {
+                            // one whose cabinets are all gone is made again over the new ones
+                            elsewhere = theirs.iter().any(|c| components.contains(&c.as_str()));
+                        }
+                    }
+                    let found = match mine.first() {
+                        _ if mine.contains(&name) => name,
+                        Some(first) => first.clone(),
+                        None if elsewhere => worktop::next_name(&name, &components)?,
+                        None => name,
+                    };
+                    old.extend(mine);
+                    found
+                }
+            };
             let name = match remembered_as(&name, "worktop")? {
                 Some((theirs, values)) => {
                     // Run again with nothing picked: as it was made, over the same cabinets.
